@@ -112,6 +112,69 @@ test('the Chester breakfast action wins over the dining chair at the touch walkt
   }
 });
 
+test('touch settling beside a reachable east chair keeps pending opening breakfast actionable once', async () => {
+  let career = ['wake', 'dress', 'pack', 'gear', 'phone', 'family']
+    .reduce((current, action) => completeMovingDay(current, action).save, save());
+  const actions = [];
+  const { session, hud, prompts } = createHeadlessSession({ dom, save: career, callbacks: {
+    onHomeAction(action) {
+      actions.push(action);
+      career = completeMovingDay(career, action).save;
+      session.syncSave(career);
+    },
+  } });
+  const step = count => { for (let i = 0; i < count; i++) session.debugTick(1 / 60); };
+  try {
+    session.start('family-home');
+    while (session.playerIdentity.status === 'loading') await new Promise(resolve => setImmediate(resolve));
+
+    session.debugTeleport(5.3, 2.98, Math.PI / 2);
+    step(1);
+    assert.match(prompts.at(-1), /sit on the dining chair/i, 'the existing west chair action still owns its spot');
+
+    // Start from the recorded pre-release sample, then actually move east a
+    // little farther using the same live touch input and capsule solver.
+    session.debugTeleport(6.89, 3.03, Math.PI / 2);
+    hud.touchState.active = true;
+    hud.touchState.x = -0.29;
+    hud.touchState.y = -0.88;
+    for (let i = 0; i < 45 && session.debugFoot().x < 7.43; i++) step(1);
+    hud.touchState.x = hud.touchState.y = 0;
+    hud.touchState.active = false;
+    step(15);
+    const start = session.debugFoot();
+    assert.ok(start.x > 7.4 && start.x < 7.8 && start.grounded, JSON.stringify(start));
+    assert.equal(canReachFamilyBreakfast(start.x, start.z), false, 'do not extend general tabletop reach: ' + JSON.stringify(start));
+    assert.match(prompts.at(-1), /eat something from the kitchen table/i);
+
+    hud.touchState.interact = true;
+    step(1);
+    hud.touchState.interact = false;
+    step(70);
+    assert.match(session.debugSeating().player?.seat ?? '', /^home-dining-[12]$/, 'real east dining chair reached');
+    assert.ok(session.debugSeating().meal?.active);
+    assert.equal(career.world.entry.movingDay.done.filter(action => action === 'breakfast').length, 1);
+    step(300);
+    assert.equal(session.debugSeating().meal?.cleared, true);
+
+    hud.touchState.y = -1;
+    step(1);
+    hud.touchState.y = 0;
+    step(60);
+    assert.equal(session.debugSeating().player, null);
+    session.debugTeleport(start.x, start.z, Math.PI / 2);
+    step(2);
+    assert.match(prompts.at(-1), /walk to the dining chair/i, 'ordinary east chair behavior is restored after breakfast');
+    hud.touchState.interact = true;
+    step(1);
+    hud.touchState.interact = false;
+    step(120);
+    assert.deepEqual(actions, ['breakfast'], 'later chair use never reissues the opening breakfast action');
+  } finally {
+    session.destroy();
+  }
+});
+
 test('breakfast reach stays by the table and out of Denise’s west approach', () => {
   assert.equal(canReachFamilyBreakfast(4.4, 3.6), false);
   assert.equal(canReachFamilyBreakfast(5.3, 2.98), false);
