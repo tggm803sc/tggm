@@ -17,10 +17,25 @@ export function corridorTrafficClearance(car, vehicle) {
   return Math.max(0, gap - car.halfLength - (vehicle.halfLength ?? PLAYER_HALF_LENGTH) - BUMPER_SPACE);
 }
 
+function approachingLane(car, vehicle) {
+  if (!Number.isFinite(vehicle?.heading) || !Number.isFinite(vehicle?.speed)) return false;
+  const lateral = Math.sin(vehicle.heading) * vehicle.speed;
+  if (Math.sign(lateral) !== Math.sign(car.x - vehicle.x)) return false;
+  return overlapsLane(car, { ...vehicle, x: vehicle.x + lateral * 0.65 });
+}
+
 export function corridorTrafficYield(car, vehicle, lanes, traffic) {
-  if (!vehicle || !overlapsLane(car, vehicle)) return { speed: car.baseSpeed, lane: null };
+  if (!vehicle) return { speed: car.baseSpeed, lane: null };
+  const inLane = overlapsLane(car, vehicle);
+  const merging = approachingLane(car, vehicle);
+  if (!inLane && !merging) return { speed: car.baseSpeed, lane: null };
   const gap = (vehicle.z - car.z) * car.direction;
   if (Math.abs(gap) >= 50 || gap === 0) return { speed: car.baseSpeed, lane: null };
+  if (!inLane) {
+    // Lift off for a car moving toward our lane ahead of us, but don't treat
+    // the adjacent pavement as occupied or stop the freeway pre-emptively.
+    return { speed: gap > 0 && gap < 30 ? Math.min(car.baseSpeed, Math.max(7, gap*.63)) : car.baseSpeed, lane: null };
+  }
   const frontClearance = corridorTrafficClearance(car, vehicle);
   const speed = gap > 0
     ? Math.min(car.baseSpeed, Math.sqrt(2 * 4.2 * frontClearance))
