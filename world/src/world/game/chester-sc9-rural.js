@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { palmettoFuelBay } from '../life/chester-fuel-bay.js';
 import { buildPalmettoMarket } from './roadside-food.js';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -55,7 +56,7 @@ export function buildChesterRuralApproach(roadMat,{clearings=[]}={}){
   const white=[band(-half+.28,-half+.41,.075),band(half-.41,half-.28,.075)];
   groupMesh(root,'sc9-rural-road-edges',edge,white);
   groupMesh(root,'sc9-rural-centre-line',stripe,[band(-.19,-.09,.075),band(.09,.19,.075)]);
-  const colliders=[], grounds=[], buildings=[], milestones=[], roadsideFood=[];
+  const colliders=[], grounds=[], buildings=[], milestones=[], roadsideFood=[], palmettoFuelBays=[];
   const parts=new Map();
   function prop(m,w,h,d,x,y,z,yaw=0){
     const geo=new THREE.BoxGeometry(w,h,d).rotateY(yaw).translate(x,y,z);
@@ -119,6 +120,12 @@ export function buildChesterRuralApproach(roadMat,{clearings=[]}={}){
         prop(screen,.46,.28,.10,x+dx,1.16,forecourt-side*.30);
         colliders.push({minX:x+dx-.38,maxX:x+dx+.38,minZ:forecourt-.27,maxZ:forecourt+.27,maxY:1.5,tag:'sc9-fuel-pump'});
       }
+      const bay=palmettoFuelBay(x,forecourt+side*2.90);
+      palmettoFuelBays.push(bay);
+      for(const zz of [bay.minZ,bay.maxZ])prop(stripe,9.6,.015,.085,x,.095,zz);
+      prop(stripe,.085,.015,3.1,bay.minX,.095,bay.z);
+      prop(stripe,.085,.015,3.1,bay.maxX,.095,bay.z);
+      plaque(root,'sc9-palmetto-bay-sign','STOP · REFUEL',x+5.3,2.5,bay.z-side*.8,2.0,.46,side>0?0:Math.PI,'#84382e');
       plaque(root,'sc9-fuel-canopy-sign','PALMETTO FUEL & GO',x,3.68,forecourt-side*3.05,8,.55,yaw,'#84382e');
       prop(frame,.15,2.8,.16,x-11,1.4,forecourt);
       plaque(root,'sc9-fuel-totem','GAS · MARKET',x-11,2.75,forecourt-side*.10,2.3,.68,yaw,'#84382e');
@@ -150,5 +157,5 @@ export function buildChesterRuralApproach(roadMat,{clearings=[]}={}){
     }
     trees(root,oaks,'oak');trees(root,pines,'pine');
   }
-  return {root,grounds,colliders,buildings,milestones,roadsideFood};
+  return {root,grounds,colliders,buildings,milestones,roadsideFood,palmettoFuelBays};
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
-import { DINER_DRIVE_LANE, PALMETTO_SNACK, PALMETTO_DRINK } from '../life/roadside-food.js';
+import { DINER_DRIVE_LANE, PALMETTO_SNACK, PALMETTO_DRINK, PALMETTO_GROCERIES } from '../life/roadside-food.js';
 
 const concrete=material('#8e8b7e',{roughness:.94});
 const paving=material('#444346',{roughness:.95});
@@ -71,7 +71,7 @@ export function buildPalmettoMarket(parent,{x,z,side=1}) {
   part(root,'market-door-lintel',trim,[2.06,1.16,.27],[x,3.12,front]);
   part(root,'market-ceiling-light',glow,[5.5,.05,.30],[x,3.55,z+side*1.3]);
   const points=[];
-  for(const [dx,offer,hue] of [[-2,PALMETTO_SNACK,'#c46b3b'],[2,PALMETTO_DRINK,'#3f7174']]){
+  for(const [dx,offer,hue] of [[-2,PALMETTO_SNACK,'#c46b3b'],[2,PALMETTO_DRINK,'#3f7174'],[4.9,PALMETTO_GROCERIES,'#4a6954']]){
     const counterZ=z+side*1.9;
     solid(root,colliders,'palmetto-'+offer.id,material(hue,{roughness:.62}),2.20,1.02,.81,x+dx,.61,counterZ);
     part(root,'market-countertop',trim,[2.28,.09,.9],[x+dx,1.15,counterZ]);
@@ -79,9 +79,14 @@ export function buildPalmettoMarket(parent,{x,z,side=1}) {
       part(root,'market-counter-stock',material(offset>0?'#f7c666':hue),
         [.15,.22,.16],[x+dx+offset,1.31,counterZ]);
     }
-    plaque(root,'market-menu-'+offer.id,offer.label.toUpperCase(),`TO GO · $${offer.price}`,
+    plaque(root,'market-menu-'+offer.id,offer.label.toUpperCase(),`${offer.inventoryId?'TAKE HOME':'TO GO'} · $${offer.price}`,
       {x:x+dx,y:2.28,z:counterZ-side*.5,yaw:side>0?Math.PI:0,w:1.9,h:.48});
     points.push({offerId:offer.id,x:x+dx,z:z+side*.63,radius:1.02});
+  }
+  for(const dx of [-5.6,-3.9]){
+    solid(root,colliders,'market-produce-rack',enamel,1.40,.89,1.15,x+dx,.54,z-side*.75);
+    for(const ox of [-.38,0,.38])for(const oz of [-.30,.25])
+      part(root,'market-produce-bin',trim,[.29,.14,.32],[x+dx+ox,1.05,z-side*.75+oz]);
   }
   const light=new THREE.PointLight('#ffe7bd',17,9,2);
   light.position.set(x,3.34,z); root.add(light);

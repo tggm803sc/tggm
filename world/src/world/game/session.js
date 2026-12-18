@@ -1,3 +1,8 @@
+import { I85_SCENE } from '../data/exit13-i85.js';
+import { buildI85Exit13 } from './exit13-i85.js';
+import { i277Unlocked } from '../data/i277-connector.js';
+import { i77TouchLaneSteer } from './i77-touch-lane-assist.js';
+import { EXIT65_LANES } from './exit65-interchange.js';
 import { localBusRouteForScene } from './carolinas-bus-routes.js';
 import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, makeChesterBusService, makeGroundBusService } from './chester-bus-service.js';
 import { mountChesterBus } from './chester-bus-visual.js';
@@ -2450,6 +2455,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(sceneInfo.openingStudioGear) sceneInfo.openingStudioGear.visible=!save.world?.entry?.movingDay?.done?.includes('gear');
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
+    } else if (sceneId === I85_SCENE) {
+      sceneInfo = buildI85Exit13({settings:engine.settings});
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
@@ -4852,8 +4859,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   let chesterFuelPromptOpen=false;
 
+  function activeChesterFuelBay(){
+    return [sceneInfo?.chesterFuelBay,...(sceneInfo?.palmettoFuelBays||[])].find(bay=>nearChesterFuelBay(vanState,bay));
+  }
   function chesterFuelContext(){
-    const bay=sceneInfo?.chesterFuelBay, config=currentVehicleConfig();
+    const bay=activeChesterFuelBay(), config=currentVehicleConfig();
     const unsafe=!!bay && trafficObstacleBoxes().some(row=>row.maxX>bay.minX&&row.minX<bay.maxX&&row.maxZ>bay.minZ&&row.minZ<bay.maxZ);
     return {bay,sceneId:currentSceneId,vehicleId:activeVehicleType,hour:cityHour,unsafe,
       x:vanState.x,z:vanState.z,heading:vanState.heading,speed:vanState.speed,
@@ -4864,8 +4874,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function chesterOutdoorFuelObjectives(){
-    const bay=sceneInfo?.chesterFuelBay;
-    if(!bay||mode!=='vehicle'||!nearChesterFuelBay(vanState,bay)||currentMissionId)return false;
+    const bay=activeChesterFuelBay();
+    if(!bay||mode!=='vehicle'||currentMissionId)return false;
     const context=chesterFuelContext(),quote=chesterFuelQuote(save,context);
     if(!context.freeRoam||!context.onDriverSeat)return false;
     setPrompt(quote.ok?'E / ACT · Outdoor fuel · $'+quote.cost:quote.reason+
@@ -4878,7 +4888,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const boundScene=sceneInfo;
     void (async()=>{
       try{
-        const choice=await hud.choose({speaker:'Main Street Garage · Outdoor Fuel',
+        const choice=await hud.choose({speaker:bay.label,
           line:'Fill the '+quote.name+' for $'+quote.cost+' in game cash?',
           detail:'Keep the car stopped and aligned. Cancel does not charge.',
           checkout:{cash:save.profile.cash},
@@ -5160,6 +5170,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showTutorial(link.to === 'scene-corridor'
       ? (link.destination === 'chester' ? 'I-77 South · follow the Chester exit signs' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
+      : link.to === I85_SCENE ? 'I-85 South · Gastonia direction · signed turnaround for I-77 South'
       : link.to === 'scene-airport' ? 'Airport · follow the terminal and cargo signs · park to meet Tariq'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
     engine.renderer.domElement.focus?.();
@@ -5465,7 +5476,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function roadsideFoodContext() {
     return nearbyRoadsideFood(sceneInfo?.roadsideFood,{
-      mode,position:mode==='vehicle'?vanState:player,speed:vanState?.speed,
+      mode,position:mode==='vehicle'?vanState:player,speed:vanState?.speed,hour:cityHour,
       driver:playerSeatId==='driver'&&!seatEntry&&!seatExit,
       blocked:!!(currentMissionId||furnitureSeat||furnitureBuild||liveDialogue),
     });
@@ -6083,10 +6094,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return leg?.id ? leg : null;
   }
 
+  function availableRoadLinks() {
+    return roadLinksFor(currentSceneId).filter(link=>!link.feature||currentSceneId===I85_SCENE||i277Unlocked(save));
+  }
+
   function currentRoadExit() {
     const regional = navTarget?.id?.startsWith('road:') ? null : activeRegionalExit();
     if (regional) return regional;
-    return selectRoadExit(roadLinksFor(currentSceneId), {
+    return selectRoadExit(availableRoadLinks(), {
       targetId: navTarget?.id, destination: journey?.destination?.id, heading: vanState.heading,
     });
   }
@@ -6101,7 +6116,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const result=buildSceneNavigation({ sceneId: currentSceneId, sceneInfo:navInfo, save, player, van,
       objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
       vehicleName: currentVehicleConfig().shortName || 'Your vehicle',
-      roadLinks: currentMissionId ? [] : roadLinksFor(currentSceneId).map(roadLinkPoint),
+      roadLinks: currentMissionId ? [] : availableRoadLinks().map(roadLinkPoint),
       driving: mode === 'vehicle' });
     if(!currentMissionId&&!pendingWorldMission){
       for(const spot of sceneCypherSpots())result.points.push({...spot,id:'cypher:'+(spot.markerId||spot.id),kind:'location'});
@@ -8449,6 +8464,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (keys.has('a') || keys.has('arrowleft')) x -= 1;
     if (keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
+    const touchVehicle = mode === 'vehicle' && (!!touch?.active || touch?.y < 0) && !x && !y;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
       x += touch.x;
@@ -8481,7 +8497,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x /= length;
       y /= length;
     }
-    return { x, y, pad, controller, touchWalk: touchWalk && !pad.x && !pad.y };
+    return { x, y, pad, controller, touchWalk: touchWalk && !pad.x && !pad.y,
+      touchVehicle: touchVehicle && !pad.x && !pad.y && !pad.accelerate && !pad.brake };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -9155,7 +9172,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const driveInput = {
       throttle: canDrive && !autoStop && !result.hold ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
-      steer: seatExit ? 0 : -input.x,
+      steer: seatExit ? 0 : i77TouchLaneSteer(-input.x, {
+        vehicle: vanState, lanes: EXIT65_LANES[0],
+        touch: canDrive && !autoStop && !result.hold && input.touchVehicle && input.y >= 0,
+        braking: handbrake, sceneId: currentSceneId,
+      }),
       brake: seatExit || autoStop || handbrake || result.hold ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
     const trafficBoxes = trafficObstacleBoxes();
@@ -9218,7 +9239,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     arcadeRace.after({before:exactVehicleBefore,after:bounded,delta});
     const chase=arcadePursuit.update(delta,{vehicle:vanState,driving:canDrive,
       enabled:arcadeAllowed&&save.settings?.trafficLaws!==false,
-      legalSpeed:currentSceneId==='scene-corridor'?29:sceneInfo.connectedChester&&vanState.x>150?19:16.7,
+      legalSpeed:currentSceneId==='scene-corridor'||currentSceneId===I85_SCENE?29:sceneInfo.connectedChester&&vanState.x>150?19:16.7,
       solids:worldSolids,traffic:chaseTraffic});
     if(chase.contact){
       vanState=applyPursuitContact(vanState,chase.contact);
@@ -13297,12 +13318,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     // Local city links complement the existing inter-city guidance gates.
-    if (['scene-apartments', 'scene-district', 'scene-airport'].includes(currentSceneId)) {
+    if (['scene-apartments', 'scene-district', 'scene-airport', 'scene-corridor', I85_SCENE].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
         missionId: currentMissionId,
+        allowFeature: feature=>(feature==='i277'||feature==='i85')&&(currentSceneId===I85_SCENE||i277Unlocked(save)),
       });
       if (link) { transferRoadLink(link); return; }
+      const lockedConnector = !i277Unlocked(save) && mode==='vehicle' && !currentMissionId &&
+        roadLinksFor(currentSceneId).some(row=>row.feature==='i277'&&distance(row,vanState)<row.radius);
+      if(lockedConnector) setPrompt('Uptown connector · opens after your first night at 721 East');
+      if(currentSceneId===I85_SCENE&&mode==='vehicle') {
+        setPrompt(vanState.z>1?'I-85 South · local turnaround ahead':'Exit 38 · I-77 South · Rock Hill');
+        if(Math.abs(vanState.speed)<1.5&&interactPressed){interactPressed=false;exitVehicle();}
+      }
     }
     if (sceneInfo?.wild) {
       wildTickAccumulator += delta;

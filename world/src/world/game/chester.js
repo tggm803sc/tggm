@@ -1102,6 +1102,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     stateParkTrail:statePark.trail,
     homeAnchors: anchors,
     chesterFuelBay,
+    palmettoFuelBays:rural.palmettoFuelBays,
     streetballVenues: [CHESTER_COURT,...(bypassKicks?[{...bypassKicks,id:'chester-808-kicks',kind:'boutique',label:'808 Kicks'}]:[])],
     streetballCourtLife: streetballCourt.life,
     doors: [...(overhead?[market.door,overhead]:[market.door]),...walkIns.map(shop=>shop.door)],
