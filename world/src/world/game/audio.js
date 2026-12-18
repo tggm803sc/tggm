@@ -525,13 +525,54 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   }
 
   /** One-shot diegetic cue used by cinematics and interactions. */
-  function cue(kind, { pan = 0, gain = 1 } = {}) {
+  const livingBuffers=new Map();
+  function cue(kind, { pan = 0, gain = 1, muffled = false } = {}) {
     const context = ensure();
     if (!context) return;
     const level = Math.max(0.05, Math.min(1.5, Number(gain) || 1));
     if (kind === 'engine') {
       startEngine();
       engineSpeed(6, true);
+      return;
+    }
+    if (typeof kind==='string'&&kind.startsWith('living-')) {
+      const durations={'living-bounce':.23,'living-crickets':.91,'living-highway':3.4,'living-city':1.8};
+      const seconds=durations[kind];
+      if(!seconds)return;
+      let buffer=livingBuffers.get(kind);
+      if(!buffer){
+        const length=Math.floor(context.sampleRate*seconds);
+        buffer=context.createBuffer(1,length,context.sampleRate);
+        const data=buffer.getChannelData(0);
+        let brown=0,seed=1859;
+        for(let i=0;i<length;i++){
+          const t=i/context.sampleRate;
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          const white=(seed/0xffffffff)*2-1;
+          brown=.966*brown+.034*white;
+          const envelope=Math.sin(Math.PI*i/length)**1.25;
+          if(kind==='living-bounce')data[i]=(.55*Math.sin(2*Math.PI*(102*t-77*t*t))+.09*white)*Math.exp(-25*t)*Math.min(1,350*t);
+          else if(kind==='living-crickets'){
+            const tck=(t*14)%1,burst=Math.sin(Math.PI*tck)**4;
+            data[i]=.29*Math.sin(2*Math.PI*3430*t)*burst*envelope;
+          }else{
+            const city=kind==='living-city';
+            const motor=.10*Math.sin(2*Math.PI*((city?53:43)*t-1.5*t*t));
+            data[i]=(motor+brown*1.45+(city?.06:.11)*white)*envelope;
+          }
+        }
+        livingBuffers.set(kind,buffer);
+      }
+      const source=context.createBufferSource();
+      const lowpass=context.createBiquadFilter();
+      lowpass.type='lowpass';lowpass.frequency.value=muffled?(kind==='living-crickets'?1900:430):kind==='living-highway'?900:4400;
+      const voice=context.createGain();voice.gain.value=.16*level;
+      const panner=context.createStereoPanner?.();
+      source.buffer=buffer;source.connect(lowpass).connect(voice);
+      if(panner){panner.pan.value=Math.max(-1,Math.min(1,Number(pan)||0));voice.connect(panner).connect(master);}
+      else voice.connect(master);
+      source.onended=()=>{source.disconnect();lowpass.disconnect();voice.disconnect();panner?.disconnect();};
+      source.start();
       return;
     }
     if (kind === 'traffic' || kind === 'whoosh') {
@@ -588,6 +629,20 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
         osc.start(context.currentTime + offset);
         osc.stop(context.currentTime + offset + 0.12);
       });
+      return;
+    }
+    if (kind==='undertow-drip') {
+      const panner=spatialNode(pan)||master;
+      for(const [delay,levelScale,frequency] of [[0,1,720],[.086,.5,560],[.174,.28,460],[.291,.13,380]]){
+        const voice=context.createGain(),drop=context.createOscillator(),at=context.currentTime+delay;
+        drop.type='sine';
+        drop.frequency.setValueAtTime(frequency,at);
+        drop.frequency.exponentialRampToValueAtTime(frequency*.54,at+.13);
+        voice.gain.setValueAtTime(.001,at);
+        voice.gain.exponentialRampToValueAtTime(.06*level*levelScale,at+.012);
+        voice.gain.exponentialRampToValueAtTime(.0001,at+.15);
+        drop.connect(voice).connect(panner);drop.start(at);drop.stop(at+.16);
+      }
       return;
     }
     if (kind === 'birds') {

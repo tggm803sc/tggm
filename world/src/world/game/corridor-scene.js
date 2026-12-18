@@ -1,3 +1,5 @@
+import { buildRegionalSky } from './sky-presentation.js';
+import { mountCharlotteSkyline,mountRoadsideLife,ROCK_HILL_WALK } from './living-roadsides.js';
 import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
@@ -758,18 +760,6 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(box(38, 0.08, 72, roadMat, [16, 0.03, 928]));
   root.add(box(0.16, 0.02, 32, material('#ded9c5', { roughness: 0.8 }), [8.2, 0.078, 908]));
   grounds.push({ minX: -3, maxX: 35, minZ: 892, maxZ: 964, top: 0.07, y: 0.07, tag: 'arrival-forecourt' });
-  const towerColors = ['#7e8c96', '#6e7c88', '#8a949c', '#67737d', '#94a0a7'];
-  for (let i = 0; i < 11; i += 1) {
-    // Skyline blocks sit well clear of both carriageways and behind the gate.
-    const x = i < 6 ? -82 + i * 9.2 : 66 + (i - 6) * 9.2;
-    const z = 986 + (i % 2) * 14;
-    const height = 18 + ((i * 13) % 38);
-    const depth = 8 + (i % 3) * 3;
-    root.add(box(7.2, height, depth, material(towerColors[i % towerColors.length], { roughness: 0.7, metalness: 0.15 }), [x, height / 2, z]));
-    for (let row = 2; row < height - 2; row += 3.2) {
-      root.add(box(6.4, 0.55, 0.06, material('#243440', { roughness: 0.25, metalness: 0.2 }), [x, row, z - depth / 2 - 0.04]));
-    }
-  }
 
   root.add(box(3.0, 11, 3.0, material('#c9b16a', { metalness: 0.5, roughness: 0.35 }), [-4, 5.5, 930]));
   signBoard(root, '721 EAST\nAPARTMENTS', { x: 7, y: 6.0, z: 924, w: 10.0, h: 2.6, bg: '#6b3f2a' });
@@ -911,12 +901,24 @@ export function buildCorridor({ settings = {} } = {}) {
   // through its own handle and the wetness test counts its meshes.
   const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
 
+  const walkConcrete = material('#a4a199',{roughness:.88});
+  for(const route of ROCK_HILL_WALK){
+    const [ax,az]=route.from,[bx,bz]=route.to;
+    const x=(ax+bx)/2,z=(az+bz)/2,w=Math.abs(bx-ax)+1.5,d=Math.abs(bz-az)+1.5;
+    const slab=box(w,.045,d,walkConcrete,[x,.085,z]);
+    slab.name='rock-hill-pedestrian-walk';root.add(slab);
+    grounds.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,top:.108,y:.108,tag:slab.name});
+  }
+  root.add(buildRegionalSky());
+  const skyline = mountCharlotteSkyline(root,{mobile:settings.mobile});
+  const roadside = mountRoadsideLife(root,ROCK_HILL_WALK,{mobile:settings.mobile});
   const nextgenDressing=mountNextgenSceneDressing(root,exit78Dressing({
     signX:exitSignX,signZ:exitZ,ramp:OFF_RAMP,
   }),[southboundDeck,exitRampDeck,returnRamp]);
   return {
     root,
     nextgenDressing,
+    skyline,roadside,
     nextgenReflectors:nextgenDressing.getReflectors,
     batching,
     roads: [roadMat],
@@ -964,6 +966,9 @@ export function buildCorridor({ settings = {} } = {}) {
     fuelStop: { ...FUEL_PULL_IN, radius: 12 },
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
+      const focus=playerVehicle || context.player;
+      skyline.update(focus,context.hour);
+      roadside.update(delta,{...context,focus});
       for (const car of traffic) {
         const lanes = car.direction > 0 ? LANES_N : LANES_S;
         const yieldToPlayer = corridorTrafficYield(car, playerVehicle, lanes, traffic);

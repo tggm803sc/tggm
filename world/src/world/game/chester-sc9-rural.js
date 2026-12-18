@@ -1,3 +1,4 @@
+import { PALMETTO_BAY, PALMETTO_PRICE } from './palmetto-pump.js';
 import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -92,7 +93,12 @@ export function buildChesterRuralApproach(roadMat){
       // outside the signed shoulder and separate from the through lanes.
       const forecourt=z-side*9;
       const red=color('#a53f32'), pump=color('#c8c8b8'), screen=color('#334c53');
-      prop(gravel,23,.07,12,x,.022,forecourt);
+      // The owned car pulls into a level, marked bay from the shoulder.
+      grounds.push({minX:x-11.5,maxX:x+11.5,minZ:forecourt-8.25,maxZ:forecourt+6,top:.058,y:.058,tag:'palmetto-forecourt'});
+      prop(gravel,23,.07,14.25,x,.023,forecourt-1.125);
+      for(const dz of [-1.3,1.3]) prop(edge,5.5,.015,.11,PALMETTO_BAY.x,.067,PALMETTO_BAY.z+dz);
+      plaque(root,'palmetto-game-pump',`REGULAR · $${PALMETTO_PRICE} / GAL`,x,1.16,forecourt-.34,1.0,.27,Math.PI,'#28373a');
+
       prop(frame,16,0.26,5.8,x,3.85,forecourt);
       prop(red,16.1,.34,.16,x,3.68,forecourt-side*2.95);
       for(const dx of [-6,6]){
@@ -106,6 +112,15 @@ export function buildChesterRuralApproach(roadMat){
         prop(screen,.46,.28,.10,x+dx,1.16,forecourt-side*.30);
         colliders.push({minX:x+dx-.38,maxX:x+dx+.38,minZ:forecourt-.27,maxZ:forecourt+.27,maxY:1.5,tag:'sc9-fuel-pump'});
       }
+      const hose = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x+.31,1.24,forecourt-.16),
+        new THREE.Vector3(x+.56,.46,forecourt-.18),
+        new THREE.Vector3(x+.41,.34,forecourt-.35),
+        new THREE.Vector3(x+.31,.91,forecourt-.46),
+      ]);
+      if(!parts.has(frame))parts.set(frame,[]);
+      parts.get(frame).push(new THREE.TubeGeometry(hose,11,.028,5,false));
+      prop(red,.10,.28,.13,x+.31,.96,forecourt-.46,.32);
       plaque(root,'sc9-fuel-canopy-sign','PALMETTO FUEL & GO',x,3.68,forecourt-side*3.05,8,.55,yaw,'#84382e');
       prop(frame,.15,2.8,.16,x-11,1.4,forecourt);
       plaque(root,'sc9-fuel-totem','GAS · MARKET',x-11,2.75,forecourt-side*.10,2.3,.68,yaw,'#84382e');

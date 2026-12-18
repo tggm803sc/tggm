@@ -22,3 +22,8 @@
 .s4-live-3d .s4-controls{gap:.25rem}
 .s4-court.s4-live-3d button{padding:.25rem .5rem;min-height:36px}
 @media (pointer:coarse){.s4-court.s4-live-3d button{min-height:44px}}
+.s4-shot-track{position:relative;width:min(20rem,72%);height:1rem}
+.s4-court .s4-shot-track progress,.s4-live-3d .s4-shot-track progress{position:absolute;inset:0;width:100%;height:.7rem;margin:0}
+.s4-shot-zone{position:absolute;height:.7rem;top:0;border:2px solid #8effac;background:#32c77938;border-radius:.16rem;pointer-events:none}
+.s4-release-readout{color:#ffcd99;min-height:1em;font-size:.84em}
+.s4-release-readout.is-green{color:#8effac}

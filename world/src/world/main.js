@@ -1,3 +1,4 @@
+import { settleMeteredFuel } from './garage-metered-fuel.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
 import { applySeatedActivity } from './life/seated-activities.js';
@@ -1972,6 +1973,27 @@ function startGame(missionId, options = {}) {
           return receipt;
         }
         return { ok: true, save: RUNTIME.save };
+      },
+      onDistrictHeat: districtHeat => {
+        const previous = RUNTIME.save;
+        RUNTIME.save = {...previous,world:{...previous.world,districtHeat}};
+        const receipt = persistSave();
+        if(!receipt.ok) { RUNTIME.save = previous; return null; }
+        return RUNTIME.save;
+      },
+      onPalmettoFuel: meter => {
+        const previous = RUNTIME.save;
+        const result = settleMeteredFuel(previous,meter);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return {ok:false,reason:receipt.message || 'Fuel was not saved; your wallet is unchanged.'};
+        }
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return {...result,save:RUNTIME.save};
       },
       onStreetballCooldown: (seconds) => {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);

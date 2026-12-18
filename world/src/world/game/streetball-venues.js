@@ -111,6 +111,7 @@ export function buildStreetballCourt(parent, anchor) {
     ...footprint(sx, sz, w, d, 0, kind), tag: kind, minY: 0, maxY: 3.8,
   });
 
+  const netAnchors=[];
   for (const side of [-1, 1]) {
     const post = side * (length / 2 - 0.28);
     const face = side * (edgeX - 0.82);
@@ -130,7 +131,8 @@ export function buildStreetballCourt(parent, anchor) {
     for (const nz of [-0.27, 0.27]) box(stand, front, y + 3.33, nz, 0.02, 0.43, 0.045);
     for (const ny of [3.12, 3.54]) box(stand, front, y + ny, 0, 0.02, 0.045, 0.58);
     place(rim, new THREE.TorusGeometry(0.228, 0.024, 5, 18), basket, y + 3.05, 0, -Math.PI / 2);
-    for (let j = 0; j < 8; j++) {
+    netAnchors.push({x:basket,side});
+    if (anchor.id !== CHESTER_COURT.id) for (let j = 0; j < 8; j++) {
       const a = j * Math.PI / 4;
       place(board, new THREE.CylinderGeometry(0.009, 0.009, 0.32, 4),
         basket + Math.cos(a) * 0.18, y + 2.88, Math.sin(a) * 0.18, 0.28 * Math.sin(a), 0, -0.28 * Math.cos(a));
@@ -145,7 +147,7 @@ export function buildStreetballCourt(parent, anchor) {
   support(sign.x, sign.z, 0.21, 0.21);
   addBoard(parent, anchor.label, sign.x + Math.sin(sign.turn) * 0.09, y + 2.03,
     sign.z + Math.cos(sign.turn) * 0.09, sign.turn, 3.15, 0.58, { bg: '#273637' });
-  const life = anchor.id === CHESTER_COURT.id ? mountChesterCourtLife(root, plan) : null;
+  const life = anchor.id === CHESTER_COURT.id ? mountChesterCourtLife(root, {...plan,netAnchors}) : null;
   if (life) for (const dx of [-1.64,1.64]) support(x+dx,z+width/2+.75,.15,.15,'streetball-scoreboard-post');
   return { grounds, colliders, life };
 }

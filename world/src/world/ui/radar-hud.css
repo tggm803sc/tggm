@@ -92,3 +92,7 @@
 @media (max-height:520px) and (orientation:landscape) {
   #world-root .w-hud--touch .w-drive-telemetry { bottom:max(112px,calc(env(safe-area-inset-bottom) + 106px)); }
 }
+
+.w-district-heat{color:#a6b5c7;font:700 .65rem/1.25 system-ui,sans-serif;text-align:center;letter-spacing:.035em;padding:.15rem .3rem}
+.w-district-heat[data-stars]:not([data-stars="0"]){color:#ffcc85}
+.w-minimap-wrap[data-signal="no-fix"] .w-minimap-label{color:#bdc9d0}

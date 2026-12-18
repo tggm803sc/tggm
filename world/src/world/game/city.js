@@ -1,3 +1,4 @@
+import { mountRoadsideLife,STUDIO_ROW_WALK } from './living-roadsides.js';
 /**
  * Midtown Meridian geometry.
  *
@@ -30,7 +31,7 @@ import { planEventDressing } from './district-events.js';
 import { streetLifeAt } from '../street-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { nightFactor } from '../lighting.js';
-import { skyPalette } from './sky-presentation.js';
+import { buildRegionalSky } from './sky-presentation.js';
 import { buildStreetLifeLayer } from './street-life-layer.js';
 import { buildStreetDetail } from './world-detail.js';
 import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
@@ -1570,110 +1571,6 @@ function buildingMesh(building, { withPracticals = true, signs = null, units = [
   return group;
 }
 
-/**
- * The sky, painted onto the inside of a dome that follows the camera.
- *
- * The previous dome was a 16-pixel vertical gradient 360 m across, which is
- * wider than the camera's far plane even on Ultra — so it was clipped and the
- * eyes only ever saw the flat `scene.background` colour. This one is 150 m and
- * the engine keeps it on the camera, which puts it inside every profile's far
- * plane. Its canvas is repainted when the city clock changes the lighting
- * preset: a horizon gradient, a haze band, a moon or sun disc and, at night, a
- * star field. It is still one draw call and one texture.
- */
-function paintSky(canvas, { mode = 'night', sky = '#0b131f', fog = '#101a27', sun = '#c3d1f2', cloudCover = 0 } = {}) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const width = canvas.width;
-  const height = canvas.height;
-  const night = mode === 'night';
-  const day = mode === 'day';
-  const palette = skyPalette({ mode, sky, fog, sun, cloudCover });
-  const { zenith, horizon, ground } = palette;
-
-  const gradient = ctx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, zenith);
-  gradient.addColorStop(0.46, palette.middle);
-  gradient.addColorStop(0.62, horizon);
-  gradient.addColorStop(0.68, fog);
-  gradient.addColorStop(0.74, ground);
-  gradient.addColorStop(1, ground);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, width, height);
-
-  // Horizon haze: a soft band that ties the sky to the fog colour and keeps
-  // the city's silhouette from ending in a hard line.
-  const haze = ctx.createLinearGradient(0, height * 0.48, 0, height * 0.72);
-  haze.addColorStop(0, 'rgba(255,255,255,0)');
-  haze.addColorStop(0.55, night ? 'rgba(120,150,190,0.16)' : 'rgba(255,236,208,0.30)');
-  haze.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = haze;
-  ctx.fillRect(0, height * 0.48, width, height * 0.24);
-
-  // Sun or moon, with enough of a halo to be visible through the bloom pass.
-  const discX = width * (night ? 0.68 : 0.32);
-  const discY = height * (night ? 0.2 : 0.16);
-  const discR = night ? width * 0.012 : width * 0.02;
-  const halo = ctx.createRadialGradient(discX, discY, discR * 0.4, discX, discY, discR * 9);
-  halo.addColorStop(0, day ? 'rgba(255,248,225,0.95)' : night ? 'rgba(214,226,255,0.95)' : 'rgba(255,190,140,0.95)');
-  halo.addColorStop(0.18, day ? 'rgba(255,240,205,0.45)' : night ? 'rgba(170,195,240,0.30)' : 'rgba(255,150,110,0.42)');
-  halo.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.globalAlpha = palette.celestialVisibility;
-  ctx.fillStyle = halo;
-  ctx.fillRect(discX - discR * 9, discY - discR * 9, discR * 18, discR * 18);
-  ctx.fillStyle = palette.disc;
-  ctx.beginPath();
-  ctx.arc(discX, discY, discR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.globalAlpha = 1;
-  // Stars only where the sky is dark enough to show them.
-  if (!day) {
-    const density = night ? 320 : 90;
-    for (let i = 0; i < density; i += 1) {
-      const sx = hash(i * 12.9898) * width;
-      const sy = hash(i * 78.233 + 4.7) * height * 0.52;
-      const brightness = 0.25 + hash(i * 3.7 + 1.3) * 0.75;
-      const size = brightness > 0.86 ? 1.7 : 1;
-      ctx.globalAlpha = brightness * (night ? 0.95 : 0.5) * palette.celestialVisibility;
-      ctx.fillStyle = shadowTint(i);
-      ctx.fillRect(sx, sy, size, size);
-    }
-    ctx.globalAlpha = 1;
-  }
-}
-
-function shadowTint(index) {
-  return ['#dfe8ff', '#ffffff', '#cfe0ff', '#ffe9d2'][index % 4];
-}
-
-function skyDome() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  paintSky(canvas, { mode: 'night' });
-  texture.needsUpdate = true;
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(150, 32, 20),
-    new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }),
-  );
-  dome.name = 'sky-dome';
-  dome.renderOrder = -1000;
-  dome.frustumCulled = false;
-  let paintedKey = null;
-  dome.userData.paint = (options) => {
-    const key = [options.mode, options.sky, options.fog, options.sun, options.cloudCover || 0].join('|');
-    if (key === paintedKey) return;
-    paintSky(canvas, options);
-    texture.needsUpdate = true;
-    paintedKey = key;
-  };
-  return dome;
-}
-
 function skyline() {
   const group = new THREE.Group();
   group.name = 'district-skyline';
@@ -2156,7 +2053,7 @@ export function buildDistrict({
   const lightBudget = Math.min(plan.lighting.practicals, settings.dynamicLights ?? 4);
   const signs = createSignStudio({ atlases: 2, cols: 8, rows: 16, tileW: 256, tileH: 64 });
 
-  const sky = skyDome();
+  const sky = buildRegionalSky();
   root.add(sky);
 
   // Ground: one 460 m slab at GROUND_Y. The carriageways are a separate, higher
@@ -2954,12 +2851,14 @@ export function buildDistrict({
 
   // Both clubs and 808 already sit on this street. Only Midtown receives the
   // optional lamps and wet-asphalt receiver; no other district gets copied props.
+  const studioRowLife=studioRow ? mountRoadsideLife(root,STUDIO_ROW_WALK,{mobile:settings.mobile}) : null;
   const nextgenDressing = plan.features.studioRow && plan.id === MIDTOWN_DISTRICT.id
     ? mountNextgenSceneDressing(root, studioRowDressing({
       studio:STUDIO_ROW_FRONTAGE.studio, clubs:UPTOWN_CLUBS, roadY:ROAD_Y+.021,
     }), [carriageways]) : null;
   return {
     root,
+    ...(studioRowLife ? {roadside:studioRowLife, update:(delta,context)=>studioRowLife.update(delta,{...context,focus:context.vehicle||context.player})} : {}),
     nextgenDressing,
     nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,

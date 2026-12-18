@@ -1,3 +1,7 @@
+import { nearPalmettoPump, openPalmettoPump } from './palmetto-pump.js';
+import { createLivingAmbience } from './living-ambience.js';
+import { HEAT_DISTRICTS, heatDistrict, heatStars, heatBlocked, heatSafehouseIngress, readDistrictHeat, stepDistrictHeat, heatWitnessVisible } from '../life/district-heat.js';
+import { UNDERTOW_SCENE, UNDERTOW_EXITS, addUndertowEntrances, buildUndertow, undertowClosed } from './undertow.js';
 import { createAct2Director } from '../../act2-director.js';
 import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
@@ -420,6 +424,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let storefrontReturn = null;
   let streetballPanel = null;
   let streetballLiveCourt = null;
+  let districtHeat = readDistrictHeat(save?.world?.districtHeat);
+  let heatSeconds = 0;
+  let heatDirty = false;
+  let heatDistrictId = null;
+  let recklessSeconds = 0;
+  let collisionHeatAt = -Infinity;
+  let undertowReturn = null;
+  let undertowInteractAt = -Infinity;
+  let dripSeconds = 0;
+  let closePalmetto = null;
+  const livingAmbience = createLivingAmbience(audio);
   let act2Director;
   let act2Gram;
   let act2Radio;
@@ -709,6 +724,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    closePalmetto?.();
+    closePalmetto=null;
     familyMeal.stop();
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
@@ -1903,7 +1920,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       if (door.auto !== false && door.solidLeaf) {
-        door.open=advancePassageLeaf(door,mode==='vehicle'?vanState:player,delta,PLAYER_RADIUS);
+        const focus=mode==='vehicle'?vanState:player;
+        const locked=mode==='foot'&&!awaitingStarterGarageDeparture(save)&&districtClosed('safehouse')&&
+          heatSafehouseIngress(door.id,focus,sceneInfo?.familyPlotOffsetZ??0);
+        door.open=advancePassageLeaf(door,focus,delta,PLAYER_RADIUS,!locked);
       } else if (door.auto !== false) {
         const open = Number(door.open) || 0;
         // A driver opens the garage door: the trigger follows the car when the
@@ -1998,6 +2018,132 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Keep the pavement in step with the clock, the weather and the profile. */
+  function currentHeatDistrict() {
+    return heatDistrict(currentSceneId,mode==='vehicle'&&vanMesh?vanState:player,heatDistrictId);
+  }
+
+  function publishDistrictHeat() {
+    if (!heatDirty) return;
+    const next={...save,world:{...save.world,districtHeat}};
+    const written=callbacks.onDistrictHeat ? callbacks.onDistrictHeat(districtHeat)
+      : callbacks.onDebugSave ? callbacks.onDebugSave(next) : next;
+    if(written){save=written;heatDirty=false;}
+  }
+
+  function districtIncident(incident) {
+    if (currentMissionId || !['scene-neighborhood','scene-district','scene-corridor'].includes(currentSceneId)) return false;
+    const district=currentHeatDistrict();
+    districtHeat=stepDistrictHeat(districtHeat,{district,incident});
+    heatDistrictId=district;
+    heatDirty=true;
+    publishDistrictHeat();
+    const stars=heatStars(districtHeat[district]);
+    hud.setDistrictHeat?.(HEAT_DISTRICTS[district],stars);
+    return true;
+  }
+
+  function districtClosed(kind, district=currentHeatDistrict()) {
+    return !currentMissionId && heatBlocked(kind,districtHeat[district]);
+  }
+
+  function tickDistrictHeat(delta) {
+    if(!Object.keys(districtHeat).length)return;
+    heatSeconds+=delta;
+    if(heatSeconds<1)return;
+    const point=mode==='vehicle'&&vanMesh?vanState:player;
+    const district=currentHeatDistrict();
+    const outdoors=['scene-neighborhood','scene-district','scene-corridor'].includes(currentSceneId) && !(currentSceneId==='scene-neighborhood'&&homeRoomAt(point.x,familyLocalZ(point.z)));
+    // Venue interiors and the Undertow are opaque; visible street witnesses
+    // include nearby passersby and active traffic, not a global wanted flag.
+    const visible=outdoors&&districtHeat[district]>0&&heatWitnessVisible(point,[
+      ...npcs.map(actor=>actor.mesh.position), ...trafficObstacleBoxes().map(car=>({x:(car.minX+car.maxX)/2,z:(car.minZ+car.maxZ)/2})),
+      ...(Array.isArray(sceneInfo?.traffic)?sceneInfo.traffic:[]),
+    ],sceneInfo?.colliders||[]);
+    const prior=districtHeat;
+    districtHeat=stepDistrictHeat(prior,{district,seconds:heatSeconds,visible});
+    heatSeconds=0;
+    heatDistrictId=district;
+    heatDirty=heatDirty||Object.keys(prior).some(id=>prior[id]!==districtHeat[id]);
+    publishDistrictHeat();
+    hud.setDistrictHeat?.(HEAT_DISTRICTS[district],heatStars(districtHeat[district]));
+  }
+
+  function palmettoObjectives() {
+    if (currentSceneId!=='scene-neighborhood'||mode!=='foot'||!vanMesh||currentMissionId||furnitureSeat||cultureOpen()||streetballPanel)return false;
+    if(!nearPalmettoPump({player,vehicle:vanState,vehicleId:activeVehicleType,save}))return false;
+    setPrompt('Press E to use Palmetto Fuel & Go');
+    if(interactPressed&&!closePalmetto){
+      interactPressed=false;
+      clearCultureInput();
+      closePalmetto=openPalmettoPump({save,vehicleId:activeVehicleType,
+        onCommit:meter=>{
+          const result=callbacks.onPalmettoFuel?.(meter);
+          if(result?.ok&&result.save){save=result.save;hud.setSave(save);}
+          return result;
+        },
+        onClose:()=>{closePalmetto=null;clearCultureInput();engine.renderer.domElement.focus?.();}});
+    }
+    return true;
+  }
+
+  function updateLivingScenery(delta, ambientTime, blocked=false) {
+    const position=mode==='vehicle'?vanState:player;
+    sceneInfo?.update?.(delta,{player,hour:cityHour,vehicle:mode==='vehicle'?vanState:null,ambientTime});
+    if (sceneInfo?.localTraffic) {
+      const {halfWidth,halfLength,radius}=currentVehicleConfig().collision;
+      const bodyRadius=halfWidth??radius;
+      sceneInfo.localTraffic.update(delta,{
+        vehicle:vanMesh?{...vanState,halfWidth:bodyRadius,halfLength:(halfLength??1.3)+bodyRadius}:null,
+        player:mode==='foot'?player:null,night:cityHour>=19.25||cityHour<6.75,horn:!blocked&&chesterHornPending,
+        onHorn:({x,z})=>{
+          const range=Math.hypot(position.x-x,position.z-z);
+          if(range<24)audio.cue?.('horn',{pan:Math.max(-1,Math.min(1,(x-position.x)/16)),gain:Math.max(.08,.33-range*.011)});
+        },
+      });
+    }
+    chesterHornPending=false;
+    sceneInfo?.sidewalkLife?.update(delta,ambientTime);
+    sceneInfo?.streetballCourtLife?.update(delta,position);
+    sceneInfo?.chesterSocial?.update(delta,{focus:position,viewer:mode==='foot'?player:null,hour:cityHour});
+    if(blocked)traffic?.update(delta,{hour:cityHour,player,playerOnFoot:mode==='foot',
+      van:vanMesh?vanState:null,obstacles:sceneInfo?.colliders||[],weather});
+  }
+
+  function undertowObjectives() {
+    if (mode!=='foot'||currentMissionId||furnitureSeat||streetballPanel||cultureOpen())return false;
+    const underground=currentSceneId===UNDERTOW_SCENE;
+    if(!underground&&currentSceneId!=='scene-district')return false;
+    const exit=UNDERTOW_EXITS.find(row=>distance(player,underground?row.below:row.surface)<1.5);
+    if (!exit) {
+      if(!underground)return false;
+      setPrompt('The Undertow · follow the lit walkways to a district ladder');
+      return true;
+    }
+    if(!underground&&undertowClosed(save)){
+      setPrompt('The Undertow · access closed until power is restored');
+      if(interactPressed)interactPressed=false;
+      return true;
+    }
+    setPrompt(underground?`Press E to climb out · ${exit.label}`:`Press E to enter The Undertow · ${exit.label}`);
+    if (!interactPressed) return true;
+    interactPressed=false;
+    if(elapsed-undertowInteractAt<.8)return true;
+    undertowInteractAt=elapsed;
+    if(!underground){
+      heatDistrictId=currentHeatDistrict();
+      undertowReturn=worldPosition()||null;
+      swapScene(UNDERTOW_SCENE,{player:{...exit.below,y:0},mode:'foot'});
+      hud.showToast('The Undertow · radar no fix. Four ladders lead back to the street.',5);
+    } else {
+      const parked=undertowReturn?.vehicle;
+      swapScene('scene-district',{player:{...exit.surface,y:0},vanState:parked,mode:'foot'});
+      undertowReturn=null;
+      hud.showToast(`Street level · ${exit.label}`,3);
+    }
+    audio.door();
+    return true;
+  }
+
   function syncStreetLife() {
     sceneInfo?.setStreetLife?.({
       hour: cityHour,
@@ -2045,6 +2191,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildWildKingdom({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
       sceneInfo = buildStudio({ settings: engine.settings });
+    } else if (sceneId === UNDERTOW_SCENE) {
+      sceneInfo=buildUndertow({mobile:engine.settings.mobile||engine.profile==='mobile-low'});
     } else if (sceneId === 'scene-district') {
       // The street knows what is booked tonight: the district places a queue,
       // marquee and one practical at each booked venue's door.
@@ -2091,6 +2239,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
+    heatDistrictId=heatDistrict(sceneId,player,heatDistrictId);
+    if(sceneId==='scene-district')addUndertowEntrances(sceneInfo);
     dressRoadLinks(sceneId, sceneInfo);
     const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
     if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
@@ -2309,6 +2459,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    closePalmetto?.();
+    closePalmetto=null;
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -2360,6 +2512,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function enterVenue(venueId) {
     const venue = venueById(venueId);
     if (!venue || sceneInfo?.venue || mode !== 'foot' || hud.dialogueOpen) return;
+    if (venueId==='studio-808' && districtClosed('studio','808-avenue')) {
+      hud.showToast('Studio 808 is shut until district Heat drops below 3 stars.',3);
+      return;
+    }
     if (uptownClub(venueId) && !isVenueOpen(venue, cityHour)) return;
     outside = {
       sceneId: currentSceneId,
@@ -3869,6 +4025,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function offerHomeAnchor(near) {
+    if(districtClosed('safehouse')&&['unit','studio','first-night-close','family','breakfast'].includes(near.id)){
+      setPrompt('Safehouse unavailable at 5-star district Heat');
+      if(interactPressed)interactPressed=false;
+      return;
+    }
     const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
     setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
     if (!interactPressed) return;
@@ -3960,6 +4121,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (seat && playerIdentityStatus !== 'loading') {
+      if(seat.kind==='sleep'&&districtClosed('safehouse')){
+        setPrompt('Rest unavailable at 5-star district Heat');
+        if(interactPressed)interactPressed=false;
+        return;
+      }
       setPrompt(seat.kind === 'sleep' ? 'Press E to sleep in your bed' : `Press E to sit on the ${seat.label}`);
       if (interactPressed) {
         interactPressed = false;
@@ -4131,6 +4297,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
+    if (currentSceneId===UNDERTOW_SCENE)return undertowReturn||undefined;
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
     if(!currentMissionId&&sceneInfo.diningSpot&&outside?.mealReturn)return outside.mealReturn;
     // These venues preserve the outdoor checkpoint captured on entry: Continue
@@ -5691,6 +5858,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       act2Director.open();
       return true;
     }
+    if (app==='cypher'&&districtClosed('cypher')){hud.showToast('Cypher closed while district Heat is 3 stars or higher.',3);return false;}
     if (app === 'radio' || app === 'cypher') {
       const cityId = spot?.id || save?.world?.act2Radio?.station ||
         (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
@@ -5964,6 +6132,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function sceneLabel() {
+    if(currentSceneId===UNDERTOW_SCENE)return 'The Undertow';
     if (isDay4Mission(currentMissionId)) {
       const venue = venueById(day4Mission(currentMissionId)?.venueId);
       return venue ? venue.name : 'Midtown';
@@ -6017,6 +6186,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function drawMap() {
     if (!sceneInfo?.map) return;
+    const district=currentHeatDistrict();
+    hud.setDistrictHeat?.(HEAT_DISTRICTS[district],heatStars(districtHeat[district]));
+    if(currentSceneId===UNDERTOW_SCENE){ hud.drawMinimap({ map:sceneInfo.map,scene:'The Undertow',noFix:true });return; }
     // Placed assets are pins on the same map the mission uses, so a player finds
     // their own work by walking to it instead of being told the coordinates.
     const homeLeg = familyLastMile();
@@ -6032,6 +6204,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const placePins=(sceneInfo.streetballVenues||[]).filter(venue=>venue.kind==='court').map(court=>({
       x:court.x,z:court.z,label:court.label,kind:'court',color:'#e4adff',
     }));
+    if(currentSceneId==='scene-district')for(const exit of UNDERTOW_EXITS){
+      placePins.push({...exit.surface,label:`Undertow · ${exit.label}`,kind:'underground',color:'#a5e3c3'});
+    }
     if(Number.isFinite(sceneInfo.familyPlotOffsetZ) && sceneInfo.exitRoute?.to){
       placePins.push({x:0,z:sceneInfo.familyPlotOffsetZ,label:'Family House',kind:'home',color:'#7dd7ff'});
       placePins.push({x:sceneInfo.exitRoute.triggerX,z:sceneInfo.exitRoute.to.z,label:'I-77 Exit 65',kind:'exit',color:'#a2ead4'});
@@ -7058,6 +7233,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    if (canDrive && !currentMissionId) {
+      const cityRoad=['scene-neighborhood','scene-district'].includes(currentSceneId);
+      const severalNearby=cityRoad&&trafficBoxes.some(car=>Math.hypot((car.minX+car.maxX)/2-bounded.x,(car.minZ+car.maxZ)/2-bounded.z)<13);
+      if(impact>=4&&elapsed-collisionHeatAt>=2){collisionHeatAt=elapsed;districtIncident('collision');}
+      if(severalNearby && (bounded.speed>18 || (bounded.speed>10&&handbrake&&Math.abs(driveInput.steer)>.55))){
+        recklessSeconds+=delta;
+        if(recklessSeconds>=2){recklessSeconds=0;districtIncident('reckless');}
+      } else recklessSeconds=0;
+    }
     vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
     vanMesh.position.set(vanState.x, 0, vanState.z);
@@ -8648,6 +8832,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel || cultureOpen()) return false;
     const spot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === currentSceneId && distance(player, spot) <= spot.radius);
     if (!spot) return false;
+    if(districtClosed('cypher')){setPrompt(`${spot.label} closed · district Heat 3+`);if(interactPressed)interactPressed=false;return true;}
     setPrompt(`Press E · ${spot.label}`);
     if (interactPressed) showCulture('cypher', spot);
     return true;
@@ -8706,6 +8891,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'foot' && !step && !nearestNpc(3.4)) {
       const desk = studioBookingDesk();
       if (desk && distance(player, desk) <= desk.radius) {
+        if(districtClosed('studio','808-avenue')){setPrompt('Studio booking desk closed · district Heat 3+');if(interactPressed)interactPressed=false;return;}
         // The studio's desk is on the pavement: reaching it is reaching the
         // room for Imani's brief, and booking the session is the next step.
         noteSecondSingle('enter-studio');
@@ -8734,6 +8920,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // An accepted Digital Mindset invite takes the normal Studio 808 door,
     // ahead of the optional public job prompt, without opening other venues.
     const inviteDoor = currentSceneId === 'scene-district' && !currentMissionId ? nearestVenueDoor() : null;
+    if (inviteDoor?.id==='studio-808'&&districtClosed('studio','808-avenue')){
+      setPrompt('Studio 808 closed · district Heat 3+');if(interactPressed)interactPressed=false;return;
+    }
     if (inviteDoor && studioInviteDoorActive(save, {
       venueId: inviteDoor.id, onFoot: mode === 'foot', inMission: Boolean(currentMissionId),
     })) {
@@ -9313,7 +9502,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.paused||hud.phoneOpen||cinematicPlayer?.active||!liveDialogue.npc.mesh.visible||
         distance(player,liveDialogue.npc.mesh.position)>4.4)endLiveDialogue();
     }
-    const blocked = cultureOpen() || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = cultureOpen() || closePalmetto || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const buildUnit=blocked?null:decorateHomeUnit(true);
     hud.setDecorateHouse?.(!!buildUnit);
     hud.setSpectrumOnline?.(activeSpectrumConnection(buildUnit));
@@ -9369,6 +9558,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if (glow && !reducedMotion) glow.beam.material.opacity = 0.04 + Math.abs(Math.sin(engineElapsed * 1.6)) * 0.05;
       });
     }
+    if(!hud.paused&&!hud.state.completeOpen&&!completed)livingAmbience.update(delta,{sceneId:currentSceneId,scene:sceneInfo,
+      position:mode==='vehicle'?vanState:player,hour:cityHour,heading:engine.camera.rotation.y});
     // Presentation-only life: shop glow, sign electricity and road steam.
     sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
     const lowItemMotion=reduceItemMotion();
@@ -9380,6 +9571,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      if(!hud.paused&&!hud.state.completeOpen&&!completed)updateLivingScenery(delta,engineElapsed,true);
       hud.consumeTouchAction?.();
       padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
@@ -9390,6 +9582,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
 
     elapsed += delta;
+    tickDistrictHeat(delta);
+    if(currentSceneId===UNDERTOW_SCENE){
+      dripSeconds+=delta;
+      if(dripSeconds>3.6){dripSeconds=0;audio.cue?.('undertow-drip',{pan:Math.sin(elapsed*.37)*.6,gain:.7});}
+    } else dripSeconds=0;
     // One in-game hour every 24 seconds, so schedules visibly change.
     const previousHour = cityHour;
     if (!currentMissionId && Number.isFinite(delta) && delta > 0) {
@@ -9468,34 +9665,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateVehicleDoors(vanMesh, delta);
     updateTransportRide(delta);
     updateTransportPassenger(delta);
-    // Scenes may animate their own scenery (neighbourhood traffic, wildlife
-    // turning to look). It is presentation only; no gameplay state lives here.
-    sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null });
-    if (sceneInfo?.localTraffic) {
-      const { halfWidth, halfLength, radius } = currentVehicleConfig().collision;
-      const bodyRadius = halfWidth ?? radius;
-      sceneInfo.localTraffic.update(delta, {
-        // The truck footprint is three discs, so the bumper reaches one
-        // radius beyond the nose/rear probe used by resolveVehicleFootprint.
-        vehicle: vanMesh ? { ...vanState, halfWidth: bodyRadius, halfLength: (halfLength ?? 1.3) + bodyRadius } : null,
-        player: mode === 'foot' ? player : null,
-        night: cityHour>=19.25||cityHour<6.75,
-        horn: chesterHornPending,
-        onHorn: ({x,z})=>{
-          const focus=mode==='vehicle'?vanState:player;
-          const range=Math.hypot(focus.x-x,focus.z-z);
-          if(range<24) audio.cue?.('horn',{pan:Math.max(-1,Math.min(1,(x-focus.x)/16)),gain:Math.max(.08,.33-range*.011)});
-        },
-      });
-    }
-    chesterHornPending=false;
-    sceneInfo?.sidewalkLife?.update(delta);
-    sceneInfo?.streetballCourtLife?.update(delta,mode==='vehicle'?vanState:player);
-    sceneInfo?.chesterSocial?.update(delta,{focus:mode==='vehicle'?vanState:player,
-      viewer:mode==='foot'?player:null,hour:cityHour});
+    updateLivingScenery(delta,engineElapsed);
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = cultureObjectives() || streetballObjectives();
+    const atAttraction = undertowObjectives() || palmettoObjectives() || cultureObjectives() || streetballObjectives();
+    if(currentSceneId!==movementScene)return;
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -10175,6 +10349,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         error: playerIdentityError,
       };
     },
+    onPublicFight() { return districtIncident('public-fight'); },
     setVehiclePaint(paint) {
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
       vanMesh.userData.paint.color.set(paint);

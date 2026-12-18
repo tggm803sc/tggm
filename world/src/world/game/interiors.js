@@ -1,3 +1,4 @@
+import { mountStreetWindow } from './living-roadsides.js';
 /**
  * TGG World — interior scenes for the four enterable Midtown venues.
  *
@@ -95,7 +96,25 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   const DOOR_HALF = 1.6;
   const jambWidth = HALF_W - DOOR_HALF;
   solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [-DOOR_HALF - jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-left');
-  solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [DOOR_HALF + jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-right');
+  const exteriorView = (venue.id === 'studio-808' || venue.kind === 'diner')
+    ? mountStreetWindow(root, {wallZ:HALF_D,firstX:3,lastX:10,mobile:settings?.mobile === true}) : null;
+  if (!exteriorView) {
+    solid(root, colliders, jambWidth, HEIGHT, 0.6, wallMat, [DOOR_HALF + jambWidth / 2, HEIGHT / 2, HALF_D], 'wall-south-right');
+  } else {
+    // A physical 7m glazing aperture in the street-facing wall, with the
+    // original walking collision intact: it is a window, never an exit.
+    for (const [left,right] of [[DOOR_HALF,3],[10,HALF_W]]) {
+      panel(root,right-left,HEIGHT,.6,wallMat,[(left+right)/2,HEIGHT/2,HALF_D]);
+    }
+    panel(root,7,.76,.6,wallMat,[6.5,.38,HALF_D]);
+    panel(root,7,HEIGHT-3.4,.6,wallMat,[6.5,(HEIGHT+3.4)/2,HALF_D]);
+    const frame=material('#33414b',{roughness:.68,metalness:.14});
+    for(const x of [3,5.33,7.66,10])panel(root,.095,2.74,.27,frame,[x,2.08,HALF_D-.33]);
+    for(const y of [.76,2.14,3.4])panel(root,7,.085,.29,frame,[6.5,y,HALF_D-.33]);
+    const glazing=panel(root,6.98,2.61,.06,material('#a7d1e8',{transparent:true,opacity:.13,roughness:.20,depthWrite:false}),[6.5,2.08,HALF_D-.22]);
+    glazing.name='venue-window-street-glazing';
+    colliders.push({minX:DOOR_HALF,maxX:HALF_W,minZ:HALF_D-.30,maxZ:HALF_D+.30,tag:'wall-south-right'});
+  }
   panel(root, WIDTH, HEIGHT - 3.4, 0.6, wallMat, [0, 3.4 + (HEIGHT - 3.4) / 2, HALF_D]);
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [-HALF_W, HEIGHT / 2, 0], 'wall-west');
   solid(root, colliders, 0.6, HEIGHT, DEPTH, wallMat, [HALF_W, HEIGHT / 2, 0], 'wall-east');
@@ -705,6 +724,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   return {
     root,
     nextgenDressing,
+    ...(exteriorView ? { exteriorView, update:exteriorView.update } : {}),
     nextgenReflectors:nextgenDressing?.getReflectors,
     colliders,
     cameraBlockers,
