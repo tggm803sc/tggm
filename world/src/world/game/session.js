@@ -1,3 +1,4 @@
+import { i277Unlocked } from '../data/i277-connector.js';
 import { i77TouchLaneSteer } from './i77-touch-lane-assist.js';
 import { EXIT65_LANES } from './exit65-interchange.js';
 import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, CHESTER_BUS_STOPS, chesterBusBody, makeChesterBusService } from './chester-bus-service.js';
@@ -6083,10 +6084,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return leg?.id ? leg : null;
   }
 
+  function availableRoadLinks() {
+    return roadLinksFor(currentSceneId).filter(link=>!link.feature||i277Unlocked(save));
+  }
+
   function currentRoadExit() {
     const regional = navTarget?.id?.startsWith('road:') ? null : activeRegionalExit();
     if (regional) return regional;
-    return selectRoadExit(roadLinksFor(currentSceneId), {
+    return selectRoadExit(availableRoadLinks(), {
       targetId: navTarget?.id, destination: journey?.destination?.id, heading: vanState.heading,
     });
   }
@@ -6101,7 +6106,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const result=buildSceneNavigation({ sceneId: currentSceneId, sceneInfo:navInfo, save, player, van,
       objective, districtPoints, districtBounds: DISTRICT_BOUNDS,
       vehicleName: currentVehicleConfig().shortName || 'Your vehicle',
-      roadLinks: currentMissionId ? [] : roadLinksFor(currentSceneId).map(roadLinkPoint),
+      roadLinks: currentMissionId ? [] : availableRoadLinks().map(roadLinkPoint),
       driving: mode === 'vehicle' });
     if(!currentMissionId&&!pendingWorldMission){
       for(const spot of sceneCypherSpots())result.points.push({...spot,id:'cypher:'+(spot.markerId||spot.id),kind:'location'});
@@ -13288,12 +13293,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     // Local city links complement the existing inter-city guidance gates.
-    if (['scene-apartments', 'scene-district', 'scene-airport'].includes(currentSceneId)) {
+    if (['scene-apartments', 'scene-district', 'scene-airport', 'scene-corridor'].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
         missionId: currentMissionId,
+        allowFeature: feature=>feature==='i277'&&i277Unlocked(save),
       });
       if (link) { transferRoadLink(link); return; }
+      const lockedConnector = !i277Unlocked(save) && mode==='vehicle' && !currentMissionId &&
+        roadLinksFor(currentSceneId).some(row=>row.feature==='i277'&&distance(row,vanState)<row.radius);
+      if(lockedConnector) setPrompt('Uptown connector · opens after your first night at 721 East');
     }
     if (sceneInfo?.wild) {
       wildTickAccumulator += delta;
