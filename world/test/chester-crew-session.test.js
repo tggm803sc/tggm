@@ -177,7 +177,8 @@ test('fresh Xbox X opens the courthouse duel and the full native three-round win
   const {dom,session,step,prompts,engine}=h;
   const proto=Object.getPrototypeOf(dom.document.body);
   let now=1000,id=0,pressedX=false;
-  const nativePads=Object.getOwnPropertyDescriptor(navigator,'getGamepads');
+  const fixtureNavigator=globalThis.navigator;
+  const nativePads=Object.getOwnPropertyDescriptor(fixtureNavigator,'getGamepads');
   const scheduled=new Map();
   const saved=Object.fromEntries(['requestAnimationFrame','cancelAnimationFrame'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   const performanceNow=Object.getOwnPropertyDescriptor(performance,'now');
@@ -206,7 +207,7 @@ test('fresh Xbox X opens the courthouse duel and the full native three-round win
     globalThis.cancelAnimationFrame=handle=>scheduled.delete(handle);
     session.start('free-roam');
     const {x,z}=CHESTER_COURTHOUSE_CYPHER;
-    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{
+    Object.defineProperty(fixtureNavigator,'getGamepads',{configurable:true,value:()=>[{
       connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({
         pressed:i===PAD.X&&pressedX,value:i===PAD.X&&pressedX?1:0,
       })),
@@ -252,10 +253,12 @@ test('fresh Xbox X opens the courthouse duel and the full native three-round win
     frame(now+50_000);
     assert.equal(h.read().profile.cash,cash+job.pay);
   }finally{
-    h.close();
-    restore(navigator,{getGamepads:nativePads});
-    restore(proto,elementMethods);
-    restore(performance,{now:performanceNow});
-    restore(globalThis,saved);
+    try{h.close();}
+    finally{
+      restore(fixtureNavigator,{getGamepads:nativePads});
+      restore(proto,elementMethods);
+      restore(performance,{now:performanceNow});
+      restore(globalThis,saved);
+    }
   }
 });

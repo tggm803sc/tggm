@@ -13,9 +13,9 @@ import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
 import '../ui/driving-corner-hud.css';
 import '../ui/needs-hud.css';
-import { readNeeds, needMood } from '../life/needs.js';
+import { createNeedsHud, showWorldTouchHud } from '../ui/console-hud.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
-import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
+import { hudIsFreeRoam, promptInputPresentation, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
@@ -66,6 +66,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     sceneInfo: null,
   };
 
+  let touchRequested = touch;
+  const finePointer = window.matchMedia?.('(pointer: fine)');
+  const wideViewport = window.matchMedia?.('(min-width: 900px)');
+  const displayQueries = [finePointer, wideViewport];
+  const touchAllowed = () => showWorldTouchHud({
+    requested: touchRequested,
+    finePointer: finePointer?.matches,
+    wideViewport: wideViewport?.matches ?? window.innerWidth >= 900,
+    television: document.body?.dataset.worldDisplay === 'tv',
+    controller: document.body?.classList.contains('w-controller'),
+  });
+  touch = touchAllowed();
   const hud = h('div', { class: touch ? 'w-hud w-hud--touch' : 'w-hud' });
 
   // Left: mission objectives.
@@ -92,29 +104,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-stat' }, h('span', { text: 'REP' }), statRep),
   );
 
-  const needHeading=h('strong',{class:'w-needs-mood',text:'Steady'});
-  const needsList=h('div',{class:'w-needs-list'});
-  const needsHud=h('div',{class:'w-needs',role:'group','aria-label':'Needs and mood',hidden:true},
-    h('div',{class:'w-needs-heading'},h('span',{text:'Needs'}),needHeading),needsList);
-  const visibleNeeds=['hunger','energy','hygiene','social','inspiration'].map(id=>{
-    const label=id[0].toUpperCase()+id.slice(1);
-    const meter=h('meter',{min:0,max:100,value:0,'aria-label':label});
-    const value=h('span',{class:'w-needs-value'});
-    needsList.append(h('div',{class:'w-needs-row'},
-      h('span',{class:'w-needs-label',text:label,title:label}),meter,value));
-    return {id,meter,value};
-  });
-  let needsKey='';
-  function showNeeds(save){
-    needsHud.hidden=!save;
-    if(!save)return;
-    const data=readNeeds(save),mood=needMood(data);
-    const vals=visibleNeeds.map(item=>Math.round(data[item.id]));
-    const next=mood+':'+vals.join('/');
-    if(needsKey===next)return;
-    needsKey=next;needHeading.textContent=mood;
-    visibleNeeds.forEach(({meter,value},index)=>{meter.value=vals[index];value.textContent=String(vals[index]);});
-  }
+  const needs = createNeedsHud();
+  const careerRail = h('div', { class: 'w-career-hud-rail' }, stats, needs.element);
 
   // Bottom-left: minimap.
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
@@ -139,11 +130,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     }
     if(driveTelemetry.hidden) driveTelemetry.hidden=false;
     const {mph,fuelPct,reverse,boostSeconds,boostActive}=radarDrivingData(payload.speed,payload.fuel,payload.street);
-    const key=[mph,fuelPct,reverse,boostSeconds,boostActive].join('/');
+    const gear=payload.pro?.gear;
+    const key=[mph,fuelPct,reverse,boostSeconds,boostActive,gear].join('/');
     if(key===drivingDataKey)return;
     drivingDataKey=key;
     driveSpeed.textContent=String(mph);
-    driveGear.textContent=reverse?'R':mph===0?'N':'D';
+    driveGear.textContent=reverse?'R':mph===0?'N':gear?String(gear):'D';
     driveFuel.textContent=fuelPct===null?'Fuel —':`Fuel ${fuelPct}%`;
     driveNitrous.hidden=boostSeconds===null;
     driveNitrousTime.textContent=boostSeconds===null?'':`N₂O ${boostSeconds.toFixed(1)}s`;
@@ -248,6 +240,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     title: 'Hold to accelerate',
     'aria-label': 'Hold to accelerate',
   });
+  const proBoostBtn = h('button', { class:'w-touch-btn w-pro-boost hidden', type:'button',
+    text:'N₂O', title:'Hold to boost, tap while parked to purge', 'aria-label':'Nitrous boost or purge' });
   const cameraBtn = h('button', {
     class: 'w-touch-btn camera hidden',
     type: 'button',
@@ -258,9 +252,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   });
   const touchLayer = h(
     'div',
-    { class: 'w-touch-controls' },
+    { class: 'w-touch-controls', hidden: !touch },
     h('div', { class: 'w-touch-left' }, stick),
-    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
+    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, proBoostBtn),
   );
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
@@ -282,7 +276,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if(adrenalineLine.textContent!==notice)adrenalineLine.textContent=notice;
     if(adrenaline.dataset.heat!==String(heat))adrenaline.dataset.heat=String(heat);
   }
-  const footNodes = [objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge];
+  const footNodes = [objectives, careerRail, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge];
   let cornerDriving = false;
   function setCornerDriving(active) {
     if (active === cornerDriving) return;
@@ -302,7 +296,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     }
   }
   hud.append(...footNodes, roadCorners);
-  if (touch) hud.appendChild(touchLayer);
+  hud.appendChild(touchLayer);
   root.appendChild(hud);
 
   // Overlays live outside the HUD layer so pointer events stay simple.
@@ -705,7 +699,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     missionTimer.classList.toggle('over', par > 0 && seconds > par);
   }
 
-  function setPrompt(text, progress = null) {
+  function setPrompt(text, progress = null, controller = null) {
     if (!text) {
       prompt.classList.add('hidden');
       promptFill.style.width = '0%';
@@ -718,14 +712,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
-      const kind = promptKind(text, progress);
-      promptLabel.textContent = text;
+    const { kind, label, hint } = promptInputPresentation(text, progress, { controller, touch });
+    if (promptLabel.textContent !== label || prompt.dataset.kind !== kind) {
+      promptLabel.textContent = label;
       prompt.dataset.kind = kind;
-      prompt.setAttribute('aria-label', text);
+      prompt.setAttribute('aria-label', label);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
-      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
     }
+    if (promptHint.textContent !== hint) promptHint.textContent = hint;
+    if (promptHint.hidden !== !hint) promptHint.hidden = !hint;
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
@@ -1375,6 +1370,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   gasBtn.addEventListener('pointercancel', releaseGas);
   gasBtn.addEventListener('pointerleave', releaseGas);
 
+  proBoostBtn.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    proBoostBtn.setPointerCapture(event.pointerId);
+    state.touch.proBoost=true;
+    proBoostBtn.classList.add('active');
+  });
+  const releaseProBoost = () => {
+    state.touch.proBoost=false;
+    proBoostBtn.classList.remove('active');
+  };
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])
+    proBoostBtn.addEventListener(event,releaseProBoost);
+
   let touchActionPending = false;
   interactBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
@@ -1401,6 +1409,36 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   };
   brakeBtn.addEventListener('pointerup', releaseBrake);
   brakeBtn.addEventListener('pointercancel', releaseBrake);
+
+  function syncWorldTouchHud() {
+    const visible = touchAllowed();
+    if (visible === touch) return;
+    touch = visible;
+    hud.classList.toggle('w-hud--touch', visible);
+    touchLayer.hidden = !visible;
+    if (!document.body?.classList.contains('w-controller')) {
+      promptHint.textContent = prompt.dataset.kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    }
+    if (!visible) {
+      // Swapping to a pad while ACT or a pedal is held must not leave a
+      // stuck action/axis after the pointer targets disappear.
+      if (stickPointer != null && stick.hasPointerCapture?.(stickPointer)) {
+        stick.releasePointerCapture(stickPointer);
+      }
+      releaseGas();
+      endStick({ pointerId: stickPointer });
+      releaseInteract();
+      releaseBrake();
+      touchActionPending = false;
+    }
+  }
+  const touchPolicyObserver = typeof MutationObserver === 'function' && document.body
+    ? new MutationObserver(syncWorldTouchHud) : null;
+  touchPolicyObserver?.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-world-display'] });
+  for (const query of displayQueries) {
+    if (query?.addEventListener) query.addEventListener('change', syncWorldTouchHud);
+    else query?.addListener?.(syncWorldTouchHud);
+  }
 
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
@@ -1451,6 +1489,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     updateDrivingData,
     setRoadRadio,
     setAdrenalineReadout,
+    setChesterFootLayout(active) {
+      hud.classList.toggle('w-hud--chester-foot', Boolean(active));
+    },
     togglePhone,
     setPhoneData,
     setPaused,
@@ -1477,7 +1518,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setSave(save) {
       state.save = save;
       setStats(save ? saveSummary(save) : null);
-      showNeeds(save);
+      needs.update(save);
     },
     setMissions(missions) {
       state.missions = missions;
@@ -1494,8 +1535,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     get phoneSection() {
       return state.phoneSection;
     },
+    setProNitrous(active) {
+      proBoostBtn.classList.toggle('hidden', !active);
+      if(!active && state.touch.proBoost) releaseProBoost();
+    },
     setTouchVisible(visible) {
-      touchLayer.classList.toggle('hidden', !visible);
+      touchRequested = visible;
+      syncWorldTouchHud();
     },
     setPortraitHorizon(instruments) {
       const active = !!instruments?.horizon;
@@ -1524,6 +1570,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       cameraBtn.setAttribute('aria-label', `${label} camera · change`);
     },
     destroy() {
+      touchPolicyObserver?.disconnect();
+      for (const query of displayQueries) {
+        if (query?.removeEventListener) query.removeEventListener('change', syncWorldTouchHud);
+        else query?.removeListener?.(syncWorldTouchHud);
+      }
       fullscreenButton.destroy?.();
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', onFullscreenChange);

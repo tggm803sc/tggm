@@ -1,9 +1,9 @@
 /**
  * Controller support for every surface, not only the walking controls.
  *
- * The session already reads the left stick and A for movement and interaction.
+ * The session reads the left stick and A/X for gameplay, plus B/Y to leave a car.
  * This layer owns everything a console player expects around that: Start for
- * pause, B for back, Y for photo mode, Back for the map, and a focus cursor for
+ * pause, B for menu back, Y for photo mode on foot, Back for the map, and a focus cursor for
  * menus, the phone, settings, the map, cinematics and photo mode.
  *
  * It never invents a game action: a menu press is a click on the focused
@@ -24,6 +24,48 @@ export function connectedGamepad(nav = typeof navigator !== 'undefined' ? naviga
   catch { return null; }
 }
 
+// The DOM menu loop and simulation loop poll independently. When a menu
+// closes on a pad edge, record it before dispatching the click/Escape so that
+// the same held press cannot fall through on a slower rendered frame.
+const menuButtons = new Map();
+const worldX = new Map();
+const ownedGamepadDialog='dialog.s4-chester-live[open], dialog.w-night-meet[open]';
+
+function worldXState(pad) {
+  let state=worldX.get(pad.index);
+  if (!state) worldX.set(pad.index,state={ sampled:false, pending:false });
+  return state;
+}
+
+// The World simulation and menu input loop can run at different rates. Preserve
+// one tap seen by the faster loop even if it is released before the game tick;
+// if the game tick sees it first, the menu loop never queues a second ACT.
+export function sampleWorldX(pad, { accept = false, consumed = false } = {}) {
+  if (!pad) return false;
+  const state=worldXState(pad);
+  const down=Boolean(pad.buttons?.[PAD.X]?.pressed);
+  const edge=down&&!state.sampled;
+  state.sampled=down;
+  const accepted=accept&&!consumed&&(edge||state.pending);
+  state.pending=false;
+  return accepted;
+}
+
+function consumeMenuButton(pad, button) {
+  let consumed = menuButtons.get(pad.index);
+  if (!consumed) menuButtons.set(pad.index, consumed = new Set());
+  consumed.add(button);
+}
+
+export function menuGamepadButtonHeld(pad, button) {
+  if (!pad) return false;
+  const consumed = menuButtons.get(pad.index);
+  if (!consumed?.has(button)) return false;
+  if (pad.buttons?.[button]?.pressed) return true;
+  consumed.delete(button);
+  return false;
+}
+
 export function gameplayPad(pad, deadzone = 0.16) {
   const axis = index => {
     const value = Number(pad?.axes?.[index]) || 0;
@@ -33,6 +75,9 @@ export function gameplayPad(pad, deadzone = 0.16) {
   return { x: axis(0), y: -axis(1), lookX: axis(2), lookY: axis(3),
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
     interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
+    act: Boolean(pad?.buttons?.[PAD.A]?.pressed || pad?.buttons?.[PAD.X]?.pressed),
+    leaveVehicle: Boolean(pad?.buttons?.[PAD.B]?.pressed || pad?.buttons?.[PAD.Y]?.pressed),
+    vehicleCamera: Boolean(pad?.buttons?.[PAD.RS]?.pressed),
     sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
     handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
 }
@@ -70,7 +115,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, '+SCOPED_MODAL),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, '+SCOPED_MODAL+', '+ownedGamepadDialog),
   );
 }
 
@@ -123,6 +168,7 @@ export function installController({
   let lastDirection = null;
   let lastScopedModal = null;
   const edges = { a: 0, b: 0, start: 0 };
+  let previousOwnedDialog = false;
 
   const pressed = (pad, index) => Boolean(pad?.buttons?.[index]?.pressed);
 
@@ -180,6 +226,9 @@ export function installController({
     if (!current) {
       if (connected) {
         connected = false;
+        menuButtons.clear();
+        worldX.clear();
+        previousOwnedDialog=false;
         previous = {};
         lastDirection = null;
         doc.body?.classList?.remove?.('w-controller');
@@ -194,6 +243,18 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    [PAD.A, PAD.B, PAD.X, PAD.Y].forEach(index => menuGamepadButtonHeld(current, index));
+    const ownsGamepad=Boolean(doc.querySelector(ownedGamepadDialog));
+    if(ownsGamepad||previousOwnedDialog){
+      const owned=worldXState(current);
+      owned.sampled=pressed(current,PAD.X);
+      owned.pending=false;
+      for(const index of [PAD.A,PAD.B,PAD.X,PAD.Y])if(pressed(current,index))consumeMenuButton(current,index);
+      previous=Object.fromEntries(Array.from(current.buttons,(button,index)=>[index,button.pressed]));
+      previousOwnedDialog=ownsGamepad;
+      lastDirection=null;
+      return;
+    }
     const scopedModal = doc.querySelector(SCOPED_MODAL);
     // Never let the world A press that opens a panel carry into a choice.
     const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
@@ -210,7 +271,10 @@ export function installController({
       rumble(current, 0.2);
       onMap();
     }
-    if (edge(PAD.Y) && onPhoto) {
+    // This camera button reflects the session vehicle state even on TV when
+    // the entire touch layout is visually hidden. Driving Y belongs to exit.
+    const inVehicle = Boolean(doc.querySelector('.w-hud--road-corners, .w-touch-btn.camera:not(.hidden)'));
+    if (!inVehicle && edge(PAD.Y) && onPhoto) {
       rumble(current, 0.3);
       onPhoto();
     }
@@ -225,22 +289,30 @@ export function installController({
       }
       lastDirection = direction;
       if (edge(PAD.A) && !enteringScopedModal) {
+        consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
         activate();
       }
       if (edge(PAD.B)) {
+        consumeMenuButton(current, PAD.B);
         edges.b += 1;
         rumble(current, 0.2);
         fireEscape();
       }
-      // X opens the physical courthouse marker. The press that opened it
-      // must not also submit a menu choice if the UI poll lands that frame.
-      if (edge(PAD.X) && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
-    } else if (!menuOpen && onInteract && edge(PAD.X) && !doc.querySelector('.w-hud--road-corners')) {
-      // A live driver owns X horns and street challenges in the vehicle tick,
-      // not the menu adapter's old tap (which would also try to exit the seat).
-      onInteract();
+      if (edge(PAD.X)) {
+        consumeMenuButton(current, PAD.X);
+        // A courthouse entry tap must not submit an opening choice.
+        if(scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
+      }
+    } else if (edge(PAD.X)) {
+      if (!doc.querySelector('.w-hud')) onInteract?.({source:'gamepad-x'});
+      else if (!inVehicle) {
+        const x=worldXState(current);
+        if(!x.sampled)x.pending=true;
+      }
+      // Do not send a second ACT from this loop. The live game session owns
+      // the pending X action; a seated X is owned by its horn/race logic.
     }
 
     previous = {};
@@ -253,6 +325,8 @@ export function installController({
   return {
     destroy() {
       win.cancelAnimationFrame(raf);
+      menuButtons.clear();
+      worldX.clear();
       doc.body?.classList?.remove?.('w-pad-ready', 'w-controller');
     },
     get connected() {

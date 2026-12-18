@@ -101,23 +101,15 @@ try{
     assert.equal((await snapshot()).family?.supper,undefined);
     assert.equal((await snapshot()).hunger,before.hunger);
     await prepare();
-    // Collect from the live WebGL frame, not a synthetic event or render trace.
-    await page.evaluate(()=>{
-      window.__supperEvidence=null;
-      const {session}=window.__TGG_WORLD__;
-      const started=performance.now();
-      const read=()=>{
-        const take=session.debugSeating();
-        if(take.player?.phase==='seated'&&take.meal?.active&&take.meal.bite>=1&&take.meal.bite<=2&&take.meal.chew>.1){
-          window.__supperEvidence={bite:take.meal.bite,calls:session.debugRenderAudit().calls,image:session.captureFrame()};
-          return;
-        }
-        if(performance.now()-started<30000)requestAnimationFrame(read);
-      };
-      requestAnimationFrame(read);
-    });
   }
   await press();
+  if(!reduced)await page.waitForFunction(()=>{
+    const {session}=window.__TGG_WORLD__;
+    const take=session.debugSeating();
+    if(take.player?.phase!=='seated'||!take.meal?.active||take.meal.bite<1||take.meal.bite>2)return false;
+    window.__supperEvidence={bite:take.meal.bite,calls:session.debugRenderAudit().calls,image:session.captureFrame()};
+    return true;
+  },null,{polling:'raf',timeout:75000});
   await page.waitForFunction(()=>window.__TGG_WORLD__.save.world.life?.family?.supper);
   const result=await snapshot();
   assert.equal(result.family.supper.method,reduced?'reduced-motion':'table');

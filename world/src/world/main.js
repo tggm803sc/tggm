@@ -7,6 +7,8 @@ import { doActivity } from './life/city-activities.js';
 import { commitChesterCareerStep } from './chester-career-route.js';
 import './game/chester-career-route.css';
 import { commitChesterRefuel } from './life/chester-fuel-bay.js';
+import './game/crew-meet-panel.css';
+import { settleCrewMeetRace } from './crew-night-meets.js';
 import { chooseLifetimeAspiration, refreshMastery } from './life/mastery.js';
 import { applyProceduralStory, settleProceduralStory } from './procedural-stories.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
@@ -97,6 +99,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
+import { applyProFitment } from './pro-tuning.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
@@ -300,7 +303,7 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false, positionOverride, clockOverride } = {}) {
+function persistSave({ force = false, positionOverride, storageOverride, clockOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
   const worldBeforeMastery=RUNTIME.save.world;
   const mastery=refreshMastery(RUNTIME.save);
@@ -317,7 +320,7 @@ function persistSave({ force = false, positionOverride, clockOverride } = {}) {
     const position = positionOverride === undefined ? RUNTIME.session.worldPosition?.() : positionOverride;
     if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
-  const result = writeSave(RUNTIME.save, undefined, { force });
+  const result = writeSave(RUNTIME.save, storageOverride, { force });
   if (result.ok) {
     // Adopt the slot's revision in place so this tab's next write is not stale
     // and the save object every open panel holds stays current.
@@ -1984,6 +1987,38 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
+      onCrewMeetSettle: (run) => {
+        const previous=RUNTIME.save;
+        const result=settleCrewMeetRace(previous,run);
+        if(!result.ok||result.save===previous)return result;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if(!storageOverride)return {ok:false,reason:'No durable save available.'};
+          RUNTIME.save=result.save;
+          const receipt=persistSave({storageOverride});
+          if(receipt.ok){
+            hud.setSave(RUNTIME.save);hud.refreshPhone();
+            return {...result,save:RUNTIME.save};
+          }
+        } catch {}
+        RUNTIME.save=previous;
+        return {ok:false,reason:'Could not save the race result. No payout changed.'};
+      },
+      onGarageValet: (next, position) => {
+        // Commit the ledger and spawn checkpoint together in browser storage
+        // before altering the local vehicle mesh. Never use volatile fallback.
+        const prior=RUNTIME.save;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if (!storageOverride) return null;
+          RUNTIME.save=next;
+          if (persistSave({positionOverride:position,storageOverride}).ok) return RUNTIME.save;
+        } catch {
+          // The localStorage accessor itself can throw in restricted browsers.
+        }
+        RUNTIME.save=prior;
+        return null;
+      },
       onSideHustle: (request, context) => {
         const previous=RUNTIME.save;
         const result=transactSideHustle(previous,request,context);
@@ -1996,6 +2031,23 @@ function startGame(missionId, options = {}) {
           return {ok:false,reason:written?.message || 'The contract was not saved or paid.'};
         }
         return {...result,save:RUNTIME.save};
+      },
+      onProFitment: ({id,fitment}) => {
+        const prior=RUNTIME.save;
+        const result=applyProFitment(prior,id,fitment);
+        if(!result.ok) return result;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if(storageOverride){
+            RUNTIME.save=result.save;
+            const written=persistSave({storageOverride});
+            if(written.ok)return {...result,save:RUNTIME.save};
+            RUNTIME.save=prior;
+            return {ok:false,reason:written.message || 'Fitment could not be saved. Nothing was changed.'};
+          }
+        }catch{}
+        RUNTIME.save=prior;
+        return {ok:false,reason:'Fitment could not be saved. Nothing was changed.'};
       },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;

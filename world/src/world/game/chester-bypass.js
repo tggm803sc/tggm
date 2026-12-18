@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { box, material, readableSignMaterial, mergeGroupByMaterial } from './meshes.js';
 import { sc9PointAt, SC9_WIDTH } from '../life/chester-sc9-route.js';
+import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { DINER_DRIVE_THRU } from '../life/roadside-food.js';
 import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-fleet.js';
 import { chesterSignalPhase } from './chester-traffic.js';
@@ -110,17 +111,21 @@ export function buildChesterBypass(roadMat,{mobile=false}={}) {
   const root=new THREE.Group(), stage=new THREE.Group();
   root.name='chester-ja-cochran-bypass';
   const grounds=[],colliders=[],roads=[],buildings=[],landmarks=[];
-  const sidewalk=material('#a49c89',{roughness:.94});
+  const sidewalk=material('#b8aa94',{map:chesterFinish('concrete'),roughness:.94});
   const paint=new THREE.MeshBasicMaterial({color:'#dcb557'});
   const white=new THREE.MeshBasicMaterial({color:'#e1dbcf'});
-  const brick=material('#896459',{roughness:.86});
+  const brick=material('#a46651',{map:chesterFinish('brick'),roughness:.86});
+  const masonry=material('#b2a089',{map:chesterFinish('brick'),roughness:.92});
+  const siding=material('#ded3b9',{map:chesterFinish('clapboard'),roughness:.92});
   const trim=material('#384b46',{roughness:.77});
   const glass=material('#586c5e',{roughness:.27,metalness:.09});
   const yellow=material('#bc8037',{roughness:.64});
   const dark=material('#314038',{roughness:.7});
   const pane=new THREE.MeshBasicMaterial({color:'#f2d89c'});
   function piece(name,w,h,d,m,x,y,z){
-    const mesh=box(w,h,d,m,[x,y,z]);mesh.name=name;stage.add(mesh);return mesh;
+    const mesh=box(w,h,d,m,[x,y,z]);
+    if(m.map)projectChesterUV(mesh.geometry,m===sidewalk?2.4:1.8);
+    mesh.name=name;stage.add(mesh);return mesh;
   }
   function solid(name,w,h,d,m,x,y,z){
     piece(name,w,h,d,m,x,y,z);
@@ -182,8 +187,10 @@ export function buildChesterBypass(roadMat,{mobile=false}={}) {
     const w=15,d=6; const front=z+4.5;
     // Keep the rear through-clearance without moving the storefront/threshold.
     const buildingZ=front-d/2;
-    solid(id+'-building',w,3.7,d,brick,x,1.85,buildingZ);
+    solid(id+'-building',w,3.7,d,id.includes('barber')?masonry:id.includes('diner')?siding:brick,x,1.85,buildingZ);
     piece(id+'-parapet',w+.25,.29,d+.24,dark,x,3.82,buildingZ);
+    piece(id+'-cornice',w+.31,.10,d+.34,masonry,x,3.56,buildingZ);
+    for(const post of [-w/2+.16,w/2-.16])piece(id+'-pilaster',.32,2.26,.25,masonry,x+post,1.13,front+.04);
     piece(id+'-canopy',w+.05,.16,1.26,trim,x,2.5,front+.53);
     for(const offset of [-4.5,4.5]) {
       piece(id+'-window-frame',3.3,1.45,.07,trim,x+offset,1.47,front+.052);
