@@ -18,7 +18,7 @@ await mkdir(out, { recursive: true });
 
 const parking = { x: SC9_EXIT_X - 12, z: SC9_Z - 2.45, heading: Math.PI / 2 };
 const save = createCareerSave({ profile: { id: 'exit65-qa', name: 'Jordan QA', cash: 1000, careerId: 'producer' } }).save;
-const career = { ...save, world: { ...save.world,
+const career = { ...save, settings:process.env.TGG_HIGHWAY_MOBILE==='1'?{...save.settings,displayProfile:'mobile',reducedMotion:true}:save.settings, world: { ...save.world,
   entry: { ...save.world.entry, stage: 'chester', vehicleId: 'family-sedan', starterGaragePending: false },
 } };
 const memory = new Map();
@@ -80,6 +80,10 @@ try {
   if (await skip.isVisible()) await skip.dispatchEvent('click');
   assert.ok(Math.abs((await observe()).vehicle.x - parking.x) < .1, 'The isolated SC-9 Continue checkpoint must restore exactly');
 
+  if(process.env.TGG_HIGHWAY_MOBILE==='1'){
+    await page.evaluate(()=>window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low',{silent:true}));
+    assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.graphics().profile),'mobile-low');
+  }
   // Midday is fixed only in this disposable QA career for legible evidence.
   await page.evaluate(()=>window.__TGG_WORLD__.session.debugSetHour(11.4));
   // Seat-eye screenshot before any portal. This would show the dead-end on the old build.
@@ -131,12 +135,13 @@ try {
   }
   const merged = await observe();
   assert.ok(merged.vehicle.z >= 120, 'Did not reach the I-77 northbound mainline: ' + JSON.stringify(merged.vehicle));
-  await page.evaluate(()=>window.__TGG_WORLD__.session.debugSetHour(11.4));
+  if(process.env.TGG_HIGHWAY_MOBILE==='1') await page.evaluate(()=>window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low',{silent:true}));
+  await page.evaluate(hour=>window.__TGG_WORLD__.session.debugSetHour(hour),process.env.TGG_HIGHWAY_NIGHT==='1'?21:11.4);
   const interstate = await capture('02-driver-on-i77-north');
   assert.equal(await page.evaluate(key => localStorage.getItem(key), SAVE_KEY), sentinel);
   assert.deepEqual(errors, [], 'No script or shader errors');
   await writeFile(join(out, 'receipt.json'), JSON.stringify({
-    approach, entry, merged, interstate, maxLaneError, unchangedRegularSave: true, errors,
+    approach, entry, merged, interstate, maxLaneError, profile:await page.evaluate(()=>window.__TGG_WORLD__.session.graphics().profile), unchangedRegularSave: true, errors,
   }, null, 2));
   console.log('PASS: normal inputs crossed Exit 65 and joined the I-77 northbound lane');
   if (process.env.TGG_VERIFY_CHESTER_COURT === '1') {

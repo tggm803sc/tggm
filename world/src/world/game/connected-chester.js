@@ -91,7 +91,6 @@ function normalized(info,dz){
       recordsDoor:point(info.chesterArchitecture.recordsDoor,dz),studioDoor:point(info.chesterArchitecture.studioDoor,dz)},
     roadsideFood:pointRows(info.roadsideFood,dz),
     updatedStreetRoads:info.chesterBypass?{obstacles:()=>rectRows(info.chesterBypass.obstacleBoxes(),dz)}:null,
-    update:info.update?((dt,context={})=>info.update(dt,{...context,player:point(context.player,-dz),vehicle:point(context.vehicle,-dz)})):undefined,
     carWash:info.carWash?{
       bay:point(info.carWash.bay,dz),snapshot:info.carWash.snapshot,releasePaint:info.carWash.releasePaint,
       isInBay:vehicle=>info.carWash.isInBay(point(vehicle,-dz)),start:(vehicle,mesh)=>info.carWash.start(point(vehicle,-dz),mesh),
@@ -107,6 +106,10 @@ function normalized(info,dz){
     map:mapView(info.map,dz),localTraffic:translatedTraffic(info.localTraffic,dz),
     sidewalkLife:translatedSidewalk(info.sidewalkLife,dz),chesterSocial:translatedSocial(info.chesterSocial,dz),
     geo:translatedGeo(info.geo,dz),
+    geoPlaces:info.geoPlaces?.map(place=>translatedGeo(place,dz)),
+    update:info.update?((delta,context={})=>info.update(delta,{
+      ...context,player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),
+    })):undefined,
   };
 }
 
@@ -145,7 +148,7 @@ export function buildConnectedChester({settings={},streetFrame=false}={}){
   return {
     ...street,...home,...contents,
     root,home,street,connectedChester:true,streetFrame,
-    roads:street.roads,geo:street.geo,
+    roads:street.roads,geo:street.geo,geoPlaces:street.geoPlaces,update:street.update,
     bounds:street.bounds,exitRoute:street.exitRoute,
     localTraffic:street.localTraffic,sidewalkLife:street.sidewalkLife,chesterSocial:street.chesterSocial,
     update:street.update,parkGate:street.parkGate,chesterArchitecture:street.chesterArchitecture,motorsYard:street.motorsYard,chesterBarber:street.chesterBarber,

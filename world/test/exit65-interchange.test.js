@@ -17,7 +17,7 @@ test('Exit 65 is visible from SC-9 in the exact world frame used at handoff',()=
   town.root.updateMatrixWorld(true);
   const bridge=overlay.getObjectByName('exit65-overpass');
   const sign=overlay.getObjectByName('i77-exit-65-north-gantry');
-  assert.match(sign.userData.tggSignText,/EXIT 65\nROCK HILL \/ CHARLOTTE/);
+  assert.equal(sign.userData.tggSignText,'I-77 NORTH · EXIT 65 — CHESTER\nROCK HILL 18 MI · CHARLOTTE 42 MI ↑');
   assert.ok(new Box3().setFromObject(bridge).getCenter(new Vector3()).x>sign.getWorldPosition(new Vector3()).x);
   for(const [i,name] of ['exit65-preview-northbound','exit65-preview-southbound'].entries()){
     const road=overlay.getObjectByName(name);
