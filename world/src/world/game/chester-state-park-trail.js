@@ -20,7 +20,11 @@ export function buildChesterStateParkTrail(){
   const trail=CHESTER_STATE_PARK_TRAIL;
   const gravel=matte('#8e8062'),timber=matte('#57422d'),sand=matte('#a38b61');
   const water=new THREE.MeshStandardMaterial({color:'#30514e',roughness:.42,metalness:0});
-  root.add(box(11,.028,22,water,[-164.4,.022,68.7]));
+  // Match the visible water and its solid volume. The closed Saluda collector
+  // now lies just west of the lake, with its east pavement edge at x=-166.4.
+  const lake={west:-165.5,east:-158.9,z:68.7,depth:22};
+  const lakeWidth=lake.east-lake.west,lakeX=(lake.west+lake.east)/2;
+  root.add(box(lakeWidth,.028,lake.depth,water,[lakeX,.022,lake.z]));
   const shore=box(.82,.042,24,sand,[-158.62,.035,68.5]);
   root.add(shore);
   for(let i=1;i<trail.length;i++){
@@ -44,7 +48,7 @@ export function buildChesterStateParkTrail(){
   for(const y of [.49,.92])root.add(box(.13,.1,22.8,timber,[-158.37,y,68.8]));
   const collisions=[
     coll(-158.65,68.8,.48,23.1,'state-park-shore-rail'),
-    coll(-164.4,68.7,11,22,'state-park-water',1.65),
+    coll(lakeX,lake.z,lakeWidth,lake.depth,'state-park-water',1.65),
     coll(-153.55,25.7,2.5,.32,'state-park-sign',2.05),
   ];
   const pines=[
