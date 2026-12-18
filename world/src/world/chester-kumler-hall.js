@@ -18,7 +18,7 @@ export const KUMLER_STOPS=Object.freeze([
     note:'Kumler · exterior reference reviewed. Source credited; present-day condition unverified.',
   },{
     id:'kumler-audio',prompt:'Kumler · make a captioned exhibit cue',
-    site:site('scene-chester-studio-808-annex','Studio 808 Chester Annex · listening station',-2.7,1.68),
+    site:site('scene-chester-studio-808-annex','Studio 808 Chester Annex · listening station',-2.65,-.12),
     speaker:'Maya Osei',
     line:'Write a cue sheet for two soft pulses and a long pause. Give the visitor a written label they can read without sound. Leave the recording and any voice off this exhibit plan.',
     actions:[option('original-caption','Write the two-pulse cue and keep the caption'),option('unasked-voice','Record a visitor’s voice')],
@@ -34,7 +34,7 @@ export const KUMLER_STOPS=Object.freeze([
     note:'Kumler · community-first stewardship plan drafted. Owner permission and professional review are still needed.',
   },{
     id:'kumler-handoff',prompt:'Kumler · file the exhibit sleeve',
-    site:site('scene-chester-second-spin','Second Spin Records · private exhibit sleeve crate',-1.78,-2.55),
+    site:site('scene-chester-second-spin','Second Spin Records · credited exhibit sleeve table',-1.6,-4.25),
     speaker:'Second Spin clerk',
     line:'File one labeled copy for the fictional exhibit organizers. The archive source credit goes on the sleeve. Jordan’s audio master stays private, and the organizer’s copy is not for sale.',
     actions:[option('keep-master','File the credited exhibit copy and keep the master'),option('sell-master','Put the master in the sale crate')],

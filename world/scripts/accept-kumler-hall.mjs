@@ -79,7 +79,11 @@ try{
       await pad(2,()=>page.waitForFunction(id=>window.__TGG_WORLD__.session.debugPose().scene===id,sceneId));
     }
     await mountScene(sceneId,{x:stage.site.x,z:stage.site.z+(outside?CHESTER_HOUSE_SETBACK:0)});
-    await prompt.filter({hasText:/Kumler Hall Revival/}).waitFor();
+    try{await prompt.filter({hasText:/Kumler Hall Revival/}).waitFor({timeout:14000});}
+    catch(cause){
+      const state=await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),prompt:document.querySelector('.w-prompt-label')?.textContent}));
+      throw new Error(stage.id+' prompt: '+JSON.stringify(state),{cause});
+    }
     await pad(2,()=>dialog.waitFor());
     await dialog.getByText(new RegExp('Stop '+(i+1)+'/5')).waitFor();
     return stage;

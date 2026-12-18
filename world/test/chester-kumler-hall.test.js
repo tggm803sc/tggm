@@ -75,6 +75,9 @@ test('all five target positions are grounded in published world geometry; the Dr
       assert.ok(ground?.top!=null,row.id);
       const fit=stepFoot({x,y:ground.top,z,grounded:true},{dirX:0,dirZ:0,speed:0},{surfaces,colliders:scene.colliders,floorY:0});
       assert.equal(fit.depenetrated,false,row.id);
+      for(const [name,station] of Object.entries(scene.chesterArchitectureInterior??{})){
+        if(Number.isFinite(station?.radius))assert.ok(Math.hypot(x-station.x,z-station.z)>target.point.radius+station.radius,`${row.id} must not compete with ${name}`);
+      }
       if(row.id==='kumler-exhibit')assert.ok(Math.hypot(x-CHESTER_DREAMLAND.stage.x,z-CHESTER_DREAMLAND.stage.z-CHESTER_HOUSE_SETBACK)>target.point.radius+CHESTER_DREAMLAND.radius);
       save=select(save,row.answer).save;
     }
