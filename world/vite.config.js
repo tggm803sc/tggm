@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { selectPlayableMusicCatalog } from './src/world/story/custom-music-catalog.js';
+import { privateCatalogBuildAssets } from './scripts/public-build-assets.mjs';
 import { createCoopMiddleware } from './server/lib/coop-rooms.mjs';
 
 /**
@@ -90,7 +91,7 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
 
 export default defineConfig({
   base: './',
-  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), packagedMusicMetadata(), privateCoop()],
+  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), packagedMusicMetadata(), privateCatalogBuildAssets(), privateCoop()],
   server: {
     host: '0.0.0.0',
     port: 5173,

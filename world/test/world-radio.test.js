@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorldRadio } from '../src/world/game/world-radio.js';
+import { createCustomMusicPlayback, linkCatalogToWorldRadio } from '../src/world/game/custom-music-playback.js';
 import { WORLD_RADIO_STATIONS, worldRadioHeadlines, worldRadioProgram, worldRadioNotes } from '../src/world/game/world-radio-program.js';
 
 test('four original styles advance deterministically and only emit bounded note events', () => {
@@ -142,4 +143,56 @@ test('invalid/unpersisted stations leave the receiver unchanged', () => {
   assert.equal(response.id,'charlotte-heat');
   assert.match(response.error,/Could not save/);
   radio.destroy();
+});
+
+test('catalog audio exclusively holds the shared receiver without retuning or resetting its clock', async () => {
+  const {ctx,created} = mockAudio();
+  const receiverGain = ctx.createGain();
+  const makeGain = ctx.createGain;
+  let first = true;
+  ctx.createGain = () => { if (first) { first = false; return receiverGain; } return makeGain(); };
+  let at=0, heartbeat=() => {};
+  const radio = createWorldRadio({ station:'charlotte-heat', now:()=>at, createContext:()=>ctx,
+    startInterval:fn=>(heartbeat=fn,1), stopInterval(){} });
+  const playback = [];
+  const player = createCustomMusicPlayback({baseURL:'https://example.invalid/world/world.html',createMedia(){
+    const media = Object.assign(new EventTarget(), {
+      play(){ playback.push(this); assert.equal(radio.snapshot().audible,false);
+        assert.equal(receiverGain.gain.value,0,'mutes before file playback can begin');
+        return Promise.resolve(); },
+      pause(){ this.paused=true; }, removeAttribute(key){ delete this[key]; }, load(){},
+    });
+    return media;
+  }});
+  const unlink = linkCatalogToWorldRadio(player,radio);
+  const track = { title:'QA tone', audioPath:'Disposable-tone.wav' };
+  radio.setMix({zone:'car'});
+  radio.toggle(true); await Promise.resolve();
+  const before = radio.snapshot();
+  assert.equal(before.audible,true);
+  for (const source of ['car','studio','boombox','station']) {
+    assert.equal(player.play(track,source),true);
+    assert.equal(radio.snapshot().catalogActive,true);
+    await Promise.resolve();
+    assert.equal(player.state.state,'playing');
+    at+=50;ctx.currentTime=at/1000;
+    const scheduled = created.length;
+    heartbeat();
+    assert.equal(created.length,scheduled,'suppressed after audio unlock and throughout playback');
+    const state = radio.snapshot();
+    assert.equal(state.id,before.id);
+    assert.equal(state.segment,before.segment);
+    assert.ok(state.elapsed>before.elapsed);
+    assert.equal(state.listening,true,'the already-armed receiver stays tuned');
+    if (source==='station') playback.at(-1).dispatchEvent(new Event('error'));
+    else player.stop(source);
+    assert.equal(playback.at(-1).paused,true);
+    assert.equal(radio.snapshot().catalogActive,false);
+    assert.equal(radio.snapshot().audible,true);
+    assert.equal(receiverGain.gain.value,.22);
+  }
+  radio.toggle(false);
+  player.play(track,'boombox'); player.stop();
+  assert.equal(radio.snapshot().audible,false,'catalog never arms a previously silent receiver');
+  unlink(); radio.destroy();
 });
