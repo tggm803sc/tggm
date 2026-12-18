@@ -1,0 +1,21 @@
+.w-pro-dyno summary { font-weight: 700; cursor: pointer; }
+.w-pro-dyno-form { display: grid; gap: .65rem; margin-top: .55rem; }
+.w-pro-reading svg { display: block; width: 100%; height: auto; background: #151923; border-radius: .45rem; }
+.w-pro-reading p { margin: 0 0 .4rem; font-variant-numeric: tabular-nums; color: #ffdeaf; }
+.w-pro-reading small { display: block; margin-top: .25rem; color: #d1d6e2; }
+.w-pro-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap: .55rem; }
+.w-pro-fields label { min-width: 0; display: grid; gap: .22rem; }
+.w-pro-fields input,.w-pro-fields select { max-width: 100%; min-height: 38px; }
+.w-pro-fields select { background: #181e2b; color: #f3f5fa; }
+.w-pro-boost { touch-action: none; }
+.w-touch-controls .w-touch-btn.w-pro-boost {
+  position: absolute;
+  right: calc(100% + 10px);
+  bottom: 0;
+  width: clamp(44px,12vw,56px);
+  height: clamp(44px,12vw,56px);
+  border-color: #aab8ff;
+  background: #272952;
+  color: #f1edff;
+}
+.w-touch-controls .w-touch-btn.w-pro-boost.active { background: #493ba0; }

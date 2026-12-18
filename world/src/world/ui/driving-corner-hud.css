@@ -13,7 +13,7 @@
   pointer-events: none;
 }
 #world-root .w-road-corners[hidden],
-#world-root .w-hud--road-corners > :is(.w-center-stack,.w-needs,.w-stats,.w-spectrum-status) { display: none; }
+#world-root .w-hud--road-corners > :is(.w-center-stack,.w-needs,.w-stats,.w-career-hud-rail,.w-spectrum-status) { display: none; }
 #world-root .w-hud--road-corners .w-road-corner {
   display: flex;
   position: absolute;
@@ -104,3 +104,31 @@
 #world-root .w-adrenaline[data-heat="3"] .w-adrenaline-title { color:#ffb099; }
 #world-root .w-adrenaline-detail { color:#b9d1e5; }
 #world-root .w-adrenaline-line { color:#ffd293; }
+
+/* Chester walking guidance uses the same intact, actionable prompts,
+   subtitles and live regions but sits against the right edge. This does not
+   move the phone, pause/mission panels, or any court overlay. */
+#world-root .w-hud--chester-foot:not(.w-hud--road-corners) > .w-center-stack {
+  left: auto;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(15px, env(safe-area-inset-bottom, 0px));
+  transform: none;
+  width: min(340px, 38vw);
+  max-height: 42dvh;
+  align-items: flex-end;
+  text-align: right;
+  overflow: hidden;
+}
+#world-root .w-hud--chester-foot:not(.w-hud--road-corners) > .w-center-stack :is(.w-prompt, .w-subtitles, .w-tutorial, .w-toast) {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+#world-root .w-hud--chester-foot.w-hud--touch:not(.w-hud--road-corners) > .w-center-stack {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 142px);
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #world-root .w-hud--chester-foot.w-hud--touch:not(.w-hud--road-corners) > .w-center-stack {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 118px);
+  }
+}

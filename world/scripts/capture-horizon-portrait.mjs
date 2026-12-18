@@ -67,7 +67,9 @@ try {
   await page.evaluate(() => window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low', {silent:true}));
   await waitFrame();
   const strip = page.locator('.w-portrait-horizon');
-  const checkStrip = prefix.startsWith('after') && width / height < 0.78;
+  // Both revisions stage a Meridian Horizon driver in Cockpit. Visibility is
+  // a function of camera and viewport, not of the screenshot filename.
+  const checkStrip = width / height < 0.78;
   assert.equal(await strip.isVisible(), checkStrip, 'strip visibility is portrait-Horizon cockpit only');
   const idle = await record('cockpit-idle');
   assert.ok(Math.abs(idle.position.x - 9.8) < .02 && Math.abs(idle.position.z - 192) < .02);
