@@ -8,4 +8,4 @@ A checked box means implemented and verified on an exact draft. It does not mean
 - [ ] Kumler Hall Revival
 - [ ] 1935 Gulf Station Restoration
 
-Episode 07–14 names and beats are original drafts because no canonical titles were supplied.
+Episode 07–20 names and beats are original drafts because no canonical titles were supplied.

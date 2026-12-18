@@ -109,7 +109,70 @@ export const CHESTER_SAGA_SEQUEL=Object.freeze([
     miss:'This is a private handoff, not a release. Save the note without making it public.',cue:3,note:'Chester listening copy complete. The master remains private.',
   }),
 ]);
-export const CHESTER_SAGA=Object.freeze([...CHESTER_SAGA_OPENING,...CHESTER_SAGA_SEQUEL]);
+export const CHESTER_SAGA_FINALE=Object.freeze([
+  chapter('one-copy-only','One Copy Only',{
+    id:'spin-loan-card',site:scene('scene-chester-second-spin','Second Spin Records · sleeve crate',-1.78,-2.55),
+    speaker:'Second Spin clerk',
+    line:'Somebody asked to carry the sleeve home. Mark it as a listening loan with a return slot. The original stays out of the crate.',
+    actions:[option('loan-card','Write a return-only loan card'),option('master-in-crate','Leave the original with it')],answer:'loan-card',
+    miss:'The crate holds the listening copy, not the master. Add a return card instead.',note:'Second Spin: one listening loan with return instructions.',
+  }),
+  chapter('return-the-case','The Case Comes Back',{
+    id:'return-tag-check',site:scene('street','Eastside Hardware · Main Street sidewalk',-45,16.35),
+    speaker:'Eastside clerk',
+    line:'I see our padded case. Match the return tag before you leave it here. Nothing to buy today. The crew can borrow again because the first one came home.',
+    actions:[option('return-match','Match the tag and record the return'),option('leave-untagged','Leave the case without its tag')],answer:'return-match',
+    miss:'Use the original return tag; otherwise the loan would still look open.',note:'Case returned to Eastside Hardware. No fees or purchases.',
+  }),
+  chapter('tape-has-names','The Tape Has Names',{
+    id:'annex-credits',prompt:'Choose the sleeve credits',site:scene('scene-chester-studio-808-annex','Studio 808 Chester Annex · side of control room',-2.7,1.68),
+    speaker:'Maya Osei',
+    line:'Credit Jordan for the beat and the crew for the feedback. Name what each person did. A credit is not a deal or a release.',
+    actions:[option('specific-credit','Credit the beat and the listening crew'),option('all-jordan','List Jordan for everything')],answer:'specific-credit',
+    miss:'That leaves the listening crew off the sleeve. Keep the work and the notes distinct.',note:'Annex credits: Jordan, production; crew, listening and feedback.',
+  },{
+    id:'annex-checksum',prompt:'Check the private handoff',site:scene('scene-chester-studio-808-annex','Studio 808 Chester Annex · side of control room',-2.7,1.68),
+    speaker:'Maya Osei',
+    line:'Play the private reference once to confirm the longer tail, then file the sleeve with its credit note. The master is still separate.',
+    actions:[option('verify-tail','Audition the longer tail and file the note'),option('skip-audition','Skip the check')],answer:'verify-tail',
+    miss:'Give the tail one listen before the sleeve leaves the room.',cue:4,note:'Annex handoff checked: longer tail retained; master held back.',
+  }),
+  chapter('quiet-route','Walk the Quiet Route',{
+    id:'pine-quiet-count',site:scene('street','Chester State Park · Pine Bend',-152.2,38.7),
+    speaker:'Jordan',
+    line:'Start at Pine Bend and write down where the pine needles swallow footsteps. Keep the recorder off; tonight this is a listening note. Take it on foot to the lakeside lookout.',
+    actions:[option('note-pine','Write down the quiet bend')],answer:'note-pine',
+    note:'Pine Bend observation filed before walking to the lookout.',
+  },{
+    id:'lookout-wide-count',site:scene('street','Chester State Park · Lakeside Lookout',-153.55,70.45),
+    speaker:'Jordan',
+    line:'The space opens out beside the water. Hold the last beat back instead of making it louder. That is the last change to the private copy.',
+    actions:[option('hold-beat','Save the lookout’s long pause'),option('loud-beat','Turn the final beat up')],answer:'hold-beat',
+    miss:'Louder is not the same as wider. Keep the extra pause after the last hit.',note:'Lakeside lookout: leave air after the final hit.',
+  }),
+  chapter('one-more-chair','One More Chair on Saluda',{
+    id:'saluda-open-chair',site:scene('street','Saluda Street · neighborhood notice frontage',-138.55,-208.50),
+    speaker:'Tariq Vaughn',
+    line:'Make room for one neighbor who did not get the invite. The card still says free and listening only. Take that back to the yard.',
+    actions:[option('extra-chair','Add one open chair to the invitation'),option('paid-reserve','Reserve the last chair for a fee')],answer:'extra-chair',
+    miss:'Nobody needs to pay for a neighbor’s chair.',note:'One open chair added to the private Saluda invitation.',
+  },{
+    id:'yard-neighbor-story',site:scene('family','Stackhouse backyard · patio approach',.5,-10.85),
+    speaker:'Denise Stackhouse',
+    line:'That neighbor remembers when the old hall filled the whole block with music. Write it down as a lead. Ask before promising anybody a project.',
+    actions:[option('memory-only','Keep the memory as a lead'),option('promise-work','Promise a renovation tonight')],answer:'memory-only',
+    miss:'We don’t have a plan or permission yet. Record the memory, not a promise.',note:'Yard memory logged for future community research. No project started.',
+  }),
+  chapter('chester-ledger','The Chester Ledger',{
+    id:'square-close-ledger',site:scene('street','Historic courthouse square · listening mark',-196.5,-175.9,1.15),
+    speaker:'Maya Osei',
+    line:'Close the listening ledger: one copy, clear credits, returned case and notes from the block. The old hall and service station can wait for their own decisions. No announcements or construction tonight.',
+    actions:[option('file-ledger','File the private ledger and finish'),option('announce-works','Announce both projects')],answer:'file-ledger',
+    miss:'There is no approval for a project tonight. Close the listening ledger only.',cue:4,
+    note:'Chester Story Saga complete: listening ledger filed privately. Preservation leads are notes only.',
+  }),
+]);
+export const CHESTER_SAGA=Object.freeze([...CHESTER_SAGA_OPENING,...CHESTER_SAGA_SEQUEL,...CHESTER_SAGA_FINALE]);
 
 const flat=CHESTER_SAGA.flatMap((ep,index)=>ep.steps.map((step)=>Object.freeze({...step,ep:ep.id,title:ep.title,number:index+1})));
 const inChester=(id)=>id==='scene-family-home'||id==='scene-neighborhood';
@@ -163,5 +226,6 @@ export function sagaNotesForCue(cue){
   if(cue===1)return [0,.36];
   if(cue===2)return [0,.36,.96,1.32];
   if(cue===3)return [.84,1.20,1.86,2.22];
+  if(cue===4)return [.84,1.20,2.24,2.60];
   return [];
 }
