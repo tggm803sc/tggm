@@ -59,6 +59,8 @@ import { openWorldBuilder } from './world-builder.js';
 import { animateAvatar } from '../game/meshes.js';
 import { exportHumanGLB, loadHumanGLB, releaseHumanPreview } from '../avatar/human-glb.js';
 import { mountCharacterBatchStudio } from './character-batch-studio.js';
+import { mountHumanPhotoTools } from './human-photo-tools.js';
+import { applyHumanPhotoPreview } from '../avatar/human-photo-materials.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const PREVIEW_CLIPS = [
@@ -191,7 +193,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   let portrait = false;
   let identityFigure = null;
   let sculptBackup = null, importedFigure = null, exchangeBusy = false, exchangeRun=0;
-  let portraitReturn = false, closeHumanExtras = () => {};
+  let portraitReturn = false;
+  let photoTools = null, photoFace = null, photoArtwork = null, photoMaterials = null;
   let playableHistory = null;
   let figureToken = 0;
   let currentCategory = 'face';
@@ -397,7 +400,9 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   const sculptButton = h('button',{type:'button',class:'w-btn',text:'Human Sculpt',onclick:()=>toggleSculpt()});
   const exportButton = h('button',{type:'button',class:'w-btn',text:'Export avatar GLB',onclick:()=>void exportAvatar()});
   const importButton = h('button',{type:'button',class:'w-btn',text:'Import avatar GLB',onclick:()=>glbInput.click()});
-  const exchangePanel=h('div',{class:'w-human-exchange',hidden:wardrobeOnly},sculptButton,exportButton,importButton,glbInput,exchangeStatus);
+  const photoPrivacyNote=h('p',{class:'w-fineprint',hidden:true,text:'Clear both photo previews before exporting. Photo textures are not included in saves or GLB files.'});
+  const photoHost=h('div',{id:'studio-human-photos',hidden:true});
+  const exchangePanel=h('div',{class:'w-human-exchange',hidden:wardrobeOnly},sculptButton,exportButton,importButton,glbInput,exchangeStatus,photoPrivacyNote,photoHost);
 
   const overlay = h(
     'div',
@@ -770,6 +775,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function clearFigure() {
+    photoMaterials?.dispose();
+    photoMaterials=null;
     const token = ++figureToken;
     if (identityFigure) {
       turntable.remove(identityFigure.lod);
@@ -787,8 +794,62 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     return token;
   }
 
+  function refreshPhotoMaterials() {
+    photoMaterials?.dispose();
+    photoMaterials = photoTools && character && !importedFigure ?
+      applyHumanPhotoPreview(character,{face:photoFace,artwork:photoArtwork}) : null;
+    photoHost.dataset.faceApplied=String(photoMaterials?.faceApplied===true);
+    photoHost.dataset.artworkApplied=String(photoMaterials?.artworkApplied===true);
+  }
+
+  function clearPhotoTools() {
+    const panel=photoTools;
+    photoTools=null;
+    photoMaterials?.dispose();
+    photoMaterials=null;
+    photoFace=null;
+    photoArtwork=null;
+    panel?.dispose();
+    photoHost.hidden=true;
+    overlay.classList.remove('is-human-photo');
+    photoHost.dataset.faceApplied='false';
+    photoHost.dataset.artworkApplied='false';
+  }
+
+  function syncPhotoTools(enabled) {
+    if(!enabled){clearPhotoTools();return;}
+    if(photoTools)return;
+    photoHost.hidden=false;
+    overlay.classList.add('is-human-photo');
+    photoTools=mountHumanPhotoTools(photoHost,{
+      onFace(face){
+        if(!photoTools||disposed)return;
+        photoFace=face;
+        refreshPhotoMaterials();
+        updateExchange();
+      },
+      onArtwork(artwork){
+        if(!photoTools||disposed)return;
+        photoArtwork=artwork;
+        rebuildFigure();
+        updateExchange();
+      },
+    });
+  }
+
+  function photoOutfit() {
+    // Model this dressing-room choice in a separate copy. Never save an
+    // automatically selected outfit, source photo, skin sample or texture.
+    const garment=photoArtwork?.garment;
+    if(!garment || garment==='sneakers')return preview;
+    const choices={hoodie:'chester-hoodie',tee:'808-tee',jacket:'original'};
+    const castOutfit=garment==='jacket' ?
+      (String(preview.castOutfit).startsWith('female')?'female-punk':'male-suit') : preview.castOutfit;
+    return {...preview,castOutfit,drip:{...preview.drip,top:choices[garment],inkFit:'covered'}};
+  }
+
   function addProceduralFigure() {
-    character = buildStudioCharacter(preview, { detail: mobileStudio ? 'mobile' : 'hero', physicalSkin:true });
+    character = buildStudioCharacter(photoOutfit(), { detail: mobileStudio ? 'mobile' : 'hero', physicalSkin:true });
     character.traverse((node) => {
       if (node.isMesh) {
         node.castShadow = true;
@@ -796,6 +857,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       }
     });
     turntable.add(character);
+    refreshPhotoMaterials();
     rebuildCamera();
     const outfit = avatarOutfitById(preview.castOutfit) || AVATAR_OUTFITS[0];
     status.textContent = `${identityEntry().label} · ${outfit.label} · ${outfit.wear} · face rig`;
@@ -1771,7 +1833,11 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     sculptButton.textContent=importedFigure ? 'Return to my avatar' : sculptBackup ? 'Back to playable look' : 'Human Sculpt';
     sculptButton.setAttribute('aria-pressed',String(sculpt||!!importedFigure));
     importButton.disabled=exchangeBusy;
-    exportButton.disabled=exchangeBusy||!sculpt||!!importedFigure;
+    const photoActive=Boolean(photoFace||photoArtwork);
+    exportButton.disabled=exchangeBusy||!sculpt||!!importedFigure||photoActive;
+    photoPrivacyNote.hidden=!photoActive;
+    exportButton.title=photoActive?'Clear local photo and artwork previews before exporting the sculpt.':'';
+    syncPhotoTools(sculpt&&!importedFigure&&!!renderer);
     const footer=overlay.querySelector('#studio-save');
     footer.disabled=!!importedFigure||!!sculptBackup;
     for (const element of [controlsContainer,nameInput,sourceRow,categoryTabs,subcategoryTabs,overlay.querySelector('.w-studio-actions-row')]) {
@@ -1867,7 +1933,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   async function exportAvatar() {
-    if(exchangeBusy||identityEntry().kind!=='procedural'||importedFigure)return;
+    if(exchangeBusy||identityEntry().kind!=='procedural'||importedFigure||photoFace||photoArtwork)return;
     exchangeBusy=true;
     exchangeStatus.textContent='Preparing your portable sculpt…';
     updateExchange();
@@ -1915,7 +1981,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     if (disposed) return;
     disposed = true;
     closePopulationBatch();
-    closeHumanExtras();
+    clearPhotoTools();
     discardImport();
     if (rebuildTimer) clearTimeout(rebuildTimer);
     if (renderer) {
