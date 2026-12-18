@@ -1,3 +1,5 @@
+import { resolveDrip } from '../avatar/drip.js';
+import { buildAvatarHair, buildAvatarHeadwear, buildAvatarInk } from './avatar-grooming-mesh.js';
 /**
  * Studio 2026 — the player character builder.
  *
@@ -16,6 +18,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bindOpeningSurface } from './opening-character-pbr.js';
+import { buildFaceMarks, sculptSkinColor } from '../avatar/studio-face-surfaces.js';
 import {
   APPEARANCE,
   avatarOutfitId,
@@ -111,7 +114,7 @@ export const FACIAL_HAIR_STYLES = Object.freeze({
  *   - female leg-to-height ratio is longer than male
  *   - a taller figure keeps the head count, it does not stretch the head
  */
-export function studioProportions({ H, build = 1, sex = 'male', face = FACE_PRESETS.oval } = {}) {
+export function studioProportions({ H, build = 1, sex = 'male', face = FACE_PRESETS.oval, wingspanScale=1 } = {}) {
   const height = Number(H) || 1.76;
   const bulk = clamp(Number(build) || 1, 0.8, 1.25);
   const headH = height * 0.142;
@@ -122,7 +125,7 @@ export function studioProportions({ H, build = 1, sex = 'male', face = FACE_PRES
   const neckLength = height * 0.03;
   const shoulderW = height * (sex === 'female' ? 0.215 : 0.236) * bulk;
   const hipW = height * (sex === 'female' ? 0.2 : 0.182) * bulk;
-  const armLength = height * 0.36;
+  const armLength = height * 0.36 * clamp(Number(wingspanScale)||1,.90,1.10);
   return {
     height,
     build: bulk,
@@ -334,7 +337,7 @@ function buildHeadGeometry({ headW, headH, headD, face, rig, detail = 34 }) {
     x *= 1 - 0.085 * gauss(ny - 0.58, 0.24);
 
     // Brow ridge and eye sockets.
-    z += front * face.brow * 0.0085 * gauss(ny - 0.3, 0.075);
+    z += front * face.brow * (rig?.browRidge || 1) * 0.0085 * gauss(ny - 0.3, 0.075);
     const socketX = ax - 0.42;
     z -= front * face.socket * 0.0105 * gauss(socketX, 0.16) * gauss(ny - 0.14, 0.1);
 
@@ -675,6 +678,8 @@ function buildHead(params, materials) {
   skull.castShadow = true;
   skull.receiveShadow = true;
   group.add(skull);
+  const marks=buildFaceMarks(skull,{headW,headH,headD,rig:faceRig,skinColor:materials.skinColor});
+  if(marks)group.add(marks);
 
   // Nose: bridge, tip, wings and two nostril shadows.
   const noseWidth = faceRig.noseWidth || 1;
@@ -839,7 +844,7 @@ function buildHead(params, materials) {
     // Narrow the palpebral opening vertically. The old round aperture was the
     // single strongest cartoon cue left in the face; 0.84 keeps the same lid
     // geometry and reads as an adult eye instead of a bead.
-    eye.scale.y = 0.84;
+    eye.scale.y = 0.84 * (faceRig.eyeAspect || 1);
     eye.name = `studio-eye-${side < 0 ? 'left' : 'right'}`;
     eye.userData.side = side;
     eye.userData.baseX = eye.position.x;
@@ -849,7 +854,7 @@ function buildHead(params, materials) {
     group.add(eye);
     eyeParts.push(eye);
     const arch = brow.arch;
-    const browY = headH * 0.072;
+    const browY = headH * (0.072+((faceRig.browRidge || 1)-1)*.025);
     const browPoints = [
       [side * headW * 0.085, browY - headH * 0.005, headD * 0.465],
       [side * headW * 0.2, browY + headH * (0.012 + arch * 0.02), headD * 0.482],
@@ -871,26 +876,39 @@ function buildHead(params, materials) {
   const hairGroup = new THREE.Group();
   hairGroup.name = 'studio-hair';
   const style = HAIR_STYLE[hairStyle] || 'short';
-  if (style !== 'none') {
+  const dimensions={w:headW*.5,h:headH*.5,d:headD*.5};
+  const gear = {low:params.skullSegments<30,dimensions};
+  const hat = buildAvatarHeadwear({...params.drip?.hat,...gear});
+  const barber = hat ? null : buildAvatarHair({style:hairStyle,color:hairColor,trim:params.drip?.hairTrim?.color,
+    skin:materials.skinColor,...gear});
+  if(hat||barber){
+    const model=hat||barber;
+    if(!hat)model.position.y=headH*(faceRig.hairline||0)*.013;
+    hairGroup.add(model);
+  }
+  if (!hat && !barber && style !== 'none') {
     const lowHair = params.skullSegments < 30;
-    const capGeometry = new THREE.SphereGeometry(1, lowHair ? 20 : 34, lowHair ? 12 : 22);
+    // Follow the same deformed skull as the face. A scaled undeformed sphere
+    // lets parts of the crown poke through when the sculpt changes.
+    const capGeometry = buildHeadGeometry({
+      headW, headH, headD, face, rig:faceRig, detail:lowHair ? 18 : 30,
+    });
     const capPosition = capGeometry.attributes.position;
     const lineShift = faceRig.hairline * 0.02;
     for (let i = 0; i < capPosition.count; i += 1) {
       const ux = capPosition.getX(i);
       const uy = capPosition.getY(i);
       const uz = capPosition.getZ(i);
-      const theta = Math.atan2(ux, uz);
-      const line = (hairlineY(theta, headH, style) + headH * lineShift) / (headH * 0.5);
+      const theta = Math.atan2(ux / headW, uz / headD);
+      const line = hairlineY(theta, headH, style) + headH * lineShift;
       if (uy < line) {
         // Collapse the vertices below the hairline inside the skull. The
         // visible edge of the cap is then exactly the hairline curve.
         capPosition.setXYZ(i, ux * 0.9, uy * 0.9, uz * 0.9);
-      }
+      } else capPosition.setXYZ(i,ux*1.032,uy*1.026,uz*1.03);
     }
     capPosition.needsUpdate = true;
     capGeometry.computeVertexNormals();
-    capGeometry.scale(headW * 0.5 * 0.995, headH * 0.5 * 0.99, headD * 0.5 * 1.005);
     const cap = new THREE.Mesh(capGeometry, materials.hair);
     cap.name = 'studio-hair-cap';
     cap.castShadow = true;
@@ -1079,7 +1097,7 @@ function sculptTorsoSurface(geometry, { half, torsoLength, hipW, shoulderW, anat
   return geometry;
 }
 
-function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, materials, sex, lod = 0 }) {
+function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, materials, sex, lod = 0, muscle=.5, inkFit, inkChest }) {
   const torso = new THREE.Group();
   torso.name = 'studio-torso';
   const half = torsoLength / 2;
@@ -1089,21 +1107,20 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   torso.add(hem);
   // A lathe profile makes a ribcage-to-waist-to-hip silhouette. Scale z for an
   // elliptical body rather than a cylinder.
+  const definition=clamp((muscle-.5)*2,-1,1);
   const profile = [
     [hipW * 0.52, -half],
     [hipW * 0.55, -half * 0.72],
     [hipW * 0.5, -half * 0.35],
     [hipW * 0.46, 0],
-    [hipW * 0.5, half * 0.32],
-    [shoulderW * 0.5, half * 0.72],
-    [shoulderW * 0.46, half * 0.94],
+    [hipW * 0.5 * (1+definition*.09), half * 0.32],
+    [shoulderW * 0.5 * (1+definition*.095), half * 0.72],
+    [shoulderW * 0.46 * (1+definition*.055), half * 0.94],
     [shoulderW * 0.3, half],
   ];
-  const bodyGeo = sculptTorsoSurface(new THREE.LatheGeometry(
-    profile.map(([r, y]) => new THREE.Vector2(r, y)),
-    44,
-  ), { half, torsoLength, hipW, shoulderW });
-  const body = new THREE.Mesh(bodyGeo, clothing.shirt);
+  const geometry=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),inkFit?32:44);
+  const bodyGeo=inkFit?geometry:sculptTorsoSurface(geometry, { half, torsoLength, hipW, shoulderW });
+  const body = new THREE.Mesh(bodyGeo, inkFit?materials.skin:clothing.shirt);
   // Deliberately NOT `garment-*`: this lathe is the torso surface the fit
   // inspector measures the outer garments against. Naming it a garment would
   // remove the only body surface in the torso from the clearance check.
@@ -1112,11 +1129,46 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   body.castShadow = true;
   body.receiveShadow = true;
   torso.add(body);
+  if(inkFit){
+    const radiusAt=y=>{
+      for(let i=1;i<profile.length;i++)if(y<=profile[i][1]){
+        const [ra,ya]=profile[i-1],[rb,yb]=profile[i];
+        return THREE.MathUtils.lerp(ra,rb,THREE.MathUtils.clamp((y-ya)/(yb-ya),0,1));
+      }
+      return profile.at(-1)[0];
+    };
+    const coords=[];
+    const sectors=32;
+    // Same angular resolution as the exposed torso so the open collar is flush.
+    const surface=(a,y,extra)=>{
+      const r=radiusAt(y)+extra;
+      return [Math.sin(a)*r,y,Math.cos(a)*r*body.scale.z];
+    };
+    for(let i=0;i<sectors;i++){
+      const a=i*Math.PI*2/sectors,b=(i+1)*Math.PI*2/sectors;
+      const collar=t=>half*(.40+.56*Math.pow(Math.abs(Math.sin(t)),1.5));
+      const levels=[-half,-half*.72,-half*.35,0,half*.32,half*.72,half*.94];
+      for(let j=0;j<levels.length;j++){
+        const y=levels[j],next=levels[j+1]??half;
+        if(y>=Math.max(collar(a),collar(b)))break;
+        const A=surface(a,Math.min(y,collar(a)),.0055),B=surface(b,Math.min(y,collar(b)),.0055),
+          C=surface(b,Math.min(next,collar(b)),.0055),D=surface(a,Math.min(next,collar(a)),.0055);
+        coords.push(...A,...B,...C,...A,...C,...D);
+      }
+    }
+    const vest=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+    vest.computeVertexNormals();
+    const piece = new THREE.Mesh(vest,clothing.shirt);
+    piece.name='garment-ink-tank';torso.add(piece);
+    const mark=buildAvatarInk({id:inkChest,placement:'chest',project:(x,y)=>surface(x*.43,half*(.68+y*.125),.0022)});
+    if(mark)torso.add(mark);
+    return {torso,body};
+  }
 
   // Round deltoid caps close the shoulder line. Without them the profile ends
   // in a hard corner and the figure reads as a blocky mannequin.
   [-1, 1].forEach((side) => {
-    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(shoulderW * 0.19, 22, 16), clothing.sleeve);
+    const deltoid = new THREE.Mesh(new THREE.SphereGeometry(shoulderW * 0.19 * (1+definition*.13), 22, 16), clothing.sleeve);
     deltoid.scale.set(1, 0.88, 0.94);
     deltoid.position.set(side * shoulderW * 0.4, half * 0.84, 0);
     deltoid.castShadow = true;
@@ -1279,8 +1331,9 @@ function tailoredLimb(top, bottom, length, lod, fullness) {
   return geometry;
 }
 
-function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing, lod = 0 }) {
+function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing, lod = 0, inkFit, inkId }) {
   const upperLength = armLength * 0.52;
+  if(inkFit)sleeve=skin;
   const foreLength = armLength * 0.34;
   const shoulder = new THREE.Group();
   shoulder.position.set(side * shoulderW * 0.48, 0, 0);
@@ -1311,6 +1364,14 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   );
   fore.position.y = -foreLength / 2;
   elbow.add(fore);
+  if (inkFit) {
+    const mark=buildAvatarInk({id:inkId,placement:side<0?'left-arm':'right-arm',project:(x,y)=>{
+      const a=x*.78+side*.36,t=.52+y*.33;
+      const radius=H*build*THREE.MathUtils.lerp(.016,.022,t)*(1+.12*Math.sin(Math.PI*t))+.0013;
+      return [Math.sin(a)*radius,(t-1)*foreLength,Math.cos(a)*radius*.91];
+    }});
+    if(mark)elbow.add(mark);
+  }
 
   const wrist = new THREE.Group();
   wrist.name = `studio-wrist-${side < 0 ? 'L' : 'R'}`;
@@ -1358,11 +1419,13 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   // read in the deployed world.
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(H * 0.023 * build, 0.005, 6, 14), clothing.accent);
   cuff.rotation.x = Math.PI / 2;
-  wrist.add(cuff);
+  if(!inkFit)wrist.add(cuff);
+  else cuff.geometry.dispose();
   return { shoulder, elbow, wrist, palm };
 }
 
 function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lod = 0 }) {
+  const shinMat = clothing.shorts ? skin : clothing.trousers;
   const thighLength = legLength * 0.5;
   const shinLength = legLength * 0.46;
   const hip = new THREE.Group();
@@ -1376,25 +1439,31 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   thigh.position.y = -thighLength / 2;
   thigh.castShadow = true;
   hip.add(thigh);
+  if (clothing.cargo) {
+    const pocket = new THREE.Mesh(new RoundedBoxGeometry(H*.038,H*.069,H*.049,1,H*.007), clothing.trousers);
+    pocket.name = 'garment-cargo-pocket';
+    pocket.position.set(side*H*.044,-thighLength*.43,H*.009);
+    hip.add(pocket);
+  }
 
   const knee = new THREE.Group();
   knee.position.y = -thighLength;
   hip.add(knee);
   const shin = new THREE.Mesh(
     tailoredLimb(H * 0.038 * build, H * 0.022 * build, shinLength, lod, .14),
-    clothing.trousers,
+    shinMat,
   );
   shin.name = `garment-trouser-shin-${side < 0 ? 'left' : 'right'}`;
   shin.position.y = -shinLength / 2;
   shin.castShadow = true;
   knee.add(shin);
-  const kneecap = new THREE.Mesh(new THREE.SphereGeometry(H * 0.036 * build, 20, 14), clothing.trousers);
+  const kneecap = new THREE.Mesh(new THREE.SphereGeometry(H * 0.036 * build, 20, 14), shinMat);
   kneecap.scale.set(1, 0.85, 0.95);
   kneecap.castShadow = true;
   knee.add(kneecap);
   // Calf swell: straight tubes for legs were the other half of the mannequin
   // read. This keeps the trouser silhouette human without a skinned mesh.
-  const calf = new THREE.Mesh(new THREE.SphereGeometry(H * 0.033 * build, 20, 16), clothing.trousers);
+  const calf = new THREE.Mesh(new THREE.SphereGeometry(H * 0.033 * build, 20, 16), shinMat);
   calf.scale.set(0.94, 1.55, 1.02);
   calf.position.set(0, -shinLength * 0.3, -H * 0.004);
   calf.castShadow = true;
@@ -1412,7 +1481,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   if (soleBottom < 0) ankle.position.y -= soleBottom;
 
   // Shoe: a sole, a shaped upper and a toe. Boots add a shaft.
-  const sole = new THREE.Mesh(new RoundedBoxGeometry(H * 0.076, H * 0.022, H * 0.17, lod ? 1 : 2, H * 0.006), shoeMat);
+  const sole = new THREE.Mesh(new RoundedBoxGeometry(H * 0.076, H * 0.022, H * 0.17, lod ? 1 : 2, H * 0.006), clothing.sole || shoeMat);
   sole.name = `garment-shoe-sole-${side < 0 ? 'left' : 'right'}`;
   sole.position.set(0, -H * 0.016, H * 0.038);
   ankle.add(sole);
@@ -1461,14 +1530,24 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   const build = clamp(palette.build, 0.8, 1.25);
   const sex = String(avatarOutfitId(avatar)).startsWith('female') ? 'female' : 'male';
   const outfitId = avatarOutfitId(avatar);
-  const gear = avatar.streetballGear || {};
-  const kind = outfitId.includes('suit') ? 'suit' : outfitId.includes('punk') ? 'punk' : 'hoodie';
+  const drip = resolveDrip(avatar.drip);
+  const legacyGear = avatar.streetballGear || {};
+  const gear = {...legacyGear,
+    jacketColor:drip.top.color||legacyGear.jacketColor,
+    jacketTrim:drip.top.trim||legacyGear.jacketTrim,
+    sneakerColor:drip.sneakers.color||legacyGear.sneakerColor,
+  };
+  const kind = drip.top.color ? (drip.top.id.endsWith('hoodie') ? 'hoodie' : 'streetwear')
+    : outfitId.includes('suit') ? 'suit' : outfitId.includes('punk') ? 'punk' : 'hoodie';
+  const inkFit=drip.inkFit.id==='ink-tank';
+  const hairPick=drip.hair.id==='original'?palette.hair.id:drip.hair.id;
+  const hairColor=drip.hairColor.color||palette.hairColor.color;
   // One lower level of model detail for the phone and for crowd NPCs: the
   // smallest garment furniture, two fingers per hand and a coarser skull.
   // Nothing that carries the silhouette is dropped, and the rig is identical.
   const lod = detail === 'mobile' || detail === 'npc' ? 1 : 0;
 
-  const skinColor = palette.skin.color;
+  const skinColor = sculptSkinColor(palette.skin.color,faceRig.undertone);
   /*
    * Stylised skin, by decision. Matte, slightly saturated, one specular band:
    * the face is drawn, not photographed, and it says so on purpose. The
@@ -1485,19 +1564,19 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     envMapIntensity: 0.42,
   });
   const hair = new THREE.MeshPhysicalMaterial({
-    color: palette.hairColor.color,
+    color: hairColor,
     roughness: 0.58,
     metalness: 0.03,
     // Hair is a dielectric with a forward sheen lobe; the standard material made
     // it read as a moulded plastic cap under the same lights as the skin.
     sheen: 0.32,
     sheenRoughness: 0.62,
-    sheenColor: new THREE.Color(mixColor(palette.hairColor.color, '#ffffff', 0.22)),
+    sheenColor: new THREE.Color(mixColor(hairColor, '#ffffff', 0.22)),
     // A high environment response turned dark hair mint under the teal rim.
     envMapIntensity: 0.7,
   });
   const hairHighlight = new THREE.MeshPhysicalMaterial({
-    color: mixColor(palette.hairColor.color, '#ffffff', 0.1),
+    color: mixColor(hairColor, '#ffffff', 0.1),
     roughness: 0.52,
     metalness: 0.03,
     sheen: 0.4,
@@ -1511,7 +1590,10 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     jacketEdge: studioMaterial(gear.jacketTrim || (kind === 'suit' ? mixColor(palette.outfit.top, '#ffffff', 0.14) : palette.outfit.top), { roughness: 0.72 }),
     tie: studioMaterial(kind === 'suit' ? mixColor(palette.accent, '#080b12', 0.55) : palette.accent, { roughness: 0.6 }),
     sleeve: studioMaterial(gear.jacketColor || (kind === 'suit' ? '#1a1c22' : kind === 'punk' ? '#161419' : palette.outfit.top), { roughness: 0.72 }),
-    trousers: studioMaterial(kind === 'suit' ? '#23262e' : palette.outfit.bottom, { roughness: 0.8 }),
+    trousers: studioMaterial(drip.bottom.color || (kind === 'suit' ? '#23262e' : palette.outfit.bottom), { roughness: 0.8 }),
+    sole: drip.sneakers.trim ? studioMaterial(drip.sneakers.trim,{roughness:.72}) : null,
+    cargo: drip.bottom.id.endsWith('-cargo'),
+    shorts: drip.bottom.id==='uptown-shorts',
     waist: studioMaterial('#17181d', { roughness: 0.6, metalness: 0.2 }),
     accent: studioMaterial(palette.accent || palette.outfit.accent, {
       roughness: 0.5,
@@ -1543,7 +1625,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   // low-poly figure was closer to six and read as a toy. `studioProportions`
   // owns the numbers so the fit inspector and the motion engine can read the
   // same skeleton without re-deriving it.
-  const proportions = studioProportions({ H, build, sex, face });
+  const proportions = studioProportions({ H, build, sex, face, wingspanScale:palette.bodySculpt.wingspanScale });
   const { headH, headW, headD, legLength, torsoLength, neckLength, shoulderW, hipW, armLength } = proportions;
 
   const torsoParts = buildTorso({
@@ -1555,7 +1637,8 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     clothing,
     materials: { skin, hair },
     sex,
-    lod,
+    lod,inkFit,inkChest:drip.inkChest.id,
+    muscle:palette.bodySculpt.muscleDefinition,
   });
   const torsoGroup = torsoParts.torso;
   torsoGroup.position.y = legLength + torsoLength / 2;
@@ -1582,14 +1665,14 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     const arm = buildArm({
       side,
       H,
-      build,
+      build:build*(1+(palette.bodySculpt.muscleDefinition-.5)*.19),
       shoulderW,
       armLength,
       sleeve: clothing.sleeve,
       skin,
       handMat: skin,
       clothing,
-      lod,
+      lod,inkFit,inkId:side<0?drip.inkLeft.id:drip.inkRight.id,
     });
     // Arms hang from the shoulder line, in the torso group's local space.
     arm.shoulder.position.y = torsoLength / 2 - H * 0.015;
@@ -1606,6 +1689,12 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   neck.position.y = legLength + torsoLength + neckLength * 0.35;
   neck.castShadow = true;
   root.add(neck);
+  const neckMark=buildAvatarInk({id:drip.inkNeck.id,placement:'neck',project:(x,y)=>{
+    const a=x*.56,py=neckLength*(.14+y*.31);
+    const r=headW*(.31-.05*((py+neckLength*.675)/(neckLength*1.35)))+.0015;
+    return [Math.sin(a)*r,py,Math.cos(a)*r];
+  }});
+  if(neckMark)neck.add(neckMark);
   // Trapezius wedges. The neck used to meet the shoulders in a hard step that
   // read as a doll joint whenever the collar sat low.
   [-1, 1].forEach((side) => {
@@ -1625,21 +1714,21 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       headD,
       face,
       faceRig,
-      hairStyle: palette.hair.id,
-      hairColor: palette.hairColor.color,
+      hairStyle: hairPick,
+      hairColor,drip,
       eyeColor: eyes.color,
       brow,
-      facialHair: look.facialHair || 'clean',
+      facialHair: drip.beard.id==='original'?look.facialHair||'clean':drip.beard.id,
       skullSegments: lod ? 22 : 34,
       seed: seed || `${avatar.name || 'player'}:${outfitId}`,
     },
-    { skin, skinColor, hair, hairHighlight, hairColor: palette.hairColor.color },
+    { skin, skinColor, hair, hairHighlight, hairColor },
   );
   headGroup.add(head);
   root.add(headGroup);
 
   // Wardrobe accessories.
-  if (palette.accessory.id === 'cap') {
+  if (palette.accessory.id === 'cap'&&!drip.hat.color) {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(headW * 0.55, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), clothing.accent);
     cap.position.y = headH * 0.1;
     headGroup.add(cap);
@@ -1707,6 +1796,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
   group.userData.faceRig = faceRig;
   group.userData.faceExpression = faceExpression;
   group.userData.proportions = proportions;
+  group.userData.bodySculpt=palette.bodySculpt;
   group.userData.studio2026 = { outfitId, length: H, face: look.face, eyes: look.eyes, faceRig: true };
   setStudioFace(group, { expression: faceExpression });
   return group;

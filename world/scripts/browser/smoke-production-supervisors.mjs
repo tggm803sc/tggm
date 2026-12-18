@@ -58,8 +58,8 @@ try {
   await avatarResponse;
   await page.waitForFunction(() =>
     document.querySelector('.w-create-preview-card [role="status"]')?.textContent === '', null, { timeout: 30000 });
-  await page.getByRole('button', { name: 'Close-up', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: 'Close-up', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: 'Face Close-Up', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Face Close-Up', exact: true }).getAttribute('aria-pressed'), 'true');
   await page.getByText('Player model: textured 3D bomber jacket', { exact: true }).waitFor();
   assert.equal(await page.getByLabel('Starting look', { exact: true }).count(), 0);
   assert.equal(await page.getByLabel('Hair style', { exact: true }).count(), 0);

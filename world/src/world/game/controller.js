@@ -83,7 +83,7 @@ export function gameplayPad(pad, deadzone = 0.16) {
     handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
@@ -116,7 +116,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, '+SCOPED_MODAL+', '+ownedGamepadDialog+', '+playtestDialog),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, .w-avatar-studio[aria-modal="true"], .streetball-boutique[open], .w-new-life-confirm[open], '+SCOPED_MODAL+', '+ownedGamepadDialog+', '+playtestDialog),
   );
 }
 
@@ -193,12 +193,11 @@ export function installController({
     return next;
   }
 
-  // Keep the pad out of the game HUD while a checkout or rap duel is open.
+  // World-owned modals keep focus out of the open game's HUD.
   const activeScopedModal = () => doc.querySelector(playtestDialog) || doc.querySelector(SCOPED_MODAL);
-  const menuControls = () => visibleControls(activeScopedModal() || doc);
 
-  function move(direction) {
-    const controls = menuControls();
+  function move(direction, scope = doc) {
+    const controls = visibleControls(scope);
     if (!controls.length) return;
     const current = controls.indexOf(doc.activeElement);
     focusIndex = moveFocusIndex(controls.length, current, direction);
@@ -209,21 +208,45 @@ export function installController({
     next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
-  function activate() {
-    const controls = menuControls();
+  function activate(scope = doc, modalOpen = false) {
+    const controls = visibleControls(scope);
     const active = doc.activeElement;
     if (active && active !== doc.body && typeof active.click === 'function' && controls.includes(active)) {
       active.click();
       return true;
     }
     // Leaving the modal's focus must never activate an invisible choice.
-    if (activeScopedModal()) ensureFocus(controls);
+    if (modalOpen) ensureFocus(controls);
+    return false;
+  }
+
+  function adjustCreatorControl(direction, scope) {
+    if (!['left','right'].includes(direction)) return false;
+    const active = doc.activeElement;
+    if (!active || !scope.contains(active) || active.disabled) return false;
+    if (active.type === 'range') {
+      if (direction === 'right') active.stepUp();
+      else active.stepDown();
+      active.dispatchEvent(new win.Event('input',{bubbles:true}));
+      active.dispatchEvent(new win.Event('change',{bubbles:true}));
+      return true;
+    }
+    if (active.tagName === 'SELECT') {
+      const delta = direction === 'right' ? 1 : -1;
+      const next = active.selectedIndex + delta;
+      if (next >= 0 && next < active.options.length && !active.options[next].disabled) {
+        active.selectedIndex = next;
+        active.dispatchEvent(new win.Event('change',{bubbles:true}));
+      }
+      return true;
+    }
     return false;
   }
 
   function step(now) {
     raf = win.requestAnimationFrame(step);
     if (now - last < 70) return;
+    const dt = Math.min(.1,(now - last) / 1000);
     last = now;
     const current = pad();
     if (!current) {
@@ -268,22 +291,46 @@ export function installController({
     // Never let the world A press that opens a panel carry into a choice.
     const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
     lastScopedModal = scopedModal;
-    if (enteringScopedModal) ensureFocus(menuControls());
+    if (enteringScopedModal) ensureFocus(visibleControls(scopedModal));
 
-    // Start / Back are always available: they are the console's pause and map.
+    const creator = doc.querySelector?.('.w-creation[data-step]');
+    const newLifeModal = doc.querySelector?.('.w-new-life-confirm[open]');
+    const styleModal = doc.querySelector?.('.w-avatar-studio[aria-modal="true"], .streetball-boutique[open]');
+    const dialogStack=[...(doc.querySelectorAll?.('dialog[open], [role="dialog"][aria-modal="true"]') || [])];
+    const modal = scopedModal || newLifeModal || ((creator || styleModal) && dialogStack.findLast(el =>
+      !el.closest('[hidden]') && el.getClientRects?.().length)) || styleModal;
+    const scope = modal || creator || doc;
+    const creationOwnsPad = Boolean(creator && !modal);
+    const advance = () => {
+      const button = creator?.querySelector('[data-creator-continue]:not([disabled])');
+      button?.click();
+    };
+    if (creationOwnsPad && creator.dataset.step === 'look') {
+      const look = gameplayPad(current,.18);
+      const orbit = { x:look.lookX * 2.6 * dt, y:-look.lookY * 1.7 * dt, zoom:(look.brake - look.accelerate) * 1.6 * dt };
+      if (orbit.x || orbit.y || orbit.zoom) creator.dispatchEvent(new win.CustomEvent('tgg-avatar-orbit',{detail:orbit}));
+    } else if(modal?.classList?.contains('w-avatar-studio')){
+      const look=gameplayPad(current,.18);
+      const orbit={x:look.lookX*2.6*dt,y:0,zoom:(look.brake-look.accelerate)*1.6*dt};
+      if(orbit.x||orbit.zoom)modal.dispatchEvent(new win.CustomEvent('tgg-avatar-orbit',{detail:orbit}));
+    }
+    const advanceEdge = creationOwnsPad && (edge(PAD.START) || edge(PAD.RB));
+
+    // The creator owns progression. Outside it, Start pauses the game.
     if (edge(PAD.START)) {
       edges.start += 1;
       rumble(current, 0.25);
-      fireEscape();
+      if (!creationOwnsPad) fireEscape();
     }
-    if (!inPlaytest && edge(PAD.BACK) && onMap) {
+    if (advanceEdge) advance();
+    if (!creator && !modal && edge(PAD.BACK) && onMap) {
       rumble(current, 0.2);
       onMap();
     }
     // This camera button reflects the session vehicle state even on TV when
     // the entire touch layout is visually hidden. Driving Y belongs to exit.
     const inVehicle = Boolean(doc.querySelector('.w-hud--road-corners, .w-touch-btn.camera:not(.hidden)'));
-    if (!inPlaytest && !inVehicle && edge(PAD.Y) && onPhoto) {
+    if (!creator && !modal && !inVehicle && edge(PAD.Y) && onPhoto) {
       rumble(current, 0.3);
       onPhoto();
     }
@@ -292,7 +339,7 @@ export function installController({
       const direction = stickDirection(current.axes) || (pressed(current, PAD.UP) ? 'up' : pressed(current, PAD.DOWN) ? 'down' : pressed(current, PAD.LEFT) ? 'left' : pressed(current, PAD.RIGHT) ? 'right' : null);
       if (direction) {
         if (direction !== lastDirection || now >= repeatAt) {
-          move(direction);
+          if (!(creator || styleModal) || !adjustCreatorControl(direction,scope)) move(direction,scope);
           repeatAt = now + (direction === lastDirection ? 170 : 340);
         }
       }
@@ -301,13 +348,14 @@ export function installController({
         consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
-        activate();
+        if (!advanceEdge && !activate(scope, Boolean(modal)) && creationOwnsPad) advance();
       }
       if (edge(PAD.B)) {
         consumeMenuButton(current, PAD.B);
         edges.b += 1;
         rumble(current, 0.2);
-        fireEscape();
+        if (creationOwnsPad) (creator.querySelector('[data-creator-back]') || creator.querySelector('.w-create-back'))?.click();
+        else fireEscape();
       }
       if (edge(PAD.X)) {
         consumeMenuButton(current, PAD.X);

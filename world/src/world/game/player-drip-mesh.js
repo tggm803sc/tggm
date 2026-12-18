@@ -1,11 +1,13 @@
 import * as THREE from 'three';
+import { buildAvatarHair, buildAvatarHeadwear, buildAvatarBeard, buildAvatarInk } from './avatar-grooming-mesh.js';
+import { addStreetwearMeshes } from './player-streetwear-mesh.js';
 
 /**
  * Figure-owned geometry on the licensed rig, authored in metre-scale bind
  * coordinates. Bone.attach converts from those coordinates to the rig's
  * centimeter units once. No extra textures, lights, or animated draw loop.
  */
-export function mountPlayerDrip(model, drip) {
+export function mountPlayerDrip(model, drip, {low=false, avatar={}, fit='casual-man-cc0'}={}) {
   const head = model.getObjectByName('Head');
   const spine = model.getObjectByName('Spine');
   const buckets = new Map();
@@ -28,40 +30,34 @@ export function mountPlayerDrip(model, drip) {
   const box = (bucket, x, y, z, w, h, d) => {
     bucket.geometry.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
   };
-  if (head && drip.hat.color) {
-    const hat = groupFor(head, 'hat', drip.hat.color);
-    const isCap = drip.hat.id === 'chester-cap';
-    ellipsoid(hat, -.008, isCap ? 1.750 : 1.767, -.021, .122, isCap ? .069 : .074, .133, -.08);
-    if (isCap) ellipsoid(hat, 0, 1.733, .108, .109, .013, .076, .10);
-    else ellipsoid(hat, -.008, 1.728, -.021, .121, .022, .134);
-    const badge = groupFor(head, 'hat-badge', drip.hat.trim);
-    box(badge, 0, 1.768, .107, .040, .018, .006);
-  }
-  // Tucking long pieces under headwear avoids hair poking through the cap.
-  if (head && !drip.hat.color && drip.hair.id !== 'original') {
-    const hair = groupFor(head, 'hair', drip.hairColor.color || '#21191a');
-    if (drip.hair.id === 'wave-fade') {
-      for (let i=0; i<5; i++) {
-        const z = -.088+i*.032;
-        const y = 1.791 + Math.sin(i*.64)*.012;
-        tube(hair, [[-.077,y-.016,z],[-.04,y,z+.008],[.01,y+.007,z+.005],[.057,y-.007,z-.002]], .006);
-      }
-    } else if (drip.hair.id === 'textured-crop') {
-      for (let i=0; i<15; i++) {
-        const angle = i * 2.39996;
-        const r = Math.sqrt((i+.4)/15);
-        ellipsoid(hair, Math.cos(angle)*.084*r-.008, 1.795-.026*r*r,
-          Math.sin(angle)*.099*r-.023, .020, .023, .019, .12*Math.cos(i));
-      }
-    } else {
-      for (let i=0; i<9; i++) {
-        const angle = (i/9)*Math.PI*2;
-        const x = Math.cos(angle)*.083;
-        const z = Math.sin(angle)*.086-.02;
-        tube(hair, [[x*.42,1.812,z*.6],[x*.9,1.798,z],[x*1.2,1.75,z*1.19],
-          [x*1.23,z > .035 ? 1.703 : 1.666,z*1.23]], .012);
-      }
+  const grooming=[];
+  // Only Casual Man has the matching baked head in both approved desktop and mobile rigs.
+  // Other identities retain authored geometry instead of accepting visibly clipping guesses.
+  if(head&&fit==='casual-man-cc0'){
+    const dims={w:.097,h:.112,d:.112};
+    const tone=drip.hairColor?.color||'#21191a';
+    const hat=buildAvatarHeadwear({...drip.hat,low,dimensions:dims});
+    const hair=hat?null:buildAvatarHair({style:drip.hair?.id,color:tone,trim:drip.hairTrim?.color,low,skin:'#513629',dimensions:dims});
+    if(hat||hair){
+      const mesh=hat||hair;
+      mesh.userData.groomingStyle=mesh.name;
+      mesh.name=hat?'player-drip-hat':'player-drip-hair';
+      mesh.position.set(-.008,1.701,-.021);
+      grooming.push([head,mesh]);
     }
+    const beard=buildAvatarBeard({id:drip.beard?.id==='original'?avatar.facialHair:drip.beard?.id,color:tone,low,dimensions:dims});
+    if(beard){
+      beard.position.set(-.006,1.648,-.000);
+      grooming.push([head,beard]);
+    }
+    // The baked jacket covers both arms and chest. Keep the saved profile ink
+    // IDs, but display only the exposed neck skin on this fixed clothing asset.
+    const ink=buildAvatarInk({id:drip.inkNeck?.id,placement:'neck',project:(x,y)=>{
+      const a=x*.40,r=.052;
+      return [-.006+Math.sin(a)*r,1.519+y*.009, -.025+Math.cos(a)*r];
+    }});
+    if(ink&&spine)grooming.push([spine,ink]);
+    else if(ink){ink.geometry.dispose();ink.material.dispose();}
   }
   if (spine && drip.top.color) {
     const fabric = groupFor(spine, 'top-layer', drip.top.color);
@@ -76,15 +72,25 @@ export function mountPlayerDrip(model, drip) {
       box(trim, -.086, 1.337, .083, .051, .025, .008);
     }
   }
-  if (spine && drip.chain.color) {
+  if (spine && drip.chain.color && !drip.chain.id.endsWith('-cuban')) {
     const metal = groupFor(spine, 'chain', drip.chain.color, { metalness: .75, roughness: .24 });
     tube(metal, [[-.083,1.472,.039],[-.074,1.432,.072],[-.046,1.390,.091],[0,1.372,.102],
       [.046,1.390,.091],[.074,1.432,.072],[.083,1.472,.039]], .0055);
     if (drip.chain.id === 'silver-link') ellipsoid(metal, 0, 1.351, .104, .016, .023, .005);
   }
-  const meshes = [];
   model.updateMatrixWorld(true);
+  function ring(bucket,x,y,z,radius,width,roll=0,tilt=0) {
+    const shape = new THREE.TorusGeometry(radius,width,5,10)
+      .scale(1.2,.78,1).rotateY(tilt).rotateZ(roll).translate(x,y,z);
+    bucket.geometry.push(shape);
+  }
+  addStreetwearMeshes({model,drip,groupFor,ellipsoid,tube,box,ring});
+  const meshes=[];
+  for(const [socket,mesh] of grooming){
+    model.add(mesh);model.updateMatrixWorld(true);socket.attach(mesh);meshes.push(mesh);
+  }
   for (const bucket of buckets.values()) {
+    if (!bucket.geometry.length) { bucket.material.dispose(); continue; }
     const mesh = new THREE.Mesh(mergeWearable(bucket.geometry), bucket.material);
     mesh.name = 'player-drip-' + bucket.name;
     model.add(mesh);

@@ -1,3 +1,4 @@
+import { courtBodyBenefits } from '../avatar/body-sculpt.js';
 import { masteryPerk } from '../life/mastery.js';
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
 import { chesterParkLadder } from '../chester-park-ladder.js';
@@ -81,11 +82,13 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if(game?.phase==='playing'||(game?.result&&!settled))return;
     const round=tournament?chesterParkLadder(currentSave).won:null;
     if(tournament&&chesterParkLadder(currentSave).champion)return;
+    // Keep competitive Chester rounds and paid games on their established
+    // reach/recovery rules; appearance-driven tuning is for casual pickup.
+    const body=courtBodyBenefits(currentSave?.profile?.avatar,{paid:paid||tournament});
     const candidate = createStreetballGame({ courtId, mode,
       seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(),
       crewGuest:paid ? null : crewGuest,recoveryBoost:paid?0:masteryPerk(currentSave,'streetball')*.02,
-      chesterParkRound:round });
-
+      chesterParkRound:round,bodyReach:body.reach,bodyRecovery:body.recovery });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);

@@ -1,3 +1,4 @@
+import { BODY_SCULPT_CONTROLS, resolveBodySculpt } from './avatar/body-sculpt.js';
 /**
  * Player identity: appearance, background, career and the derived career start.
  *
@@ -85,6 +86,7 @@ export const FACE_RIG_CONTROLS = Object.freeze({
   // Face structure
   jawWidth: { label: 'Jaw width', min: 0.8, max: 1.2, step: 0.01, default: 1 },
   cheek: { label: 'Cheekbones', min: 0.7, max: 1.3, step: 0.01, default: 1 },
+  browRidge: { label: 'Brow ridge', min: 0.65, max: 1.35, step: 0.01, default: 1 },
   foreheadWidth: { label: 'Forehead width', min: 0.85, max: 1.15, step: 0.01, default: 1 },
   foreheadHeight: { label: 'Forehead height', min: 0.85, max: 1.15, step: 0.01, default: 1 },
   chinWidth: { label: 'Chin width', min: 0.8, max: 1.2, step: 0.01, default: 1 },
@@ -92,6 +94,7 @@ export const FACE_RIG_CONTROLS = Object.freeze({
   // Eyes
   eyeSpacing: { label: 'Eye spacing', min: 0.85, max: 1.15, step: 0.01, default: 1 },
   eyeSize: { label: 'Eye size', min: 0.85, max: 1.15, step: 0.01, default: 1 },
+  eyeAspect: { label: 'Eye shape', min: 0.8, max: 1.2, step: 0.01, default: 1 },
   eyeAngle: { label: 'Eye angle', min: 0.85, max: 1.15, step: 0.01, default: 1 },
   // Nose
   noseLength: { label: 'Nose length', min: 0.85, max: 1.15, step: 0.01, default: 1 },
@@ -112,6 +115,9 @@ export const FACE_RIG_CONTROLS = Object.freeze({
   earProtrusion: { label: 'Ear protrusion', min: 0.85, max: 1.15, step: 0.01, default: 1 },
   // Hairline
   hairline: { label: 'Hairline', min: 0, max: 1, step: 0.01, default: 0 },
+  undertone: { label: 'Skin undertone (cool to warm)', min: 0.8, max: 1.2, step: 0.01, default: 1 },
+  freckles: { label: 'Freckles', min: 0, max: 1, step: 0.01, default: 0 },
+  cheekScar: { label: 'Cheek scar', min: 0, max: 1, step: 0.01, default: 0 },
 });
 
 export const FACE_RIG_DEFAULTS = Object.freeze(
@@ -184,6 +190,8 @@ export function defaultAvatarConfig(overrides = {}) {
     faceExpression: 'neutral',
     heightScale: 1,
     buildScale: 1,
+    wingspanScale: 1,
+    muscleDefinition: .5,
     accent: '#7cf6c9',
     ...overrides,
   };
@@ -236,6 +244,14 @@ export function validateAvatarConfig(avatar) {
   });
   if (!(Number(avatar.heightScale) >= 0.85 && Number(avatar.heightScale) <= 1.15)) errors.push('Height scale must be 0.85–1.15.');
   if (!(Number(avatar.buildScale) >= 0.85 && Number(avatar.buildScale) <= 1.15)) errors.push('Build scale must be 0.85–1.15.');
+  for (const key of ['wingspanScale','muscleDefinition']) {
+    if (avatar[key] == null) continue; // Older careers keep the neutral defaults.
+    const {label,min,max}=BODY_SCULPT_CONTROLS[key];
+    const value=avatar[key];
+    if ((typeof value!=='number'&&(typeof value!=='string'||!value.trim()))||
+      !Number.isFinite(Number(value))||Number(value)<min||Number(value)>max)
+      errors.push(`${label} must be between ${min} and ${max}.`);
+  }
   return { ok: errors.length === 0, errors };
 }
 
@@ -267,6 +283,7 @@ export function applyAvatarToSave(save, avatar) {
     bodySource: identity.kind === 'procedural' ? 'procedural' : 'licensed',
     faceRig: resolveFaceRig(avatar),
     faceExpression: resolveFaceExpression(avatar),
+    ...resolveBodySculpt({...save.profile.avatar,...avatar}),
     ...(avatar.drip != null ? { drip: normalizeDrip(avatar.drip) } : {}),
   };
   return {
@@ -298,8 +315,9 @@ export function resolveAvatarPalette(avatar) {
     faceRig: resolveFaceRig(avatar),
     faceExpression: resolveFaceExpression(avatar),
     identity: resolvePlayerIdentity(avatar),
-    height: Number(body.height) * (Number(avatar.heightScale) || 1),
-    build: Number(body.build) * (Number(avatar.buildScale) || 1),
+    height: Number(body.height) * resolveBodySculpt(avatar).heightScale,
+    build: Number(body.build) * resolveBodySculpt(avatar).buildScale,
+    bodySculpt: resolveBodySculpt(avatar),
     accent: avatar.accent || outfit.accent,
   };
 }
@@ -323,7 +341,7 @@ export function createPlayerProfile({ avatar, backgroundId, careerId, now = Date
   const profile = {
     id: `profile-${now.toString(36)}`,
     name: String(avatar.name).trim(),
-    avatar: { ...avatar, name: String(avatar.name).trim() },
+    avatar: { ...avatar, ...resolveBodySculpt(avatar), name: String(avatar.name).trim() },
     backgroundId: background.id,
     careerId: career.id,
     careerLabel: career.label,
