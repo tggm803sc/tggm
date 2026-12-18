@@ -1,3 +1,4 @@
+import { masteryPerk } from '../life/mastery.js';
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
@@ -58,7 +59,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
   function start(mode, paid = false) {
-    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest });
+    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest,recoveryBoost:paid?0:masteryPerk(save,'streetball')*.02 });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);

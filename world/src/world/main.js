@@ -1,3 +1,5 @@
+import { chooseLifetimeAspiration, refreshMastery } from './life/mastery.js';
+import { applyProceduralStory, settleProceduralStory } from './procedural-stories.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -289,6 +291,10 @@ function withStoryFlags(save, flags) {
 
 function persistSave({ force = false, positionOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
+  const worldBeforeMastery=RUNTIME.save.world;
+  const mastery=refreshMastery(RUNTIME.save);
+  const creditedMastery=mastery!==RUNTIME.save;
+  if(creditedMastery)RUNTIME.save.world=mastery.world;
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
   // the hour the player actually reached.
@@ -308,6 +314,7 @@ function persistSave({ force = false, positionOverride } = {}) {
     RUNTIME.staleWarned = false;
     return result;
   }
+  if (creditedMastery)RUNTIME.save.world=worldBeforeMastery;
   if (!result.stale) {
     console.warn('[TGG World] save failed', result.message);
     return result;
@@ -318,6 +325,12 @@ function persistSave({ force = false, positionOverride } = {}) {
     RUNTIME.hud?.showToast?.(result.message, 5);
   }
   return result;
+}
+
+function withCityCallBonus(save,event,context) {
+  if(!context || context.free!==true || !event) return save;
+  const win=settleProceduralStory(save,event,context);
+  return win.ok?pushAlert(win.save,{kind:'job',title:'City Call complete',body:win.line,section:'cityCalls'}):save;
 }
 
 function persistProject() {
@@ -1678,13 +1691,27 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
-      onMusic: ({ save: next, title, body, section = 'jobs' } = {}) => {
+      onCityCall: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyProceduralStory(previous,action,payload,context);
+        if(!result.ok || result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'City Call choice could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onMusic: ({ save: next, title, body, section = 'jobs', cityCallEvent, cityCallContext } = {}) => {
         // The portfolio, the release desk and the release itself all produce a
         // whole save; the host only records it, tells the phone and persists.
         if (!next) return RUNTIME.save;
-        const reacted = recordReleasedTracks(RUNTIME.save, next);
+        const reacted = withCityCallBonus(recordReleasedTracks(RUNTIME.save, next),cityCallEvent,cityCallContext);
+        const previous=RUNTIME.save;
         RUNTIME.save = title ? pushAlert(reacted, { kind: 'venue', title, body: body || '', section }) : reacted;
-        persistSave();
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return previous;}
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
@@ -1788,8 +1815,10 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
-      onCrownShow: ({ save: next, result }) => {
+      onCrownShow: ({ save: next, result, cityCallContext }) => {
         if (!next || !result) return RUNTIME.save;
+        const previous=RUNTIME.save;
+        next=withCityCallBonus(next,{family:'concert',site:'the-crown',score:result.quality,success:true,key:'crown:'+result.id},cityCallContext);
         const set = (result.setlist || []).map((track) => `“${track.title}”`).join(' · ');
         RUNTIME.save = pushAlert(next, {
           kind: 'show',
@@ -1810,7 +1839,8 @@ function startGame(missionId, options = {}) {
               ? `A ${result.crowd?.label?.toLowerCase() || 'warm'} room, ${result.sold} in. Nothing broke and nothing broke out. Play the next set like the last song matters.`
               : `That was a polite room, not a Crown room. The stage stays yours, but the door will be lighter next time — bring a set worth the walk.`;
         RUNTIME.save = receiveMessage(RUNTIME.save, NORTHSIDE_LABEL.contactId, line);
-        persistSave();
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return previous;}
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
@@ -1832,8 +1862,11 @@ function startGame(missionId, options = {}) {
         }
         return {...settled,save:RUNTIME.save};
       },
-      onCircuitShow: ({ save: next, result }) => {
+      onCircuitShow: ({ save: next, result, cityCallContext }) => {
         if (!next || !result) return RUNTIME.save;
+        const previous=RUNTIME.save;
+        next=withCityCallBonus(next,{family:'concert',site:result.venueId,score:result.score,success:result.success===true,
+          key:'circuit:'+result.id},cityCallContext);
         RUNTIME.save = pushAlert(next, {
           kind: 'booking',
           title: `${result.support ? `${result.headliner} · support` : result.venueName} · ${result.title}`,
@@ -1851,7 +1884,8 @@ function startGame(missionId, options = {}) {
             ? `${result.venueName} set landed: ${result.score} on the room's card, ${result.followers} new names on the list. I will put you on the next board.`
             : `That set did not clear the room — ${result.score} against the ${result.threshold} I needed. The guarantee stays with the house. Play the next one like it costs you something.`;
         RUNTIME.save = receiveMessage(RUNTIME.save, result.promoterId, line);
-        persistSave();
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return previous;}
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
@@ -1941,7 +1975,8 @@ function startGame(missionId, options = {}) {
         const previous=RUNTIME.save;
         const result=transactSideHustle(previous,request,context);
         if(!result.ok)return result;
-        RUNTIME.save=result.save;
+        RUNTIME.save=withCityCallBonus(result.save,{family:'escort',site:result.job?.id,success:result.action==='deliver',
+          key:'hustle:'+request.receipt},{free:context.freeRoam,day:context.day});
         const written=persistSave();
         if(!written?.ok){
           RUNTIME.save=previous;
@@ -2019,11 +2054,12 @@ function startGame(missionId, options = {}) {
         }
         return { ok: true, save: RUNTIME.save };
       },
-      onCypherDuelFinish: battle => {
+      onCypherDuelFinish: (battle,cityCallContext) => {
         const previous=RUNTIME.save;
         const result=settleCypherBattle(previous,battle);
         if(!result.ok)return result;
-        RUNTIME.save=result.save;
+        RUNTIME.save=withCityCallBonus(result.save,{family:'cypher',site:cityCallContext?.site,success:result.verdict==='win',
+          key:'cypher:'+result.receipt?.id},cityCallContext);
         const receipt=persistSave();
         if(!receipt.ok){
           RUNTIME.save=previous;
@@ -2031,7 +2067,7 @@ function startGame(missionId, options = {}) {
         }
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
-        return result;
+        return {...result,save:RUNTIME.save};
       },
       onI77Milestone: (event) => {
         const previous = RUNTIME.save;
@@ -2060,6 +2096,15 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onLifetimeAspiration: id=>{
+        const prior=RUNTIME.save, result=chooseLifetimeAspiration(prior,id);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const stored=persistSave();
+        if(!stored.ok){RUNTIME.save=prior;return {ok:false};}
+        hud.setSave(RUNTIME.save);
+        return {ok:true,save:RUNTIME.save};
+      },
       onCrewHangout: (action,payload,context) => {
         const previous=RUNTIME.save;
         const result=applyCrewHangout(previous,action,payload,context);
@@ -2073,13 +2118,15 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
-      onStreetballFinish: (game) => {
+      onStreetballFinish: (game,cityCallContext) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
         const planId=game.crewGuest?.id;
         const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
-        RUNTIME.save = recordPickupWin(social?.ok ? social.save : result.save, game);
+        const won=(Number(result.save.world.streetball?.wins)||0)>(Number(previous.world?.streetball?.wins)||0);
+        RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : result.save, game),
+          {family:'court',site:game.courtId,success:won,key:'court:'+game.id},cityCallContext);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -2882,16 +2929,22 @@ function startGame(missionId, options = {}) {
         }
         return { ...result, save: RUNTIME.save };
       },
-      onStudioSession: (record) => {
-        // The desk keeps its own book: title, tempo, tuning and chain, so the
-        // console reopens onto the same session. No audio and no payout.
-        const result = saveStudioSession(RUNTIME.save, record);
+      onStudioSession: (record, context) => {
+        // Desk state and the optional earned duet credit commit together. No
+        // raw take or microphone metadata is persisted in the career.
+        const previous=RUNTIME.save;
+        const result=saveStudioSession(previous,record,context);
         if (!result.ok) return result;
-        RUNTIME.save = result.save;
-        persistSave();
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if (!receipt?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt?.message || 'The desk session could not be kept.'};
+        }
         hud.setSave?.(RUNTIME.save);
-        if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP', 3);
-        return { ok: true, session: result.session };
+        if (result.duoXp) hud.showToast('Studio duo · +' + result.duoXp + ' producer XP',3);
+        else if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP',3);
+        return {ok:true,session:result.session,save:RUNTIME.save};
       },
       onSurrealVideo: (entry) => {
         const previous = RUNTIME.save;
