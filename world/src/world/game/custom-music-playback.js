@@ -201,3 +201,10 @@ export function makeCustomMusicControls({
     },
   };
 }
+
+/** Synchronous handoff before Audio.play, including while the file buffers.
+ * A failed/stopped/ended file releases the already-armed receiver, preserving
+ * its tuned frequency and broadcast clock. There is no new autoplay gesture. */
+export function linkCatalogToWorldRadio(player, radio) {
+  return player.subscribe(({ state }) => radio.setCatalogActive(state === 'loading' || state === 'playing'));
+}
