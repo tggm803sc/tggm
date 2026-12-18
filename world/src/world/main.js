@@ -1,3 +1,6 @@
+import { applyActionOpening } from './action-opening.js';
+import { settleLiveCityEvent } from './live-city-events.js';
+import './game/live-city-event-overlay.css';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2118,6 +2121,18 @@ function startGame(missionId, options = {}) {
         }
         return { ...result, save: RUNTIME.save };
       },
+      onLiveCityEvent: (proof) => {
+        const previous=RUNTIME.save;
+        const result=settleLiveCityEvent(previous,proof);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'Pop-up reward could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
       onNextAlbums: (action,payload,context) => {
         const previous=RUNTIME.save;
         const result=applyNextAlbums(previous,action,payload,context);
@@ -2802,6 +2817,18 @@ function startGame(missionId, options = {}) {
           return receipt;
         },
       }),
+      onActionOpening: (kind,payload={}) => {
+        const previous=RUNTIME.save;
+        const result=applyActionOpening(previous,kind,payload);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave({positionOverride:payload.position??undefined});
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,save:previous,reason:written?.message||'The curb invitation could not be saved.'};
+        }
+        return {ok:true,save:RUNTIME.save};
+      },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running
