@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceMindset, missionState, studioInviteDoorActive, PRODUCER, TRACK_HASHES } from '../src/world/digital-mindset.js';
+import { advanceMindset, missionState, studioInviteDoorActive, PRODUCER, STUDIO_DESK, TRACK_HASHES } from '../src/world/digital-mindset.js';
 import { createCareerSave, writeSave, readSaveSlots } from '../src/world/save.js';
+import { FREIGHT_MISSION_ID } from '../src/world/cargo-freight.js';
 import { readPhone, threadFor } from '../src/world/phone.js';
 
 const fresh = () => createCareerSave({ profile: { id: 'disposable', name: 'Disposable', careerId: 'producer' } }).save;
@@ -20,7 +21,10 @@ test('start is optional, only in Chester on foot; invite appears once', () => {
   assert.equal(missionState(original).step, 'invite');
   assert.equal(missionState(invited).step, 'drive');
   assert.equal(accept(invited), null);
-  assert.equal(threadFor(readPhone(invited), PRODUCER).messages.length, 1);
+  assert.equal(threadFor(readPhone(invited),PRODUCER),null);
+  assert.equal(readPhone(invited).alerts.filter(a=>a.title==='Studio 808 practice desk').length,1);
+  const earned={...original,progress:{...original.progress,missionsCompleted:[FREIGHT_MISSION_ID]}};
+  assert.equal(threadFor(readPhone(accept(earned)),PRODUCER).messages.length,1);
 });
 test('no desk access from the street and no dialogue without playback', () => {
   const invited = accept(fresh());
@@ -44,8 +48,9 @@ test('the real career save serializer keeps the cue, choice and producer exactly
   const storage = { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v) };
   assert.equal(writeSave(complete, storage).ok, true);
   const [resumed] = readSaveSlots(storage).saves;
-  assert.deepEqual(missionState(resumed), { step: 'complete', choice: 'play', mix, producer: PRODUCER });
-  assert.equal(threadFor(readPhone(resumed), PRODUCER).messages.length, 2);
+  assert.deepEqual(missionState(resumed), { step: 'complete', choice: 'play', mix, producer: STUDIO_DESK });
+  assert.equal(threadFor(readPhone(resumed),PRODUCER),null);
+  assert.equal(readPhone(resumed).alerts.filter(a=>a.title==='Studio 808 practice desk').length,2);
   assert.deepEqual(resumed.world.entry, before.world.entry);
 });
 
@@ -66,7 +71,8 @@ test('the silent story saves under the player name and preserves original artist
     assert.deepEqual(missionState(resumed).session, {
       title: 'Disposable · Digital Mindset', artist: 'Yung Superstar', direction: 'raw', cue: 36,
     });
-    assert.equal(threadFor(readPhone(resumed), PRODUCER).messages.length, 2);
+    assert.equal(threadFor(readPhone(resumed),PRODUCER),null);
+  assert.equal(readPhone(resumed).alerts.filter(a=>a.title==='Studio 808 practice desk').length,2);
   }
 });
 

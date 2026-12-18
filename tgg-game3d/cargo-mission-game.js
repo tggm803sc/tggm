@@ -7,6 +7,7 @@ import { Rain } from './src/rain.js';
 import { canCargoVanOccupyWithTraffic } from './src/airport-cargo-navigation.js';
 import { createAirportCargoMissionRuntime } from './src/airport-cargo-mission-runtime.js';
 import { AIRPORT_CARGO_INTRO_BEATS, RETURN_TO_CITY_TAGLINE } from './src/cargo-story-intro.js';
+import { createReturnToCityStage } from './src/return-to-city-stage.js';
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x080d14);
@@ -63,7 +64,12 @@ const storyBeatTitle = document.getElementById('storyBeatTitle');
 const storyBeatDescription = document.getElementById('storyBeatDescription');
 const storyStep = document.getElementById('storyStep');
 const storyTagline = document.querySelector('.tagline');
+const storyNext = document.getElementById('storyNext');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 let storyBeatIndex = 0;
+let storyTime = 0;
+let storyReady = false;
+let storyStage = null;
 let running = false;
 let toastTime = 0;
 let worldTime = 0;
@@ -114,22 +120,43 @@ function syncHud() {
   waypoint.visible = Boolean(target);
   if (target) waypoint.position.set(target.x, 0, target.z);
 }
+function setStoryReady(ready) {
+  storyReady = ready;
+  // Keep the Continue button focused while the new shot starts, so keyboard
+  // players can advance every beat without re-tabbing between story buttons.
+  storyNext.setAttribute('aria-disabled', String(!ready));
+}
+
 function renderStoryBeat() {
   const beat = AIRPORT_CARGO_INTRO_BEATS[storyBeatIndex];
+  storyIntro.dataset.beat = String(storyBeatIndex);
   storyBeatTitle.textContent = beat.title;
   storyBeatDescription.textContent = beat.description;
   storyTagline.textContent = RETURN_TO_CITY_TAGLINE;
   storyStep.textContent = `RETURN TO CITY · ${storyBeatIndex + 1} / ${AIRPORT_CARGO_INTRO_BEATS.length}`;
-  document.getElementById('storyNext').textContent =
-    storyBeatIndex === AIRPORT_CARGO_INTRO_BEATS.length - 1 ? 'VIEW THE CARGO JOB' : 'CONTINUE';
+  storyNext.textContent = ['STEP ONTO THE CURB','LOOK DOWN THE STREET','WATCH THE SIDEWALK',
+    'MEET TARIQ','VIEW THE CARGO JOB'][storyBeatIndex];
+  storyTime = 0;
+  setStoryReady(false);
+  if (storyStage) {
+    const pose = storyStage.apply(camera, storyBeatIndex, storyTime, {reducedMotion:reducedMotion.matches});
+    if (pose.ready !== storyReady) setStoryReady(pose.ready);
+  }
 }
 
 function finishStoryIntro() {
+  if (!storyStage) return;
+  storyStage.dispose();
+  storyStage = null;
+  van.group.visible = true;
+  document.body.classList.remove('return-to-city');
   storyIntro.classList.add('hidden');
   startOverlay.classList.remove('hidden');
+  document.getElementById('begin').focus({preventScroll:true});
 }
 
 function advanceStoryIntro() {
+  if (!storyStage || !storyReady) return;
   if (storyBeatIndex < AIRPORT_CARGO_INTRO_BEATS.length - 1) {
     storyBeatIndex += 1;
     renderStoryBeat();
@@ -152,7 +179,7 @@ function begin() {
   syncHud();
 }
 document.getElementById('begin').addEventListener('click', begin);
-document.getElementById('storyNext').addEventListener('click', advanceStoryIntro);
+storyNext.addEventListener('click', advanceStoryIntro);
 document.getElementById('storySkip').addEventListener('click', finishStoryIntro);
 for (const button of document.querySelectorAll('[data-control]')) {
   const key = button.dataset.control;
@@ -190,7 +217,8 @@ const look = new THREE.Vector3();
 const desired = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getDelta();
+  const dt = Math.min(elapsed, 0.05);
   worldTime += dt;
   signals.update(worldTime);
   traffic.update(dt, van.pos, worldTime);
@@ -211,11 +239,18 @@ function frame() {
     }
     speed.textContent = `${Math.round(Math.abs(van.speed) * 3.6)} KM/H`;
   }
-  const forward = van.forward;
-  desired.set(van.pos.x - forward.x * 12, 6.5, van.pos.z - forward.z * 12);
-  camera.position.lerp(desired, 1 - Math.exp(-5 * dt));
-  look.set(van.pos.x + forward.x * 8, 1.3, van.pos.z + forward.z * 8);
-  camera.lookAt(look);
+  if (storyStage) {
+    storyTime += Math.min(elapsed,.16);
+    const pose = storyStage.apply(camera, storyBeatIndex, storyTime, {reducedMotion:reducedMotion.matches});
+    if (pose.ready !== storyReady) setStoryReady(pose.ready);
+    waypoint.visible = false;
+  } else {
+    const forward = van.forward;
+    desired.set(van.pos.x - forward.x * 12, 6.5, van.pos.z - forward.z * 12);
+    camera.position.lerp(desired, 1 - Math.exp(-5 * dt));
+    look.set(van.pos.x + forward.x * 8, 1.3, van.pos.z + forward.z * 8);
+    camera.lookAt(look);
+  }
   if (toastTime > 0) {
     toastTime -= dt;
     if (toastTime <= 0) toast.classList.remove('show');
@@ -229,6 +264,10 @@ if (initialStage === 'complete') {
   startOverlay.classList.add('hidden');
   completeOverlay.classList.remove('hidden');
 } else if (initialStage === 'collect-van') {
+  storyStage = createReturnToCityStage();
+  scene.add(storyStage.group);
+  van.group.visible = false;
+  document.body.classList.add('return-to-city');
   startOverlay.classList.add('hidden');
   storyIntro.classList.remove('hidden');
   renderStoryBeat();

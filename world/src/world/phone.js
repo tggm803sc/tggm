@@ -13,6 +13,8 @@ import { VENUES, isVenueOpen, readVenueState, venueById, venueHoursLabel } from 
 import { levelForXp } from './avatar-config.js';
 import { readCareer, rankFor } from './careers.js';
 import { missionAvailable } from './progression.js';
+import { campaignActStatus } from './story-campaign-status.js';
+import { mayaUnlocked } from './maya-story.js';
 import { refuelQuote, repairQuote } from './garage.js';
 import { resaleValue } from './dealership.js';
 import { INDUSTRY_HOSTS, relationshipRecord } from './relationships.js';
@@ -162,6 +164,19 @@ export function readPhone(save) {
   };
 }
 
+const mayaContactReady = (save, contactId) => contactId !== 'maya-osei' || mayaUnlocked(save);
+
+// Hide old seeded messages before the current career has returned the van.
+// Read-only presentation: writing a phone action always uses the raw history
+// so nothing from a legacy save is dropped or rewritten.
+export function visibleStoryPhone(save) {
+  const phone = readPhone(save);
+  if (mayaUnlocked(save)) return phone;
+  const allowed = row => mayaContactReady(save,row.contactId);
+  return { ...phone, threads:phone.threads.filter(allowed), calls:phone.calls.filter(allowed),
+    alerts:phone.alerts.filter(allowed) };
+}
+
 function withPhone(save, phone) {
   return { ...save, world: { ...(save.world || {}), phone }, modified: Date.now() };
 }
@@ -170,7 +185,7 @@ function withPhone(save, phone) {
 export function ensurePhone(save, at = Date.now()) {
   const phone = readPhone(save);
   if (phone.seeded) return save;
-  const threads = THREADS.map((thread) => ({
+  const threads = THREADS.filter(thread => mayaContactReady(save,thread.contactId)).map((thread) => ({
     id: thread.contactId,
     contactId: thread.contactId,
     unread: thread.unread || 0,
@@ -211,11 +226,11 @@ export function contactRecords(save = null) {
       // Contacts who never book a room have no relationship block at all.
       relationship: save && INDUSTRY_HOSTS[id] ? relationshipRecord(save, id) : null,
     };
-  });
+  }).filter(contact => !save || mayaContactReady(save,contact.id));
 }
 
 export function unreadCount(save) {
-  const phone = readPhone(save);
+  const phone = visibleStoryPhone(save);
   const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
   const alerts = phone.alerts.filter((alert) => !alert.read).length;
   return messages + alerts;
@@ -237,6 +252,7 @@ function replyFor(contactId, count) {
 export function sendMessage(save, contactId, text, at = Date.now()) {
   const phone = readPhone(save);
   const clean = String(text || '').trim().slice(0, 240);
+  if (!mayaContactReady(save, contactId)) return { save, thread: null };
   if (!clean || !contactById(contactId)) return { save, thread: threadFor(phone, contactId) };
   const existing = threadFor(phone, contactId);
   const thread = existing
@@ -282,7 +298,7 @@ export function sendMessage(save, contactId, text, at = Date.now()) {
 export function receiveMessage(save, contactId, text, at = Date.now()) {
   const phone = readPhone(save);
   const clean = String(text || '').trim().slice(0, 320);
-  if (!clean || !contactById(contactId)) return save;
+  if (!clean || !contactById(contactId) || !mayaContactReady(save, contactId)) return save;
   const existing = threadFor(phone, contactId);
   const thread = existing
     ? { ...existing, messages: [...existing.messages] }
@@ -316,7 +332,7 @@ export function receiveMessage(save, contactId, text, at = Date.now()) {
 export function logCall(save, contactId, at = Date.now()) {
   const contact = contactById(contactId);
   const phone = readPhone(save);
-  if (!contact) return { save, line: null, phone };
+  if (!contact || !mayaContactReady(save, contactId)) return { save, line: null, phone: visibleStoryPhone(save) };
   const line = REPLIES[contactId]?.[(phone.calls.length + 1) % 3] || 'Call me later.';
   const calls = [...phone.calls, { id: `call-${at}`, contactId, at, line }].slice(-30);
   return { save: withPhone(save, { ...phone, calls }), line, phone: { ...phone, calls } };
@@ -411,10 +427,10 @@ export function missionRows(save, run = null, career = []) {
     return {
       id: mission.id,
       title: mission.title,
-      state: done ? 'done' : mission.status === 'implemented' ? (access.available ? 'available' : 'locked') : 'production',
+      state: mission.status === 'implemented' ? (access.available ? (done ? 'done' : 'available') : 'locked') : 'production',
       detail:
         done
-          ? 'Complete · replayable'
+          ? (access.available ? 'Complete · replayable' : `Recorded · replay locked · ${access.reason}`)
           : mission.status !== 'implemented'
             ? 'In production'
             : access.available
@@ -426,7 +442,7 @@ export function missionRows(save, run = null, career = []) {
   });
   // Career missions run in the world rather than from a story scene: they keep
   // their own state row and never offer the menu's Play button.
-  return { active, catalogue: [...catalogue, ...career], completed: completed.length };
+  return { active, catalogue: [...catalogue, ...career], completed: completed.length, campaignActs: campaignActStatus(save) };
 }
 
 function missionTitle(id) {

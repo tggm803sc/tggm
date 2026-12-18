@@ -85,6 +85,7 @@ import {
 } from '../venues.js';
 import { careerCard, careerRoster, careerWork, sideWork } from '../careers.js';
 import { careerIdentity } from '../career-identity.js';
+import { careerHubView } from '../career-hub.js';
 import { careerLoopView } from '../career-loops.js';
 import { openingCareerGig } from '../opening-career.js';
 import { bookingBoard, bookingNight, districtEvents } from '../bookings.js';
@@ -170,6 +171,7 @@ import {
   missionRows,
   profileRows,
   readPhone,
+  visibleStoryPhone,
   venueJobs,
 } from '../phone.js';
 import { DISTRICT_BOUNDS } from '../data/district.js';
@@ -217,6 +219,7 @@ import {
 } from './placement-streaming.js';
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
+import { crewRelationshipView } from '../crew-relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { ringPrompt } from './venue-prompt.js';
@@ -247,12 +250,15 @@ import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress 
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
+import { readStoryGps, storyGpsReadout, storyPhysicalPoint, withStoryGps } from '../story-gps.js';
+
 import { worldMissionRoute } from '../world-mission-route.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
-import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
-import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaCompletion, mayaInvitation } from '../maya-story.js';
+import { FREIGHT_MISSION_ID, freightCompletion, freightVanAtCurb } from '../cargo-freight.js';
+import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaCompletion, mayaInvitation, mayaUnlocked,
+  requiresMayaFreight } from '../maya-story.js';
 import {
   CHAPTER_EIGHT_ARTIST_MISSION,
   CHAPTER_EIGHT_PRODUCER_MISSION,
@@ -308,6 +314,9 @@ import {
   crownShowPlan,
   crownSongAt,
 } from '../crown-show.js';
+
+import { TRU_FEST_CHECK_IN, TRU_FEST_MIC, TRU_FEST_TITLE, TRU_FEST_VENUE, createTruFestSet,
+  settleTruFestHeadliner, tickTruFestSet, truFestAt, truFestGate } from '../tru-fest-headliner.js';
 
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
@@ -586,6 +595,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let circuitShow = null;
   let uptownSet=null;
   let uptownOfferOpen=false;
+  let truFestSet=null,truFestCachedSave=null,truFestCachedGate=null;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -622,6 +632,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let navTarget = null;
   let pendingWorldMission = null;
   let routedScene = null;
+  let trackingStory = false;
+  let storyChoiceOnly = false;
+  let storyUnavailable = null;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
@@ -719,6 +732,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
+    truFestSet=truFestCachedSave=truFestCachedGate=null;
     resetCrownShow();
     resetCircuitShow();
     districtCast?.dispose?.();
@@ -1480,6 +1494,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setMissions(MISSIONS);
     hud.setContacts(
       ['maya-osei', 'tariq-vaughn', 'marisol-vega', 'zara-kade']
+        .filter(id => id !== 'maya-osei' || mayaUnlocked(save))
         .map((id) => characterById(id))
         .filter(Boolean)
         .map((character) => ({ name: character.name, role: character.role })),
@@ -1497,7 +1512,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       hud.showTutorial('WASD / arrows to walk · drag to look · E to interact', 7);
     }
-    if (intro && sceneId === 'scene-airport' && !introShown) {
+    if (intro && sceneId === 'scene-airport' && missionId === GATE9_MISSION_ID && !introShown) {
       introShown = true;
       playIntroDialogue();
     }
@@ -2368,6 +2383,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cityHour,
       orbitYaw,
       mealReturn:venue.id==='meridian-diner'?worldPosition():null,
+      festReturn:venue.id===TRU_FEST_VENUE?worldPosition():null,
     };
     const state = markVenueVisit(readVenueState(save, venueId));
     const updated = callbacks.onVenue?.({ venueId, state });
@@ -2438,7 +2454,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
-    if (crownShow || circuitShow || uptownSet) {
+    if (crownShow || circuitShow || uptownSet || truFestSet) {
+      truFestSet=null;
       uptownSet=null;
       resetCrownShow();
       resetCircuitShow();
@@ -2581,18 +2598,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   async function openStudioBooking() {
     if (hud.dialogueOpen) return;
     const sheet = studioBookingPrompt(save, { day: cityDay, hour: cityHour });
+    const maya = mayaUnlocked(save);
     if (sheet.action === 'closed') {
       hud.showToast(`Studio 808 is closed · doors ${sheet.read.hoursLabel}`, 3.4);
       return;
     }
     if (sheet.action === 'played') {
       hud.showToast(`Room played · ${sheet.read.booking.qualityLabel || 'take cut'} · the sheet opens tomorrow`, 3.8);
-      hud.showSubtitle('Maya', 'You used the room. Come back when the desk opens.', 3.8);
+      hud.showSubtitle(maya ? 'Maya' : 'Studio 808 desk', 'You used the room. Come back when the desk opens.', 3.8);
       return;
     }
     if (sheet.action === 'booked') {
       hud.showToast(`Room booked · ${sheet.read.booking.label}`, 3.6);
-      hud.showSubtitle('Maya', 'Your name is on the sheet. Cut the take and the desk pays the booked rate.', 3.8);
+      hud.showSubtitle(maya ? 'Maya' : 'Studio 808 desk', 'Your name is on the sheet. Cut the take and the desk pays the booked rate.', 3.8);
       noteSecondSingle('room-booked');
       return;
     }
@@ -2605,12 +2623,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const choice = await hud.playDialogue({
       lines: [
         {
-          speakerId: 'maya-osei',
+          speakerId: maya ? 'maya-osei' : null,
+          speaker: maya ? 'Maya' : 'Studio 808 desk',
           line: 'The desk takes the money and the room takes the time. Two hours or the night — the sheet is the same either way.',
         },
         { speakerId: null, line: `Cash on hand: $${sheet.read.cash}. Doors ${sheet.read.hoursLabel}.` },
         {
-          speakerId: 'maya-osei',
+          speakerId: maya ? 'maya-osei' : null,
+          speaker: maya ? 'Maya' : 'Studio 808 desk',
           line: 'The desk pays the room back on the take. Book it, cut it tonight, and the sheet settles at the console.',
         },
       ],
@@ -2742,7 +2762,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           speakerId: NORTHSIDE_LABEL.contactId,
           line: `Northside puts $${advance} against it and takes it to radio. You keep the room; we take a cut of the record.`,
         },
-        { speakerId: 'maya-osei', line: 'The advance is real. So is the paperwork. Your call, not mine.' },
+        ...(mayaUnlocked(save) ? [{ speakerId: 'maya-osei', line: 'The advance is real. So is the paperwork. Your call, not mine.' }] : []),
       ],
       branch: {
         id: 'northside-offer',
@@ -4176,6 +4196,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!checkpoint) return {ok:false};
     loadingScreen.show();
     const result = loadScene(checkpoint.sceneId,null,{freeRoam:true,intro:false,checkpoint});
+    restoreStoryGps();
     updateCamera(1/60,true);
     hud.showToast(result.restored ? 'Resumed your saved location.' : 'Saved location changed; resumed at a safe spawn.',4);
     engine.renderer.domElement.focus?.();
@@ -4689,6 +4710,80 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function truFestObjectives(delta,open) {
+    const floor=sceneInfo?.truFest;
+    if(!floor||currentMissionId)return false;
+    if(truFestCachedSave!==save){truFestCachedSave=save;truFestCachedGate=truFestGate(save);}
+    const gate=truFestCachedGate;
+    const atMic=footState.grounded&&distance(player,TRU_FEST_MIC)<=TRU_FEST_MIC.radius;
+    const atDesk=footState.grounded&&distance(player,TRU_FEST_CHECK_IN)<=TRU_FEST_CHECK_IN.radius;
+    const act=interactPressed;
+    if(!truFestSet){
+      floor.update({available:open&&gate.status==='ready',completed:gate.status==='complete'});
+      if(!atDesk)return false;
+      setPrompt(gate.status==='complete'?'Tru Go Getta Fest · Headliner · masters retained':
+        gate.status!=='ready'?gate.line:open?'Press E to check in for Tru Go Getta Fest':'The field is closed · doors at 4 p.m.');
+      if(act){
+        interactPressed=false;
+        const opened=createTruFestSet(save,{hour:cityHour});
+        if(opened.set){
+          truFestSet=opened.set;
+          hud.showToast(TRU_FEST_TITLE+' · '+opened.set.songs.map(song=>song.title).join(' → '),6);
+          hud.showSubtitle(TRU_FEST_TITLE,'Walk to the marked microphone to start your set.',4.7);
+        }
+      }
+      return true;
+    }
+    interactPressed=false;
+    if(truFestSet.phase==='played'){
+      floor.update({set:truFestSet});
+      setPrompt(atMic?'Press E to finish the headline set':'Return to the microphone to close the set');
+      if(act&&atMic){
+        const result=settleTruFestHeadliner(save,truFestSet,{day:cityDay});
+        if(!result.ok){
+          hud.showToast(result.reason+' · Check in again for a new take.',5);
+          truFestSet=null;
+          return true;
+        }
+        const persisted=callbacks.onTruFestHeadliner?.({...result,positionOverride:outside?.festReturn||undefined});
+        if(!persisted?.ok){
+          hud.showToast('Could not save the headline receipt. Try again at the microphone.',5);
+          return true;
+        }
+        save=persisted.save;
+        truFestSet=null;
+        hud.setSave(save);
+        hud.showSubtitle(TRU_FEST_TITLE,'Three drops landed. You headlined on your own masters.',5.5);
+        hud.showToast('Headliner recorded · 3/3 drops · '+result.receipt.score+' timing',4.8);
+        audio.success();
+      }
+      return true;
+    }
+    const previous=truFestSet;
+    truFestSet=tickTruFestSet(previous,{delta,interact:act,atMic});
+    if(truFestSet.phase==='abandoned'){
+      truFestSet=null;
+      floor.update({available:open&&gate.status==='ready'});
+      hud.showToast('Set stopped when you left the microphone. Check in to try again.',4);
+      return true;
+    }
+    const {song,cue}=truFestAt(truFestSet);
+    floor.update({set:truFestSet,cue:cue?.songIndex});
+    if(truFestSet.phase==='checked-in'){
+      setPrompt(atMic?'Press E to start the three-song set':'Walk to the marked microphone for Tru Go Getta Fest');
+    }else if(truFestSet.phase==='playing'){
+      const previousSong=truFestAt(previous).song;
+      if(song&&song.index!==previousSong?.index)hud.showSubtitle(TRU_FEST_TITLE,'“'+song.title+'” · '+(song.index+1)+'/3',2.4);
+      if(truFestSet.songs.some((item,i)=>item.hit&&!previous.songs[i].hit))audio.success();
+      setPrompt(cue&&!cue.song.hit?'Press E to hit the drop · “'+cue.song.title+'”':
+        (song?'“'+song.title+'” · stay on the microphone mark':'Hold the room'),
+        Math.min(1,truFestSet.elapsed/truFestSet.seconds));
+    }else{
+      setPrompt('Press E to finish the headline set');
+    }
+    return true;
+  }
+
   function interiorObjectives(delta) {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
@@ -4725,6 +4820,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if(truFestObjectives(delta,open))return;
     if (!currentMissionId && sceneInfo.uptown) { uptownClubObjectives(venue,delta); return; }
     if(!currentMissionId&&sceneInfo.diningSpot&&restaurantDiningObjectives(sceneInfo.diningSpot))return;
     if(!currentMissionId&&sceneInfo.buildBuy){
@@ -4864,6 +4960,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     'reach-neon-room': 'venue',
     'check-booth': 'soundcheck',
     'play-live-set': 'booth',
+    'collect-pay': 'venue',
     'drive-cargo': 'pickup',
     'load-cargo': 'pickup',
     'deliver-studio': 'delivery',
@@ -4919,9 +5016,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = currentStep(run)?.objectiveId;
     if (!step) return null;
     const label = run.steps?.find((entry) => entry.objectiveId === step)?.label || mission?.title || 'Objective';
+    const authored=storyPhysicalPoint(step,{sceneId:currentSceneId,info:sceneInfo,npcs,van:vanMesh?vanState:null,label});
+    if(authored)return authored;
     const triggers = sceneInfo?.triggers || {};
     const trigger = triggers[step] || triggers[OBJECTIVE_TRIGGERS[step]];
-    if (trigger) return { x: trigger.x, z: trigger.z, label };
+    if (trigger) return { x: trigger.x, z: trigger.z, radius:trigger.radius, label };
     if (step === 'meet-zara-kade') {
       const zara = npcs.find((npc) => npc.data.id === 'zara-kade');
       if (zara) return { x: zara.data.position.x, z: zara.data.position.z, label: 'Zara Kade' };
@@ -5032,6 +5131,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sceneInfo.setChartCover(chartCoverCampaign(save, { day: cityDay, hour: cityHour }));
   }
 
+  function careerSwitchContext() {
+    return {
+      missionActive: Boolean(currentMissionId && run?.status === 'active' && !completed),
+      venueActivity: Boolean(crownShow || circuitShow || sequencerOpen || studioConsoleOpen || recordingOpen),
+    };
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
     syncChartCover();
@@ -5058,7 +5164,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo?.setMogulSigns?.(mogulChart(save));
       districtCast?.setBooked?.(street.map((event) => event.venueId));
     }
-    const phone = readPhone(save);
+    const phone = visibleStoryPhone(save);
     const messages = phone.threads.reduce((sum, thread) => sum + (thread.unread || 0), 0);
     const alerts = phone.alerts.filter((alert) => !alert.read).length;
     // Imani's second single is a career mission, not a story run: it borrows
@@ -5091,9 +5197,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // is not a saved contact still resolves to a name, so Northside's first
       // note never shows up as “Contact”.
       contacts: withThreadSenders(contactRecords(save), phone),
+      crewRelationships: crewRelationshipView(save),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
+      careerHub: careerHubView(save, { hour: cityHour, day: cityDay, ...careerSwitchContext() }),
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
@@ -5175,6 +5283,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function navigateTo(pointId) {
+    // A user-selected waypoint owns the HUD even when story tracking was set.
+    // Clear explicitly erases the durable choice; ordinary pins stay manual.
+    if(trackingStory && typeof pointId==='string'){
+      pendingWorldMission=null;
+      routedScene=null;
+      if(navTarget?.storyTarget)navTarget=null;
+      storyUnavailable=null;
+      trackingStory=false;
+    }
+    const clearedStory=pointId!=='clear'||!save.world?.storyGps||saveStoryGps(null);
     if (typeof pointId === 'string' && pointId.startsWith('airport-hustle:')) {
       const active = readRide(save).active;
       if (!active?.request?.airportHustle || currentSceneId !== 'scene-airport') return false;
@@ -5251,7 +5369,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       navTarget = null;
       pinnedJourney = null;
       familyWelcomeShown = false;
-      hud.showToast('Route cleared.', 2);
+      hud.showToast(clearedStory?'Route cleared.':'Route cleared for now; could not save the change.',2);
       drawMap();
       syncPhone();
       return true;
@@ -5482,73 +5600,131 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ridePassengerFigure?.apply(ridePassenger, delta);
   }
 
+  function saveStoryGps(id) {
+    const next=withStoryGps(save,id,MISSIONS);
+    if(next===save)return false;
+    const result=callbacks.onStoryGps?.(id);
+    if(callbacks.onStoryGps&&!result?.ok)return false;
+    save=result?.save||next;
+    hud.setSave(save);
+    return true;
+  }
+
+  function restoreStoryGps() {
+    const stored=readStoryGps(save,MISSIONS);
+    if(currentMissionId)return false;
+    if(!stored){
+      if(trackingStory){
+        pendingWorldMission=null;
+        routedScene=null;
+        if(navTarget?.storyTarget)navTarget=null;
+      }
+      trackingStory=false;
+      storyUnavailable=null;
+      return false;
+    }
+    pendingWorldMission=stored.missionId;
+    trackingStory=true;
+    // Reload restores the route, never a timed mission, cutscene or position
+    // that the ordinary checkpoint did not restore.
+    storyChoiceOnly=true;
+    routedScene=null;
+    return true;
+  }
+
   // Choosing a connected mission is a GPS destination, not a level load.
-  function requestWorldMission(id) {
+  function requestWorldMission(id,{story=false}={}) {
     if (run && !completed) {
-      hud.showToast('Finish the active objective first.', 4);
-      return { blocked: true };
+      hud.showToast('Finish the active objective first.',4);
+      return {blocked:true};
     }
-    const access = startMission(save, id, MISSIONS);
-    if (!access.ok) {
-      hud.showToast(access.reason || 'Mission locked.', 4);
-      return { blocked: true, reason: access.reason };
+    const access=startMission(save,id,MISSIONS);
+    if(!access.ok){
+      hud.showToast(access.reason||'Mission locked.',4);
+      return {blocked:true,reason:access.reason};
     }
-    const route = worldMissionRoute(currentSceneId, sceneForMission(id));
-    if (route.kind === 'unconnected') {
-      // Keep legacy missions playable until their physical links exist.
-      // This is an explicit selection, not an automatic chapter teleport.
-      hud.showToast('Direct mission travel · this road connection is not built yet.', 4);
+    if(story){
+      if(!saveStoryGps(id))hud.showToast('Story GPS could not be saved; this route is temporary.',4);
+      trackingStory=true;
+      pinnedJourney=null;pinnedMapVenue=null;pinnedOpeningVenue=null;
+    }else trackingStory=false;
+    storyUnavailable=null;
+    storyChoiceOnly=false;
+    const route=worldMissionRoute(currentSceneId,sceneForMission(id));
+    if(route.kind==='unconnected'&&!story){
+      // Existing explicitly chosen playable missions retain their separate
+      // manual launch; this is never a story GPS fallback.
+      hud.showToast('Direct mission travel · this road connection is not built yet.',4);
       return start(id);
     }
-    pendingWorldMission = id;
-    routedScene = null;
+    pendingWorldMission=id;
+    routedScene=null;
+    navTarget=null;
     return refreshWorldMissionRoute();
   }
 
+  function storyPoint(point,label,radius) {
+    if(!Number.isFinite(point?.x)||!Number.isFinite(point?.z))return null;
+    return {...point,label:label||point.label||'Story objective',radius:radius||point.radius||3,storyTarget:trackingStory};
+  }
+
   function refreshWorldMissionRoute() {
-    if (!pendingWorldMission || routedScene === currentSceneId || currentMissionId) return;
-    const id = pendingWorldMission;
-    const target = sceneForMission(id);
-    const route = worldMissionRoute(currentSceneId, target);
-    routedScene = currentSceneId;
-    if (route.kind === 'local') {
-      if (target === 'scene-airport') {
-        navTarget = { x: 1.5, z: -24, label:'Airport · Tariq / cargo dispatch', radius:4.2 };
-        drawMap();
-        syncPhone();
-        return { pending:'world-travel', missionId:id };
+    if(!pendingWorldMission||routedScene===currentSceneId||currentMissionId)return;
+    const id=pendingWorldMission;
+    const target=sceneForMission(id);
+    const route=worldMissionRoute(currentSceneId,target);
+    routedScene=currentSceneId;
+    storyUnavailable=null;
+    navTarget=null;
+    const title=missionById(id)?.title||'Story objective';
+    const setUnavailable=()=>{
+      storyUnavailable=title;
+      hud.showToast('No supported story route available here yet · '+title,4);
+    };
+    if(route.kind==='local'){
+      if(target==='scene-airport'){
+        navTarget=storyPoint(storyPhysicalPoint('meet-tariq',{sceneId:currentSceneId,info:sceneInfo,npcs}),'Meet Tariq · cargo dispatch',4.2);
+      }else if(trackingStory&&storyChoiceOnly){
+        // Don't auto-launch a timed mission on Continue at a saved landmark.
+        if(target==='scene-district')navTarget=storyPoint(sceneInfo?.triggers?.venue,'Meet your next story contact',4.2);
+        else if(target==='scene-studio')navTarget=storyPoint(sceneInfo?.console,'Studio 808 · start '+title,3);
+        else navTarget=storyPoint(sceneInfo?.activity||sceneInfo?.venue?.activity,title,4.2);
+      }else{
+        pendingWorldMission=null;
+        return start(id,{inPlace:true});
       }
-      pendingWorldMission = null;
-      return start(id, { inPlace: true });
-    }
-    if (route.kind === 'entrance') {
-      const venue = venueById(route.venue);
-      if (venue) navTarget = { ...venue.entrance, label: venue.name + ' · mission entrance', radius: 2.5 };
-      hud.showToast('Travel to ' + (venue?.name || route.venue) + ' · enter on foot', 5);
-    } else if (route.kind === 'road') {
+    }else if(route.kind==='entrance'){
+      const venue=venueById(route.venue);
+      navTarget=storyPoint(venue?.entrance,venue?venue.name+' · mission entrance':null,2.5);
+      if(navTarget)hud.showToast('Travel to '+venue.name+' · enter on foot',5);
+    }else if(route.kind==='road'){
       setJourney(route.destination);
-      const link = roadLinksFor(currentSceneId).find(row => row.id === route.link);
-      if (link) navTarget = roadLinkPoint(link);
-      hud.showToast((link?.label || 'Drive to Meridian') + ' · ' + missionById(id).title, 5);
-    } else if (route.kind === 'exit') {
-      const door = sceneInfo?.doorExit;
-      const point = sceneInfo?.venue?.exit || (door && (door.axis === 'z'
-        ? { x: (door.minX + door.maxX) / 2, z: door.z }
-        : { x: door.x, z: (door.minZ + door.maxZ) / 2 }));
-      if (point) navTarget = { ...point, label:'Exit to the street', radius: 1 };
-      hud.showToast('Leave through the door, then travel to your mission.', 5);
+      const link=roadLinksFor(currentSceneId).find(row=>row.id===route.link);
+      if(link)navTarget=storyPoint(roadLinkPoint(link),null,6);
+      else if(currentSceneId==='scene-corridor'){
+        const goal=corridorMapGoal(sceneInfo,route.destination,gateForScene(currentSceneId,{destination:route.destination}));
+        navTarget=storyPoint(goal,null,10);
+      }
+      if(navTarget)hud.showToast(navTarget.label+' · '+title,5);
+    }else if(route.kind==='exit'){
+      const door=sceneInfo?.doorExit;
+      const point=sceneInfo?.venue?.exit||(door&&(door.axis==='z'
+        ?{x:(door.minX+door.maxX)/2,z:door.z}:{x:door.x,z:(door.minZ+door.maxZ)/2}))
+        ||(currentSceneId==='scene-family-home'&&sceneInfo?.homeAnchors?.find(a=>a.id==='home-door'||a.id==='door'));
+      navTarget=storyPoint(point,'Exit to the street',1.4);
     }
+    if(!navTarget&&trackingStory)setUnavailable();
     drawMap();
     syncPhone();
-    return { pending: 'world-travel', missionId: id };
+    return storyUnavailable?{blocked:true,reason:'No supported story route available here yet.'}:{pending:'world-travel',missionId:id};
   }
 
   function enterTrackedMission() {
     if (!pendingWorldMission || currentMissionId || mode !== 'foot') return false;
     const id = pendingWorldMission;
-    if (currentSceneId === 'scene-airport' && sceneForMission(id) === currentSceneId) {
-      if (distance(player, {x:1.5,z:-24}) > 4.2) return false;
-      setPrompt('Press E to meet Tariq · ' + missionById(id).title);
+    if (sceneForMission(id)===currentSceneId&&(currentSceneId==='scene-airport'||trackingStory&&storyChoiceOnly)) {
+      if(!navTarget||distance(player,navTarget)>navTarget.radius)return false;
+      setPrompt('Press E to '+(currentSceneId==='scene-airport'?'meet Tariq':'start')+' · '+missionById(id).title);
       if (interactPressed) {
         interactPressed = false;
         pendingWorldMission = null;
@@ -5806,7 +5982,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!next) { hud.showToast('Keep living your story. Finish Moving Day and set up 2B, or earn the required career progress.', 5); return; }
       hud.togglePhone(false);
       hud.setPaused?.(false);
-      return requestWorldMission(next.id);
+      return requestWorldMission(next.id,{story:true});
     }
     if (action === 'studioConsole') {
       hud.togglePhone(false);
@@ -5952,7 +6128,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         line: 'Not tonight, you said. Then you showed up anyway. Crate 808 is still here. So am I.',
       });
     }
-    const branch = scene.branches?.[0] || null;
+    const authored = scene.branches?.[0] || null;
+    const branch = !mayaUnlocked(save) && authored
+      ? { ...authored, options: authored.options.filter(option => option.id !== 'call-maya') }
+      : authored;
     const activeRun = run;
     const activeScene = currentSceneId;
     const choice = await hud.playDialogue({ lines, branch, speakerFor: speakerName });
@@ -5982,42 +6161,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return localSceneLabel(currentSceneId, sceneInfo, 'The Runway');
   }
 
-  function objectiveMarker() {
-    if (!run) return objectivePoint();
-    if (isDay4Mission(currentMissionId)) {
-      const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
-      if (!beat) return null;
-      if (sceneInfo?.venue) {
-        const point = day4Point(beat);
-        return point ? { x: point.x, z: point.z, label: point.label } : null;
-      }
-      return sceneInfo?.triggers?.[beat.point] || null;
-    }
-    const step = currentStep(run)?.objectiveId;
-    if (!sceneInfo?.triggers) return null;
-    const targets = {
-      'reach-neon-room': sceneInfo.triggers.venue,
-      'meet-zara-kade': sceneInfo.triggers.venue,
-      'check-booth': sceneInfo.triggers.soundcheck,
-      'play-live-set': sceneInfo.triggers.booth,
-      'collect-pay': sceneInfo.triggers.venue,
-      'drive-cargo': sceneInfo.triggers.pickup,
-      'load-cargo': sceneInfo.triggers.pickup,
-      'deliver-studio': sceneInfo.triggers.delivery,
-      'unload-cargo': sceneInfo.triggers.delivery,
-      'cf-collect-van': sceneInfo.triggers.curb,
-      'cf-load-cargo': sceneInfo.triggers.pickup,
-      'cf-deliver-airport': sceneInfo.triggers.hall,
-      'cf-return-van': sceneInfo.triggers.curb,
-      'cf-master-to-studio': sceneInfo.triggers.delivery,
-    };
-    return targets[step] || null;
+  function storyGpsView() {
+    const active=Boolean(run&&!completed);
+    if(!active&&!trackingStory)return null;
+    const target=active?objectivePoint():navTarget?.storyTarget?navTarget:null;
+    const origin=mode==='vehicle'?vanState:player;
+    const interstate=currentSceneId==='scene-corridor'&&mode==='vehicle'&&target?guidanceReadout():null;
+    return storyGpsReadout({
+      kind:currentSceneId==='scene-family-home'||sceneInfo?.venue||currentSceneId==='scene-studio'?'door':null,
+      origin,target,map:sceneInfo?.map,extra:sceneInfo?.storyGpsRoads,
+      existingRoute:interstate?.route,label:interstate?.instruction||storyUnavailable||
+        (active?mission?.title:missionById(pendingWorldMission)?.title),driving:mode==='vehicle',
+    });
   }
 
   function drawMap() {
     if (!sceneInfo?.map) return;
     // Placed assets are pins on the same map the mission uses, so a player finds
     // their own work by walking to it instead of being told the coordinates.
+    const currentStoryGps=storyGpsView();
     const homeLeg = familyLastMile();
     const homeMarker = homeLeg?.route[0];
     const deliveredNames = new Map(deliveryAssets(worldDelivery).map((asset) => [asset.assetId, asset.name]));
@@ -6049,9 +6211,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         ...(homeMarker && !navTarget ? [{ ...homeMarker, label: homeLeg.label, kind: 'nav', color: '#7cf6c9' }] : []),
         ...placedMarkers,
       ],
-      objective: objectiveMarker(),
+      objective: objectivePoint(),
+      storyGps:currentStoryGps,
       route: homeMarker && !navTarget ? [{ x: (mode==='vehicle'?vanState:player).x, z:(mode==='vehicle'?vanState:player).z }, ...homeLeg.route]
-        : mode === 'vehicle' ? guidance?.routePoints() || null : null,
+        : currentStoryGps ? currentStoryGps.route : mode === 'vehicle' ? guidance?.routePoints() || null : null,
     });
   }
 
@@ -6360,6 +6523,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     setPrompt(null);
     placeRings();
     audio.setScore?.(scoreForScene(), { intensity: 0.35 });
+    restoreStoryGps();
     drawMap();
     syncPhone();
   }
@@ -6439,6 +6603,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      if(down&&truFestSet&&(event.repeat||keyInteractHeld))return;
       if (down && (!furnitureSeat || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
@@ -8129,7 +8294,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (promptBuiltObjectUse()) return;
-    const npc = nearestNpc(3.4);
+    const npc = npcs.find(person => distance(player, person.mesh.position) <= 3.4
+      && (person.data.id !== 'maya-osei' || mayaUnlocked(save))) ?? null;
     if (!npc) {
       setPrompt(null);
       return;
@@ -8140,7 +8306,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ambientTalkAt.set(npc.data.id, elapsed);
     const lines = npc.data.barks?.length ? npc.data.barks : [npc.data.lines?.near].filter(Boolean);
     if (!lines.length) return;
-    presentConversation({npcId:npc.data.id,speaker:npc.data.name,line:lines[Math.floor(elapsed) % lines.length],duration:3.8});
+    const spoken=presentConversation({npcId:npc.data.id,speaker:npc.data.name,line:lines[Math.floor(elapsed) % lines.length],duration:3.8});
+    if(spoken&&npc.mesh.visible&&!currentMissionId&&['tariq-vaughn','maya-osei'].includes(npc.data.id)){
+      const next=callbacks.onCrewTalk?.({npcId:npc.data.id,sceneId:currentSceneId,day:cityDay});
+      if(next&&next!==save){save=next;syncPhone();}
+    }
     audio.blip(660, 0.06, 'sine', 0.06);
   }
 
@@ -8167,20 +8337,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!step) return;
 
     if (step === 'cf-collect-van') {
+      const curb = sceneInfo.triggers?.curb;
       if (mode === 'vehicle') {
-        dispatch({ type: 'enter-vehicle' });
+        if (freightVanAtCurb(vanState, curb) && !seatEntry && playerSeatId === 'driver') {
+          dispatch({ type: 'enter-vehicle' });
+          hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
+        } else setPrompt('Stop the cargo van at curb three to check in');
         return;
       }
-      if (vanState && distance(player, vanState) <= 4.4) {
+      if (vanMesh && vanState && distance(player, vanState) <= 4.4) {
         setPrompt('Press E to take the cargo van');
         if (interactPressed) {
           enterVehicle();
           cameraDistance = 5.8;
-          dispatch({ type: 'enter-vehicle' });
-          hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
         }
       } else {
-        setPrompt('The cargo van is parked at curb three');
+        const parkedAtCurb = freightVanAtCurb(vanState, curb);
+        setPrompt(parkedAtCurb ? 'The cargo van is parked at curb three' : 'Find the parked cargo van, then check in at curb three');
       }
       return;
     }
@@ -8240,9 +8413,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (step === 'cf-return-van') {
       const target = sceneInfo.triggers?.curb;
       if (!target) return;
-      const arrived = withinRadius(vanState, target, target.radius);
-      setPrompt(arrived ? null : `Return the van to curb three · ${Math.round(distance(vanState, target))} m`);
-      if (!arrived) return;
+      const inCurb = withinRadius(vanState, target, target.radius);
+      const parked = freightVanAtCurb(vanState, target);
+      setPrompt(parked ? null : inCurb ? 'Stop the cargo van at curb three'
+        : `Return the van to curb three · ${Math.round(distance(vanState, target))} m`);
+      if (!parked) return;
       dispatch({ type: 'route-complete' });
       audio.blip(760, 0.12, 'triangle', 0.12);
       hud.showTutorial('Manifest signed. The master goes to the Studio 808 loading bay, across the bridge past the river.', 8);
@@ -8358,7 +8533,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           const scene = sceneById('sc-air-05');
           const activeRun = run;
           const activeScene = currentSceneId;
-          scene?.dialogue.forEach((line, index) => {
+          scene?.dialogue.filter(line => line.speakerId !== 'maya-osei' || mayaUnlocked(save)).forEach((line, index) => {
             setTimeout(() => {
               if (!destroyed && stillLive(activeRun, activeScene)) {
                 hud.showSubtitle(speakerName(line.speakerId), line.line, Math.max(2.4, line.timing));
@@ -9183,7 +9358,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       missionVenueId: mission?.implementation?.venue,
     });
     const roomName = room?.name || 'The Neon Room';
-    const hostName = roomHost(room)?.name || 'Maya';
+    const host = roomHost(room);
+    const hostName = (host?.id === 'maya-osei' || !host) && !mayaUnlocked(save) ? 'Studio 808 desk' : host?.name || 'Maya';
     const initial = live
       ? { pattern: previous?.pattern || null, bpm: previous?.bpm || 100, title: `${roomName} — Live Set` }
       : previous
@@ -9663,7 +9839,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       syncPhone();
     }
-    if (navTarget && distance(player, navTarget) <= (navTarget.radius || 6)) {
+    if (navTarget && !navTarget.storyTarget && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
       drawMap();
@@ -9754,6 +9930,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // handoff implementation: `startMission` refuses a locked mission before the
     // scene swaps (D1) and records the Gate 9 call on the opening mission (D3).
     // A refused start never touches the save.
+    if (requiresMayaFreight(missionId)) {
+      // This specific narrative boundary also holds for debug/in-place
+      // starts. A fixture may stage the real receipt, not skip the gate.
+      const protectedAccess = startMission(save, missionId, MISSIONS);
+      if (!protectedAccess.ok) {
+        hud.showToast?.(protectedAccess.reason || 'That mission is locked.', 3);
+        syncPhone();
+        return { blocked: true, reason: protectedAccess.reason };
+      }
+    }
     if (missionId && missionId !== 'free-roam' && missionId !== 'family-home' && !venueId && !String(missionId).startsWith('scene-')) {
       // Availability only. The Gate 9 handoff is the player's answer to
       // Tariq's call (Act 1.5.3), never a side effect of pressing Play.
@@ -9920,12 +10106,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterCharlotteArrival,
     setJourney,
     guidance: guidanceReadout,
+    storyGps:storyGpsView,
+    restoreStoryGps,
     applyWildState,
     destroy,
     vehicleMotion: vehicleMotionSnapshot,
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
     phoneAction,
+    careerSwitchContext,
     suspendForRace(value) {
       keys.clear();
       engine.suspendScene(value);
@@ -11000,6 +11189,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         fz: Number(dir.z.toFixed(3)),
         height: Number((mesh.userData?.rig?.height || 1.8).toFixed(2)),
       };
+    },
+    debugTruFest() {
+      return {phase:truFestSet?.phase||null,elapsed:truFestSet?.elapsed||0,
+        cue:truFestAt(truFestSet).cue?.songIndex??null,hit:truFestSet?.songs.map(song=>!!song.hit)||[]};
     },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {

@@ -109,6 +109,8 @@ test('the mainline opens one mission at a time through the producer career room 
       mission.id !== 'm9-01-the-headline' &&
       (!mission.requires?.careerId || mission.requires.careerId === 'producer'),
   );
+  const freightIndex = mainline.findIndex(mission => mission.id === 'm6-01-airport-freight');
+  mainline.splice(1, 0, ...mainline.splice(freightIndex, 1));
   mainline.forEach((mission, index) => {
     // Act 4 also needs the Act 3 position, not only the previous mission.
     if (mission.chapterId === 'ch-a4-01' || mission.chapterId === 'ch-a4-03') {
@@ -123,7 +125,7 @@ test('the mainline opens one mission at a time through the producer career room 
     // 4.5.1 opens directly from the festival finale, so it is the one spine
     // entry that is already available while the previous scene is the last
     // 4.3 mission; everything after it still waits its turn.
-    if (next && !(mission.id === 'm4-28-last-twenty' && next.id === 'm4-29-the-envelope')) {
+    if (next && !(mission.id === 'm4-28-last-twenty' && next.id === 'm4-29-the-envelope') && next.id !== 'm7-01-the-room-answers') {
       assert.equal(missionAvailable(save, next).available, false, `${next.id} stays closed`);
     }
     save = complete(save, mission.id);

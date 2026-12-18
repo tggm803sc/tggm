@@ -17,6 +17,9 @@ import { FREIGHT_MISSION_ID } from './cargo-freight.js';
 export const MAYA_CHAPTER_ID = 'ch7-studio';
 export const MAYA_INTRO_MISSION_ID = 'm7-01-the-room-answers';
 export const MAYA_TAKE_MISSION_ID = 'm7-02-first-take';
+export const LEGACY_ROOM_MISSION_ID = 'm1-02-the-room';
+const FREIGHT_GATED_MAYA_MISSIONS = new Set([LEGACY_ROOM_MISSION_ID, MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID]);
+export const requiresMayaFreight = (missionId) => FREIGHT_GATED_MAYA_MISSIONS.has(missionId);
 
 /** The two ways into the room. Both are real; each one is remembered. */
 export const MAYA_TERMS = [

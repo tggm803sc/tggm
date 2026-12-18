@@ -174,6 +174,9 @@ export const ACT4_FESTIVAL_STORY_MISSIONS = [
     unlocks: [],
     prerequisites: ['m4-09-the-block'],
     requires: {
+      // Owning, sharing or selling a master is an earned story choice.
+      // An imported flag or a portfolio track alone cannot open the gates.
+      missions: ['m3-04-signature'],
       flags: ['signature-own', 'signature-share', 'signature-sell'],
       hint: 'Finish Act 4.2 and carry your Act 3 signature first.',
     },

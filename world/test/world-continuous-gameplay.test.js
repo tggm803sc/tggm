@@ -5,7 +5,7 @@ import { createHeadlessSession } from './fixtures/world-session.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { applyMissionResult, createCareerSave } from '../src/world/save.js';
 import { recordStoryCompletion, recordStoryStart } from '../src/world/story-journey.js';
-import { missionSteps } from '../src/world/mission-state.js';
+import { createMissionRun, dispatchMissionEvent, missionSteps } from '../src/world/mission-state.js';
 import { worldMissionRoute } from '../src/world/world-mission-route.js';
 
 const dom = installDom();
@@ -16,9 +16,17 @@ test('mission passed does not play a movie, open a modal, or rebuild the scene',
     backgroundId:'graft', careerId:'producer', now:10 }).profile;
   let save = createCareerSave({profile, now:20}).save;
   const first = applyMissionResult(save,{missionId:'m1-01-deadline-gate-9',rewards:{
-    unlocks:['m1-02-the-room'],districts:['studio-row']}});
+    unlocks:['m6-01-airport-freight'],districts:['studio-row']}});
   assert.ok(first.ok);
-  save = first.save;
+  // Setup for the later room continuity unit: the genuine runtime contract
+  // contains a curb return and won't settle when only the hall handoff landed.
+  const freightId = 'm6-01-airport-freight';
+  let freight = createMissionRun({missionId:freightId}).run;
+  for(const step of missionSteps(freightId)) freight=dispatchMissionEvent(freight,{type:step.event}).run;
+  assert.equal(freight.status,'complete');
+  const returned=applyMissionResult(first.save,{missionId:freightId,rewards:{}});
+  assert.ok(returned.ok);
+  save = returned.save;
   const paid = [];
   const exits = [];
   const {session,hud,engine,toasts} = createHeadlessSession({dom,save,callbacks:{

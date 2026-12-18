@@ -8,12 +8,20 @@
  * against the airport's own van, crate and triggers, and progress is persisted
  * by the existing save system (`progress.missionsCompleted`).
  *
- * There is deliberately no separate "unlock" flag: this chapter is a logistics
- * run with its own rewards, and Maya's Act 1–3 storyline already begins when the
- * crate is delivered. Nothing here claims to gate her.
+ * This completion is the real modern browser prerequisite for Maya. The
+ * earlier Gate 9 prototype stops at the bay; it cannot substitute for this
+ * run's physical van return. No extra save field or migration is needed.
  */
 
 export const FREIGHT_MISSION_ID = 'm6-01-airport-freight';
+
+/** Both collection and return are physical curb stops, not a drive-through. */
+export function freightVanAtCurb(van, curb) {
+  if (![van?.x, van?.z, van?.speed, curb?.x, curb?.z, curb?.radius].every(Number.isFinite)
+      || curb.radius <= 0 || Math.abs(van.speed) > 1.1) return false;
+  return Math.hypot(van.x - curb.x, van.z - curb.z) <= curb.radius;
+}
+
 
 const OBJECTIVE = (id, label, type, detail = '') => ({ id, label, type, detail });
 
@@ -42,6 +50,9 @@ export const CARGO_FREIGHT_STORY_MISSIONS = [
     missionType: 'driving + freight',
     status: 'implemented',
     playableSceneId: 'scene-airport',
+    // Early campaign lane: its authored chapter number cannot make the real
+    // van return depend on the very studio and festival paths it gates.
+    prerequisites: ['m1-01-deadline-gate-9'],
     timeLimitSeconds: 0,
     objectives: [
       OBJECTIVE('cf-collect-van', 'Take the cargo van from curb three', 'drive', 'The dedicated cargo van is parked at the terminal curb.'),

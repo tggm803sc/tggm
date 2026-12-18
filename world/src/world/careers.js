@@ -337,6 +337,9 @@ export function readCareerBank(save) {
 function careerBlock(careerId, stored = {}) {
   const map = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {});
   return {
+    // Additive, career-specific state must survive switching even if an older
+    // build has not rendered these fields yet.
+    ...stored,
     careerId,
     xp: Math.max(0, Number(stored.xp) || 0),
     gigs: Math.max(0, Number(stored.gigs) || 0),
@@ -395,7 +398,16 @@ export function careerRoster(save) {
  * XP, bookings, contacts and relationships live on the profile and the world,
  * and stay exactly as they were.
  */
-export function switchCareer(save, careerId, { day, at = Date.now() } = {}) {
+export function careerSwitchReason({ missionActive = false, venueActivity = false } = {}) {
+  if (missionActive) return 'Finish the active mission before changing your primary career.';
+  if (venueActivity) return 'Finish the active venue activity before changing your primary career.';
+  return null;
+}
+
+export function switchCareer(save, careerId, { at = Date.now(), ...context } = {}) {
+  const blocked=careerSwitchReason(context);
+  if(blocked)return {ok:false,reason:blocked};
+  if(!save?.profile)return {ok:false,reason:'Load a career first.'};
   const track = careerTrack(careerId);
   if (!track) return { ok: false, reason: 'That is not a career in this city.' };
   const active = readCareer(save);
@@ -404,12 +416,8 @@ export function switchCareer(save, careerId, { day, at = Date.now() } = {}) {
   if (active.careerId) bank[active.careerId] = careerBlock(active.careerId, save?.world?.career || {});
   const incoming = careerBlock(careerId, bank[careerId] || {});
   delete bank[careerId];
-  // One day of career work pays once. A switch does not refill the day, so a
-  // career that has not worked today still cannot bank a second shift after
-  // another career has.
-  const today = day ?? save?.world?.day ?? 1;
-  const workedToday = [active.lastWorkDay, ...Object.values(bank).map((block) => block.lastWorkDay)].includes(today);
-  if (workedToday && incoming.lastWorkDay !== today) incoming.lastWorkDay = today;
+  // Preserve the incoming track's real work history. The daily shift cap
+  // checks both the active track and the bank; a switch is not a work event.
   return {
     ok: true,
     save: {
@@ -474,7 +482,8 @@ export function careerWork(save, { hour, day } = {}) {
   const venue = venueById(track.homeVenueId);
   const open = venue ? isVenueOpen(venue, hour ?? save?.world?.hour ?? 23) : false;
   const today = day ?? save?.world?.day ?? 1;
-  const workedToday = career.lastWorkDay != null && career.lastWorkDay === today;
+  const workedToday = career.lastWorkDay === today ||
+    Object.values(readCareerBank(save)).some(track => track.lastWorkDay === today);
   const { index, rank, next, percent, blocked } = rankFor(track, career.xp, flags);
   const leverage = careerLeverage(career.careerId, flags);
   const payBonus = leverage.reduce((sum, entry) => sum + (entry.pay || 0), 0);
@@ -599,6 +608,9 @@ function settleWork(save, career, { xp, pay, rankRep, history, sideDay, lastWork
   const reputation = tierUp ? 4 : rankRep;
   const careerXp = xp - career.xp;
   const nextCareer = {
+    // Daily work updates the same rank ledger. Do not drop one-off gig
+    // receipts, already claimed milestones or future track data on payday.
+    ...(save?.world?.career || {}),
     careerId: career.careerId,
     xp,
     rankIndex: index,

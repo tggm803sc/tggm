@@ -918,7 +918,7 @@ async function finishSilentStudioMission() {
   const button=(name)=>page.getByRole('button',{name,exact:true}).first();
   await button('Digital Mindset · open desk').click();
   await button('Sit at the desk').click();
-  await button('Tell her: I know what happens when I go back').click();
+  await button(/Tell her: I know what happens when I go back|Write down what you want to leave behind/).click();
   await page.getByLabel('Session cue in seconds').fill('36');
   await page.getByLabel('Session direction').selectOption('raw');
   await button('Save Session').click();

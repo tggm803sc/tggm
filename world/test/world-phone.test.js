@@ -22,6 +22,7 @@ import {
   sendMessage,
   unreadCount,
   venueJobs,
+  visibleStoryPhone,
 } from '../src/world/phone.js';
 import { VENUES, applyVenueShift, isVenueOpen } from '../src/world/venues.js';
 import { recordBookingPlayed } from '../src/world/relationships.js';
@@ -94,15 +95,19 @@ test('phone seeds once and keeps history after that', () => {
   save = ensurePhone(save, 1000);
   const phone = readPhone(save);
   assert.equal(phone.seeded, true);
-  assert.equal(phone.threads.length, CONTACT_IDS.length);
+  assert.equal(phone.threads.length, CONTACT_IDS.length - 1);
   assert.ok(phone.alerts.length === 1);
   assert.ok(unreadCount(save) >= 2, 'seeded unread messages count');
   const again = ensurePhone(save, 2000);
-  assert.equal(readPhone(again).threads.length, CONTACT_IDS.length, 'seeding is idempotent');
+  assert.equal(readPhone(again).threads.length, CONTACT_IDS.length - 1, 'seeding is idempotent');
 });
 
+function afterFreight(save) {
+  return { ...save, progress:{...save.progress, missionsCompleted:['m6-01-airport-freight']} };
+}
+
 test('sending a message appends, replies, alerts and marks unread', () => {
-  let save = ensurePhone(baseSave(), 1000);
+  let save = ensurePhone(afterFreight(baseSave()), 1000);
   const before = readPhone(save).threads.find((thread) => thread.contactId === 'maya-osei').messages.length;
   const sent = sendMessage(save, 'maya-osei', '  Loop is done.  ', 5000);
   const thread = sent.thread;
@@ -213,7 +218,7 @@ test('garage, profile and mission rows read the save', () => {
 });
 
 test('contacts show host standing, history and the next unlock', () => {
-  let save = ensurePhone(baseSave(), 1000);
+  let save = ensurePhone(afterFreight(baseSave()), 1000);
   save = sendMessage(save, 'maya-osei', 'Loop is done.', 2000).save;
   save = recordBookingPlayed(save, { npcId: 'maya-osei', venueId: 'studio-808', night: 2, at: 3000 });
 
@@ -244,4 +249,16 @@ test('phone history survives a save round trip', () => {
   assert.ok(phone.threads.find((thread) => thread.contactId === 'zara-kade').messages.some((message) => message.text === 'Four tracks.'));
   assert.ok(readPhone(reloaded.save).alerts.some((alert) => alert.kind === 'message'));
   assert.equal(ensurePhone(reloaded.save).world.phone.seeded, true);
+});
+
+test('legacy Maya phone messages stay saved but cannot be accessed before the van return',()=>{
+  const earned=receiveMessage(ensurePhone(afterFreight(baseSave()),1000),'maya-osei','Studio note',2000);
+  const before={...earned,progress:{...earned.progress,missionsCompleted:['m1-01-deadline-gate-9']}};
+  assert.ok(readPhone(before).threads.some(t=>t.contactId==='maya-osei'));
+  assert.equal(visibleStoryPhone(before).threads.some(t=>t.contactId==='maya-osei'),false);
+  assert.equal(contactRecords(before).some(t=>t.id==='maya-osei'),false);
+  assert.equal(sendMessage(before,'maya-osei','Any reply?').save,before);
+  assert.equal(logCall(before,'maya-osei').line,null);
+  assert.equal(receiveMessage(before,'maya-osei','Do not seed'),before);
+  assert.ok(visibleStoryPhone(afterFreight(before)).threads.some(t=>t.contactId==='maya-osei'));
 });

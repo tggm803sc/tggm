@@ -362,9 +362,9 @@ export const livingCity = {
           } },
           { label: 'studio 808 interior', check: async ({ session }) => {
             const result = await enter(session, () => {
-              // The mission is gated behind the gate-9 deadline, so the QA hook
-              // starts it directly; this is the same scene the player loads.
-              window.__TGG_WORLD__.debugStartMission('m1-02-the-room');
+              // A geometry probe uses the real free-roam room; it must not
+              // launch Maya's narrative before the player returns the van.
+              window.__TGG_WORLD__.session.enterScene('scene-studio');
               window.__TGG_WORLD__.hud.setPaused(false);
               return 'scene-studio';
             }, 'studio-808');
@@ -496,16 +496,17 @@ export const livingCity = {
             });
             return await faceOf(session, null, 'character-player');
           } },
-          { label: 'Maya closeup in Studio 808', check: async ({ session }) => {
-            await session.evaluate(() => {
-              window.__TGG_WORLD__.debugStartMission('m1-02-the-room');
-              window.__TGG_WORLD__.hud.setPaused(false);
+          { label: 'Studio story entry cannot bypass the freight gate', check: async ({ session }) => {
+            const state = await session.evaluate(() => {
+              const world = window.__TGG_WORLD__;
+              const before = world.session.sceneName;
+              const access = world.debugStartMission('m1-02-the-room');
+              return { blocked: access?.blocked, reason: access?.reason, before, after: world.session.sceneName };
             });
-            await session.page.waitForTimeout(2500);
-            const cast = await session.evaluate(() => window.__TGG_WORLD__.session.debugNpcs());
-            const maya = cast.find((npc) => /maya/i.test(npc.name));
-            if (!maya) throw new Error(`Maya is not in the room (${cast.map((npc) => npc.name).join(', ')})`);
-            return await faceOf(session, maya.id, 'character-maya');
+            if (!state.blocked || !/return the cargo van/i.test(state.reason) || state.before !== state.after) {
+              throw new Error(`Maya gate allowed an early studio load: ${JSON.stringify(state)}`);
+            }
+            return 'Fresh career cannot use direct mission entry to meet Maya.';
           } },
         ],
       }));

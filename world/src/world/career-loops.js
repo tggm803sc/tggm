@@ -11,7 +11,7 @@
  * - a closed room, missed choice or unapproved set records a failure without
  *   career rewards. The venue's own payout rules remain untouched.
  */
-import { CAREER_FESTIVAL_XP, applyCareerRewards, readCareer, rankFor, readFlags } from './careers.js';
+import { CAREER_FESTIVAL_XP, applyCareerRewards, careerTrack, readCareer, readCareerBank, rankFor, readFlags } from './careers.js';
 import { isVenueOpen, venueById } from './venues.js';
 
 const gig = (seed) => ({
@@ -420,11 +420,17 @@ function completedCount(loop, completed) {
   return loop.activities.filter((entry) => completed[entry.id]).length;
 }
 
-export function careerLoopView(save, { hour, day } = {}) {
-  const career = readCareer(save);
+export function careerLoopView(save, { hour, day, careerId } = {}) {
+  const active = readCareer(save);
+  const track = careerId == null || careerId === active.careerId ? active.track : careerTrack(careerId);
+  if (!track) return null;
+  const isPrimary = track.id === active.careerId;
+  // Preview a banked career with its own ledger. Do not activate the track
+  // or let another track's progress/blocked statuses leak into this view.
+  const raw = (isPrimary ? save?.world?.career : readCareerBank(save)[track.id]) || {};
+  const career = isPrimary ? active : readCareer({ ...save, world: { ...save?.world, career: { ...raw, careerId: track.id } } });
   const loop = careerLoop(career.careerId);
   if (!loop) return null;
-  const raw = save?.world?.career || {};
   const completed = completedMap(raw);
   const doneCount = completedCount(loop, completed);
   const claimed = claimedMilestones(raw);

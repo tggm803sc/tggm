@@ -4,7 +4,7 @@ import { MISSIONS } from '../src/world/data/story.js';
 import { newLifeState, MOVING_DAY, continueDecision } from '../src/world/entry.js';
 import { nextStoryMission, storyOffer, recordStoryStart, recordStoryCompletion, storyFreeRoam } from '../src/world/story-journey.js';
 
-const ids = ['m1-01-deadline-gate-9','m1-02-the-room','m1-03-play-it-for-the-city','m1-04-first-drop'];
+const ids = ['m1-01-deadline-gate-9','m6-01-airport-freight','m1-02-the-room','m1-03-play-it-for-the-city','m1-04-first-drop'];
 function life(done = []) {
   return { profile: { cash: 975, xp: 40, careerId: 'producer' },
     progress: { missionsCompleted: done }, world: { entry: newLifeState({ at: 1 }), garage: { activeVehicleId: 'family-sedan' }, story: { flags: {} } } };
@@ -17,7 +17,7 @@ test('new life gets a story invitation only after Moving Day and the recording c
   save.world.life = { apartment: { studio: true } };
   assert.equal(storyOffer(save)?.id, ids[0]);
 });
-test('arrival chapters advance without a menu, including the old third-mission dead end', () => {
+test('arrival chapters advance through the real early freight return, without skipping the next legacy chapter', () => {
   for (let i = 0; i < ids.length; i++) {
     assert.equal(nextStoryMission(life(ids.slice(0,i)))?.id, ids[i]);
   }
@@ -45,15 +45,15 @@ test('career alternatives use real prerequisites and do not replay a completed s
   assert.equal(nextStoryMission(save, missions), null);
 });
 test('checkpoints survive reload without touching wallet, garage or completion ledger', () => {
-  const save = life([ids[0]]);
+  const save = life(ids.slice(0,2));
   const before = structuredClone(save);
-  const running = recordStoryStart(save, ids[1], MISSIONS, 2);
-  assert.equal(continueDecision(running).target, ids[1]);
-  const completed = { ...running, progress: { missionsCompleted: [ids[0], ids[1]] } };
-  const checkpoint = recordStoryCompletion(completed, ids[1], MISSIONS, 3);
-  assert.equal(continueDecision(JSON.parse(JSON.stringify(checkpoint))).target, ids[2]);
+  const running = recordStoryStart(save, ids[2], MISSIONS, 2);
+  assert.equal(continueDecision(running).target, ids[2]);
+  const completed = { ...running, progress: { missionsCompleted: ids.slice(0,3) } };
+  const checkpoint = recordStoryCompletion(completed, ids[2], MISSIONS, 3);
+  assert.equal(continueDecision(JSON.parse(JSON.stringify(checkpoint))).target, ids[3]);
   const roam = storyFreeRoam(checkpoint, 4);
-  assert.equal(roam.world.entry.suspendedMission, ids[2]);
+  assert.equal(roam.world.entry.suspendedMission, ids[3]);
   assert.equal(roam.world.entry.missionId, null);
   assert.deepEqual(roam.profile, save.profile);
   assert.deepEqual(roam.world.garage, save.world.garage);

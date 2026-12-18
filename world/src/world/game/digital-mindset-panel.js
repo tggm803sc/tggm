@@ -1,5 +1,5 @@
 import { gotTimeState, TIME_PLANS, TIME_MIXES } from '../got-the-time.js';
-import { INVITE, FOLLOW_UP, ARTIST_CREDIT, TRACK_HASHES, missionState } from '../digital-mindset.js';
+import { INVITE, FOLLOW_UP, ARTIST_CREDIT, TRACK_HASHES, missionState, mindsetHasMaya, DESK_INVITE, DESK_FOLLOW_UP, PRODUCER } from '../digital-mindset.js';
 import './digital-mindset.css';
 
 export function mountMindset({ root, getSave, place, transition, route }) {
@@ -37,6 +37,8 @@ export function mountMindset({ root, getSave, place, transition, route }) {
   }
   function render() {
     const run = missionState(getSave());
+    const named=mindsetHasMaya(getSave());
+    const approvedCredit=run.producer===PRODUCER&&named;
     const here = place();
     panel.replaceChildren();
     make('h2', 'Digital Mindset');
@@ -47,8 +49,8 @@ export function mountMindset({ root, getSave, place, transition, route }) {
       else status.textContent = 'That step could not be saved. Your previous progress is intact.';
     };
     if (run.step === 'invite') {
-      make('p', 'Maya · Studio 808');
-      make('blockquote', INVITE);
+      make('p', named?'Maya · Studio 808':'Studio 808 · Practice desk');
+      make('blockquote', named?INVITE:DESK_INVITE);
       make('p', 'Another message asks Jordan to pull up at the old spot. Going to the studio is his choice.');
       button('Accept studio invite', () => {
         if (transition({ action: 'accept' })) { route(); render(); }
@@ -65,10 +67,10 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         make('p', 'Your session is saved. Return to the Studio 808 desk.');
         button('Pin Studio 808', () => { panel.close(); route(); });
       } else {
-        make('p', run.step === 'listen' ? 'Maya: What were you trying not to go back to?' : 'Set the cue and shape the playback EQ. Your recording stays unchanged.');
+        make('p', run.step === 'listen' ? (named?'Maya: What were you trying not to go back to?':'Think about what you want the recording to carry.') : 'Set the cue and shape the playback EQ. Your recording stays unchanged.');
         if (run.step === 'listen') {
-          make('p', 'Maya: You came all this way with one idea. What are you trying to leave behind?');
-          for (const [label, choice] of [['Tell her: I know what happens when I go back', 'tell'],
+          make('p', named?'Maya: You came all this way with one idea. What are you trying to leave behind?':'Pick a direction for the practice take.');
+          for (const [label, choice] of [[named?'Tell her: I know what happens when I go back':'Write down what you want to leave behind', 'tell'],
             ['Keep it in the work: Let me show you what I kept', 'keep']]) {
             button(label, () => { audio.pause(); loop = false; act('story-answer', { choice }); });
           }
@@ -107,8 +109,8 @@ export function mountMindset({ root, getSave, place, transition, route }) {
           } catch { status.textContent = 'Could not open this file.'; }
         };
         if (run.step === 'listen') {
-          button('Tell Maya what it means', () => heard ? act('answer', { choice: 'tell', heard }) : status.textContent = 'Play your track for Maya first.');
-          button('Let the record answer', () => heard ? act('answer', { choice: 'play', heard }) : status.textContent = 'Play your track for Maya first.');
+          button(named?'Tell Maya what it means':'Write what it means', () => heard ? act('answer', { choice: 'tell', heard }) : status.textContent = 'Play your track first.');
+          button('Let the record answer', () => heard ? act('answer', { choice: 'play', heard }) : status.textContent = 'Play your track first.');
         } else {
           button('Mark this cue', () => { cue = Math.min(Math.floor(audio.currentTime), 900); status.textContent = 'Cue set at ' + cue + 's.'; });
           button('Loop cue', () => { if (hash) { audio.currentTime = cue; loop = true; playing.click(); } });
@@ -147,7 +149,7 @@ export function mountMindset({ root, getSave, place, transition, route }) {
         make('p', 'Return to the Studio 808 desk to finish your session.');
         button('Pin Studio 808', () => { panel.close(); route(); });
       } else {
-        make('p', 'Maya: Pick the part worth keeping. Save that under your name.');
+        make('p', named?'Maya: Pick the part worth keeping. Save that under your name.':'Pick the cue worth keeping and save the practice take under your name.');
         const markerLabel = make('label', 'Session cue in seconds ');
         const marker = make('input', null, markerLabel);
         marker.type = 'number'; marker.min = '0'; marker.max = '197'; marker.step = '1'; marker.value = '36';
@@ -164,12 +166,12 @@ export function mountMindset({ root, getSave, place, transition, route }) {
     }
     if (run.step === 'complete') {
       audio.pause();
-      make('p', 'Mix saved · Maya Osei added to your phone');
+      make('p', approvedCredit?'Mix saved · Maya Osei added to your phone':'Mix saved · Studio 808 practice');
       if (run.session) {
         make('p', run.session.title);
         make('p', 'Cue ' + run.session.cue + 's · ' + (run.session.direction === 'raw' ? 'Keep it raw' : 'Clean it up'));
       } else {
-        make('blockquote', FOLLOW_UP[run.choice]);
+        make('blockquote', approvedCredit?FOLLOW_UP[run.choice]:DESK_FOLLOW_UP);
         make('p', 'Cue ' + run.mix.cue + 's · Low EQ ' + run.mix.lowDb + ' dB · High EQ ' + run.mix.highDb + ' dB');
       }
       make('p', 'Original track: ' + ARTIST_CREDIT + ' · Production and engineering credits retained with the original recording.');
@@ -178,14 +180,14 @@ export function mountMindset({ root, getSave, place, transition, route }) {
       if (next.step === 'complete') {
         make('p', 'Session note saved: ' + (TIME_MIXES[next.mix] ?? 'Mix decision recorded') + '.');
       } else if (!here.atDesk) {
-        make('p', 'Return to Maya’s desk to pick up the next session.');
+        make('p', named?'Return to Maya’s desk to pick up the next session.':'Return to Studio 808 to pick up the next practice session.');
         button('Pin Studio 808', () => { panel.close(); route(); });
       } else if (next.step === 'offer') {
-        make('p', 'Maya has one studio hour left. Someone is waiting for a call back. What will you do?');
+        make('p', named?'Maya has one studio hour left. Someone is waiting for a call back. What will you do?':'The practice room has one studio hour left. What will you do?');
         for (const [choice, option] of Object.entries(TIME_PLANS))
           button(option.label, () => act('time-plan', { choice }));
       } else if (next.step === 'mix') {
-        make('p', TIME_PLANS[next.plan]?.response ?? 'Maya: Pick one direction to write down.');
+        make('p', named?(TIME_PLANS[next.plan]?.response ?? 'Maya: Pick one direction to write down.'):'Pick one mix direction to write down.');
         for (const [choice, label] of Object.entries(TIME_MIXES))
           button(label, () => act('time-finish', { choice }));
       }

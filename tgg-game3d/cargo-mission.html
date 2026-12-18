@@ -15,7 +15,7 @@
     <section class="mission">
       <span class="eyebrow">TGG WORLD · SALT FLATS</span>
       <strong id="objective">Collect the TGG cargo van</strong>
-      <span id="stage">AIR CARGO · ACT I</span>
+      <span id="stage">AIR CARGO · ACT II</span>
       <span id="careerStatus" class="career-status" aria-live="polite">No career selected</span>
     </section>
     <div class="status"><span id="status">VAN PARKED · TGG HQ</span><span id="distance">— M</span><b id="speed">0 KM/H</b></div>
@@ -31,21 +31,23 @@
       <button data-control="throttle" class="gas">GAS</button>
     </div>
   </div>
-  <section id="storyIntro" class="overlay">
+  <section id="storyIntro" class="overlay hidden" aria-labelledby="storyBeatTitle">
     <div class="panel story-panel">
       <p class="eyebrow">TGG WORLD · THE RETURN</p>
-      <h1 id="storyBeatTitle">The bus door opens</h1>
+      <h1 id="storyBeatTitle" aria-live="polite">The bus door opens</h1>
       <p class="tagline">Home wasn't waiting on them. They're the one who's been missing.</p>
       <p id="storyBeatDescription">The bus pulls in. The door opens onto a city that kept moving.</p>
       <span id="storyStep" class="story-step">RETURN TO CITY · 1 / 5</span>
-      <button id="storyNext" class="primary">CONTINUE</button>
-      <button id="storySkip" class="secondary">SKIP INTRO</button>
+      <div class="story-actions">
+        <button id="storyNext" class="primary">CONTINUE</button>
+        <button id="storySkip" class="secondary">SKIP INTRO</button>
+      </div>
     </div>
   </section>
   <section id="start" class="overlay hidden">
     <div class="panel">
-      <p class="eyebrow">NEW CAMPAIGN MISSION</p>
-      <h1>Salt Flats<br />Air Cargo</h1>
+      <p class="eyebrow">ACT II · SALT FLATS AIR CARGO</p>
+      <h1>Deadline at<br />Gate 9</h1>
       <p>Take the TGG cargo van from HQ. Load the sealed freight at the terminal, deliver it to the air-cargo handoff, then bring the van home to unlock Maya's story.</p>
       <ul>
         <li>Collect the van at TGG HQ</li>

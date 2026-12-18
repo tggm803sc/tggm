@@ -397,7 +397,8 @@ test('career saves round-trip, reward once, record releases and survive a corrup
   assert.equal(first.ok, true);
   assert.equal(first.duplicate, false);
   assert.equal(first.save.progress.missionsCompleted.length, 1);
-  assert.ok(first.save.progress.missionsUnlocked.includes('m1-02-the-room'));
+  assert.ok(first.save.progress.missionsUnlocked.includes('m6-01-airport-freight'));
+  assert.ok(!first.save.progress.missionsUnlocked.includes('m1-02-the-room'));
   assert.ok(first.save.progress.districtsUnlocked.includes('studio-row'));
 
   const replay = applyMissionResult(first.save, { missionId: mission.id, rewards: mission.rewards });

@@ -92,3 +92,36 @@
 @media (max-height:520px) and (orientation:landscape) {
   #world-root .w-hud--touch .w-drive-telemetry { bottom:max(112px,calc(env(safe-area-inset-bottom) + 106px)); }
 }
+
+#world-root .w-hud .w-minimap-story-gps {
+  display:block; padding:4px 7px; overflow-wrap:anywhere;
+  color:#dff9ed; background:#101e2a; border-radius:0 0 12px 12px;
+  font-size:clamp(9px,1.2vw,12px); line-height:1.22; text-align:left;
+}
+#world-root .w-hud .w-minimap-story-gps[hidden] { display:none; }
+#world-root .w-hud .w-minimap-story-gps[data-state="unavailable"],
+#world-root .w-hud .w-minimap-story-gps[data-state="marker"] { color:#ffe4a4; }
+
+/* The existing HUD hides the map at <=720px and in short landscape. Keep
+   the next maneuver in the objectives column without covering the joystick. */
+#world-root .w-hud .w-minimap-story-gps.w-compact-story-gps { display:none; }
+@media (max-width:720px), (max-height:500px) {
+  #world-root .w-hud .w-compact-story-gps:not([hidden]) {
+    display:block; box-sizing:border-box; max-width:min(250px,43vw);
+    margin-top:4px; border-radius:5px;
+  }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  #world-root .w-hud.w-hud--touch .w-compact-story-gps:not([hidden]) { display:none; }
+}
+/* Keep the direction line below the district label when the map is visible:
+   its older fixed-ratio, clipped bezel otherwise masks the new third row. */
+#world-root .w-hud .w-minimap-wrap:has(> .w-minimap-story-gps:not([hidden])) {
+  height:auto; aspect-ratio:auto;
+}
+#world-root .w-hud .w-minimap-wrap:has(> .w-minimap-story-gps:not([hidden])) .w-minimap {
+  height:auto;
+}
+#world-root .w-hud .w-minimap-wrap:has(> .w-minimap-story-gps:not([hidden])) .w-minimap-label {
+  position:static; max-width:none; padding-inline:4px; letter-spacing:.02em;
+}

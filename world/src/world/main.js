@@ -154,6 +154,7 @@ import { applyWorldTour } from './world-tour.js';
 import { roadLinksFor } from './world-road-links.js';
 import { applyLiveSetting, syncInterfaceSave } from './interface-live-state.js';
 import { recordStoryStart, recordStoryCompletion, storyFreeRoam, storyOffer } from './story-journey.js';
+import { readStoryGps, withStoryGps } from './story-gps.js';
 import { installGateHooks } from './gate-hooks.js';
 import { mountVehiclePicker } from './ui/vehicle-picker.js';
 import {
@@ -250,7 +251,8 @@ const RUNTIME = {
   controller: null,
 };
 
-import { recordMayaTerms } from './maya-story.js';
+import { recordMayaTerms, requiresMayaFreight } from './maya-story.js';
+import { recordCrewEncounter, recordCrewFreeRoamTalk } from './crew-relationships.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
@@ -394,7 +396,12 @@ function applyDisplaySettings(settings = RUNTIME.save?.settings || {}) {
  */
 function continueTarget(save) {
   if (!save) return 'free-roam';
-  return continueDecision(save, { nextMissionId: launchMissionId(save, MISSIONS) }).target || 'free-roam';
+  const onward = launchMissionId(save, MISSIONS);
+  const target = continueDecision(save, { nextMissionId: onward }).target;
+  const mission = requiresMayaFreight(target) && MISSIONS.find(entry => entry.id === target);
+  // Old in-flight bookmarks survive, but Continue routes to an earned lane
+  // instead of re-opening an introduction ahead of the van return.
+  return (mission && !missionAvailable(save, mission, MISSIONS).available ? onward : target) || 'free-roam';
 }
 
 /** Which Moving Day objective a home interaction completes. */
@@ -764,8 +771,9 @@ function handleHomeAction(action, context = {}) {
           day, hour, opening: readEntry(RUNTIME.save).stage === 'family-home',
         });
     if (!visit) return;
-    if (!visit.already) applyLifeAction({ save: visit.save });
     const speakerId = action === 'family' ? FAMILY_MOTHER : action.startsWith('family-talk:') ? action.slice('family-talk:'.length) : null;
+    if (!visit.already) applyLifeAction({save:speakerId?
+      recordCrewEncounter(visit.save,{crewId:speakerId,action:'family-talk',day,from:RUNTIME.save}):visit.save});
     if (!speakerId || !RUNTIME.session?.presentConversation?.({npcId:speakerId,speaker:visit.speaker,line:visit.line}))
       RUNTIME.hud?.showSubtitle?.(visit.speaker, visit.line, 4.4);
     return;
@@ -1092,6 +1100,22 @@ function showInventory(category = 'all') {
   });
 }
 
+/** Both phone and pause menu use the same transactional primary switch. */
+function persistPrimaryCareer(id) {
+  const previous = RUNTIME.save;
+  const context = RUNTIME.session?.careerSwitchContext?.() || {};
+  const result = switchCareer(previous, id, context);
+  if (!result.ok) return result;
+  RUNTIME.save = result.save;
+  const stored = persistSave();
+  if (!stored?.ok) {
+    RUNTIME.save = previous;
+    return { ok:false, reason:stored?.message || 'The primary career could not be saved.' };
+  }
+  RUNTIME.hud?.setSave?.(RUNTIME.save);
+  return { ...result, save:RUNTIME.save };
+}
+
 /** The seven careers as a board; switching is the same save writer as work. */
 function showCareerSelect() {
   if (!RUNTIME.save) {
@@ -1120,14 +1144,11 @@ function showCareerSelect() {
       panel?.close?.();
     },
     onChoose: (id) => {
-      const result = switchCareer(RUNTIME.save, id, { day: RUNTIME.save?.world?.day });
+      const result = persistPrimaryCareer(id);
       if (!result.ok) {
         RUNTIME.hud?.showToast?.(result.reason, 4);
         return result;
       }
-      RUNTIME.save = result.save;
-      persistSave();
-      RUNTIME.hud?.setSave?.(RUNTIME.save);
       // The running session holds its own save copy. Without this the board
       // said "now working the … track" while prompts and work still read the
       // old career until a reload.
@@ -1391,16 +1412,19 @@ function startGame(missionId, options = {}) {
   }
   const checkpoint = options.resumePosition ? readWorldPosition(RUNTIME.save) : null;
   if (checkpoint) missionId = checkpoint.sceneId;
+  const restoreTrackedRoute=options.resumePosition&&!checkpoint&&readEntry(RUNTIME.save).mode!=='mission'&&
+    Boolean(readStoryGps(RUNTIME.save,MISSIONS));
+  if(restoreTrackedRoute&&MISSIONS.some(entry=>entry.id===missionId))missionId='free-roam';
   // Defence in depth: the menu and phone already hide locked missions, but a
   // direct startGame call must not bypass the same rule.
   const requestedMission = MISSIONS.find((entry) => entry.id === missionId) || null;
   // `bypassAvailability` is only ever passed by the #debug acceptance hook.
-  if (requestedMission && !options.bypassAvailability) {
+  if (requestedMission && (!options.bypassAvailability || requiresMayaFreight(missionId))) {
     const access = missionAvailable(RUNTIME.save, requestedMission, MISSIONS);
     if (!access.available) {
       showMenu();
       window.alert?.(access.reason || 'That mission is locked.');
-      return;
+      return { blocked: true, reason: access.reason };
     }
   }
   if (!webglSupported()) {
@@ -1471,11 +1495,25 @@ function startGame(missionId, options = {}) {
           // The thread reads the clear that was just written, so a finished
           // chapter leaves its message waiting in the phone.
           RUNTIME.save = syncMayaThread(recordStoryCompletion(RUNTIME.save, completedId));
+          RUNTIME.save=withStoryGps(RUNTIME.save,storyOffer(RUNTIME.save)?.id||null,MISSIONS);
           persistSave();
           hud.setSave(RUNTIME.save);
           hud.refreshPhone();
         }
         return RUNTIME.save;
+      },
+      onStoryGps: missionId => {
+        const previous=RUNTIME.save;
+        const next=withStoryGps(previous,missionId,MISSIONS);
+        if(next===previous)return {ok:false};
+        RUNTIME.save=next;
+        // A GPS-only write should preserve the last safe checkpoint if an
+        // unsupported interior does not publish a new valid one.
+        const spot=RUNTIME.session?.worldPosition?.()||readWorldPosition(previous)||undefined;
+        const stored=persistSave({positionOverride:spot});
+        if(!stored.ok){RUNTIME.save=previous;return {ok:false};}
+        hud.setSave(RUNTIME.save);
+        return {ok:true,save:RUNTIME.save};
       },
       onMissionStart: ({ missionId: startedId, save: startedSave }) => {
         // The session's start path writes nothing; this only persists the save
@@ -1763,6 +1801,15 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onTruFestHeadliner: ({ save: next, positionOverride } = {}) => {
+        if(!next)return {ok:false};
+        const prior=RUNTIME.save;
+        RUNTIME.save=next;
+        const stored=persistSave({ positionOverride });
+        if(!stored.ok){RUNTIME.save=prior;return stored;}
+        hud.setSave(RUNTIME.save);
+        return {ok:true,save:RUNTIME.save};
+      },
       onCrownShow: ({ save: next, result }) => {
         if (!next || !result) return RUNTIME.save;
         const set = (result.setlist || []).map((track) => `“${track.title}”`).join(' · ');
@@ -2033,6 +2080,11 @@ function startGame(missionId, options = {}) {
         return {...result,save:RUNTIME.save};
       },
       onPhone: (action, payload = {}) => {
+        if (action === 'switchCareer') {
+          const result = persistPrimaryCareer(payload.careerId);
+          hud.showToast(result.ok ? `${result.label} is primary · other career progress stays saved.` : result.reason, 4);
+          return RUNTIME.save;
+        }
         if (action === 'exit78Trial') {
           const session = RUNTIME.session;
           const focus = document.activeElement;
@@ -2203,17 +2255,6 @@ function startGame(missionId, options = {}) {
             hud.showToast(result.line, 3.4);
           } else {
             hud.showToast(result.message, 3);
-          }
-        } else if (action === 'switchCareer') {
-          const result = switchCareer(save, payload.careerId, { day: payload.day ?? save.world?.day });
-          if (result.ok) {
-            next = result.save;
-            hud.showToast(
-              `${result.label} · work at ${venueById(result.venueId)?.name || 'Midtown'} · cash, reputation and contacts carry over.`,
-              5,
-            );
-          } else {
-            hud.showToast(result.reason, 3.4);
           }
         } else if (action === 'shift') {
           next = pushAlert(save, {
@@ -2570,6 +2611,14 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onCrewTalk: (encounter) => {
+        const previous=RUNTIME.save,next=recordCrewFreeRoamTalk(previous,encounter);
+        if(next===previous)return previous;
+        RUNTIME.save=next;
+        if(!persistSave()?.ok){RUNTIME.save=previous;return previous;}
+        hud.setSave(RUNTIME.save);
+        return RUNTIME.save;
+      },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running
@@ -2778,7 +2827,7 @@ function startGame(missionId, options = {}) {
   });
 
   if (checkpoint) session.restoreWorldPosition(checkpoint);
-  else session.start(missionId, options);
+  else { session.start(missionId, options);if(restoreTrackedRoute)session.restoreStoryGps(); }
   if (mindsetPreview) {
     disposeMindset = mountMindset({
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
@@ -2925,9 +2974,9 @@ function startGame(missionId, options = {}) {
         // In a live game this is the same path the phone uses to switch
         // missions; startGame() is the menu entry point and rebuilds the whole
         // HUD and scene, which acceptance runs do not need between missions.
-        if (RUNTIME.session) RUNTIME.session.start(id, { bypassAvailability: true });
-        else startGame(id, { bypassAvailability: true });
-        return { missionId: id };
+        const result = RUNTIME.session ? RUNTIME.session.start(id, { bypassAvailability: true })
+          : startGame(id, { bypassAvailability: true });
+        return result?.blocked ? result : { missionId: id };
       },
     } : {}),
   };

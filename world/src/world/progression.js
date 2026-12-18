@@ -11,6 +11,8 @@
  * existing flag store. No save-format field was added.
  */
 import { CHAPTERS, MISSIONS } from './data/story.js';
+import { FREIGHT_MISSION_ID } from './cargo-freight.js';
+import { mayaUnlocked, requiresMayaFreight } from './maya-story.js';
 
 export const GATE9_MISSION_ID = 'm1-01-deadline-gate-9';
 export const GATE9_CALLED = 'gate9-called';
@@ -67,6 +69,13 @@ export function missionPrerequisites(mission, missions = MISSIONS) {
 export function missionAvailable(save, mission, missions = MISSIONS) {
   if (!mission) return { available: false, reason: 'Unknown mission.', prerequisites: [], blockedBy: null };
   const completed = new Set(completedMissions(save));
+  // Even a legacy replay must not start an introduction that precedes the
+  // saved physical return. Leave the old completion, unlocks and save intact.
+  if (requiresMayaFreight(mission.id) && !mayaUnlocked(save)) {
+    const prerequisites = [...new Set([...missionPrerequisites(mission, missions), FREIGHT_MISSION_ID])];
+    return { available: false, reason: 'Finish The Freight Run and return the cargo van before meeting Maya.',
+      prerequisites, blockedBy: FREIGHT_MISSION_ID };
+  }
   if (completed.has(mission.id)) return { available: true, reason: '', prerequisites: [], blockedBy: null, replay: true };
   const prerequisites = missionPrerequisites(mission, missions);
   const blockedBy = prerequisites.find((id) => !completed.has(id)) || null;

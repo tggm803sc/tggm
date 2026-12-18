@@ -12,8 +12,7 @@
  * line Maya sends, never what the player can start.
  */
 import { readPhone } from './phone.js';
-import { FREIGHT_MISSION_ID } from './cargo-freight.js';
-import { MAYA_TAKE_MISSION_ID, mayaTermsRecord } from './maya-story.js';
+import { MAYA_TAKE_MISSION_ID, mayaTermsRecord, mayaUnlocked } from './maya-story.js';
 import {
   CHAPTER_EIGHT_ARTIST_MISSION,
   CHAPTER_EIGHT_PRODUCER_MISSION,
@@ -25,9 +24,9 @@ export const MAYA_CONTACT_ID = 'maya-osei';
 /** 'closed' | 'freight' | 'terms' | 'take' — the furthest thing the save has done. */
 export function mayaPhoneStage(save) {
   const done = Array.isArray(save?.progress?.missionsCompleted) ? save.progress.missionsCompleted : [];
+  if (!mayaUnlocked(save)) return 'closed';
   if (done.includes(MAYA_TAKE_MISSION_ID)) return 'take';
-  if (done.includes(FREIGHT_MISSION_ID)) return mayaTermsRecord(save) ? 'terms' : 'freight';
-  return 'closed';
+  return mayaTermsRecord(save) ? 'terms' : 'freight';
 }
 
 /**

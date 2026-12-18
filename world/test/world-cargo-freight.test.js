@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 import { CHAPTERS, MISSIONS, missionById } from '../src/world/data/story.js';
 import { MISSION_EVENTS, createMissionRun, dispatchMissionEvent } from '../src/world/mission-state.js';
-import { missionAvailable, missionPrerequisites, orderedMissions } from '../src/world/progression.js';
+import { missionAvailable, missionPrerequisites } from '../src/world/progression.js';
 import { applyMissionResult, createCareerSave, validateSave } from '../src/world/save.js';
 import { buildAirport } from '../src/world/game/airport.js';
 import {
@@ -19,6 +19,7 @@ import {
   CARGO_FREIGHT_STORY_MISSIONS,
   FREIGHT_MISSION_ID,
   freightCompletion,
+  freightVanAtCurb,
 } from '../src/world/cargo-freight.js';
 
 const LEG_EVENTS = ['enter-vehicle', 'cargo-loaded', 'arrive-delivery', 'route-complete', 'studio-handover'];
@@ -180,7 +181,7 @@ test('a phone profile still builds the freight hall and freighter', () => {
   assert.ok(named(mobile.root, 'freight-dock'));
 });
 
-test('chapter 6 is registered after chapter 5 and moves no earlier prerequisite', () => {
+test('the authored chapter number remains, but actual freight is an early Gate 9 leg', () => {
   assert.ok(CHAPTERS.some((chapter) => chapter.id === CARGO_FREIGHT_CHAPTER.id));
   assert.equal(
     CHAPTERS.reduce((total, chapter) => total + chapter.missionIds.length, 0),
@@ -188,13 +189,12 @@ test('chapter 6 is registered after chapter 5 and moves no earlier prerequisite'
     'a chapter and the mission catalogue disagree',
   );
   assert.deepEqual(CARGO_FREIGHT_CHAPTER.missionIds, [FREIGHT_MISSION_ID]);
-  assert.deepEqual(missionPrerequisites(missionById(FREIGHT_MISSION_ID), MISSIONS), ['m5-02-night-market']);
+  assert.deepEqual(missionPrerequisites(missionById(FREIGHT_MISSION_ID), MISSIONS), ['m1-01-deadline-gate-9']);
   assert.deepEqual(missionPrerequisites(missionById('m5-02-night-market'), MISSIONS), ['m5-01-block-walk']);
 
-  const allButFreight = orderedMissions(MISSIONS).filter((mission) => mission.id !== FREIGHT_MISSION_ID);
   const ready = {
     ...careerSave(),
-    progress: { ...careerSave().progress, missionsCompleted: allButFreight.map((mission) => mission.id) },
+    progress: { ...careerSave().progress, missionsCompleted: ['m1-01-deadline-gate-9'] },
   };
   assert.equal(missionAvailable(ready, missionById(FREIGHT_MISSION_ID), MISSIONS).available, true);
   assert.equal(missionAvailable(careerSave(), missionById(FREIGHT_MISSION_ID), MISSIONS).available, false);
@@ -242,4 +242,12 @@ test('a career saved before this chapter still loads and lists the run as locked
   assert.equal(missionAvailable(save, missionById(FREIGHT_MISSION_ID), MISSIONS).available, false);
   const reason = missionAvailable(save, missionById(FREIGHT_MISSION_ID), MISSIONS).reason;
   assert.match(reason, /^Finish .+ first\.$/);
+});
+
+test('the real curb stop rejects driving through, a rolling pickup and stale transforms',()=>{
+  const curb={x:4,z:-26.5,radius:6};
+  assert.equal(freightVanAtCurb({x:4,z:-26.5,speed:2.1},curb),false);
+  assert.equal(freightVanAtCurb({x:104,z:90,speed:0},curb),false);
+  assert.equal(freightVanAtCurb({x:4,z:-26.5,speed:NaN},curb),false);
+  assert.equal(freightVanAtCurb({x:4.4,z:-26.7,speed:0.2},curb),true);
 });

@@ -14,3 +14,33 @@
 .secondary:focus-visible,.primary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
 
 .intro-progress{display:flex;justify-content:space-between;gap:12px;margin-top:20px;padding-top:12px;border-top:1px solid #ffffff20;color:var(--muted);font-size:9px;letter-spacing:.16em;font-variant-numeric:tabular-nums}
+
+/* Keep the real 3D frame visible: the opening card sits outside the center
+   instead of putting the regular full-screen mission scrim over the actors. */
+.return-to-city .hud,.return-to-city .controls{visibility:hidden}
+.return-to-city .vignette{opacity:.45}
+#storyIntro{padding:clamp(10px,3vw,30px);align-items:end;justify-items:start;
+  background:linear-gradient(0deg,#070b12eb 0%,#070b1238 41%,transparent 70%);
+  backdrop-filter:none}
+#storyIntro .story-panel{width:min(438px,100%);padding:clamp(12px,2.5vw,21px);
+  max-height:min(46vh,360px);touch-action:pan-y;background:#101720ef;
+  box-shadow:0 10px 30px #0009}
+#storyIntro .story-panel h1{font-size:clamp(24px,5vw,36px);margin:4px 0 7px;line-height:1.04}
+#storyIntro .story-panel .tagline{font-size:clamp(13px,2.7vw,16px);margin:0 0 8px}
+#storyIntro:not([data-beat="0"]) .tagline{display:none}
+#storyIntro .story-panel p{margin:4px 0;font-size:clamp(11px,2.6vw,13px);line-height:1.35}
+#storyIntro .story-step{margin-top:8px}
+#storyIntro .story-actions{display:grid;grid-template-columns:1.4fr 1fr;gap:7px;margin-top:7px}
+#storyIntro .primary,#storyIntro .secondary{margin-top:0;padding:8px 5px;min-height:44px;
+  font-size:clamp(9px,1.8vw,12px);letter-spacing:.10em}
+#storyIntro .primary[aria-disabled="true"]{opacity:.58;cursor:wait}
+@media(max-width:560px){
+  #storyIntro .story-panel{max-height:46vh;padding-bottom:calc(9px + var(--safe-b))}
+}
+
+@media(min-aspect-ratio:4/3){
+  #storyIntro .story-panel{width:min(45vw,400px)}
+}
+@media(max-height:480px){
+  #storyIntro .story-panel .tagline{display:none}
+}

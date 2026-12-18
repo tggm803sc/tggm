@@ -6,6 +6,7 @@
  */
 import { MISSIONS } from './data/story.js';
 import { missionAvailable, orderedMissions } from './progression.js';
+import { isFreightLane, pendingStoryFreight } from './story-journey.js';
 
 export function isFullscreenLaunch(pathname = '', search = '') {
   if (String(pathname).replace(/\/+$/, '').endsWith('/play.html')) return true;
@@ -29,10 +30,12 @@ export function launchMissionId(save, missions = MISSIONS) {
   const done = new Set(save?.progress?.missionsCompleted || []);
   const implemented = orderedMissions(missions.filter((mission) => mission.status === 'implemented'));
   if (!implemented.length) return 'm1-01-deadline-gate-9';
+  const freight = pendingStoryFreight(save, missions);
+  if (freight) return freight.id;
 
   let latest = -1;
   implemented.forEach((mission, index) => {
-    if (done.has(mission.id)) latest = index;
+    if (done.has(mission.id) && !isFreightLane(mission.id) && missionAvailable(save, mission, missions).available) latest = index;
   });
   if (latest < 0) {
     const first = implemented.find((mission) => missionAvailable(save, mission, missions).available);

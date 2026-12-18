@@ -1,14 +1,31 @@
 // One forward-only story route; the mission availability rules remain authoritative.
 import { MISSIONS } from './data/story.js';
-import { missionAvailable, orderedMissions } from './progression.js';
+import { GATE9_MISSION_ID, missionAvailable, orderedMissions } from './progression.js';
+import { FREIGHT_MISSION_ID } from './cargo-freight.js';
+import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID } from './maya-story.js';
 import { readEntry, movingDayState } from './entry.js';
 import { readApartment } from './life/apartments.js';
 
+// Late original chapter numbers are not chronology. These pre-existing
+// receipts are tracked, not rewritten; completing an early freight/studio
+// detour does not skip the rest of the legacy career chapters.
+export function isFreightLane(id) {
+  return [FREIGHT_MISSION_ID, MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID].includes(id);
+}
+export function pendingStoryFreight(save, missions = MISSIONS) {
+  const done = new Set(save?.progress?.missionsCompleted || []);
+  if (!done.has(GATE9_MISSION_ID) || done.has(FREIGHT_MISSION_ID)) return null;
+  const freight = missions.find(mission => mission.id === FREIGHT_MISSION_ID);
+  return freight?.status === 'implemented' && missionAvailable(save, freight, missions).available ? freight : null;
+}
+
 export function nextStoryMission(save, missions = MISSIONS) {
+  const freight = pendingStoryFreight(save, missions);
+  if (freight) return freight;
   const completed = new Set(save?.progress?.missionsCompleted || []);
   const ordered = orderedMissions(missions);
   let frontier = -1;
-  ordered.forEach((mission, i) => { if (completed.has(mission.id)) frontier = i; });
+  ordered.forEach((mission, i) => { if (!isFreightLane(mission.id) && completed.has(mission.id)) frontier = i; });
   return ordered.slice(frontier + 1).find(mission =>
     mission.status === 'implemented' && !completed.has(mission.id) &&
     missionAvailable(save, mission, missions).available

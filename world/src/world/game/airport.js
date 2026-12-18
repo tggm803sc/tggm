@@ -639,10 +639,15 @@ export function buildAirport({ settings = { propDensity: 1 } } = {}) {
     vanSpawn: { x: 4, z: -26.5, heading: Math.PI },
     triggers: {
       pickup: { x: -54, z: 48, radius: 7.5 },
+      crateAccess: { x: -53.5, z: 53, radius: 7.2 },
       delivery: { x: 104, z: 90, radius: 8 },
       hall: { x: 32, z: 8, radius: 8 },
       curb: { x: 4, z: -26.5, radius: 6 },
     },
+    // The rendered concrete apron connects dock four's west face to the
+    // marked service lane. This guidance-only link never adds a shortcut
+    // through the dock wall, river, or another scene.
+    storyGpsRoads: [{ from:{x:0,z:8},to:{x:32,z:8},width:8,label:'Dock four apron' }],
     bounds: { minX: -150, maxX: 165, minZ: -130, maxZ: 130 },
     map: {
       roads: [

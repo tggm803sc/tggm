@@ -7,7 +7,10 @@
  * retrieved and settings are written to the save.
  */
 
+import { renderCrewRelationships } from './crew-relationships-panel.js';
+import '../ui/crew-relationships.css';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
+import { renderCareerHub } from './career-hub-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
@@ -31,6 +34,7 @@ const ICONS = {
   convoy: '◇',
   tours: '✈',
   jobs: '⌂',
+  careers: '▧',
   bookings: '✦',
   records: '♪',
   profile: '◍',
@@ -51,6 +55,7 @@ export const PHONE_TABS = [
   { id: 'convoy', label: 'Convoy' },
   { id: 'tours', label: 'Tours' },
   { id: 'jobs', label: 'Jobs' },
+  { id: 'careers', label: 'Career Hub' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
   { id: 'mogul', label: 'Label' },
@@ -80,6 +85,7 @@ export const PHONE_HOME_APPS = [
   { id: 'convoy', label: 'Convoy', icon: '◇', tone: 'pink', group: 'World' },
   { id: 'tours', label: 'Tours', icon: '✈', tone: 'blue', group: 'World' },
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
+  { id: 'careers', label: 'Career Hub', icon: '▧', tone: 'mint', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
   { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
@@ -173,7 +179,9 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     if (detail?.threadId) body.appendChild(renderThread({ data, threadId: detail.threadId, act, state }));
     else body.appendChild(renderInbox({ data, act, state }));
   } else if (section === 'contacts') {
-    if (detail?.contactId) body.appendChild(renderContactDetail({ data, contactId: detail.contactId, act, nav }));
+    if(detail?.contactId==='crew-loyalty'&&data.crewRelationships?.length)
+      body.appendChild(renderCrewRelationships(data.crewRelationships,h,{act}));
+    else if (detail?.contactId) body.appendChild(renderContactDetail({ data, contactId: detail.contactId, act, nav }));
     else body.appendChild(renderContacts({ data, act, state }));
   } else if (section === 'map') {
     body.appendChild(renderMap({ data, nav, state }));
@@ -187,6 +195,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMissions({ data, act }));
   } else if (section === 'jobs') {
     body.appendChild(renderJobs({ data, act, nav }));
+  } else if (section === 'careers') {
+    body.appendChild(renderCareerHub({ hub:data.careerHub, act, nav }));
   } else if (section === 'bookings') {
     body.appendChild(renderBookings({ data, act, nav }));
   } else if (section === 'records') {
@@ -624,6 +634,10 @@ function initials(name = '') {
 function renderContacts({ data, act }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Contacts', `${data.contacts.length} people in Meridian`));
+  if(data.crewRelationships?.length)wrap.appendChild(h('button',{
+    class:'w-btn w-crew-launch',type:'button',text:'Crew Loyalty',
+    onclick:()=>act('openContact',{contactId:'crew-loyalty'}),
+  }));
   const list = h('div', { class: 'w-contact-list' });
   data.contacts.forEach((contact) => {
     const unread = data.phone.threads.find((thread) => thread.contactId === contact.id)?.unread || 0;
@@ -937,6 +951,19 @@ function renderMissions({ data, act }) {
   } else {
     wrap.appendChild(h('div', { class: 'w-phone-card' }, h('strong', { text: 'Free roam' }), h('p', { class: 'w-phone-sub', text: 'No mission running. Continue your story here or explore the world.' })));
   }
+  if (data.missions.campaignActs?.length) {
+    const roadmap = h('details', { class: 'w-phone-card' }, h('summary', { text: 'Campaign progress · Acts III–V' }));
+    for (const act of data.missions.campaignActs) {
+      roadmap.append(h('section', {},
+        h('h4', { text: act.title }),
+        h('strong', { text: act.state }),
+        h('ul', { class: 'w-phone-list' }, act.rows.map(row =>
+          h('li', {}, h('strong', { text: row.label }), h('span', { class: 'w-phone-sub', text: row.value }))),
+        ),
+      ));
+    }
+    wrap.append(roadmap);
+  }
   const list = h('div', { class: 'w-phone-list missions' });
   data.missions.catalogue.forEach((mission) => {
     list.appendChild(
@@ -1175,47 +1202,9 @@ function renderJobs({ data, act, nav }) {
       ),
     );
   }
-  const roster = (data.jobs.roster || []).filter((entry) => entry.id);
-  if (roster.length) {
-    wrap.appendChild(h('h4', { text: 'Change career' }));
-    wrap.appendChild(
-      h('p', {
-        class: 'w-phone-sub',
-        text: 'Each track keeps its own rank and career XP. Cash, reputation, global XP, bookings, contacts and standing carry over.',
-      }),
-    );
-    const tracks = h('div', { class: 'w-phone-list jobs' });
-    roster.forEach((entry) => {
-      tracks.appendChild(
-        h(
-          'div',
-          { class: `w-job-row ${entry.active ? 'available' : 'done'}` },
-          h(
-            'span',
-            {},
-            h('strong', { text: entry.active ? `${entry.label} · current` : entry.label }),
-            h('span', {
-              class: 'w-phone-sub',
-              text: `${entry.started ? entry.rank?.name || 'Unranked' : 'Not started'} · ${entry.xp} career XP · ${entry.venue?.name || 'Midtown'}`,
-            }),
-          ),
-          h(
-            'span',
-            { class: 'w-job-actions' },
-            h('em', { text: entry.active ? 'Current' : entry.started ? 'In progress' : 'New' }),
-            entry.active
-              ? null
-              : h('button', {
-                  class: 'w-btn',
-                  type: 'button',
-                  text: 'Switch',
-                  onclick: () => act('switchCareer', { careerId: entry.id }),
-                }),
-          ),
-        ),
-      );
-    });
-    wrap.append(tracks);
+  if (data.careerHub?.rows.length) {
+    wrap.appendChild(h('button', { class:'w-btn', type:'button', text:'Change career · Open Career Hub',
+      onclick:()=>act('openApp',{id:'careers'}) }));
   }
   const loop = data.jobs.loop;
   if (loop?.careerId) {

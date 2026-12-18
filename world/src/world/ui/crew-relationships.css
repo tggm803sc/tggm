@@ -1,0 +1,29 @@
+.w-crew-launch {
+  min-height: 2.5rem;
+  margin: 0 0 .7rem;
+}
+.w-crew-relationships {
+  margin: 0 0 .8rem;
+  padding: .72rem .76rem;
+  border: 1px solid rgba(137, 221, 198, .28);
+  border-radius: .7rem;
+  background: rgba(28, 46, 47, .43);
+}
+.w-crew-note > summary {
+  color: #b9f0de;
+  cursor: pointer;
+  min-height: 2rem;
+  font-weight: 650;
+}
+.w-crew-relationships .w-crew-contact {
+  margin-top: .65rem;
+}
+.w-crew-contact p,
+.w-crew-relationships > p {
+  margin: .32rem 0;
+}
+.w-crew-meter {
+  width: 100%;
+  height: .60rem;
+  accent-color: #8fe5c6;
+}

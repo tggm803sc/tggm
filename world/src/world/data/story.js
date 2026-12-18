@@ -2,7 +2,7 @@
  * TGG World — chapters, missions, screenplay, storyboard and audio design.
  *
  * The opening airport sequence comes first. The Maya / Studio 808 storyline
- * begins only after the cargo is delivered.
+ * needs the saved Freight Run, including the cargo van return.
  */
 import { ACT4_CHAPTERS, ACT4_STORY_MISSIONS } from '../act4-missions.js';
 import { STREET_LIFE_CHAPTER, STREET_LIFE_STORY_MISSIONS } from '../street-missions.js';
@@ -79,7 +79,7 @@ export const MISSIONS = [
     ],
     branches: ['call-maya', 'call-tariq', 'call-nobody'],
     rewards: { cash: 1200, reputation: 8, xp: 250, parBonus: 250 },
-    unlocks: ['m1-02-the-room', 'district-studio-row', 'vehicle-cargo-van'],
+    unlocks: ['m6-01-airport-freight', 'district-studio-row', 'vehicle-cargo-van'],
     implementation: {
       sceneId: 'scene-airport',
       vehicle: 'cargo-van',

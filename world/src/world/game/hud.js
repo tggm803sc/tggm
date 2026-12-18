@@ -69,11 +69,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const missionTitle = h('strong', { class: 'w-objective-title', text: 'Ready' });
   const missionTimer = h('span', { class: 'w-objective-timer', text: '0:00' });
   const objectiveList = h('ul', { class: 'w-objective-list' });
+  const compactStoryGps=h('span',{class:'w-minimap-story-gps w-compact-story-gps',hidden:true,'aria-label':'Story GPS'});
   const objectives = h(
     'div',
     { class: 'w-objectives', 'data-roam': 'true' },
     h('div', { class: 'w-objective-head' }, missionTitle, missionTimer),
-    objectiveList,
+    objectiveList,compactStoryGps,
   );
 
   // Right: career stats.
@@ -92,7 +93,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-left: minimap.
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
   const miniLabel = h('span', { class: 'w-minimap-label', text: 'THE RUNWAY' });
-  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel);
+  const miniStoryGps=h('span',{class:'w-minimap-story-gps',hidden:true,'aria-label':'Story GPS'});
+  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel,miniStoryGps);
   const driveSpeed = h('strong', { class:'w-drive-speed', text:'0' });
   const driveGear = h('span', { class:'w-drive-gear', text:'D' });
   const driveFuel = h('span', { class:'w-drive-fuel', text:'—' });
@@ -1058,8 +1060,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null,storyGps=null } = {}) {
     if (!map) return;
+    for(const cue of [miniStoryGps,compactStoryGps]){
+      if(cue.hidden===!!storyGps)cue.hidden=!storyGps;
+      if(!storyGps)continue;
+      const message=storyGps.label+' · '+storyGps.instruction;
+      if(cue.textContent!==message)cue.textContent=cue.title=message;
+      if(cue.dataset.state!==storyGps.status)cue.dataset.state=storyGps.status;
+    }
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
     const width = canvas.width;

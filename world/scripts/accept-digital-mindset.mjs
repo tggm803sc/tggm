@@ -63,7 +63,7 @@ try {
   await page.getByRole('slider', { name: 'Low EQ' }).fill('4');
   await tap('Mark this cue');
   await tap('Save mix');
-  await page.getByText('Mix saved · Maya Osei added to your phone').waitFor();
+  await page.getByText(/Mix saved · (Studio 808 practice|Maya Osei added to your phone)/).waitFor();
   await page.reload();
   await tap(/^continue(?: career)?$/i);
   await page.waitForFunction(() => !!window.__TGG_WORLD__?.session);

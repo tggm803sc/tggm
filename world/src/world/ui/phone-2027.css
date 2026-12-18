@@ -968,3 +968,13 @@
     transition: none;
   }
 }
+
+
+/* A small stack of native disclosure panels remains keyboard/touch friendly. */
+.w-career-hub-path { margin-block: .55rem; }
+.w-career-hub-path summary { cursor: pointer; min-height: 2.75rem; }
+.w-career-hub-path summary em { margin-inline-start: .6rem; }
+.w-career-hub-path > .w-btn { margin-block: .45rem; }
+.w-career-hub-gigs { list-style: none; padding: 0; margin: .35rem 0; }
+.w-career-hub-gigs .w-loop-gig { gap: .45rem; align-items: start; flex-wrap: wrap; }
+.w-career-hub-path .w-btn { min-height: 2.75rem; white-space: normal; }

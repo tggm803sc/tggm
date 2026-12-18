@@ -142,13 +142,15 @@ test('the festival opens only after Act 4.2, the signature and its completion fl
   assert.match(missionAvailable(act41, missionById(FESTIVAL)).reason, /The Block/);
 
   // 4.2 without a signature is still short of the Act 4 position.
-  const unsigned = saveWith({ completed: ['m4-09-the-block'] });
+  const unsigned = saveWith({ completed: ['m3-04-signature','m4-09-the-block'] });
   const locked = missionAvailable(unsigned, missionById(FESTIVAL));
   assert.equal(locked.available, false);
   assert.deepEqual(locked.requiresFlags, ['signature-own', 'signature-share', 'signature-sell']);
 
+  const flagOnly = saveWith({ completed: ['m4-09-the-block'], flags: { 'signature-own': true } });
+  assert.equal(missionAvailable(flagOnly, missionById(FESTIVAL)).blockedBy, 'm3-04-signature');
   const signed = saveWith({
-    completed: ['m4-09-the-block'],
+    completed: ['m3-04-signature','m4-09-the-block'],
     flags: { 'signature-own': true },
   });
   assert.equal(missionAvailable(signed, missionById(FESTIVAL)).available, true);
