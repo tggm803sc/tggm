@@ -1,9 +1,15 @@
+import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
+import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
+import { beginDarkDaysDrive, darkDaysDriveCue, stepDarkDaysDrive } from '../story/dark-days-drive.js';
+import { mountDarkDaysScene } from './dark-days-ui.js';
+import { mountDarkDaysUndertow } from './dark-days-undertow.js';
 import { createWorldFoley } from './world-foley.js';
 import { CREW_HANGOUT_CONTACTS, CREW_HANGOUTS, crewHangoutView, readCrewHangout } from '../crew-hangouts.js';
 import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
+import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -12,7 +18,7 @@ import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
 import { CUSTOM_MUSIC_TRACKS } from '../story/custom-music-catalog.js';
-import { createCustomMusicPlayback, makeCustomMusicControls, FAMILY_BOOMBOX } from './custom-music-playback.js';
+import { createCustomMusicPlayback, makeCustomMusicControls, linkCatalogToWorldRadio, FAMILY_BOOMBOX } from './custom-music-playback.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { openCypherBattlePanel } from '../../act2-cypher-battle.js';
 import { readCypherBattleCareer } from '../../act2-cypher-battle-state.js';
@@ -463,7 +469,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const rushDrivingCombo = createRushDrivingCombo();
   let lastSpeedTrendAttempt = -Infinity;
   let act2Radio, cypherCrowd;
-  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted });
+  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted || save?.settings?.sound === false });
+  // Keep the owner's catalog priority, but claim it synchronously before
+  // HTMLMediaElement.play() instead of waiting for the next speaker poll.
+  const unlinkRadioCatalog = linkCatalogToWorldRadio(catalogPlayer, worldRadio);
+  const stopOffFrequencyCatalog = worldRadio.subscribe(({id})=>{
+    if (id !== DEFAULT_WORLD_RADIO_STATION) catalogPlayer.stop('car');
+  });
   const catalogHud = hud.el?.querySelector?.('.w-hud-buttons');
   const catalogControls = catalogHud && makeCustomMusicControls({
     player: catalogPlayer,
@@ -482,10 +494,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
   function nearbyCatalogSource() {
     if (!player || !sceneInfo || photoMode || furnitureBuild || streetballPanel || wardrobePanel ||
-        cultureOpen() || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
+        cultureOpen() || radioDialog || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
         sequencerOpen || studioConsoleOpen || recordingOpen || crownShow || circuitShow ||
         stadiumDirector || completed || seatEntry || seatExit) return null;
-    if (mode === 'vehicle') return 'car';
+    if (mode === 'vehicle') return worldRadio.snapshot().id === DEFAULT_WORLD_RADIO_STATION ? 'car' : null;
     if (mode !== 'foot') return null;
     const venue = sceneInfo.venue;
     if ((venue?.id === 'studio-808' && distance(player, venue.activity) <= venue.activity.radius) ||
@@ -505,7 +517,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
   function syncCatalogPlayback() {
-    if ((audio.muted || document.hidden) && ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
+    if ((audio.muted || save?.settings?.sound === false || document.hidden) &&
+        ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
     const source = nearbyCatalogSource();
     if (source === catalogSource && catalogSave === save) return;
     catalogSource = source;
@@ -719,6 +732,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let navTarget = null;
   let pendingWorldMission = null;
   let routedScene = null;
+  let nextAlbumsOverlay=null;
+  let darkDaysOverlay=null, darkDaysDrive=null, darkDaysTunnel=null, darkDaysHits=0;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
@@ -802,17 +817,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
   }
 
-  listen(document, 'visibilitychange', () => { if (document.hidden) catalogPlayer.stop(); });
+  listen(document, 'visibilitychange', () => {
+    if (!document.hidden) return;
+    worldRadio.setMix({paused:true});
+    catalogPlayer.stop();
+  });
 
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
     clearCrewGuest();
+    worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
     catalogSource = null;
     catalogSave = null;
     catalogControls?.setSource(null);
     musicStreetRoute = null;
+    closeNextAlbums();
+    closeDarkDays();
+    darkDaysTunnel?.dispose();
+    darkDaysTunnel=null;
+    if(darkDaysDrive?.status==='running')darkDaysDrive=null;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
     radioDialog?.close?.();
@@ -2423,6 +2448,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    worldRadio.setMix({zone:'outside'});
+    catalogPlayer.stop();
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
@@ -5443,6 +5470,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
+      darkDays:darkDaysBoard(save),
+      nextAlbums:nextAlbumsBoard(save),
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
@@ -6178,6 +6207,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     }
     if (app === 'radio' || app === 'stream' || app === 'cypher') {
+      worldRadio.setMix({paused:true});
       const cityId = spot?.id || save?.world?.act2Radio?.station ||
         (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
       const releases = readMusic(save).tracks.filter(track => track.status === 'released')
@@ -6271,7 +6301,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureBuild||wardrobePanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
     hud.togglePhone(false);
     clearCultureInput();
-    radioDialog=openWorldRadio({radio:worldRadio,container:hud.overlayRoot||container,onClose:()=>{
+    catalogPlayer.stop();
+    radioDialog=openWorldRadio({radio:worldRadio,catalogPlayer,catalogTracks:catalogTracksFor('station'),
+      container:hud.overlayRoot||container,onClose:()=>{
       radioDialog=null;clearCultureInput();if(!destroyed)engine.renderer.domElement.focus?.();
     }});
     return Boolean(radioDialog);
@@ -6285,15 +6317,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(radioTick<.2)return;
     radioTick=0;
     const source=nearestRadioSpeaker('range');
-    const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
-    // An explicit private-catalog Play owns this audio moment without
-    // changing the independently saved generated-radio station.
-    const catalogState=catalogPlayer.state.state;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||
-      catalogState==='playing'||catalogState==='loading';
+    const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
+    const playing=worldRadio.snapshot().audible;
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -6380,10 +6408,215 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return navigateTo(hold.kind==='studio'&&hold.stage==='riding'?'venue:studio-808':CREW_HANGOUTS[hold.kind].nav);
   }
 
+  function darkDaysPoint(beat=darkDaysScene(save)){
+    if(!beat)return null;
+    if(beat.place==='cargo')return {...(npcs.find(npc=>npc.data.id==='tariq-vaughn')?.mesh.position??{x:1.5,z:-24}),radius:2};
+    if(beat.place==='home')return sceneInfo?.homeAnchors?.find(anchor=>anchor.id==='breakfast')??null;
+    if(beat.place.endsWith('-cypher'))return ACT2_CYPHER_SPOTS.find(spot=>spot.sceneId===beat.target.sceneId)??null;
+    if(beat.place==='drive')return darkDaysDriveCue(darkDaysDrive)??darkDaysDriveCue(beginDarkDaysDrive(beat.branch?.route));
+    return beat.target.point??venueById(beat.target.venue)?.activity??null;
+  }
+
+  function darkDaysContext(beat=darkDaysScene(save), driveVerified=false){
+    const point=darkDaysPoint(beat);
+    return { sceneId:currentSceneId, day:cityDay, hour:cityHour, inMission:Boolean(currentMissionId), onFoot:mode==='foot',
+      reachable:driveVerified||Boolean(point&&distance(player,point)<=(point.radius??2)),
+      mayaAvailable:save?.progress?.missionsCompleted?.includes(MAYA_INTRO_MISSION_ID)===true,
+      driveVerified };
+  }
+
+  function writeDarkDays(action,payload={},verified=false){
+    const reply=callbacks.onDarkDays?.(action,payload,darkDaysContext(undefined,verified));
+    if(reply?.ok&&reply.save){
+      save=reply.save; hud.setSave(save); syncPhone();
+    }
+    if(reply?.line||reply?.reason)hud.showToast(reply.line??reply.reason,4);
+    return reply;
+  }
+
+  function closeDarkDays(){
+    if(darkDaysOverlay){darkDaysOverlay();darkDaysOverlay=null;keys.clear();}
+  }
+
+  function openDarkDays(){
+    const beat=darkDaysScene(save);
+    if(!hud.overlayRoot||!darkDaysCanInteract(beat,darkDaysContext(beat)))return;
+    closeDarkDays();
+    keys.clear();
+    const snapshot=save?.world?.darkDays;
+    darkDaysOverlay=mountDarkDaysScene({
+      container:hud.overlayRoot,title:beat.mission.title,chapter:'The Dark Days',
+      step:beat.step,detail:beat.line,options:beat.options,onCancel:closeDarkDays,
+      onSelect(id){
+        closeDarkDays();
+        if(snapshot!==save?.world?.darkDays)return;
+        const result=writeDarkDays('select',{id});
+        const next=darkDaysScene(save);
+        if(result?.ok&&next?.place==='drive'){
+          darkDaysDrive=beginDarkDaysDrive(next.branch.route);
+          if(darkDaysDrive)guideDarkDays();
+        }else if((next?.branch?.pattern||(!result?.ok&&beat.branch?.pattern))
+          &&darkDaysCanInteract(next,darkDaysContext(next)))openDarkDays();
+        else if(result?.ok)drawMap();
+      },
+    });
+  }
+
+  function guideDarkDays(){
+    if(currentMissionId)return false;
+    const beat=darkDaysScene(save);
+    if(!beat)return false;
+    if(beat.place==='drive'&&!darkDaysDrive)darkDaysDrive=beginDarkDaysDrive(beat.branch.route);
+    const point=darkDaysPoint(beat);
+    const target=beat.target;
+    if(currentSceneId===target.sceneId&&point){
+      navTarget={id:'dark-days',x:point.x,z:point.z,radius:point.radius??4,
+        label:target.name??venueById(target.venue)?.name??'Dark Days'};
+      hud.togglePhone(false);drawMap();syncPhone();return true;
+    }
+    if(target.venue)return navigateTo('venue:'+target.venue);
+    if(beat.place==='cargo')return navigateTo('journey:airport');
+    if(beat.place==='home'||beat.place==='chester-cypher')return navigateTo('journey:chester');
+    if(beat.place==='charlotte-cypher'||beat.place==='drive')return navigateTo('journey:meridian');
+    return false;
+  }
+
+  function darkDaysWorldObjective(){
+    if(!save?.world?.darkDays?.active||mode!=='foot'||hud.dialogueOpen||hud.phoneOpen||hud.paused)return false;
+    const beat=darkDaysScene(save);
+    if(!darkDaysCanInteract(beat,darkDaysContext(beat))||beat.place==='drive')return false;
+    if(beat.place==='home'&&((beat.branch?.proof==='meal'&&
+      (readFamilyVisits(save).mealDay!==cityDay||readFamilyVisits(save).mealDay===save.world.darkDays.mealDayAtChoice))
+        || pendingFamilyMeal || familyMeal.active))return false; // preserve the normal physical breakfast/family meal
+    if(beat.place==='studio'&&beat.mission.id==='digital-mindset'&&beat.step==='verse'&&!darkDaysContext(beat).mayaAvailable)return false;
+    setPrompt('Press E · The Dark Days: '+beat.step);
+    if(interactPressed){interactPressed=false;openDarkDays();}
+    return true;
+  }
+
+  function tickDarkDaysDrive(delta){
+    const beat=darkDaysScene(save);
+    if(beat?.place!=='drive'||currentMissionId){
+      darkDaysDrive=null;darkDaysTunnel?.dispose();darkDaysTunnel=null;return;
+    }
+    if(!darkDaysDrive)return;
+    if(currentSceneId==='scene-corridor'&&darkDaysDrive.routeId==='undertow'&&!darkDaysTunnel&&sceneInfo?.root)
+      darkDaysTunnel=mountDarkDaysUndertow(sceneInfo.root,{mobile:engine.profile==='mobile-low'||engine.settings.mobile===true});
+    const before=darkDaysDrive.next;
+    const car=currentVehicleConfig();
+    const owned=garageVehicles(save).find(entry=>entry.id===activeVehicleType||entry.id===activeVehicleId(save));
+    const condition=owned?.condition??car.garageDefaults.condition;
+    darkDaysDrive=stepDarkDaysDrive(darkDaysDrive,{sceneId:currentSceneId,mode:mode==='vehicle'&&playerSeatId==='driver'?'vehicle':'foot',
+      position:vanState,hour:cityHour,condition,hits:darkDaysHits,fines:violations,vehicleId:activeVehicleId(save)??car.id,dt:delta});
+    if(darkDaysDrive.status==='complete'||darkDaysDrive.status==='failed'){
+      const result=darkDaysDrive;
+      darkDaysDrive=null;darkDaysTunnel?.dispose();darkDaysTunnel=null;
+      if(result.status==='complete')writeDarkDays('drive-complete',{},true);
+      else hud.showToast('Night run stopped · '+result.reason.replaceAll('-',' ')+'. Route it again in Missions to retry.',6);
+      if(navTarget?.id==='dark-days')navTarget=null;
+      drawMap();syncPhone();return;
+    }
+    const cue=darkDaysDriveCue(darkDaysDrive);
+    if(currentSceneId==='scene-corridor'&&mode==='vehicle'&&cue){
+      if(before!==darkDaysDrive.next||navTarget?.id!=='dark-days')
+        navTarget={id:'dark-days',x:cue.x,z:cue.z,radius:3,label:cue.label};
+      setPrompt(`${cue.route} · ${cue.checkpoint}/${cue.total} · ${Math.ceil(cue.remaining)}s · ${cue.label}`);
+    }
+  }
+
+  function nextAlbumsPoint(beat=nextAlbumsScene(save)){
+    if(!beat)return null;
+    if(beat.place==='chester-home')return sceneInfo?.homeAnchors?.find(anchor=>anchor.id==='breakfast')??null;
+    if(beat.place==='chester-park')return ACT2_CYPHER_SPOTS.find(spot=>spot.sceneId===beat.target.sceneId)??null;
+    return beat.target.point??venueById(beat.target.venue)?.activity??null;
+  }
+
+  function nextAlbumsContext(beat=nextAlbumsScene(save)){
+    const point=nextAlbumsPoint(beat);
+    return {sceneId:currentSceneId,day:cityDay,hour:cityHour,
+      inMission:Boolean(currentMissionId)||Boolean(readRide(save).active),
+      onFoot:mode==='foot'&&!furnitureSeat&&footState.grounded===true,
+      reachable:Boolean(point&&distance(player,point)<=(point.radius??2))};
+  }
+
+  function guideNextAlbums(){
+    const beat=nextAlbumsScene(save);
+    if(!beat||currentMissionId)return false;
+    const {target}=beat,point=nextAlbumsPoint(beat);
+    if(currentSceneId===target.sceneId&&point){
+      navTarget={id:'next-albums',x:point.x,z:point.z,radius:point.radius??2,label:target.name};
+      hud.togglePhone(false);drawMap();syncPhone();return true;
+    }
+    if(sceneInfo?.venue){
+      hud.showToast('Step out to the street to route to the next chapter location.',4);
+      return false;
+    }
+    if(target.venue)return navigateTo('venue:'+target.venue);
+    if(beat.place==='chester-home'||beat.place==='chester-park')return navigateTo('journey:chester');
+    return false;
+  }
+
+  function writeNextAlbums(action,payload={}){
+    const result=callbacks.onNextAlbums?.(action,payload,nextAlbumsContext());
+    if(result?.ok&&result.save){save=result.save;hud.setSave(save);syncPhone();}
+    if(result?.line||result?.reason)hud.showToast(result.line??result.reason,4);
+    return result;
+  }
+
+  function closeNextAlbums(){
+    if(nextAlbumsOverlay){nextAlbumsOverlay();nextAlbumsOverlay=null;keys.clear();}
+  }
+
+  function openNextAlbums(beat){
+    if(!hud.overlayRoot||!nextAlbumsCanInteract(beat,nextAlbumsContext(beat)))return;
+    closeNextAlbums();keys.clear();
+    nextAlbumsOverlay=mountDarkDaysScene({
+      container:hud.overlayRoot,title:beat.mission.title,
+      chapter:beat.mission.chapterTitle??'Music Chapters 2 & 3',
+      step:beat.step,detail:beat.line,options:beat.options,
+      onCancel:closeNextAlbums,
+      onSelect(id){
+        closeNextAlbums();
+        const current=nextAlbumsScene(save);
+        if(current?.mission.id!==beat.mission.id||current.step!==beat.step||current.place!==beat.place)return;
+        if(writeNextAlbums('select',{id})?.ok){
+          if(navTarget?.id==='next-albums')navTarget=null;
+          drawMap();syncPhone();
+        }
+      },
+    });
+  }
+
+  function nextAlbumsWorldObjective(){
+    if(mode!=='foot'||hud.dialogueOpen||hud.phoneOpen||hud.paused||familyMeal.active||kitchenActive()||furnitureApproach)
+      return false;
+    const beat=nextAlbumsScene(save);
+    if(!nextAlbumsCanInteract(beat,nextAlbumsContext(beat)))return false;
+    setPrompt('Press E · '+beat.mission.title+': '+beat.step);
+    if(interactPressed){interactPressed=false;openNextAlbums(beat);}
+    return true;
+  }
+
   function phoneAction(action, payload = {}) {
+    if(action==='nextAlbums'){
+      if(payload.kind==='route')return guideNextAlbums();
+      if(payload.kind!=='track')return false;
+      if(writeNextAlbums('track',{id:payload.id})?.ok){guideNextAlbums();return true;}
+      return false;
+    }
     if(action==='planCrewHangout')return applyCrewAction('plan',payload);
     if(action==='cancelCrewHangout')return applyCrewAction('cancel');
     if(action==='routeCrewHangout')return routeCrewHangout();
+    if(action==='darkDays'){
+      if(payload.kind==='route')return guideDarkDays();
+      if(!['track','gig'].includes(payload.kind))return false;
+      if(writeDarkDays(payload.kind,{id:payload.id})?.ok){
+        if(navTarget?.id==='dark-days')navTarget=null;
+        guideDarkDays();
+        return true;
+      }
+      return false;
+    }
     if(action==='worldRadio')return showWorldRadio();
     if (action === 'phoneBuildBuy') {
       if (!requestRoomBuild({fromPhone:true})) {
@@ -7766,6 +7999,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.setSave(save);
       }
     }
+    if(darkDaysDrive?.status==='running' && impact>.05) darkDaysHits++;
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
     const rushRide = save?.world?.cityRush?.active && canDrive ? readRide(save).active : null;
     rushDrivingCombo.update({rideId:rushRide?.phase === 'dropoff' ? rushRide.request.id : null,
@@ -10194,7 +10428,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
-    const blocked = cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
@@ -10383,7 +10617,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
-    const atAttraction = crewHangoutObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nearbySoundInteraction();
+    const atAttraction = crewHangoutObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -10455,6 +10689,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    else if (darkDaysWorldObjective()) { /* chapter interaction owns only its marked spot */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -10547,6 +10782,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       profile: engine.profile,
     });
     checkTrafficLaws();
+    tickDarkDaysDrive(delta);
     discoverLandmarks();
     // Placed assets stream by distance: the record stays, the mount does not.
     streamPlacements(delta);
@@ -10771,7 +11007,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
-    radioDialog?.close?.();worldRadio.destroy();foley.reset();
+    radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();

@@ -1,4 +1,6 @@
+import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
+import { applyDarkDays } from './story/dark-days.js';
 import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
 import { worldRadioStation } from './game/world-radio-program.js';
@@ -2100,6 +2102,30 @@ function startGame(missionId, options = {}) {
           return { ok: false, reason: receipt.message || 'The convoy result could not be saved.' };
         }
         return { ...result, save: RUNTIME.save };
+      },
+      onNextAlbums: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyNextAlbums(previous,action,payload,context);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'The chapter could not be saved; nothing changed.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onDarkDays: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyDarkDays(previous,action,payload,context);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'Dark Days could not save; nothing changed.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onWorldTour: (action,payload,context) => {
         const previous=RUNTIME.save;
