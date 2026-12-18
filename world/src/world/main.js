@@ -1,3 +1,4 @@
+import { applyReleaseArc } from './story/release-arcs.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2129,6 +2130,18 @@ function startGame(missionId, options = {}) {
           return {ok:false,reason:written?.message||'The chapter could not be saved; nothing changed.'};
         }
         return {...result,save:RUNTIME.save};
+      },
+      onReleaseArc: (action,payload,context) => {
+        const previous = RUNTIME.save;
+        const result = applyReleaseArc(previous, action, payload, context);
+        if (!result.ok || result.save === previous) return result;
+        RUNTIME.save = result.save;
+        const written = persistSave();
+        if (!written?.ok) {
+          RUNTIME.save = previous;
+          return { ok:false, reason:written?.message || 'The release arc could not be saved; nothing changed.' };
+        }
+        return { ...result, save:RUNTIME.save };
       },
       onDarkDays: (action,payload,context) => {
         const previous=RUNTIME.save;
