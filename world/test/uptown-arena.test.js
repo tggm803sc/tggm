@@ -119,3 +119,24 @@ test('live ACT opens the arena and rides the rooftop lift both ways',async()=>{
     assert.equal(session.debugPose().player.y,0);
   } finally {session.destroy();dom.restore();}
 });
+
+
+test('the real arena stage answers the authored show cue with steady color and a timed end',()=>{
+  const room=buildInterior(venue,{settings:{mobile:true}});
+  const cue=room.root.getObjectByName('uptown-arena-call-and-response');
+  const wash=room.root.getObjectByName('uptown-arena-steady-show-wash');
+  const crowd=room.root.getObjectByName('uptown-arena-crowd');
+  const colliders=structuredClone(room.colliders);
+  assert.equal(cue.visible,false);
+  room.uptown.setPerformance('playing',55,{singalong:true});
+  assert.equal(cue.visible,false);
+  room.uptown.setPerformance('playing',77,{singalong:true,reducedMotion:true});
+  assert.equal(cue.visible,true);
+  assert.equal(crowd.position.y,0);
+  assert.ok(wash.material.emissiveIntensity>.6);
+  room.update(1.5,{hour:20});
+  assert.equal(cue.visible,false);
+  assert.equal(crowd.visible,true);
+  assert.deepEqual(room.colliders,colliders);
+  assert.equal(room.lights.length,0);
+});

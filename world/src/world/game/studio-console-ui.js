@@ -114,7 +114,7 @@ function drawLane(canvas, peaks, { played = 0, color = '#d9c7a2' } = {}) {
   ctx.stroke();
 }
 
-export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null, offerVideo = false, fiberConnected = false } = {}) {
+export function mountStudioConsole({ root, initial = {}, selfTest = false, release = null, onRelease = null, sessions = null, offerVideo = false, fiberConnected = false, onMix = null } = {}) {
   return new Promise((resolve) => {
     const overlay = h('div', {
       class: 'w-overlay w-console',
@@ -321,7 +321,9 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         const vocal = buildVocalChain(ctx, state.chain);
         vocal.dry.connect(master);
         vocal.wet.connect(master);
-        graph = { master, beatBus, ...vocal };
+        const roomAnalyser = onMix ? ctx.createAnalyser() : null;
+        if (roomAnalyser) { roomAnalyser.fftSize = 256; limiter.connect(roomAnalyser); }
+        graph = { master, beatBus, ...vocal, roomAnalyser, roomSamples: roomAnalyser ? new Uint8Array(256) : null };
         applyChain();
       }
       if (ctx.state === 'suspended') ctx.resume();
@@ -367,6 +369,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
 
     /** Write the rack into the live graph — this is what makes it real time. */
     function applyChain() {
+      onMix?.(state.chain);
       if (!graph) return;
       const now = ctx.currentTime;
       graph.bus.gain.setTargetAtTime(dbToGain(state.chain.gainDb), now, 0.02);
@@ -476,6 +479,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       if (state.raf) cancelAnimationFrame(state.raf);
       state.raf = 0;
       if (!keepOffset) paintPosition(0);
+      onMix?.(state.chain);
     }
 
     function tick() {
@@ -489,6 +493,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
         return;
       }
       if (state.seekPreview === null) paintPosition(state.offset);
+      if (graph?.roomAnalyser) { graph.roomAnalyser.getByteTimeDomainData(graph.roomSamples); onMix(state.chain, graph.roomSamples); }
       state.raf = requestAnimationFrame(tick);
     }
 
@@ -610,6 +615,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
           peak = Math.max(peak, Math.abs(data[index] - 128) / 128);
         }
         state.peakSeen = Math.max(state.peakSeen, peak);
+        if (state.recording || state.monitor) onMix?.(state.chain, data);
         meterFill.style.width = `${Math.round(Math.min(1, peak * 1.6) * 100)}%`;
         state.meterRaf = requestAnimationFrame(step);
       };

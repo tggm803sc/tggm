@@ -3711,7 +3711,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         interactPressed=false;
         show.cueElapsed[cue.songIndex]=show.elapsed;
         show.energy=Math.min(95,show.energy+18+Math.round(cue.accuracy*8));
-        sceneInfo.uptown.setPerformance('playing',show.energy);
+        sceneInfo.uptown.setPerformance('playing',show.energy,{ singalong:true, reducedMotion:reduceItemMotion() });
+        if (show.energy>=60) hud.showSubtitle('Crowd','♪ Hey! Hey! We’re with you! ♪',1.45);
         audio.blip(465,.11,'triangle',.10);
         hud.showToast(`Drop hit · “${cue.song.title}”`,1.2);
       }
@@ -5734,6 +5735,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   async function openStudioConsole({ selfTest = false } = {}) {
     if (studioConsoleOpen || recordingOpen) return;
     const fiberConnected = activeSpectrumConnection(decorateHomeUnit(true));
+    const studioMixer = !selfTest ? sceneInfo?.roomMixer : null;
     studioConsoleOpen = true;
     try {
       const label = readLabelDeal(save);
@@ -5758,7 +5760,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const deskResult = await mountStudioConsole({
         offerVideo: !selfTest && mogulContext().atStudioDesk,
         root: hud.overlayRoot || container,
-        initial: { title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
+        onMix: studioMixer ? (chain, samples) => studioMixer.update(chain, samples) : null,
+        initial: { chain:studioMixer?.chain(), title: '', bpm: save?.releases?.at(-1)?.bpm || 92, tuning: deskSessions[0]?.tuning || '440' },
         selfTest,
         fiberConnected,
         release: { genres: CONSOLE_GENRES, channels, signed: label.status === 'signed', day: save?.world?.day ?? 1 },
@@ -7322,6 +7325,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function key(event, down) {
     const code = event.key;
+    const desk = sceneInfo?.roomMixer && (sceneInfo.console || sceneInfo.venue?.activity);
+    if (down && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && desk && mode==='foot' &&
+        !hud.dialogueOpen && !hud.paused && !hud.phoneOpen && !studioConsoleOpen && !recordingOpen && !cinematicPlayer?.active &&
+        !photoMode && !isTyping(event.target) && distance(player,desk)<=desk.radius) {
+      const change={ j:['gainDb',-1],k:['gainDb',1],u:['lowDb',-1],i:['lowDb',1],n:['highDb',-1],m:['highDb',1] }[code.toLowerCase()];
+      if (Array.isArray(change)) { sceneInfo.roomMixer.adjust(...change); event.preventDefault(); return; }
+    }
     // Release held controls even when an overlay consumes key events.
     if (!down) {
       keys.delete(code.toLowerCase());
@@ -8405,7 +8415,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function liveFace(root) {
     if (!root) return {};
-    let figure = null, head = null, jaw = null;
+    let figure = null, head = null, jaw = null, shoulder = null;
     root.traverseVisible(node => {
       if (node.userData?.rig?.studio?.face) {
         figure ??= node;
@@ -8415,8 +8425,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const name = (node.name || '').split(':').at(-1).toLowerCase();
       if (/^(?:mixamorig)?head$/.test(name)) head ??= node;
       if (/^(?:mixamorig)?(?:jaw|mandible)$/.test(name)) jaw ??= node;
+      if (/^(?:mixamorig)?(?:leftshoulder|leftclavicle|leftupperarm|leftarm)$/.test(name)) shoulder ??= node;
     });
-    return {figure,head,jaw};
+    return {figure,head,jaw,shoulder};
   }
 
   function restoreDialoguePerformance() {
@@ -8432,7 +8443,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(part)updateStudioFace(part,{time:breathing});
   }
 
-  function startDialogueFrame(npc,{duration,modal=false,playerSpeaking=false}={}) {
+  function startDialogueFrame(npc,{duration,modal=false,playerSpeaking=false,expression=''}={}) {
     if(mode!=='foot'||reduceItemMotion()||photoMode||cinematicPlayer?.active||
         !npc?.mesh.visible||distance(player,npc.mesh.position)>4.4||!playerMesh) {
       endLiveDialogue();
@@ -8440,7 +8451,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const side=liveDialogue?.npc===npc?liveDialogue.side:1;
     endLiveDialogue();
-    liveDialogue={npc,age:0,duration,side,kind:null,overrides:[],modal,playerSpeaking,
+    liveDialogue={npc,age:0,duration,side,kind:null,overrides:[],modal,playerSpeaking,expression,
       listener:liveFace(playerMesh),speaker:liveFace(npc.mesh)};
     return true;
   }
@@ -8460,7 +8471,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const npc=playerSpeaking ? liveDialogue?.modal&&liveDialogue.npc
       : npcs.find(actor=>actor.data.id===line.speakerId||actor.data.castId===line.speakerId);
     return startDialogueFrame(npc,{duration:Math.min(7,Math.max(3.2,String(line.line||'').split(/\s+/).length*.26)),
-      modal:true,playerSpeaking});
+      modal:true,playerSpeaking,expression:line.expression||line.tone||''});
   }
 
   function dialogueEye(parts,root,seated) {
@@ -8477,7 +8488,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const speaker=dialogueEye(shot.speaker,shot.npc.mesh,false);
     const listener=dialogueEye(shot.listener,playerMesh,!!furnitureSeat);
     const view=liveDialogueShot({listener,speaker,colliders:[...solidColliders(),...(sceneInfo?.cameraBlockers||[])],
-      side:shot.side,age:shot.age,portrait:engine.camera.aspect<.85});
+      side:shot.side,age:shot.age,portrait:engine.camera.aspect<.85,playerSpeaking:shot.playerSpeaking});
     shot.kind=view?.kind??null;
     if(!view)return false;
     shot.side=view.side;
@@ -8503,7 +8514,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(shot.speaker.figure&&!shot.speaker.figure.parent)shot.speaker=liveFace(shot.npc.mesh);
     const pose=(parts,root,target,speaking)=>{
       const age=shot.age;
-      const beat=dialogueGestures({age,duration:shot.duration,speaking,reduced:reducedMotion});
+      const beat=dialogueGestures({age,duration:shot.duration,speaking,reduced:reducedMotion,expression:shot.expression});
       const facing=Math.atan2(target.x-root.position.x,target.z-root.position.z)-root.rotation.y;
       const angle=Math.atan2(Math.sin(facing),Math.cos(facing));
       const ease=Math.min(1,age*5);
@@ -8519,6 +8530,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(parts.figure) updateStudioFace(parts.figure,{time:age,talking:beat.lip,lookX:Math.sin(turn)*.55});
       else apply(parts.jaw,beat.jaw,0);
       apply(parts.head,beat.nod,turn);
+      apply(parts.shoulder,beat.shoulder,0);
     };
     pose(shot.speaker,shot.npc.mesh,playerMesh.position,!shot.playerSpeaking);
     pose(shot.listener,playerMesh,shot.npc.mesh.position,shot.playerSpeaking);
@@ -10948,7 +10960,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ) studioObjectives(delta);
     else if (!currentMissionId && currentSceneId === 'scene-studio') {
       if (mode === 'foot' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius) {
-        setPrompt('Press E to open the recording console');
+        setPrompt('E · Open console  |  J/K trim · U/I lows · N/M highs');
         if (interactPressed) { interactPressed = false; void openStudioConsole(); }
       } else ambientNpcTalk();
     }
@@ -11324,6 +11336,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ...sceneInfo.homePhysicalControls.snapshot(),outfit:playerAvatar?.outfit??null,
       houseOffsetZ:sceneInfo.familyPlotOffsetZ??0,
     }:null,
+    debugRoomMixer:()=>sceneInfo?.roomMixer?.snapshot()??null,
     debugLiveDialogue:()=>liveDialogue?{npcId:liveDialogue.npc.data.id,kind:liveDialogue.kind,age:liveDialogue.age}:null,
     // The Studio's Preview goes through this session's own player, so a preview
     // is the shot the player would show — not a second overlay engine.

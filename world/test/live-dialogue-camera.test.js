@@ -28,6 +28,18 @@ test('screen side reverses around a wall; occluded speakers fall back to ordinar
 test('mouth and listener beats are bounded, release, and respect reduced motion',()=>{
   assert.ok(dialogueGestures({age:.5,speaking:true}).jaw>0);
   assert.ok(dialogueGestures({age:1.55}).nod>.06);
-  assert.deepEqual(dialogueGestures({age:1.55,speaking:true,reduced:true}),{nod:0,jaw:0,lip:false});
+  assert.deepEqual(dialogueGestures({age:1.55,speaking:true,reduced:true}),{nod:0,jaw:0,lip:false,shoulder:0});
   assert.equal(dialogueGestures({age:3.8,duration:4,speaking:true}).lip,false);
+});
+
+
+test('speaking-player reversals and reaction close retain the established screen side',()=>{
+  const reverse=liveDialogueShot({listener,speaker,age:.52,side:1,playerSpeaking:true});
+  const reaction=liveDialogueShot({listener,speaker,age:3.65,side:1});
+  assert.equal(reverse.kind,'reverse-shoulder');
+  assert.equal(reverse.side,reaction.side);
+  assert.equal(reaction.kind,'reaction-close');
+  assert.ok(Math.abs(reverse.aim.x-listener.x)<Math.abs(reverse.aim.x-speaker.x));
+  assert.ok(Math.abs(dialogueGestures({age:.45,speaking:true,expression:'confident'}).shoulder)>
+    Math.abs(dialogueGestures({age:.45,speaking:true}).shoulder));
 });
