@@ -1,4 +1,5 @@
 .w-world-radio {
+  pointer-events: auto;
   --world-station-color: #ef9f59;
   box-sizing: border-box;
   width: min(590px, calc(100% - 24px));
