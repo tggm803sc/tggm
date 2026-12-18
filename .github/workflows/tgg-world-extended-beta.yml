@@ -80,7 +80,7 @@ jobs:
           (cd "$RUNNER_TEMP/tgg-beta-dist" && sha256sum -c world-beta-dist.sha256)
           mkdir dist
           tar -xf "$RUNNER_TEMP/tgg-beta-dist/world-beta-dist.tar" -C dist
-      - run: npx playwright install --with-deps chromium
+      - run: node ../.github/scripts/ensure-playwright-chromium.mjs
       - name: Play the assigned story and family garage routes
         env:
           TGG_EVIDENCE_DIR: ${{ runner.temp }}/tgg-beta
@@ -102,6 +102,9 @@ jobs:
           mkdir -p "$visit"
           TGG_INPUT=touch TGG_FAMILY_VISIT=1 TGG_FAMILY_VISIT_STOP="$STOP" TGG_EVIDENCE_DIR="$visit" \
             node scripts/accept-family-garage.mjs http://127.0.0.1:4173/world.html 2>&1 | tee "$visit/run.log" || result=1
+          if [[ "$INPUT" == touch ]]; then
+            TGG_INPUT=touch node scripts/accept-west-end-direct.mjs http://127.0.0.1:4173/world.html candidate "$TGG_EVIDENCE_DIR/west-end-touch.json" 2>&1 | tee "$TGG_EVIDENCE_DIR/west-end-touch.log" || result=1
+          fi
           exit "$result"
       - name: Upload shard evidence, including failed routes
         if: always()
