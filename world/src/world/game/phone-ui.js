@@ -38,6 +38,7 @@ const ICONS = {
   bookings: '✦',
   records: '♪',
   profile: '◍',
+  wallet: '◇',
   mogul: '♫',
   culture: '✺',
   storefronts: '▤',
@@ -61,6 +62,7 @@ export const PHONE_TABS = [
   { id: 'culture', label: 'Culture' },
   { id: 'storefronts', label: 'Storefronts' },
   { id: 'profile', label: 'Profile' },
+  { id: 'wallet', label: 'Wallet' },
   { id: 'garage', label: 'Garage' },
   { id: 'settings', label: 'Settings' },
   { id: 'alerts', label: 'Alerts' },
@@ -140,34 +142,13 @@ function shortTime(at) {
  */
 export function renderPhoneBody({ section, data, act, nav, state }) {
   const body = h('div', { class: 'w-phone-content w-phone-app' });
-  if (!data?.profile) {
-    body.appendChild(h('p', { class: 'w-fineprint', text: 'No career loaded.' }));
+  const detail = state?.detail || null;
+  if (section === 'home') {
+    body.appendChild(renderHome({ data: data || {}, act, nav, state }));
     return body;
   }
-  const detail = state?.detail || null;
-
-  /*
-   * The shell is built by the HUD, not here, so the home state is published on
-   * it after this body lands in the document. `is-home` hides the app rail and
-   * lets the launcher own the whole screen; every other app keeps the rail as a
-   * bottom dock. A frame, not a timer: the append happens in the caller.
-   */
-  const publishShellState = () => {
-    const shell = typeof document !== 'undefined' ? document.querySelector('.w-phone .w-phone-shell') : null;
-    if (!shell) return;
-    shell.classList.toggle('is-home', section === 'home');
-    shell.dataset.app = section || 'home';
-  };
-  // The shell already exists when a screen is rendered (the HUD mounts the
-  // phone once), so publish synchronously to avoid a one-frame dock flash, then
-  // once more after the frame in case this ran before the body was appended.
-  publishShellState();
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(publishShellState);
-  else setTimeout(publishShellState, 0);
-
-  if (section === 'home') {
-    body.appendChild(renderHome({ data, act, nav, state }));
-    return body;
+  if (!data?.profile || !hasPhoneAppData(section, data)) {
+    return renderPhoneRecovery({ section, act });
   }
 
   // A compact OS nav row above every app, so any screen is one tap from home.
@@ -205,6 +186,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
     body.appendChild(renderGarage({ data, act, nav }));
+  } else if (section === 'wallet') {
+    body.appendChild(renderWallet({ data, act }));
   } else if (section === 'settings') {
     body.appendChild(renderSettings({ data, act }));
   } else if (section === 'alerts') {
@@ -213,6 +196,35 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderInbox({ data, act, state }));
   }
   return body;
+}
+
+// The launcher can open before career data is ready. Individual panels that
+// require larger live sections show a real empty/retry state, never a crash.
+function hasPhoneAppData(section, data) {
+  if (section === 'contacts') return Array.isArray(data.contacts) && Array.isArray(data.phone?.threads);
+  if (section === 'messages') return Array.isArray(data.phone?.threads);
+  if (section === 'missions') return Array.isArray(data.missions?.catalogue);
+  if (section === 'map') return data.map?.bounds && Array.isArray(data.map.points);
+  if (section === 'garage') return Array.isArray(data.garage);
+  return true;
+}
+
+export function renderPhoneRecovery({ section, act }) {
+  const content = h('div', { class: 'w-phone-content w-phone-app' });
+  if (section === 'home') content.append(renderPhoneHub(act));
+  else content.append(appHeader(section, act));
+  content.append(h('p', { class: 'w-phone-empty', role: 'status',
+    text: 'Live app data is unavailable. You can go Home or close the phone.' }));
+  return content;
+}
+
+function renderWallet({ data, act }) {
+  return h('section', { class: 'w-phone-section', 'aria-label': 'TGG Wallet' },
+    sectionHead('Wallet / Bank', 'The same in-game cash you earn and spend across TGG World.'),
+    h('div', { class: 'w-phone-card' }, h('strong', { text: 'Available cash' }),
+      h('div', { class: 'w-phone-stats' }, phoneStat('Balance', money(data.profile.cash))),
+      h('button', { class: 'w-btn', type: 'button', text: 'Open career records',
+        onclick: () => act('openApp', { id: 'records' }) })));
 }
 
 function sectionHead(title, sub) {
@@ -411,7 +423,7 @@ function renderPhoneHub(act, note) {
       h('span', { text: 'TGG WORLD' })),
     h('div', { class: 'w-hub-grid' }, PHONE_HUB_APPS.map(app =>
       h('button', { class: `w-hub-app tone-${app.tone}`, type:'button',
-        dataset: { hubApp: app.id }, onclick: () => act(app.action, app.payload) },
+        dataset: { hubApp: app.id }, 'aria-label': app.id === 'missions' ? 'Open Missions' : undefined, onclick: () => act(app.action, app.payload) },
         h('span', { class:'w-hub-icon', 'aria-hidden':'true' }, phoneHubIcon(app.icon)),
         h('span', { class:'w-hub-label', text: app.label })))),
     note ? h('p', { class:'w-phone-sub', role:'status', text: note }) : null);
@@ -441,6 +453,10 @@ function renderHome({ data, act, nav, state }) {
   );
 
   wrap.append(renderPhoneHub(act, state?.hubNote));
+  if (!data.profile) {
+    wrap.append(h('p', { class: 'w-phone-empty', role: 'status', text: 'Connecting to your career…' }));
+    return wrap;
+  }
 
   wrap.appendChild(
     h(

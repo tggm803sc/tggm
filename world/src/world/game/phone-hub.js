@@ -1,5 +1,9 @@
 /** Main phone shortcuts. Keep this separate from the full legacy app index. */
 export const PHONE_HUB_APPS = Object.freeze([
+  { id:'missions', label:'Missions', tone:'gold', action:'openApp', payload:{id:'missions'}, icon:'missions' },
+  { id:'contacts', label:'Contacts', tone:'mint', action:'openApp', payload:{id:'contacts'}, icon:'contacts' },
+  { id:'radio', label:'Music / 98.7 Radio', tone:'violet', action:'worldRadio', icon:'radio' },
+  { id:'wallet', label:'Wallet / Bank', tone:'gold', action:'openApp', payload:{id:'wallet'}, icon:'wallet' },
   { id:'gram', label:'TGG Gram', tone:'pink', action:'act2Culture', payload:{app:'gram'}, icon:'gram' },
   { id:'stream', label:'TGG Stream', tone:'violet', action:'act2Culture', payload:{app:'stream'}, icon:'stream' },
   { id:'map', label:'Map & GPS', tone:'blue', action:'openApp', payload:{id:'map'}, icon:'map' },
@@ -9,9 +13,11 @@ export const PHONE_HUB_APPS = Object.freeze([
   { id:'build', label:'Build / Buy', tone:'gold', action:'phoneBuildBuy', icon:'build' },
   { id:'wardrobe', label:'Wardrobe / Outfits', tone:'pink', action:'openWardrobe', icon:'wardrobe' },
   { id:'career', label:'Career', tone:'gold', action:'openApp', payload:{id:'profile'}, icon:'career' },
-  { id:'contacts', label:'Contacts', tone:'mint', action:'openApp', payload:{id:'contacts'}, icon:'contacts' },
 ]);
 const paths = {
+  radio: 'M3 8h18v12H3zM5 8l12-5M6 12h7m-7 3h7m3-2a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  missions: 'M7 5H4v16h16V5h-3m-9-2h8v5H8zm0 9h8m-8 4h6',
+  wallet: 'M3 6h17v4M3 6l13-3v3M3 6v14h18v-10h-6v6h6m-3-3h.02',
   gram: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   stream:'M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4',
   map:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15m6-12v15m-8-8 3-3 4 3 4-4',

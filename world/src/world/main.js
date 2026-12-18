@@ -3003,13 +3003,12 @@ function startGame(missionId, options = {}) {
     phoneOpen: () => {
       // Opening the phone is checking it. Waiting for a tap inside the app made
       // the Moving Day step look broken to anyone who just read their messages.
+      session.clearPhoneInput?.();
       markMovingDay('phone');
       session.syncPhone();
       hud.refreshPhone();
     },
-    phoneClose: () => {
-      hud.refreshPhone();
-    },
+    phoneClose: () => session.clearPhoneInput?.(),
     choice: () => {
       // Choices are recorded on the mission run; effects surface in later missions.
     },

@@ -7348,6 +7348,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    if (hud.phoneOpen && down && !event.defaultPrevented && ['Escape', 'Esc'].includes(code)) {
+      hud.togglePhone(false);
+      clearCultureInput();
+      event.preventDefault();
+      return;
+    }
     if (furnitureBuild || streetballPanel || wardrobePanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
@@ -7371,11 +7377,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if(requestRoomBuild()){event.preventDefault();return;}
     }
-    if (down && (code === 'y' || code === 'Y')) {
-      event.preventDefault?.();
-      callbacks.onPhotoMode?.();
-      return;
-    }
     if (hud.phoneOpen) {
       if (down && (code === 'Escape' || code === 'Esc' || code === 'p' || code === 'P')) {
         hud.togglePhone(false);
@@ -7383,8 +7384,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    if (down && (code === 'y' || code === 'Y')) {
+      event.preventDefault?.();
+      callbacks.onPhotoMode?.();
+      return;
+    }
     if (down && (code === 'Escape' || code === 'Esc')) {
-      if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
+      if (event.defaultPrevented || hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
       hud.setPaused(!hud.paused);
       event.preventDefault();
       return;
@@ -11432,6 +11438,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     openDecorateHome() {
       return requestRoomBuild();
+    },
+    clearPhoneInput() {
+      clearCultureInput();
+      padInteractLatch = gameplayPad(connectedGamepad()).interact;
     },
     worldRadio:()=>worldRadio.snapshot(),
     get sceneName() {
