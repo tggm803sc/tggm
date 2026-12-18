@@ -29,6 +29,7 @@ export function connectedGamepad(nav = typeof navigator !== 'undefined' ? naviga
 // the same held press cannot fall through on a slower rendered frame.
 const menuButtons = new Map();
 const worldX = new Map();
+const playtestDialog = 'dialog.tgg-playtest-dialog[open]';
 const ownedGamepadDialog='dialog.s4-chester-live[open], dialog.w-night-meet[open]';
 
 function worldXState(pad) {
@@ -83,6 +84,7 @@ export function gameplayPad(pad, deadzone = 0.16) {
 }
 
 const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;
@@ -114,7 +116,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, .w-avatar-studio[aria-modal="true"], .streetball-boutique[open], .w-new-life-confirm[open], '+ownedGamepadDialog),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, .w-avatar-studio[aria-modal="true"], .streetball-boutique[open], .w-new-life-confirm[open], '+SCOPED_MODAL+', '+ownedGamepadDialog+', '+playtestDialog),
   );
 }
 
@@ -123,7 +125,7 @@ function fireEscape() {
   // One bubbling event from the focused control. Dispatching separately on
   // window and document delivered Escape twice to the session (window is on
   // both paths), which toggled pause closed and straight back open.
-  const target = document.activeElement || document.body || document;
+  const target = document.querySelector(playtestDialog) || document.activeElement || document.body || document;
   target.dispatchEvent(new KeyboardEvent('keydown', {
     key: 'Escape',
     code: 'Escape',
@@ -153,6 +155,7 @@ export function installController({
   onPhoto = null,
   onMap = null,
   onConnect = null,
+  ownsButtons = null,
   onInteract = null,
   doc = typeof document !== 'undefined' ? document : null,
   win = typeof window !== 'undefined' ? window : null,
@@ -165,6 +168,7 @@ export function installController({
   let focusIndex = -1;
   let repeatAt = 0;
   let lastDirection = null;
+  let lastScopedModal = null;
   const edges = { a: 0, b: 0, start: 0 };
   let previousOwnedDialog = false;
 
@@ -189,6 +193,9 @@ export function installController({
     return next;
   }
 
+  // World-owned modals keep focus out of the open game's HUD.
+  const activeScopedModal = () => doc.querySelector(playtestDialog) || doc.querySelector(SCOPED_MODAL);
+
   function move(direction, scope = doc) {
     const controls = visibleControls(scope);
     if (!controls.length) return;
@@ -201,12 +208,15 @@ export function installController({
     next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
-  function activate(scope = doc) {
+  function activate(scope = doc, modalOpen = false) {
+    const controls = visibleControls(scope);
     const active = doc.activeElement;
-    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(scope).includes(active)) {
+    if (active && active !== doc.body && typeof active.click === 'function' && controls.includes(active)) {
       active.click();
       return true;
     }
+    // Leaving the modal's focus must never activate an invisible choice.
+    if (modalOpen) ensureFocus(controls);
     return false;
   }
 
@@ -259,9 +269,14 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    const inPlaytest = Boolean(doc.querySelector(playtestDialog));
     [PAD.A, PAD.B, PAD.X, PAD.Y].forEach(index => menuGamepadButtonHeld(current, index));
-    const ownsGamepad=Boolean(doc.querySelector(ownedGamepadDialog));
-    if(ownsGamepad||previousOwnedDialog){
+    const matchOwnsButtons=Boolean(ownsButtons?.());
+    const ownsGamepad=matchOwnsButtons||Boolean(doc.querySelector(ownedGamepadDialog));
+    if(!inPlaytest && (ownsGamepad||previousOwnedDialog)){
+      // Leave the match’s gameplay buttons to its simulation but retain
+      // menu edge ownership on the frame the match closes.
+      if (matchOwnsButtons && edge(PAD.START)) { edges.start += 1; fireEscape(); }
       const owned=worldXState(current);
       owned.sampled=pressed(current,PAD.X);
       owned.pending=false;
@@ -271,12 +286,18 @@ export function installController({
       lastDirection=null;
       return;
     }
+    if (inPlaytest) previousOwnedDialog = false;
+    const scopedModal = activeScopedModal();
+    // Never let the world A press that opens a panel carry into a choice.
+    const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
+    lastScopedModal = scopedModal;
+    if (enteringScopedModal) ensureFocus(visibleControls(scopedModal));
 
     const creator = doc.querySelector?.('.w-creation[data-step]');
     const newLifeModal = doc.querySelector?.('.w-new-life-confirm[open]');
     const styleModal = doc.querySelector?.('.w-avatar-studio[aria-modal="true"], .streetball-boutique[open]');
     const dialogStack=[...(doc.querySelectorAll?.('dialog[open], [role="dialog"][aria-modal="true"]') || [])];
-    const modal = newLifeModal || ((creator || styleModal) && dialogStack.findLast(el =>
+    const modal = scopedModal || newLifeModal || ((creator || styleModal) && dialogStack.findLast(el =>
       !el.closest('[hidden]') && el.getClientRects?.().length)) || styleModal;
     const scope = modal || creator || doc;
     const creationOwnsPad = Boolean(creator && !modal);
@@ -323,11 +344,11 @@ export function installController({
         }
       }
       lastDirection = direction;
-      if (edge(PAD.A)) {
+      if (edge(PAD.A) && !enteringScopedModal) {
         consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
-        if (!advanceEdge && !activate(scope) && creationOwnsPad) advance();
+        if (!advanceEdge && !activate(scope, Boolean(modal)) && creationOwnsPad) advance();
       }
       if (edge(PAD.B)) {
         consumeMenuButton(current, PAD.B);
@@ -338,7 +359,8 @@ export function installController({
       }
       if (edge(PAD.X)) {
         consumeMenuButton(current, PAD.X);
-        fireKey('Enter', 'Enter');
+        // A courthouse entry tap must not submit an opening choice.
+        if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
       }
     } else if (edge(PAD.X)) {
       if (!doc.querySelector('.w-hud')) onInteract?.({source:'gamepad-x'});

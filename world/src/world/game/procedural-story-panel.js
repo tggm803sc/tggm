@@ -16,6 +16,17 @@ export function renderProceduralStoryPanel({view,act}) {
     wrap.append(el('p','Finish an authored story chapter to open the board.','w-phone-sub'));
     return wrap;
   }
+  if(view.offerLocalScope&&!view.active){
+    const board=el('div',null,'w-phone-actions');
+    board.setAttribute('role','group');
+    board.setAttribute('aria-label','City Calls area');
+    for(const [scope,label] of [['all','All City Calls'],['chester','Chester City Calls']]){
+      const control=button(label,()=>act('cityCall',{kind:'scope',scope}));
+      control.setAttribute('aria-pressed',String(view.scope===scope));
+      board.append(control);
+    }
+    wrap.append(board);
+  }
   const note=el('p',view.previous||null,'w-fineprint');note.setAttribute('role','status');
   const job=view.active||view.offer;
   const actions=(kind,id)=>{

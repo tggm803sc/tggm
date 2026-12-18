@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d1022">
+  <title>TGG Playtest Studio</title>
+  <link rel="stylesheet" href="/beta/portal.css">
+  <script src="/beta/portal.js" type="module"></script>
+</head>
+<body>
+  <header class="masthead">
+    <p class="kicker">TGG CLOUD <span> / </span> RELEASE LAB</p>
+    <h1>Playtest Studio<span aria-hidden="true">.</span></h1>
+    <p>Find your build, read what changed, and send useful QA feedback.</p>
+  </header>
+  <main>
+    <div class="status" id="status" role="status" aria-live="polite">Loading release tracks…</div>
+    <section class="builds" aria-labelledby="builds-heading">
+      <p class="kicker">01 / RELEASE TRACKS</p>
+      <h2 id="builds-heading">Your builds</h2>
+      <div class="tracks">
+        <section data-track="internal"><h3>Internal</h3><div data-builds></div></section>
+        <section data-track="closed-beta"><h3>Closed Beta</h3><div data-builds></div></section>
+        <section data-track="public-preview"><h3>Public Preview</h3><div data-builds></div></section>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="account-heading">
+      <p class="kicker">02 / TESTER ACCESS</p>
+      <h2 id="account-heading">Tester account</h2>
+      <div id="account" hidden><p id="signed-in"></p><button type="button" id="logout">Sign out</button></div>
+      <form id="auth">
+        <div class="fields">
+          <label>Release track
+            <select id="track" name="track">
+              <option value="public-preview">Public Preview</option>
+              <option value="closed-beta">Closed Beta</option>
+              <option value="internal">Internal</option>
+            </select>
+          </label>
+          <label>Account action
+            <select id="mode" name="mode"><option value="login">Sign in</option><option value="signup">Sign up</option></select>
+          </label>
+          <label>Tester handle
+            <input name="handle" autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{2,31}" required>
+          </label>
+          <label>Your tester password
+            <input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+          </label>
+          <label id="track-password" hidden>Track password
+            <input name="trackPassword" type="password" autocomplete="off" maxlength="128">
+          </label>
+          <label id="invite-key" hidden>One-time invite key
+            <input name="invite" type="password" autocomplete="off" minlength="43" maxlength="43">
+          </label>
+        </div>
+        <p class="help">Internal and Closed Beta signups require both a track password and a short-lived invite. Use a new tester password, not your track password.</p>
+        <button id="auth-submit">Sign in</button>
+      </form>
+    </section>
+    <section class="card" id="feedback" aria-labelledby="feedback-heading" hidden>
+      <p class="kicker">03 / REPORT DESK</p>
+      <h2 id="feedback-heading">Playtest feedback</h2>
+      <div class="fields feedback">
+        <form id="consent">
+          <label class="check"><input name="enabled" type="checkbox"> Allow automatic crash counts for this session</label>
+          <p class="help">Off by default. Sends only the crash category; no messages, stack traces, URLs, or audio. Turn it off anytime.</p>
+          <button type="submit">Save crash preference</button>
+        </form>
+        <form id="seal" hidden>
+          <label>Unsigned TGG Beta Report (.json) <input type="file" name="report" accept=".json,application/json" required></label>
+          <label class="check"><input type="checkbox" name="approval" required> Send this file to TGG for signing</label>
+          <p class="help">Check the contents before signing. The portal returns a signed copy without keeping or publishing the report.</p>
+          <button>Sign and download copy</button>
+        </form>
+      </div>
+    </section>
+  </main>
+  <footer>TRU GO GETTA <span> · </span> TGG-OWNED QA</footer>
+</body>
+</html>
