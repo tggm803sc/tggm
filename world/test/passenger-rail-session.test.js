@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Box3} from 'three';
 import {installDom} from './fixtures/headless-dom.js';
 import {createHeadlessSession} from './fixtures/world-session.js';
 import {createCareerSave} from '../src/world/save.js';
@@ -16,6 +17,12 @@ test('live session mounts clear train platforms without blocking a passenger app
       const stops=session.passengerRailState().stops;
       assert.equal(stops.length,scene==='scene-district'?2:1);
       for(const {id,pad} of stops){
+        if(id==='rock-hill'){
+          const platform=engine.scene.getObjectByName('passenger-platform-rock-hill');
+          const overpass=engine.scene.getObjectByName('i77-overpass-640-embankments');
+          assert.ok(!new Box3().setFromObject(platform).intersectsBox(new Box3().setFromObject(overpass)),
+            'rail coach and foot aprons remain outside the visibly sloped Exit 82 embankment');
+        }
         assert.equal(session.debugPointBlocked(pad.x,pad.z),null,id+' exit point');
         session.debugTeleport(pad.x,pad.z,0);
         session.debugTick(1/60);

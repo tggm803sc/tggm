@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // A compressed train service in the fictional TGG map, not a real itinerary.
 export const RAIL_STOPS = Object.freeze([
   Object.freeze({ id:'chester', name:'Chester Depot', scene:'scene-neighborhood', x:-224,z:55, seconds:21 }),
-  Object.freeze({ id:'rock-hill', name:'Rock Hill', scene:'scene-corridor', x:-67,z:631, seconds:25 }),
+  Object.freeze({ id:'rock-hill', name:'Rock Hill', scene:'scene-corridor', x:-67,z:622.5, seconds:25 }),
   Object.freeze({ id:'south-end', name:'Charlotte South End', scene:'scene-district', x:-139,z:-95, seconds:14 }),
   Object.freeze({ id:'uptown', name:'Charlotte Uptown', scene:'scene-district', x:122,z:150, seconds:0 }),
 ]);
