@@ -37,6 +37,7 @@ import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
 import { applyReality, pbrMaterial } from '../reality/index.js';
 import { mountNextgenSceneDressing, studioRowDressing } from './nextgen-scene-dressing.js';
 import { UPTOWN_CLUBS } from '../uptown-club-catalog.js';
+import { MERIDIAN_DINER_RIDE_BAY } from './street-passenger.js';
 /**
  * Shared surface materials.
  *
@@ -2172,6 +2173,20 @@ export function buildDistrict({
   const carriageways = mergedSlab(carriagewayRects(), ROAD_Y, ROAD_TILE, carriagewaySurfaceInstance, 'carriageways');
   root.add(carriageways);
   const roads = [groundSurfaceInstance, carriagewaySurfaceInstance];
+  if(landmarks.some(landmark=>landmark.id==='meridian-diner')){
+    // A real north-curb bay on 9th: off the moving Z=60 lane and wholly on
+    // asphalt (north edge Z=56). Leave the road-facing side unpainted/open.
+    const {x,z,w,d}=MERIDIAN_DINER_RIDE_BAY;
+    const mark=material('#e8dfbc');
+    const stripes=[
+      new THREE.BoxGeometry(w,.008,.09).translate(x,ROAD_Y+.009,z-d/2+.04),
+      ...[-1,1].map(side=>new THREE.BoxGeometry(.09,.008,d).translate(x+side*(w-.09)/2,ROAD_Y+.009,z)),
+    ];
+    const paint=mergeGeometries(stripes);
+    stripes.forEach(geometry=>geometry.dispose());
+    const bay=new THREE.Mesh(paint,mark);bay.name='meridian-diner-street-passenger-parking-bay';
+    root.add(bay);
+  }
 
   // Building aprons sit 30 mm above the public footway (a real step up to a
   // forecourt) instead of exactly on top of it, which was another surface pair

@@ -36,6 +36,7 @@ export function createHouseholdVisual(id, {
   let idleAction = null;
   let talkAction = null;
   let walkAction = null;
+  let headJoint=null,headNod=0;
   let sitAction = null;
   let motionTime = 0;
   const materials = new Map();
@@ -55,6 +56,7 @@ export function createHouseholdVisual(id, {
     }
     originalHair=null;
     delete holder.userData.makeRideSit;
+    headJoint=null;headNod=0;
     if (model) disposeSkinnedFigure({ lod: holder, model, mixer, proxyMeshes: [] });
     for (const material of materials.values()) material.dispose();
     materials.clear();
@@ -79,6 +81,7 @@ export function createHouseholdVisual(id, {
     const idle = resource.roleClip?.('idle');
     model = cloneSkinned(resource.scene);
     mixer = new THREE.AnimationMixer(model);
+    headJoint=model.getObjectByName('Head')||model.getObjectByName('head')||null;
     let skinned = 0;
     const materialFor = (source, vertexColors=false, finish='') => {
       const key=source.uuid+':'+vertexColors+':'+finish;
@@ -161,7 +164,7 @@ export function createHouseholdVisual(id, {
     get fallback() { return hasFallback ? fallback : null; },
     get status() { return status; },
     get outfit() { return spec.outfit; },
-    update(delta, talking, { stride = false, seated = false } = {}) {
+    update(delta, talking, { stride = false, seated = false, radioNod = 0 } = {}) {
       if (status !== 'authored') return false;
       if(seated&&sitAction===null)sitAction=holder.userData.makeRideSit?.()||false;
       const next = (seated && sitAction) || (stride && walkAction) || (talking && talkAction) || idleAction;
@@ -171,7 +174,10 @@ export function createHouseholdVisual(id, {
         else action?.fadeOut(0.22);
         action = next;
       }
+      if(headJoint&&headNod)headJoint.rotateX(-headNod);
       mixer.update(delta);
+      headNod=Number.isFinite(radioNod)?radioNod:0;
+      if(headJoint&&headNod)headJoint.rotateX(headNod);
       // A valid household rig is still preferable to a proxy when an idle
       // or talk clip is absent. Shift its stance without moving its anchor.
       motionTime += Math.max(0, Math.min(delta, 0.1));

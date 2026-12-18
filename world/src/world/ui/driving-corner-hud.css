@@ -106,3 +106,26 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
+
+/* The car catalog and co-op drawer use the same HUD strip. In the corner
+   layout, open them inward along their own narrow rail, never above it or
+   across the road. Only a deliberately opened panel takes wheel/touch scroll. */
+#world-root .w-hud--road-corners .w-road-tr:has(.w-hud-buttons > details[open]) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+}
+#world-root .w-hud--road-corners .w-road-tr .w-hud-buttons > :is(.w-custom-music,.w-coop-panel)[open] {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#world-root .w-hud--road-corners .w-road-tr .w-hud-buttons > :is(.w-custom-music,.w-coop-panel) > div {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  margin: 4px 0 0;
+}

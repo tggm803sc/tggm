@@ -19,7 +19,7 @@ const initial = {x:-54,z:4.9,heading:0};
 const created = createCareerSave({ profile:{id:'ride-along-qa',name:'Jordan',
   careerId:'music-producer',cash:3200}, stage:'chester', vehicleId:'family-sedan' }).save;
 created.world.entry.starterGaragePending=false;
-created.settings={...created.settings,displayProfile:'performance',touchControls:touch,sound:true};
+created.settings={...created.settings,displayProfile:'performance',touchControls:touch,sound:true,subtitles:true,reducedMotion:touch};
 const save=withWorldPosition(created,{version:1,sceneId:'scene-neighborhood',mode:'vehicle',
   player:{...initial,y:0},vehicle:{...initial,id:'family-sedan'},seatId:'driver'});
 const memory=new Map();
@@ -28,7 +28,7 @@ assert.ok(writeSave(save,{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.s
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1120,height:690},
-    hasTouch:touch,isMobile:touch,serviceWorkers:'block',reducedMotion:'reduce'});
+    hasTouch:touch,isMobile:touch,serviceWorkers:'block',reducedMotion:touch?'reduce':'no-preference'});
   await context.addInitScript(({data,xbox})=>{
     window.__TGG_GEO__=false;
     if(xbox){
@@ -63,12 +63,30 @@ try {
     await page.evaluate(()=>{window.__ridePad.buttons[2].pressed=false;window.__ridePad.buttons[2].value=0;});
   } else await e(/invite.*Rowan/i);
   await phase('approach');
+  await page.locator('.w-road-bl .w-road-ride-subtitle:not(.hidden)').filter({hasText:/Rowan/}).waitFor();
   console.log('RIDE_ALONG_WALK',await ride());
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugStreetPassenger()?.doorOpen>.10);
-  await shot('boarding');
+  if(out){
+    await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve({x:-50.4,y:1.85,z:1.8,tx:-53.7,ty:.85,tz:4.9}));
+    await shot('boarding');
+    await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());
+  }
   await phase('riding');
   const seated=await ride();assert.equal(seated.id,'rowan-parent');assert.ok(seated.belted&&seated.beltVisible);
   console.log('RIDE_ALONG_BELTED',seated);
+  if (!touch && !xbox) {
+    await page.keyboard.press('r');
+    const dial=page.getByRole('dialog',{name:'World Radio',exact:true});
+    await dial.getByRole('button',{name:/I-77 Bass/i}).click();
+    await dial.getByRole('button',{name:'Listen live',exact:true}).click();
+    await dial.getByRole('button',{name:'Close World Radio',exact:true}).click();
+    await page.waitForFunction(()=>{
+      const s=window.__TGG_WORLD__.session;
+      const radio=s.worldRadio();
+      return radio.id==='i77-bass'&&radio.audible&&radio.audioState==='running'&&s.debugStreetPassenger()?.radioNod>.004;
+    });
+    console.log('RIDE_ALONG_RADIO_NOD_PASS');
+  }
 
   async function cross(from, to, checkpoint) {
     assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugState.sceneId),from);

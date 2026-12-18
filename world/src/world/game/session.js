@@ -265,7 +265,7 @@ import {
 } from '../passenger-walk.js';
 import { createRidePassengerFigure } from './ride-figure.js';
 import { findStreetRide, findStreetDrop, PASSENGER_STOP_SPEED, PASSENGER_TIMING,
-  streetRideBusy, streetRideCarried, PASSENGER_FOOT, walkClear } from './street-passenger.js';
+  streetRideBusy, streetRideCarried, PASSENGER_FOOT, walkClear, passengerRadioNod, streetDropPosition, scheduledStreetRideRoster } from './street-passenger.js';
 import { runQc } from './qc-supervisor.js';
 import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
@@ -696,7 +696,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // to the car, seated, then walking into the destination. The walk state is the
   // authority; the figure is only how it is drawn.
   let ridePassenger = null;
-  let streetRide=null,streetCandidate=null,streetCandidateAt=-Infinity,streetCandidateCar=null,streetRideReceipt=null;
+  let streetRide=null,streetCandidate=null,streetCandidateAt=-Infinity,streetCandidateCar=null,streetRideReceipt=null,streetRideRaceSuspended=false;
   const dismissedStreetRiders=new Set(),streetGuests=[];
   const streetBeltUp=new THREE.Vector3(0,1,0),streetBeltLine=new THREE.Vector3();
   let ridePassengerFigure = null;
@@ -1433,8 +1433,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function makeNpc(data) {
     // Keep dialogue identity separate from the visual model source.
-    const character = characterById(data.id) || characterById(data.castId) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
-    const config = castAvatarConfig(character);
+    const character = characterById(data.id) || characterById(data.castId) || data.streetCast || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
+    const config = { ...castAvatarConfig(character), ...data.rideLook };
     const formal = config.outfit === 'suit';
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
@@ -1444,6 +1444,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
+    if(data.streetRideOnly)mesh.name=`street-rider-${data.id}`;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
     engine.scene.add(mesh);
@@ -1502,6 +1503,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       .map((npc) => (venue && npc.id === venue.npc.id ? host : npc))
       .filter((npc) => (hostOnShift || npc.id !== host?.id) && npc.id!==streetRide?.npc.data.id && (currentMissionId||!dismissedStreetRiders.has(npc.id)))
       .map(makeNpc);
+    syncStreetRideRoster();
   }
 
   /** Keep the active host on the floor while the doors are open or a mission is booked. */
@@ -7628,8 +7630,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function syncStreetRideRoster(){
+    if(currentSceneId!=='scene-district')return;
+    const schedule=scheduledStreetRideRoster({scene:currentSceneId,hour:cityHour,
+      enabled:!currentMissionId&&!streetRideRaceSuspended,hasDiner:sceneInfo?.landmarks?.some(place=>place.id==='meridian-diner')});
+    const wanted=schedule.filter(data=>data.id!==streetRide?.npc.data.id&&!dismissedStreetRiders.has(data.id));
+    for(const npc of npcs.filter(actor=>actor.data.streetRideOnly&&!wanted.some(data=>data.id===actor.data.id))){
+      npcs=npcs.filter(actor=>actor!==npc);
+      disposeNpc(npc);
+    }
+    for(const data of wanted)if(!npcs.some(actor=>actor.data.id===data.id))npcs.push(makeNpc(data));
+    if(streetCandidate?.npc.data.streetRideOnly&&!wanted.some(data=>data.id===streetCandidate.npc.data.id)){
+      streetCandidate=null;streetCandidateAt=-Infinity;
+    }
+  }
+
   function streetRideContext(){
-    return !currentMissionId&&!ridePassenger&&!cinematicPlayer?.active&&!photoMode&&!sequencerOpen&&
+    return !currentMissionId&&!ridePassenger&&!streetRideRaceSuspended&&!cinematicPlayer?.active&&!photoMode&&!sequencerOpen&&
       !hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&!kitchenActive()&&!furnitureBuild&&!radioDialog&&
       !seatEntry&&!seatExit&&mode==='vehicle'&&playerSeatId==='driver'&&!!vanMesh;
   }
@@ -7656,7 +7673,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     streetCandidateCar={x:vanState.x,z:vanState.z,heading:vanState.heading};
     streetCandidate=findStreetRide({scene:currentSceneId,contacts:npcs,config:currentVehicleConfig(),
       car:vanState,occupied:[playerSeatId],doors:vanMesh.userData.doors,
-      chester:streetRideFrame(), solids:streetRideGround({planning:true})});
+      chester:streetRideFrame(),hour:cityHour,solids:streetRideGround({planning:true})});
     return streetCandidate;
   }
 
@@ -7673,7 +7690,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       beltVisible:!!belt?.visible,scene:currentSceneId,destination:contact.destination.label,
       body:npc.mesh.getWorldPosition(new THREE.Vector3()).toArray(),door:seat.door,
       doorOpen:vehicleDoorState(vanMesh)[seat.door]?.open||0,
-      reaction:streetRide.reaction||null};
+      reaction:streetRide.reaction||null,radioNod:streetRide.radioNod||0};
   }
 
   function positionRideSeat(seat){
@@ -7735,9 +7752,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function streetRideDrop(){
     if(!streetRideContext()||!streetRide)return null;
-    const frame=streetRideFrame(),dest=streetRide.contact.destination;
-    if(Math.abs(vanState.speed)>PASSENGER_STOP_SPEED||
-        Math.hypot(vanState.x-dest.x,vanState.z-dest.z-(frame?.streetOffset||0))>dest.radius)return null;
+    const frame=streetRideFrame(),dest=streetDropPosition(streetRide,currentSceneId,frame);
+    if(!dest||Math.abs(vanState.speed)>PASSENGER_STOP_SPEED||
+        Math.hypot(vanState.x-dest.x,vanState.z-dest.z)>dest.radius)return null;
     return findStreetDrop({ride:streetRide,scene:currentSceneId,car:vanState,config:currentVehicleConfig(),
       solids:streetRideGround(),chester:frame});
   }
@@ -7764,8 +7781,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function pressRideHorn(){
-    if(mode!=='vehicle'||playerSeatId!=='driver'||seatEntry||seatExit||hud.paused||hud.phoneOpen||hud.dialogueOpen||
-        !['scene-neighborhood','scene-family-home','scene-airport'].includes(currentSceneId))return false;
+    if(streetRideRaceSuspended||mode!=='vehicle'||playerSeatId!=='driver'||seatEntry||seatExit||hud.paused||hud.phoneOpen||hud.dialogueOpen||
+        !['scene-neighborhood','scene-family-home','scene-airport','scene-district'].includes(currentSceneId))return false;
     if(elapsed-chesterHornAt>=1.1){
       chesterHornAt=elapsed;
       chesterHornPending=currentSceneId==='scene-neighborhood';
@@ -7807,11 +7824,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  function streetRidePose(dt,{speed=0,sit=0,talking=false,buckle=0}={}){
+  function streetRidePose(dt,{speed=0,sit=0,talking=false,buckle=0,radioNod=0}={}){
     const {npc}=streetRide;
-    if(npc.visual?.update(dt,talking,{stride:speed>.1,seated:sit>.20}))return;
+    if(npc.visual?.update(dt,talking,{stride:speed>.1,seated:sit>.20,radioNod}))return;
     const body=npc.visual?.fallback||npc.mesh;
     animateAvatar(body,{speed,time:elapsed,delta:dt,pose:sit?'sit':null,poseWeight:sit,talking});
+    const head=body.userData.rig?.headGroup;
+    if(head&&radioNod)head.rotation.x+=radioNod;
     const elbow=body.userData.rig?.elbows?.[1];
     const arm=body.userData.rig?.arms?.[1];
     if(arm&&elbow&&buckle>0){
@@ -7920,7 +7939,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         r.lastLine=elapsed;r.reaction='easy';passengerLine(r.contact.easy);
       }
       r.previousSpeed=speed;
-      streetRidePose(dt,{sit:1,talking:!!r.reaction&&elapsed-r.lastLine<2.2});
+      r.radioNod=passengerRadioNod(r.radioNod,vanMesh.userData.worldRadioBass,dt,reduceItemMotion());
+      streetRidePose(dt,{sit:1,talking:!!r.reaction&&elapsed-r.lastLine<2.2,radioNod:r.radioNod});
       return;
     }
     if(r.phase==='unbelt'){
@@ -10707,6 +10727,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
       syncStreetLife();
+      syncStreetRideRoster();
       refreshWeather({ announce: true });
     }
     sceneInfo?.laundryDisplay?.update(save, { day: cityDay, hour: cityHour }, delta);
@@ -11075,13 +11096,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Street social activity never overrides an authored in-place objective.
       const returningActor=streetRide&&sceneInfo?.npcs?.find(npc=>npc.id===streetRide.npc.data.id);
       detachStreetRide(false);
-      if(returningActor&&!npcs.some(npc=>npc.data.id===returningActor.id)){
+      if(returningActor&&!returningActor.streetRideOnly&&!npcs.some(npc=>npc.data.id===returningActor.id)){
         dismissedStreetRiders.delete(returningActor.id);
         npcs=[...npcs,makeNpc(returningActor)];
       }
       // The same physical scene, clock, car and player survive mission entry.
       mission = missionById(missionId);
       currentMissionId = missionId;
+      syncStreetRideRoster();
       run = createMissionRun({ missionId, now: Date.now() }).run;
       completed = false;
       missionElapsed = 0;
@@ -11233,7 +11255,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     phoneAction,
     suspendForRace(value) {
       keys.clear();
-      engine.suspendScene(value);
+      streetRideRaceSuspended=Boolean(value);
+      syncStreetRideRoster();
+      engine.suspendScene?.(value);
     },
     openStudioConsole,
     digitalMindsetContext: () => ({
@@ -12363,6 +12387,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
       syncStreetLife();
+      syncStreetRideRoster();
       refreshWeather({ announce: true });
       return cityHour;
     },
