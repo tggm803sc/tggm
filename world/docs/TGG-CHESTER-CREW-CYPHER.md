@@ -1,0 +1,7 @@
+# Chester courthouse cypher and crew meetup
+
+- **Courthouse Square · Flash Cypher:** Approach the signed ring on foot, then use **ACT** (keyboard **E**). This is a second local entrance to the existing timed three-round 1v1, not a shorter mode or an online opponent. The AI, beat cards, scoring and optional synthesized beat are existing local systems. The park cypher stays where it was.
+- **Crew:** From Phone → Calls, call an eligible character and book **Meet at Chester Market patio**. Wait for the guest to walk over, meet with ACT, use the real patio chair, then ACT to catch up. This is a social receipt, not a mission completion or a payout.
+- **Unlocks:** Mom and Ray use existing family progression; Tariq and Maya use completed authored missions. Dante requires a completed prior crew meetup and is a silent marker, not an invented character model or voice. This does not alter previously available phone contacts or Meridian hangouts.
+- **Isolation:** Studio 808, existing neighborhoods and road geometry are unchanged. No new network paths, music files, or external contact details are used.
+- **Focused verification:** Native headless session tests drive the physical ACT inputs, the courthouse panel and its first timed card, a complete seated Maya meetup with unchanged cash, and a silent Dante arrival. This is gameplay logic evidence, not a visual render or physical-device receipt.

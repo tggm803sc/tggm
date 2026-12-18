@@ -1,0 +1,7 @@
+# Chester landmark and door audit
+
+- Stackhouse keeps the existing physical front door and garage, and Chester Market keeps the existing working leaf, checkout and groceries.
+- Second Spin Records, The Chester Counter and Eastside Hardware replace their solid decoration shells on the same authored footprint with real hinged leaves, interior floors, dry cover and counter/rack service. E, Xbox X at the door, or the existing A/ACT or pointer affordance opens the unlocked door. Walk through under normal player control. Exit opens from inside even when the counter closes. No scene transfer or parking reset.
+- Indoor orders reuse the existing City activity for those places, with the exact in-game price shown before confirmation. Cancel does not debit or advance a career; confirmation is saved and reports a failure without charging if the write fails.
+- Chester Park already has the physical pickup court and cypher, not a new pretend door. Saluda Street is represented by the existing compressed historic OSM road excerpt, not a shop interaction. The audited baseline has a sign/plaza for the historic area, not a surveyed, standalone playable "Chester Square" venue. This change does not claim Chester State Park as already included.
+- Main Street Garage remains a travel and fuel information stop; it is not a walk-in room, working service bay or new outdoor refuel point. Studio 808, Meridian Diner and the Motors Yard remain separate Meridian/Charlotte locations. No geography is relocated.

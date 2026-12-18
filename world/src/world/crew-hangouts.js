@@ -1,3 +1,4 @@
+import { CHESTER_HANGOUT_SCENES, CHESTER_HANGOUT_SEAT, chesterCrewEligible } from './chester-crew.js';
 /** Career-local invitations. No real calls, payments, mission advancement or external service. */
 export const CREW_HANGOUT_CONTACTS = Object.freeze({
   'tariq-vaughn': { name:'Tariq', castId:'tariq-vaughn' },
@@ -8,10 +9,11 @@ export const CREW_HANGOUT_CONTACTS = Object.freeze({
 });
 export const CREW_HANGOUTS = Object.freeze({
   diner: { title:'Meridian Diner', nav:'venue:meridian-diner', label:'Hang out at Meridian Diner' },
+  chester: { title:'Chester Market patio', nav:'crew:chester', label:'Meet at Chester Market patio' },
   pickup: { title:'West End Pickup', nav:'crew:west-end', label:'Play free 3v3 at West End' },
   studio: { title:'Studio 808', nav:'venue:meridian-diner', label:'Ride together to Studio 808' },
 });
-const stages = { diner:['planned','met'],pickup:['planned'],studio:['planned','riding'] };
+const stages = { diner:['planned','met'],chester:['planned','met'],pickup:['planned'],studio:['planned','riding'] };
 const end = result => ({ok:false,reason:result});
 const pointIs=(ctx,scene,range)=>(ctx.scene === scene && Number.isFinite(ctx.gap) && ctx.gap >= 0 && ctx.gap <= range);
 
@@ -25,7 +27,8 @@ export function crewHangoutView(save, free=true) {
   const current=readCrewHangout(save);
   const last=save?.world?.phone?.calls?.at?.(-1);
   const connected=last && Object.hasOwn(CREW_HANGOUT_CONTACTS,last.contactId) ? last.contactId : null;
-  return { current, connected, free, options:CREW_HANGOUTS };
+  const options=Object.fromEntries(Object.entries(CREW_HANGOUTS).filter(([id])=>id!=='chester'||current?.kind==='chester'||chesterCrewEligible(save,connected)));
+  return { current, connected, free, options };
 }
 
 export function applyCrewHangout(save, action, payload={}, ctx={}) {
@@ -35,6 +38,7 @@ export function applyCrewHangout(save, action, payload={}, ctx={}) {
     const world={...save.world,crewHangout:state};
     // Only one receipt: bounded storage, and consuming a meet never grants a second payout.
     if(!state && action!=='cancel')world.lastCrewHangout={id:current.id,contactId:current.contactId,kind:current.kind};
+    if(save.world.lastCrewHangout?.contactId==='dante-story'||(!state&&action!=='cancel'&&current?.contactId==='dante-story'))world.chesterCrewKnownDante=true;
     return {ok:true,save:{...save,world},line};
   };
   if(action==='cancel'){
@@ -47,6 +51,7 @@ export function applyCrewHangout(save, action, payload={}, ctx={}) {
     if(current) return end('Finish or cancel the current meetup first.');
     if(!Object.hasOwn(CREW_HANGOUT_CONTACTS,contactId)||!Object.hasOwn(CREW_HANGOUTS,kind))
       return end('That meetup is not available.');
+    if(kind==='chester'&&!chesterCrewEligible(save,contactId))return end('This Chester invitation opens after you have met the contact in the story.');
     const last=save.world.phone?.calls?.at?.(-1);
     if(last?.contactId!==contactId || !Number.isFinite(last.at)) return end('Call this contact first.');
     const id=contactId+'/'+kind+'/'+last.at;
@@ -58,6 +63,13 @@ export function applyCrewHangout(save, action, payload={}, ctx={}) {
   }
   if(!current||payload.id!==current.id)return end('That meetup is no longer active.');
   const name=CREW_HANGOUT_CONTACTS[current.contactId].name;
+  if(current.kind==='chester' && CHESTER_HANGOUT_SCENES.includes(ctx.scene)){
+    if(action==='meet' && current.stage==='planned' && pointIs(ctx,ctx.scene,2.3) && ctx.onFoot===true && ctx.arrived===true)
+      return withState({...current,stage:'met'},name+' is here. Take the patio chair to catch up.');
+    if(action==='chesterDone' && current.stage==='met' && pointIs(ctx,ctx.scene,3.6) &&
+        ctx.onFoot===true && ctx.diningSeat===true && ctx.seatId===CHESTER_HANGOUT_SEAT)
+      return withState(null,'Caught up with '+name+' at Chester Market patio.');
+  }
   if(current.kind==='diner' && action==='meet' && current.stage==='planned' &&
      pointIs(ctx,'scene-venue-meridian-diner',2.4) && ctx.onFoot===true) {
     return withState({...current,stage:'met'},name+' joined you. Sit at the dining table to finish the hangout.');

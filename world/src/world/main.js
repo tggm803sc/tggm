@@ -1,3 +1,11 @@
+import { applyActionOpening } from './action-opening.js';
+import { settleLiveCityEvent } from './live-city-events.js';
+import './game/live-city-event-overlay.css';
+import { isChesterWalkInOrder } from './life/chester-walk-in-shops.js';
+import { doActivity } from './life/city-activities.js';
+import { commitChesterCareerStep } from './chester-career-route.js';
+import './game/chester-career-route.css';
+import { commitChesterRefuel } from './life/chester-fuel-bay.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2118,6 +2126,30 @@ function startGame(missionId, options = {}) {
         }
         return { ...result, save: RUNTIME.save };
       },
+      onLiveCityEvent: (proof) => {
+        const previous=RUNTIME.save;
+        const result=settleLiveCityEvent(previous,proof);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'Pop-up reward could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterCareerStep: (proof, context) => {
+        const previous=RUNTIME.save;
+        const result=commitChesterCareerStep(previous,proof,context);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'This Chester step could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
       onNextAlbums: (action,payload,context) => {
         const previous=RUNTIME.save;
         const result=applyNextAlbums(previous,action,payload,context);
@@ -2802,6 +2834,46 @@ function startGame(missionId, options = {}) {
           return receipt;
         },
       }),
+      onActionOpening: (kind,payload={}) => {
+        const previous=RUNTIME.save;
+        const result=applyActionOpening(previous,kind,payload);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave({positionOverride:payload.position??undefined});
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,save:previous,reason:written?.message||'The curb invitation could not be saved.'};
+        }
+        return {ok:true,save:RUNTIME.save};
+      },
+      onChesterShopOrder: (id,clock) => {
+        const before=RUNTIME.save;
+        if(!isChesterWalkInOrder(id))return {ok:false,reason:'That local order is not available.'};
+        const result=doActivity(before,id,clock);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:written?.message||'No order was placed; the career could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterFuel:quote=>{
+        const prior=RUNTIME.save;
+        const result=commitChesterRefuel(prior,quote,RUNTIME.session?.chesterFuelContext?.(),next=>{
+          RUNTIME.save=next;
+          let written;
+          try{
+            written=persistSave();
+            return written?.ok?{ok:true,save:RUNTIME.save}:written;
+          }finally{
+            if(!written?.ok)RUNTIME.save=prior;
+          }
+        });
+        if(result.ok)hud.setSave(RUNTIME.save);
+        return result;
+      },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running

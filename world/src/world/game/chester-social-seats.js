@@ -1,3 +1,4 @@
+import { CHESTER_HANGOUT_SITE, CHESTER_HANGOUT_SEAT } from '../chester-crew.js';
 /** Small public Chester seating stops. Solid furniture and authored bodies;
  * no new walk-in diner, dialogue interface, pathfinding layer, or save state. */
 import * as THREE from 'three';
@@ -301,7 +302,7 @@ export function buildChesterSocialSeats({root,colliders,roads,load,mobile}){
     mountFurniture(site,root);
     colliders.push(...site.colliders);
   }
-  let disposed=false;
+  let disposed=false,reserved=false;
   function loadFigure(actor){
     if(!load||actor.figure||actor.pending||actor.failed||disposed)return;
     actor.pending=true;
@@ -345,6 +346,19 @@ export function buildChesterSocialSeats({root,colliders,roads,load,mobile}){
     }).catch(()=>{actor.failed=true;}).finally(()=>{actor.pending=false;});
   }
   return {
+    reserveHangout(active){reserved=active===true;},
+    hangoutSeatClear(){
+      const patio=venues.find(row=>row.site.id===CHESTER_HANGOUT_SITE);
+      return !!patio&&!patio.actors.some(actor=>actor.figure&&actor.seat);
+    },
+    hangoutSite(){
+      const site=venues.find(row=>row.site.id===CHESTER_HANGOUT_SITE)?.site;
+      const [player,guest]=site?.present||[];
+      if(!player||!guest)return null;
+      return {id:site.id,label:'Chester Market patio',x:site.x,z:site.z,
+        seat:{...player.seat,id:CHESTER_HANGOUT_SEAT,label:'patio chair',kind:'sit'},
+        guestStart:{...guest.start},guestApproach:{...guest.approach},guestSeat:{...guest.seat}};
+    },
     update(dt,{focus,viewer,hour=12}){
       if(disposed)return 0;
       const nearest=venues.map(venue=>({venue,distance:Math.hypot(focus.x-venue.site.x,focus.z-venue.site.z)}))
@@ -354,16 +368,17 @@ export function buildChesterSocialSeats({root,colliders,roads,load,mobile}){
       for(const venue of venues){
         const nearby=visible.has(venue);
         const open=chesterSocialOpen(venue.site,hour);
+        const held=reserved&&venue.site.id===CHESTER_HANGOUT_SITE;
         for(const actor of venue.actors){
           if(nearby&&open)loadFigure(actor);
-          advanceChesterSeatActor(actor,dt,{hour,viewer,ready:nearby&&(!!actor.figure||!load)});
+          advanceChesterSeatActor(actor,dt,{hour,viewer,ready:nearby&&!held&&(!!actor.figure||!load)});
         }
         const [first,second]=venue.actors;
         venue.age=first?.phase==='seated'&&second?.phase==='seated'?venue.age+dt:0;
         venue.speaker=chesterTableConversation(first,second,venue.age);
         for(const actor of venue.actors){
           if(!actor.figure)continue;
-          const on=nearby&&(open||!['waiting','break'].includes(actor.phase));
+          const on=nearby&&((open&&!held)||!['waiting','break'].includes(actor.phase));
           actor.figure.lod.visible=on;
           if(!on)continue;
           rendered++;

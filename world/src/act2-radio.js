@@ -21,11 +21,11 @@ function button(label, action, variant = '') {
 }
 
 export function openAct2Radio({ cityId = null, mode = 'radio', state, releases = [],
-  catalogPlayer, catalogTracks = [], onSave, onClose, onDuel, container = document.body } = {}) {
+  catalogPlayer, catalogTracks = [], onSave, onClose, onDuel, introCurb = false, container = document.body } = {}) {
   let stored = normalizeAct2Radio(state);
   let city = Object.hasOwn(RADIO_CITIES, cityId) ? cityId : stored.station;
   const isCypher = mode === 'cypher';
-  const titleText = isCypher ? `${RADIO_CITIES[city].label} Street Cypher` :
+  const titleText = isCypher ? (introCurb ? 'Static Order · Curb Cypher' : `${RADIO_CITIES[city].label} Street Cypher`) :
     mode === 'stream' ? 'TGG Stream' : 'TGG Live Radio';
   let active = true;
   let playing = false;
@@ -201,7 +201,7 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
     cityColor();
     const spec = RADIO_CITIES[city];
     const stats = stored.cities[city];
-    const label = el('p', 'act2-radio-eyebrow', `${spec.show} presents`);
+    const label = el('p', 'act2-radio-eyebrow', introCurb ? 'STATIC ORDER · FICTIONAL CURB INVITATION' : `${spec.show} presents`);
     const rival = el('h3', 'act2-radio-track', `Jordan vs. ${spec.opponent}`);
     const tutorial = el('p', '', 'Ride the beat for three rounds. Tap 1 Flow, 2 Flip, or 3 Finish as each bar lights up, then pick your answer. Hold your timing and hand the mic back.');
     const record = el('p', 'act2-radio-show', `${stats.wins} wins / ${stats.plays} battles · best ${stats.best} · ${stored.hype} hype`);
@@ -325,7 +325,10 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
     actions.firstElementChild?.focus();
   }
 
-  if (isCypher) renderIntro();
+  if (isCypher && introCurb) {
+    battle=createAct2Cypher(city,Math.max(Date.now(),stored.lastSerial[city]+1));
+    renderBars(true);
+  } else if (isCypher) renderIntro();
   else { renderRadio(); stationTimer = setInterval(changeRadio, 180); }
   leave.focus();
   return { close };
