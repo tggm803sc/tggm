@@ -39,3 +39,4 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 ### Regional civic services (#1059, #1103)
 - [x] York County Main Library (Rock Hill): paved walk from Fountain Park, public entrance, reading room and welcome board.
 - [x] Rock Hill Fire Museum: walk-in public pumper and ladder exhibit, signed approach from Fountain Park, and visitor board.
+- [x] Rock Hill Cross Pointe grocery and fuel plaza: drive-in access from Exit 79, walk-in grocery checkout, and a marked refueling bay.
