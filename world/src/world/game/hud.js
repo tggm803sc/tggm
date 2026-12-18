@@ -11,6 +11,7 @@ import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
+import '../ui/driving-corner-hud.css';
 import '../ui/needs-hud.css';
 import { readNeeds, needMood } from '../life/needs.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
@@ -151,7 +152,28 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     driveNitrous.dataset.active=String(boostActive);
   }
 
-  // Bottom-center: prompt, subtitles, toast.
+  let radioKey = '';
+  const radioStation = h('strong', { class:'w-road-radio-station' });
+  const radioTrack = h('span', { class:'w-road-radio-track' });
+  const radioTicker = h('div', { class:'w-road-radio', role:'group',
+    'aria-label':'World Radio now playing', hidden:true }, radioStation, radioTrack);
+  function setRoadRadio(info) {
+    const name = info?.station?.label;
+    const title = info?.title || '';
+    const current = Boolean(info?.listening && info.zone === 'car' && name);
+    radioTicker.hidden = !current;
+    if (!current) return;
+    const key = name + '\n' + title;
+    if (key === radioKey) return;
+    radioKey = key;
+    radioStation.textContent = name;
+    radioTrack.textContent = title;
+    radioTicker.title = name + (title ? ' · ' + title : '');
+  }
+
+  // One shared set of controls: the same prompt/listeners are moved when
+  // driving, not duplicated or replaced with a passive copy.
+
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
   const promptFill = h('span', { class: 'w-prompt-fill' });
   const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: touch ? 'ACT' : 'E' });
@@ -178,22 +200,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const phoneBadge = h('span', { class: 'w-badge hidden', text: '' });
   const phoneBtn = h(
     'button',
-    { class: 'w-round-btn', type: 'button', title: 'Phone (P)', 'aria-label': 'Phone', onclick: () => togglePhone() },
+    { class: 'w-round-btn w-xbox-phone', type: 'button', title: 'Phone (P)', 'aria-label': 'Phone', onclick: () => togglePhone() },
     h('span', { text: '☎' }),
     phoneBadge,
   );
-  const pauseBtn = h('button', { class: 'w-round-btn', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
+  const pauseBtn = h('button', { class: 'w-round-btn w-xbox-pause', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
   const drivingViewBtn = h('button', {
     class: 'w-round-btn w-driving-view-btn hidden',
     type: 'button',
     text: 'FULL VIEW',
-    title: 'Expand the driving camera and hide the HUD',
+    title: 'Expand the driving camera with corner readouts',
     'aria-label': 'Enter full-screen driving camera view',
     'aria-pressed': 'false',
     onclick: () => setDrivingView(!drivingView),
   });
   const decorateBtn = h('button', {
-    class: 'w-decorate-house hidden', type: 'button', text: 'Build / Buy',
+    class: 'w-decorate-house w-xbox-build hidden', type: 'button', text: 'Build / Buy',
     'aria-label': 'Decorate House: Build / Buy', title: 'TGG Build / Buy (B)',
     onclick: () => state.handlers.decorateHouse?.(),
   });
@@ -243,7 +265,29 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
+  const roadRail = side => h('div', {class:'w-road-corner w-road-' + side});
+  const roadTL = roadRail('tl'), roadTR = roadRail('tr'), roadBL = roadRail('bl'), roadBR = roadRail('br');
+  const roadCorners = h('div', {class:'w-road-corners', hidden:true}, roadTL, roadTR, roadBL, roadBR);
+  const footNodes = [objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge];
+  let cornerDriving = false;
+  function setCornerDriving(active) {
+    if (active === cornerDriving) return;
+    cornerDriving = active;
+    hud.classList.toggle('w-hud--road-corners', active);
+    roadCorners.hidden = !active;
+    if (active) {
+      roadTL.append(objectives, radioTicker, tutorial, toast, subtitles);
+      roadTR.append(hudButtons, prompt);
+      roadBL.append(minimap);
+      roadBR.append(portraitHorizon, driveTelemetry);
+    } else {
+      subtitles.classList.remove('w-road-ride-subtitle');
+      center.append(tutorial, prompt, subtitles, toast);
+      for (const node of footNodes) hud.insertBefore(node, roadCorners);
+      radioTicker.hidden = true;
+    }
+  }
+  hud.append(...footNodes, roadCorners);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -664,6 +708,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       const kind = promptKind(text, progress);
       promptLabel.textContent = text;
       prompt.dataset.kind = kind;
+      const vehicle = /\b(get (?:in|out)|enter (?:the )?(?:car|van|truck|vehicle)|take (?:the )?driver.?s seat|ride \u00b7)/i.test(text);
+      const ride = cornerDriving && /\b(?:invite|let .* out)\b/i.test(text);
+      promptHint.dataset.xboxGlyph = ride ? 'X' : vehicle ? (cornerDriving ? 'Hold Y' : 'X') : kind === 'hold' ? 'Hold A' : 'A';
+      promptLabel.dataset.xboxCopy = text.replace(/^\s*(?:(?:Press|Hold)\s+)?\[?(?:E|ACT)\]?\s*(?:\u00b7|:|\u2192)\s*/i, '');
       prompt.setAttribute('aria-label', text);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
       promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
@@ -672,11 +720,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
   }
 
-  function showSubtitle(speaker, line, duration = 4, {cinematic=false}={}) {
+  function showSubtitle(speaker, line, duration = 4, {cinematic=false, rideAlong=false}={}) {
     if (!state.save?.settings?.subtitles && state.save) return;
     subtitleSpeaker.textContent = speaker || '';
     subtitleSpeaker.classList.toggle('hidden', !speaker);
     subtitleLine.textContent = line;
+    // Cabin chatter belongs by the radar, not over the windshield.
+    const rideDock = cornerDriving && rideAlong && !cinematic;
+    if (cornerDriving) {
+      const next = rideDock ? roadBL : roadTL;
+      if (subtitles.parentElement !== next) next.append(subtitles);
+    }
+    subtitles.classList.toggle('w-road-ride-subtitle', rideDock);
     subtitles.classList.toggle('w-subtitles--cinematic',cinematic);
     subtitles.classList.remove('hidden');
     if (subtitleTimer) clearTimeout(subtitleTimer);
@@ -1391,6 +1446,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     hideComplete,
     drawMinimap,
     updateDrivingData,
+    setRoadRadio,
     togglePhone,
     setPhoneData,
     setPaused,
@@ -1452,6 +1508,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
+      setCornerDriving(active);
       cameraBtn.classList.toggle('hidden', !active);
       gasBtn.classList.toggle('hidden', !active);
       if (!active && gasHeld) releaseGas();

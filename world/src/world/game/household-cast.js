@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadAuthoredCharacter } from './characters.js';
+import { buildSeatedCastClip } from './identity-library.js';
 import { disposeSkinnedFigure } from './skinned-figure.js';
 import { bindOpeningSurface } from './opening-character-pbr.js';
 import { createNiaCoiledHair, householdSmoothGeometry, sculptHouseholdHead } from './household-visual-finish.js';
@@ -34,6 +35,8 @@ export function createHouseholdVisual(id, {
   let styledHair = null;
   let idleAction = null;
   let talkAction = null;
+  let walkAction = null;
+  let sitAction = null;
   let motionTime = 0;
   const materials = new Map();
   let hasFallback = true;
@@ -51,10 +54,11 @@ export function createHouseholdVisual(id, {
       styledHair=null;
     }
     originalHair=null;
+    delete holder.userData.makeRideSit;
     if (model) disposeSkinnedFigure({ lod: holder, model, mixer, proxyMeshes: [] });
     for (const material of materials.values()) material.dispose();
     materials.clear();
-    model = mixer = action = idleAction = talkAction = null;
+    model = mixer = action = idleAction = talkAction = walkAction = sitAction = null;
   }
   const holder = new THREE.Group();
   async function loadModel() {
@@ -131,7 +135,15 @@ export function createHouseholdVisual(id, {
     idleAction = idle ? mixer.clipAction(idle) : null;
     const talk = resource.roleClip?.('talk');
     talkAction = talk && talk !== idle ? mixer.clipAction(talk) : null;
+    const walk=resource.roleClip?.('walk');
+    walkAction=walk&&walk!==idle ? mixer.clipAction(walk) : null;
     action = idleAction?.play() || null;
+    // Generate the seated native cast pose only if this household member is
+    // actually invited. The ordinary scene remains idle/talk only.
+    holder.userData.makeRideSit = () => {
+      const clip=buildSeatedCastClip(resource);
+      return clip?.tracks?.length ? mixer.clipAction(clip) : null;
+    };
     mixer.update(0);
     root.add(holder);
     releaseFallback();
@@ -149,9 +161,10 @@ export function createHouseholdVisual(id, {
     get fallback() { return hasFallback ? fallback : null; },
     get status() { return status; },
     get outfit() { return spec.outfit; },
-    update(delta, talking) {
+    update(delta, talking, { stride = false, seated = false } = {}) {
       if (status !== 'authored') return false;
-      const next = (talking && talkAction) || idleAction;
+      if(seated&&sitAction===null)sitAction=holder.userData.makeRideSit?.()||false;
+      const next = (seated && sitAction) || (stride && walkAction) || (talking && talkAction) || idleAction;
       if (next !== action) {
         next?.reset().setEffectiveWeight(1).play();
         if (next && action) action.crossFadeTo(next, 0.22, false);

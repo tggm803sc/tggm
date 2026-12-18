@@ -14,6 +14,8 @@
  * keeps the maths testable headlessly.
  */
 
+import { roadHeightAt } from './vehicle-road-profile.js';
+
 const DEGREES = 180 / Math.PI;
 const GRAVITY = 9.81;
 
@@ -27,9 +29,15 @@ function finite(value, fallback = 0) {
 
 /** Critically-damped-ish second order step; stable for the frame rates we see. */
 function springStep(value, velocity, target, stiffness, damping, step) {
-  const accel = (target - value) * stiffness - velocity * damping;
-  const nextVelocity = velocity + accel * step;
-  return [value + nextVelocity * step, nextVelocity];
+  // Fixed upper substep keeps the spring stable across a 30 FPS drop/hitch
+  // without advancing any simulation input more than its original frame.
+  const count = Math.max(1, Math.ceil(step * 90));
+  const dt = step / count;
+  for (let i = 0; i < count; i += 1) {
+    velocity += ((target - value) * stiffness - velocity * damping) * dt;
+    value += velocity * dt;
+  }
+  return [value, velocity];
 }
 
 /**
@@ -72,9 +80,14 @@ export const VEHICLE_MOTION_DEFAULTS = Object.freeze({
   maxLean: 0,
   leanRate: 3.2,
   leanStopSpeed: 1.2,
-  // Off by default: the channel must not move a single existing vehicle.
+  // Off by default: garage/cards and direct rig consumers keep their pose.
   suspension: false,
-  ...SUSPENSION_DEFAULTS,
+  maxCompression: SUSPENSION_DEFAULTS.maxCompression,
+  maxDroop: SUSPENSION_DEFAULTS.maxDroop,
+  bumpStop: SUSPENSION_DEFAULTS.bumpStop,
+  bumpStopStiffness: SUSPENSION_DEFAULTS.bumpStopStiffness,
+  wheelStiffness: SUSPENSION_DEFAULTS.stiffness,
+  wheelDamping: SUSPENSION_DEFAULTS.damping,
 });
 
 /**
@@ -82,6 +95,12 @@ export const VEHICLE_MOTION_DEFAULTS = Object.freeze({
  */
 export function createVehicleMotion(options = {}) {
   const config = { ...VEHICLE_MOTION_DEFAULTS, ...options };
+  const geometry = Array.isArray(options.wheelGeometry) && options.wheelGeometry.length === 4
+    ? options.wheelGeometry : null;
+  // Mount order differs between the original van and newer cars. Runtime
+  // transforms follow builder order; named FL/FR/RL/RR telemetry does not.
+  const indexes = geometry ? [0, 1, 2, 3].map(i =>
+    geometry.findIndex(wheel => wheel.front === (i < 2) && (wheel.x < 0) === (i % 2 === 0))) : [0, 1, 2, 3];
   const state = {
     spin: 0,
     steer: 0,
@@ -96,7 +115,7 @@ export function createVehicleMotion(options = {}) {
     lastSpeed: 0,
     lastAccel: 0,
     // Four corners: front-left, front-right, rear-left, rear-right.
-    wheels: [0, 1, 2, 3].map(() => ({ offset: 0, velocity: 0, road: 0 })),
+    wheels: [0, 1, 2, 3].map(() => ({ offset: 0, velocity: 0, road: 0, spin: 0, steer: 0 })),
   };
 
   function reset() {
@@ -108,6 +127,8 @@ export function createVehicleMotion(options = {}) {
       wheel.offset = 0;
       wheel.velocity = 0;
       wheel.road = 0;
+      wheel.spin = 0;
+      wheel.steer = 0;
     });
   }
 
@@ -139,6 +160,20 @@ export function createVehicleMotion(options = {}) {
       state.steer += clamp(steerTarget - state.steer, -maxDelta, maxDelta);
     } else {
       state.steer = steerTarget;
+    }
+
+    // Ackermann: the inside front wheel has a smaller turn radius and the
+    // outside tyres travel farther. These are presentation-only rack angles
+    // and rolling distances; the authored bicycle collision solver is unchanged.
+    const centreCurvature = geometry ? Math.tan(state.steer) / config.wheelbase : 0;
+    if (geometry) for (let i = 0; i < 4; i += 1) {
+      const g = geometry[i];
+      const wheel = state.wheels[i];
+      const along = Math.max(.35, 1 - centreCurvature * g.x);
+      const across = g.front ? centreCurvature * config.wheelbase : 0;
+      wheel.steer = g.front ? Math.atan2(across, along) : 0;
+      const relativeSpeed = across ? Math.hypot(along, across) : along;
+      wheel.spin = finite(wheel.spin + speed * relativeSpeed * step / config.wheelRadius);
     }
 
     // --- longitudinal load transfer ---------------------------------------
@@ -199,21 +234,33 @@ export function createVehicleMotion(options = {}) {
     }
 
     // --- suspension: one spring-damper per corner ---------------------------
+    const roadPosition = input.roadPosition;
+    const sampleRoad = grounded && input.roadDetail === true && geometry && !!roadPosition;
+    const heading = sampleRoad ? finite(roadPosition.heading) : 0;
+    const sin = sampleRoad ? Math.sin(heading) : 0;
+    const cos = sampleRoad ? Math.cos(heading) : 0;
     if (config.suspension) {
       for (let corner = 0; corner < state.wheels.length; corner += 1) {
         const wheel = state.wheels[corner];
-        const road = finite(input.road?.[corner], 0);
+        const g = geometry?.[corner];
+        let road = finite(input.road?.[corner], 0);
+        if (sampleRoad && !input.road && g) {
+          // Millimetre-scale wear under the actual four contact points. No
+          // raycasts/scene traversal and no extra samples on Mobile Low.
+          road = roadHeightAt(finite(roadPosition.x) + g.x * cos + g.z * sin,
+            finite(roadPosition.z) - g.x * sin + g.z * cos);
+        }
         wheel.road = road;
         // The spring pushes the wheel onto the road; the road pushes back.
         const [offset, velocity] = springStep(
-          wheel.offset, wheel.velocity, road, config.stiffness, config.damping, step,
+          wheel.offset, wheel.velocity, road, config.wheelStiffness, config.wheelDamping, step,
         );
         // A bump stop is a wall, not a spring: past it the wheel stops moving up
         // and its velocity is killed, so a kerb strike cannot tunnel through.
         if (offset > config.bumpStop) {
           const overshoot = offset - config.bumpStop;
           wheel.offset = Math.min(offset - overshoot * 0.85, config.maxCompression);
-          wheel.velocity = Math.min(0, velocity) + Math.max(0, -overshoot * config.bumpStopStiffness * step);
+          wheel.velocity = Math.min(0, velocity) - overshoot * config.bumpStopStiffness * step;
         } else {
           wheel.offset = clamp(offset, -config.maxDroop, config.maxCompression);
           wheel.velocity = velocity;
@@ -237,6 +284,7 @@ export function createVehicleMotion(options = {}) {
       // for a car doing 40: the wheels visibly spun while the telemetry said it
       // was parked.
       speed: state.lastSpeed,
+      acceleration: state.lastAccel,
       spin: state.spin,
       steer: state.steer,
       pitch: state.pitch,
@@ -248,6 +296,8 @@ export function createVehicleMotion(options = {}) {
       // "not running".
       suspension: !!config.suspension,
       wheels: state.wheels.map((wheel) => wheel.offset),
+      wheelRotations: geometry ? state.wheels.map(wheel => wheel.spin) : null,
+      wheelHeadings: geometry ? state.wheels.map(wheel => wheel.steer) : null,
     };
   }
 
@@ -259,8 +309,8 @@ export function createVehicleMotion(options = {}) {
     if (!rig) return false;
     if (Array.isArray(rig.wheels)) {
       rig.wheels.forEach((wheel, index) => {
-        if (wheel?.spin) wheel.spin.rotation.x = state.spin;
-        if (wheel?.steer) wheel.steer.rotation.y = state.steer;
+        if (wheel?.spin) wheel.spin.rotation.x = geometry ? state.wheels[index].spin : state.spin;
+        if (wheel?.steer) wheel.steer.rotation.y = geometry ? state.wheels[index].steer : state.steer;
         // The offset is always published on the wheel record; the node only
         // moves when the rig opts in, and its rest height is captured once so a
         // second frame cannot walk the wheel down the screen.
@@ -293,6 +343,7 @@ export function createVehicleMotion(options = {}) {
   }
 
   function stats() {
+    const position = i => state.wheels[indexes[i] >= 0 ? indexes[i] : i].offset;
     return {
       spin: state.spin,
       spinTurns: state.spin / (Math.PI * 2),
@@ -315,14 +366,14 @@ export function createVehicleMotion(options = {}) {
       // front-left, front-right, rear-left, rear-right. Scalars (and a numeric
       // flag) rather than an array because `stats()` is contractually a flat
       // map of finite numbers — the existing suite checks every value.
-      wheelFL: state.wheels[0].offset,
-      wheelFR: state.wheels[1].offset,
-      wheelRL: state.wheels[2].offset,
-      wheelRR: state.wheels[3].offset,
-      wheelFLmm: state.wheels[0].offset * 1000,
-      wheelFRmm: state.wheels[1].offset * 1000,
-      wheelRLmm: state.wheels[2].offset * 1000,
-      wheelRRmm: state.wheels[3].offset * 1000,
+      wheelFL: position(0),
+      wheelFR: position(1),
+      wheelRL: position(2),
+      wheelRR: position(3),
+      wheelFLmm: position(0) * 1000,
+      wheelFRmm: position(1) * 1000,
+      wheelRLmm: position(2) * 1000,
+      wheelRRmm: position(3) * 1000,
       suspension: config.suspension ? 1 : 0,
     };
   }
@@ -462,6 +513,11 @@ export function updateVehicleMotion(group, dt, input = {}) {
     group.userData.motionState = createVehicleMotion({
       // The driver loop opts in; every other caller keeps the channel off.
       suspension: input.suspension === true,
+      wheelGeometry: rig.wheels?.length === 4 ? rig.wheels.map(wheel => {
+        const mount = (wheel.mount || wheel.steer || wheel.spin)?.position;
+        return { x: finite(mount?.x) * finite(group.scale?.x, 1),
+          z: finite(mount?.z) * finite(group.scale?.z, 1), front: Boolean(wheel.steer) };
+      }) : null,
       wheelRadius: rig.wheelRadius ?? VEHICLE_MOTION_DEFAULTS.wheelRadius,
       wheelbase: rig.wheelbase ?? VEHICLE_MOTION_DEFAULTS.wheelbase,
       track: rig.track ?? VEHICLE_MOTION_DEFAULTS.track,
@@ -471,6 +527,9 @@ export function updateVehicleMotion(group, dt, input = {}) {
     });
   }
   const motion = group.userData.motionState;
+  // A preview may already have made a state at rest before the driver enters.
+  // Turn on the same springs without resetting accumulated wheel rotation.
+  if (input.suspension === true) motion.config.suspension = true;
   motion.update(dt, input);
   motion.apply(rig);
   return motion;

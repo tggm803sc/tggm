@@ -193,7 +193,7 @@ function buildWheel({
   disc.name = `${name}-disc`;
   spin.add(disc);
 
-  return { steer, spin, group: steer };
+  return { steer: front ? steer : null, spin, group: steer, mount: front ? steer : spin };
 }
 
 /** Four wheels at the class's axle positions, expressed in base-body space. */
@@ -352,7 +352,7 @@ function assemble({
 }) {
   const updateInstruments = (vehicle, state = {}) => {
     updateCockpit(vehicle, state);
-    updateVehicleMotion(vehicle, state.dt ?? 0, {
+    if (!state.motionManaged) updateVehicleMotion(vehicle, state.dt ?? 0, {
       speed: state.speed ?? 0,
       brake: state.brake ?? 0,
       steer: state.steer ?? 0,

@@ -1,0 +1,108 @@
+/* Driving HUD has no center slot. Keep the same elements, focus order within
+   each group, and live values on both touch and keyboard. */
+#world-root .w-hud--road-corners {
+  --road-side: max(12px, env(safe-area-inset-left, 0px));
+  --road-right: max(12px, env(safe-area-inset-right, 0px));
+  --road-top: max(10px, env(safe-area-inset-top, 0px));
+  --road-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --road-width: min(244px, 28vw);
+}
+#world-root .w-hud--road-corners .w-road-corners {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#world-root .w-road-corners[hidden],
+#world-root .w-hud--road-corners > :is(.w-center-stack,.w-needs,.w-stats,.w-spectrum-status) { display: none; }
+#world-root .w-hud--road-corners .w-road-corner {
+  display: flex;
+  position: absolute;
+  width: var(--road-width);
+  max-width: var(--road-width);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  pointer-events: none;
+}
+#world-root .w-hud--road-corners :is(.w-road-tl,.w-road-tr) {
+  top: var(--road-top);
+  max-height: 42vh;
+  max-height: 42dvh;
+  overflow: hidden;
+}
+#world-root .w-hud--road-corners :is(.w-road-bl,.w-road-br) { bottom: var(--road-bottom); }
+#world-root .w-hud--road-corners :is(.w-road-tl,.w-road-bl) { left: var(--road-side); }
+#world-root .w-hud--road-corners :is(.w-road-tr,.w-road-br) { right: var(--road-right); align-items: flex-end; }
+#world-root .w-hud--road-corners .w-road-corner > :is(.w-hud-buttons,.w-objectives,.w-minimap-wrap,.w-drive-telemetry,.w-portrait-horizon,.w-prompt,.w-tutorial,.w-subtitles,.w-toast) {
+  position: static !important;
+  inset: auto !important;
+  transform: none !important;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  animation: none;
+}
+#world-root .w-hud--road-corners .w-road-corner > .w-hud-buttons { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+#world-root .w-hud--road-corners .w-hud-buttons > button { pointer-events: auto; }
+#world-root .w-hud--road-corners .w-road-corner > .w-prompt { position: relative !important; pointer-events: auto; }
+#world-root .w-hud--road-corners .w-road-corner > .w-prompt[data-kind="guide"] { pointer-events: none; }
+#world-root .w-hud--road-corners .w-road-corner :is(.w-prompt,.w-tutorial,.w-toast,.w-subtitles,.w-objective.active) {
+  padding: 4px 7px;
+  text-align: left;
+  font-size: clamp(10px, 1.5vw, 12px);
+  line-height: 1.22;
+}
+#world-root .w-hud--road-corners .w-road-corner :is(.w-tutorial,.w-toast,.w-subtitles,.w-prompt-label,.w-objective.active) {
+  overflow-wrap: anywhere;
+}
+#world-root .w-hud--road-corners .w-objective:not(.active) { display: none; }
+#world-root .w-hud--road-corners .w-road-corner > .w-objectives:not([hidden]) { display: block !important; }
+#world-root .w-hud--road-corners .w-road-corner > .w-minimap-wrap:not([hidden]) { display: block !important; }
+#world-root .w-hud--road-corners .w-road-corner > .w-drive-telemetry:not([hidden]) { display: grid; min-width: min(112px, 100%); }
+#world-root .w-hud--road-corners .w-road-br:has(.w-portrait-horizon:not([hidden])) :is(.w-drive-primary,.w-drive-fuel),
+#world-root .w-hud--road-corners .w-road-br:has(.w-portrait-horizon:not([hidden])) .w-drive-telemetry:not(:has(.w-drive-nitrous:not([hidden]))) {
+  display: none;
+}
+#world-root .w-road-radio:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid #94bdd95c;
+  border-radius: 8px;
+  background: #101e2aec;
+  color: #e7f6ff;
+  font: 600 11px/1.2 system-ui, sans-serif;
+}
+#world-root .w-road-radio > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#world-root .w-road-radio-track { color: #b7cfe0; }
+#world-root .w-hud--road-corners.w-hud--touch { --road-bottom: calc(env(safe-area-inset-bottom, 0px) + 182px); }
+#world-root .w-hud--road-corners.w-hud--touch .w-road-corner > .w-minimap-wrap { width: min(118px, 100%); }
+#world-root .w-hud--road-corners.w-hud--touch .w-touch-controls {
+  padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 570px) and (orientation: portrait) {
+  #world-root .w-hud--road-corners { --road-width:38vw; }
+  #world-root .w-hud--road-corners.w-hud--touch { --road-bottom: calc(env(safe-area-inset-bottom, 0px) + 171px); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #world-root .w-hud--road-corners { --road-width:min(172px, 24vw); }
+  #world-root .w-hud--road-corners.w-hud--touch { --road-bottom: calc(env(safe-area-inset-bottom, 0px) + 114px); }
+  #world-root .w-hud--road-corners .w-road-corner > .w-minimap-wrap { width: min(90px, 100%); }
+  #world-root .w-hud--road-corners.w-hud--touch .w-touch-right { grid-template-columns: repeat(2, 46px); gap: 5px; }
+  #world-root .w-hud--road-corners.w-hud--touch .w-touch-btn { width: 46px; height: 46px; min-width: 44px; min-height: 44px; }
+  #world-root .w-hud--road-corners.w-hud--touch .w-stick { width: 91px; height: 91px; }
+}
+#world-root .w-hud--road-corners .w-road-bl > .w-road-ride-subtitle {
+  order: -1;
+  align-self: flex-start;
+  width: max-content;
+  max-width: 100%;
+  background: #101e2aec;
+  border-radius: 8px;
+}
+#world-root .w-hud--road-corners .w-road-bl .w-road-ride-subtitle .w-sub-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}

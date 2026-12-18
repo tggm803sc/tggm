@@ -261,7 +261,7 @@ export function vehicleCameraPose({
   // also tightens the lens. Cornering tilts the horizon by a fraction of the
   // body roll, and the caller applies `roll` to the camera. With no motion the
   // returned frame is bit-for-bit the authored parked pose.
-  const body = motion && typeof motion === 'object' ? motion : null;
+  const body = !reducedMotion && motion && typeof motion === 'object' ? motion : null;
   const bodyPitch = Math.min(0.12, Math.max(-0.12, Number(body?.pitch) || 0));
   const bodyRoll = Math.min(0.12, Math.max(-0.12, Number(body?.roll) || 0));
   const bodyHeave = Math.min(0.05, Math.max(-0.05, Number(body?.heave) || 0));
@@ -280,6 +280,17 @@ export function vehicleCameraPose({
     roll: body ? bodyRoll * 0.35 : 0,
     hideBody: selected.id === 'cockpit',
     portraitCockpit: portrait > 0,
+  };
+}
+
+/** Time-constant blend: measured at 30/60/120 fps, not tied to a frame count.
+ * A collision retracts the camera immediately; once clear, the same blend
+ * extends the boom instead of making the player jump across the screen. */
+export function vehicleCameraBlend(delta, { snap = false, cockpit = false, collided = false } = {}) {
+  const seconds = Number.isFinite(delta) ? Math.max(0, Math.min(.12, delta)) : 0;
+  return {
+    position: snap || (collided && !cockpit) ? 1 : -Math.expm1(-seconds * (cockpit ? 24 : 13.4)),
+    target: snap ? 1 : -Math.expm1(-seconds * 15.9),
   };
 }
 
