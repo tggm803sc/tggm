@@ -4847,8 +4847,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   let chesterFuelPromptOpen=false;
 
+  function activeChesterFuelBay(){
+    return [sceneInfo?.chesterFuelBay,...(sceneInfo?.palmettoFuelBays||[])].find(bay=>nearChesterFuelBay(vanState,bay));
+  }
   function chesterFuelContext(){
-    const bay=sceneInfo?.chesterFuelBay, config=currentVehicleConfig();
+    const bay=activeChesterFuelBay(), config=currentVehicleConfig();
     const unsafe=!!bay && trafficObstacleBoxes().some(row=>row.maxX>bay.minX&&row.minX<bay.maxX&&row.maxZ>bay.minZ&&row.minZ<bay.maxZ);
     return {bay,sceneId:currentSceneId,vehicleId:activeVehicleType,hour:cityHour,unsafe,
       x:vanState.x,z:vanState.z,heading:vanState.heading,speed:vanState.speed,
@@ -4859,8 +4862,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function chesterOutdoorFuelObjectives(){
-    const bay=sceneInfo?.chesterFuelBay;
-    if(!bay||mode!=='vehicle'||!nearChesterFuelBay(vanState,bay)||currentMissionId)return false;
+    const bay=activeChesterFuelBay();
+    if(!bay||mode!=='vehicle'||currentMissionId)return false;
     const context=chesterFuelContext(),quote=chesterFuelQuote(save,context);
     if(!context.freeRoam||!context.onDriverSeat)return false;
     setPrompt(quote.ok?'E / ACT · Outdoor fuel · $'+quote.cost:quote.reason+
@@ -4873,7 +4876,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const boundScene=sceneInfo;
     void (async()=>{
       try{
-        const choice=await hud.choose({speaker:'Main Street Garage · Outdoor Fuel',
+        const choice=await hud.choose({speaker:bay.label,
           line:'Fill the '+quote.name+' for $'+quote.cost+' in game cash?',
           detail:'Keep the car stopped and aligned. Cancel does not charge.',
           checkout:{cash:save.profile.cash},
@@ -5460,7 +5463,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function roadsideFoodContext() {
     return nearbyRoadsideFood(sceneInfo?.roadsideFood,{
-      mode,position:mode==='vehicle'?vanState:player,speed:vanState?.speed,
+      mode,position:mode==='vehicle'?vanState:player,speed:vanState?.speed,hour:cityHour,
       driver:playerSeatId==='driver'&&!seatEntry&&!seatExit,
       blocked:!!(currentMissionId||furnitureSeat||furnitureBuild||liveDialogue),
     });

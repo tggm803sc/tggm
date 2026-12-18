@@ -8,10 +8,15 @@ export const CHESTER_FUEL_BAY=Object.freeze({
   minX:-86.05,maxX:-79.95,minZ:20.8,maxZ:30.0,
   label:'Main Street Garage · Outdoor Fuel',openHour:6,closeHour:22,
 });
+export const PALMETTO_FUEL_BAY_ID='palmetto-fuel-go-bay';
+export function palmettoFuelBay(x,z){
+  return {id:PALMETTO_FUEL_BAY_ID,x,z,minX:x-4.8,maxX:x+4.8,minZ:z-1.55,maxZ:z+1.55,
+    heading:Math.PI/2,label:'Palmetto Fuel & Go',openHour:6,closeHour:22};
+}
 const MAX_STOP_SPEED=.40,ALIGN=Math.cos(Math.PI/13);
 
 export function nearChesterFuelBay(p,bay){
-  return Boolean(bay?.id===CHESTER_FUEL_BAY.id&&Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
+  return Boolean([CHESTER_FUEL_BAY.id,PALMETTO_FUEL_BAY_ID].includes(bay?.id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
     p.x>=bay.minX-1&&p.x<=bay.maxX+1&&p.z>=bay.minZ-.75&&p.z<=bay.maxZ+.75);
 }
 
@@ -20,13 +25,13 @@ export function chesterFuelQuote(save,ctx={}){
   if(!ctx.freeRoam||!ctx.onDriverSeat||!['scene-family-home','scene-neighborhood'].includes(ctx.sceneId)||
       !nearChesterFuelBay(ctx,ctx.bay)||ctx.unsafe)
     return quiet('Pull the car into the marked outdoor fuel bay.');
-  if(!Number.isFinite(ctx.hour)||ctx.hour<CHESTER_FUEL_BAY.openHour||ctx.hour>=CHESTER_FUEL_BAY.closeHour)
-    return quiet('Main Street Garage · outdoor fuel open 6 a.m.–10 p.m.');
+  if(!Number.isFinite(ctx.hour)||ctx.hour<ctx.bay.openHour||ctx.hour>=ctx.bay.closeHour)
+    return quiet(ctx.bay.label+' · open 6 a.m.–10 p.m.');
   if(!Number.isFinite(ctx.speed)||Math.abs(ctx.speed)>MAX_STOP_SPEED)
     return quiet('Stop fully inside the striped fuel bay.');
   const {heading,halfWidth,halfLength,x,z,bay}=ctx;
   if(![heading,halfWidth,halfLength].every(Number.isFinite)||halfWidth<=0||halfLength<=0||
-      halfWidth>2.4||halfLength>5.0||Math.abs(Math.cos(heading))<ALIGN)
+      halfWidth>2.4||halfLength>5.0||Math.abs(Math.cos(heading-(bay.heading||0)))<ALIGN)
     return quiet('Line the car up with the bay stripes.');
   // Bounding projection of the actual rotated car, with a margin on all sides.
   const dx=Math.abs(Math.cos(heading))*halfWidth+Math.abs(Math.sin(heading))*halfLength+.16;
@@ -40,13 +45,13 @@ export function chesterFuelQuote(save,ctx={}){
   if(!cost)return quiet('Tank full · no purchase needed.');
   if(!Number.isFinite(save.profile.cash)||save.profile.cash<cost)
     return quiet('A full tank costs $'+cost+' in game cash.');
-  return {ok:true,vehicleId:car.id,name:car.name,fuel:car.fuel,cost};
+  return {ok:true,bayId:bay.id,vehicleId:car.id,name:car.name,fuel:car.fuel,cost};
 }
 
 export function completeChesterRefuel(save,quote,ctx,at=Date.now()){
   const current=chesterFuelQuote(save,ctx);
   if(!current.ok)return {...current,save};
-  if(!quote?.ok||current.vehicleId!==quote.vehicleId||current.cost!==quote.cost||current.fuel!==quote.fuel)
+  if(!quote?.ok||current.bayId!==quote.bayId||current.vehicleId!==quote.vehicleId||current.cost!==quote.cost||current.fuel!==quote.fuel)
     return {ok:false,reason:'Fuel or vehicle changed. Ask for a fresh quote.',save};
   const applied=applyRefuel(save,current.vehicleId,at);
   return applied?{ok:true,...applied}:{ok:false,reason:'The fuel purchase could not be applied.',save};
