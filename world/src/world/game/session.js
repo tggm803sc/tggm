@@ -3,6 +3,7 @@ import { createWorldFoley } from './world-foley.js';
 import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
+import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -11,7 +12,7 @@ import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
 import { CUSTOM_MUSIC_TRACKS } from '../story/custom-music-catalog.js';
-import { createCustomMusicPlayback, makeCustomMusicControls, FAMILY_BOOMBOX } from './custom-music-playback.js';
+import { createCustomMusicPlayback, makeCustomMusicControls, linkCatalogToWorldRadio, FAMILY_BOOMBOX } from './custom-music-playback.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { openCypherBattlePanel } from '../../act2-cypher-battle.js';
 import { readCypherBattleCareer } from '../../act2-cypher-battle-state.js';
@@ -222,7 +223,15 @@ import { readChesterFridge, readChesterGroceries } from '../life/chester-market.
 import { readActivities } from '../life/city-activities.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
-import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
+import { closeVehicleDoor, createDoorController, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
+import { updateVehicleShowcase } from './vehicle-showcase.js';
+import { initialStreetControl, streetControlStep, streetDriveProposal } from './street-bundle-controls.js';
+import { createStreetJuiceEffects } from './street-juice-effects.js';
+import { createStreetStyle } from './street-style.js';
+import { buildMotorsYard, isAtMotorsDyno, MOTORS_YARD } from './motors-yard-scene.js';
+import { applyHydraulicLift } from './motors-hydraulics.js';
+import { motorsYardDrivingSpec } from '../motors-yard.js';
+import { openMotorsYard } from './motors-yard-panel.js';
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
@@ -462,7 +471,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const rushDrivingCombo = createRushDrivingCombo();
   let lastSpeedTrendAttempt = -Infinity;
   let act2Radio, cypherCrowd;
-  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted });
+  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted || save?.settings?.sound === false });
+  // Keep the owner's catalog priority, but claim it synchronously before
+  // HTMLMediaElement.play() instead of waiting for the next speaker poll.
+  const unlinkRadioCatalog = linkCatalogToWorldRadio(catalogPlayer, worldRadio);
+  const stopOffFrequencyCatalog = worldRadio.subscribe(({id})=>{
+    if (id !== DEFAULT_WORLD_RADIO_STATION) catalogPlayer.stop('car');
+  });
   const catalogHud = hud.el?.querySelector?.('.w-hud-buttons');
   const catalogControls = catalogHud && makeCustomMusicControls({
     player: catalogPlayer,
@@ -481,10 +496,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
   function nearbyCatalogSource() {
     if (!player || !sceneInfo || photoMode || furnitureBuild || streetballPanel || wardrobePanel ||
-        cultureOpen() || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
+        cultureOpen() || radioDialog || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
         sequencerOpen || studioConsoleOpen || recordingOpen || crownShow || circuitShow ||
         stadiumDirector || completed || seatEntry || seatExit) return null;
-    if (mode === 'vehicle') return 'car';
+    if (mode === 'vehicle') return worldRadio.snapshot().id === DEFAULT_WORLD_RADIO_STATION ? 'car' : null;
     if (mode !== 'foot') return null;
     const venue = sceneInfo.venue;
     if ((venue?.id === 'studio-808' && distance(player, venue.activity) <= venue.activity.radius) ||
@@ -504,7 +519,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
   function syncCatalogPlayback() {
-    if ((audio.muted || document.hidden) && ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
+    if ((audio.muted || save?.settings?.sound === false || document.hidden) &&
+        ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
     const source = nearbyCatalogSource();
     if (source === catalogSource && catalogSave === save) return;
     catalogSource = source;
@@ -623,6 +639,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let seatEntry = null;
   let seatExit = null;
   // Reused every frame: the cluster reads simulation fields, not a new object.
+  let motorsPanel=null,hydraulicAge=null;
+  const streetMode={
+    on:false,control:initialStreetControl(),signal:0,hazard:false,radio:false,
+    appliedSignal:0,fx:null,scorer:createStreetStyle(),roads:[],
+  };
   const instrumentState = { speed: 0, fuel: 0, brake: 0, direction: 'N', engine: 'off' };
   const driverInput = { seated: false, entering: false, exiting: false, speed: 0, throttle: 0, brake: 0, steer: 0, delta: 0 };
   let cameraFallbackToastShown = false;
@@ -799,16 +820,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
   }
 
-  listen(document, 'visibilitychange', () => { if (document.hidden) catalogPlayer.stop(); });
+  listen(document, 'visibilitychange', () => {
+    if (!document.hidden) return;
+    worldRadio.setMix({paused:true});
+    catalogPlayer.stop();
+  });
 
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
     catalogSource = null;
     catalogSave = null;
     catalogControls?.setSource(null);
     musicStreetRoute = null;
+    motorsPanel?.close?.();hydraulicAge=null;
+    streetMode.fx?.reset(); streetMode.fx=null;streetMode.roads=[];
+    streetMode.scorer.reset();
+    streetMode.signal=streetMode.appliedSignal=0;streetMode.hazard=false;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
     radioDialog?.close?.();
@@ -1945,7 +1975,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const size = new THREE.Vector3();
     const leaves = [];
     Object.entries(vanMesh.userData.doors).forEach(([id, door]) => {
-      if (!door?.group) return;
+      if (!door?.group || door.axis==='x') return;
       door.group.getWorldPosition(point);
       box.setFromObject(door.group).getSize(size);
       leaves.push({
@@ -2164,6 +2194,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         quality: engine.profile,
       });
       sceneInfo.motorsYard = addMotorsYard(sceneInfo);
+      const motors=buildMotorsYard();
+      // Preserve the Ninth Street service counter and the distinct off-road
+      // 10th Street dyno bay. Each interaction keeps its authored access.
+      motors.root.name='tgg-motors-yard-dyno-workshop';
+      sceneInfo.root.add(motors.root);
+      sceneInfo.colliders.push(...motors.colliders);
+      sceneInfo.grounds.push(...motors.grounds);
+
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
       // Auto may pick Mobile Low even if no explicit display choice was made.
@@ -2419,6 +2457,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    worldRadio.setMix({zone:'outside'});
+    catalogPlayer.stop();
+    motorsPanel?.close?.();hydraulicAge=null;
+    streetMode.fx?.reset(); streetMode.fx=null;streetMode.roads=[];
+    streetMode.scorer.reset();
+    streetMode.signal=streetMode.appliedSignal=0;streetMode.hazard=false;
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
@@ -5499,7 +5543,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const van = mode === 'vehicle' || !vanMesh ? null : vanState;
     const objective = objectivePoint();
     const districtPoints = currentSceneId === 'scene-district'
-      ? mapPoints({ save, player, van, objective, opportunities }) : [];
+      ? [...mapPoints({ save, player, van, objective, opportunities }),MOTORS_YARD] : [];
     const navInfo = currentSceneId === 'scene-neighborhood' && !vanMesh && awaitingStarterGarageDeparture(save)
       ? { ...sceneInfo, homeAnchors:sceneInfo.homeAnchors.filter(a=>a.id!=='drive') } : sceneInfo;
     return buildSceneNavigation({ sceneId: currentSceneId, sceneInfo:navInfo, save, player, van,
@@ -6173,6 +6217,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     }
     if (app === 'radio' || app === 'stream' || app === 'cypher') {
+      worldRadio.setMix({paused:true});
       const cityId = spot?.id || save?.world?.act2Radio?.station ||
         (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
       const releases = readMusic(save).tracks.filter(track => track.status === 'released')
@@ -6263,10 +6308,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function showWorldRadio(){
     if(radioDialog||hud.dialogueOpen||hud.paused||cultureOpen()||photoMode||cinematicPlayer?.active||
-        furnitureBuild||wardrobePanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
+        furnitureBuild||wardrobePanel||motorsPanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
     hud.togglePhone(false);
     clearCultureInput();
-    radioDialog=openWorldRadio({radio:worldRadio,container:hud.overlayRoot||container,onClose:()=>{
+    catalogPlayer.stop();
+    radioDialog=openWorldRadio({radio:worldRadio,catalogPlayer,catalogTracks:catalogTracksFor('station'),
+      container:hud.overlayRoot||container,onClose:()=>{
       radioDialog=null;clearCultureInput();if(!destroyed)engine.renderer.domElement.focus?.();
     }});
     return Boolean(radioDialog);
@@ -6280,16 +6327,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(radioTick<.2)return;
     radioTick=0;
     const source=nearestRadioSpeaker('range');
-    const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
-    // An explicit private-catalog Play owns this audio moment without
-    // changing the independently saved generated-radio station.
-    const catalogState=catalogPlayer.state.state;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||
-      catalogState==='playing'||catalogState==='loading';
-    const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
+    const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
+    // The same station can be heard beside the open trunk after exiting. An
+    // authored room/court source wins over a car that may be outside a wall.
+    const trunk=vanMesh?.userData.doorController?.states?.get('trunk');
+    const nearOpenTrunk=!source&&trunk?.open>.035&&Math.abs(vanState.speed)<.4&&distance(player,vanState)<5;
+    const zone=mode==='vehicle'||nearOpenTrunk?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
+    const playing=worldRadio.snapshot().audible;
+    for(const speaker of radioSpeakers)speaker.setPlaying(playing&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
     if(mode!=='foot'||currentMissionId||furnitureSeat||radioDialog||kitchenActive()||awaitingStarterGarageDeparture(save))return false;
@@ -6323,7 +6370,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function requestWardrobe() {
     if (wardrobePanel) return wardrobePanel;
     if (mode !== 'foot' || !footState.grounded || furnitureSeat || hud.dialogueOpen || currentMissionId || cinematicPlayer?.active ||
-        furnitureBuild || streetballPanel || radioDialog || sequencerOpen || studioConsoleOpen || recordingOpen ||
+        motorsPanel || furnitureBuild || streetballPanel || radioDialog || sequencerOpen || studioConsoleOpen || recordingOpen ||
         stadiumDirector || cultureOpen() || photoMode || hud.state.completeOpen || hud.paused) {
       hud.showToast('Open Wardrobe on foot, outside an active activity.', 3);
       return null;
@@ -6494,7 +6541,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function tapInteract() {
-    if (wardrobePanel) return false;
+    if (motorsPanel || wardrobePanel || radioDialog) return false;
     interactPressed = true;
     // A tap is a deliberate action on this beat, so act now instead of hoping
     // the next frame still sees the press.
@@ -6972,6 +7019,84 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- input ---
 
+  const vehicleStreetKeys=Object.freeze({j:'mode','[':'left',']':'right','\\':'hazard',u:'hood',i:'trunk',r:'radio',k:'hydraulics'});
+  function streetActionsAvailable(){
+    return Boolean(vanMesh&&!hud.phoneOpen&&!hud.paused&&!hud.dialogueOpen&&!currentMissionId&&
+      !awaitingStarterGarageDeparture(save)&&!readRide(save).active&&!motorsPanel&&!radioDialog&&!wardrobePanel&&!furnitureBuild&&!streetballPanel&&
+      !cinematicPlayer?.active&&!photoMode&&!cultureOpen()&&!studioConsoleOpen&&!sequencerOpen&&!recordingOpen&&!stadiumDirector);
+  }
+  function canUseStreetPower(){
+    return streetActionsAvailable()&&mode==='vehicle'&&playerSeatId==='driver'&&!seatEntry&&!seatExit&&
+      ['scene-neighborhood','scene-corridor','scene-district','scene-apartments'].includes(currentSceneId);
+  }
+  function streetControlAction(action){
+    if(!streetActionsAvailable())return false;
+    const driving=mode==='vehicle'&&playerSeatId==='driver'&&!seatEntry&&!seatExit;
+    const nearby=mode==='foot'&&distance(player,vanState)<5;
+    if(!driving&&!nearby)return false;
+    if(action==='mode'&&canUseStreetPower()){
+      streetMode.on=!streetMode.on;
+      if(!streetMode.on)streetMode.scorer.reset();
+      hud.showToast(streetMode.on?'Street Mode · Shift to boost, Space + turn to drift':'Street Mode off · stock handling',2.8);
+      return true;
+    }
+    if(action==='hydraulics'&&activeVehicleType==='vm-lowrider-velvet'&&Math.abs(vanState.speed)<.4&&hydraulicAge===null){
+      hydraulicAge=0;audio.latch?.();
+      const spot=ACT2_CYPHER_SPOTS.find(point=>point.sceneId===currentSceneId&&distance(vanState,point)<=9);
+      if(spot){
+        const next=callbacks.onMotorsAppeal?.({day:cityDay,spot:spot.id});
+        if(next){save=next;hud.setSave(save);hud.showToast('Velvet Low · Cypher crowd appeal +4 rep',3);}
+      }
+      return true;
+    }
+    if(action==='radio'){
+      const state=worldRadio.toggle(!worldRadio.snapshot().listening);
+      hud.showToast(state.listening?'Car radio · '+state.station.label:(state.error||'Car radio off'),2);
+      return true;
+    }
+    if(driving&&['left','right','hazard'].includes(action)){
+      if(action==='hazard'){
+        streetMode.hazard=!streetMode.hazard;streetMode.signal=streetMode.appliedSignal=0;
+      }else{
+        streetMode.hazard=false;
+        const side=action==='left'?-1:1;
+        const current=vanMesh.userData.lighting?.indicatorState?.side||streetMode.signal;
+        if(current===side){
+          streetMode.signal=streetMode.appliedSignal=0;
+          if(vanMesh.userData.lighting?.indicator)vanMesh.userData.lighting.indicator.side=0;
+        }else streetMode.signal=side;
+      }
+      return true;
+    }
+    if(['hood','trunk'].includes(action)&&Math.abs(vanState.speed)<.3&&vanMesh.userData.doors?.[action]){
+      const controller=createDoorController(vanMesh);
+      const state=controller?.states?.get(action);
+      if(!state)return false;
+      if(state.target>.5)closeVehicleDoor(vanMesh,action);
+      else openVehicleDoor(vanMesh,action);
+      audio.latch?.();
+      return true;
+    }
+    return false;
+  }
+  function streetTerrain(x,z){
+    const g=groundAt(footSurfaces,x,z,{feetY:0});
+    if(!g)return null;
+    const paved=streetMode.roads.some(r=>Math.abs(r.x-x)<=r.w/2+.17&&Math.abs(r.z-z)<=r.d/2+.17);
+    return {top:g.top,kind:paved?'asphalt':'unpaved'};
+  }
+  function nearbyStreetTraffic(){
+    const configSize=row=>{
+      const kind=row.kind;
+      return {...row,width:row.width??(row.halfWidth?2*row.halfWidth:kind==='bus'?2.65:2),
+        length:row.length??(row.halfLength?2*row.halfLength:kind==='bus'?9.8:4.35)};
+    };
+    if(sceneInfo?.localTraffic?.snapshot)return sceneInfo.localTraffic.snapshot().map(configSize);
+    if(currentSceneId==='scene-corridor'&&Array.isArray(sceneInfo?.traffic))return sceneInfo.traffic.map((row,i)=>
+      configSize({...row,id:`interstate-${i}`,heading:row.direction>0?0:Math.PI}));
+    return (traffic?.vehicleSnapshot?.(64)||[]).map(configSize);
+  }
+
   function key(event, down) {
     const code = event.key;
     // Release held controls even when an overlay consumes key events.
@@ -6988,6 +7113,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         event.preventDefault();
         closeCulture();
       }
+      return;
+    }
+    if(motorsPanel){
+      if(down&&['Escape','Esc'].includes(code)){event.preventDefault();motorsPanel.close();}
       return;
     }
     if (furnitureBuild || streetballPanel || wardrobePanel || (down && isTyping(event.target))) return;
@@ -7024,6 +7153,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         event.preventDefault();
       }
       return;
+    }
+    const streetAction=vehicleStreetKeys[code.toLowerCase()];
+    if(down&&!event.repeat&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&streetAction&&streetControlAction(streetAction)){
+      event.preventDefault();return;
     }
     if (down && (code === 'Escape' || code === 'Esc')) {
       if (hud.dialogueOpen || sequencerOpen || hud.state.completeOpen) return;
@@ -7669,11 +7802,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const wrecked = condition <= 0;
     // A damaged vehicle limps; a wrecked one barely moves. An empty tank cuts
     // the engine entirely, so fuel and condition are real gameplay state.
+    const streetTune=!currentMissionId&&!awaitingStarterGarageDeparture(save)
+      ? motorsYardDrivingSpec(save,activeVehicleType,config.tuning) : config.tuning;
     const wornSpec = wrecked
-      ? { ...config.tuning, maxSpeed: 6, acceleration: 3 }
+      ? { ...streetTune, maxSpeed: 6, acceleration: 3 }
       : condition < 30
-        ? { ...config.tuning, maxSpeed: 18, acceleration: 8.5 }
-        : i77VortexTouringSpec(config.tuning,activeVehicle,{sceneId:currentSceneId,position:vanState});
+        ? { ...streetTune, maxSpeed: 18, acceleration: 8.5 }
+        : i77VortexTouringSpec(streetTune,activeVehicle,{sceneId:currentSceneId,position:vanState});
     if ((dry || wrecked) && !driveWarningShown) {
       driveWarningShown = true;
       hud.showToast(
@@ -7687,12 +7822,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
+    const panelStates=vanMesh.userData.doorController?.states;
+    let panelOpen=false;
+    if (panelStates) for(const id of ['hood','trunk']){
+      const panel=panelStates.get(id);
+      if(panel&&(panel.target>.02||panel.open>.02)){
+        panelOpen=true;
+        if(Math.abs(input.y)>.12)closeVehicleDoor(vanMesh,id);
+      }
+    }
+    if(Math.abs(input.y)>.16&&hydraulicAge!==null){
+      hydraulicAge=null;
+      applyHydraulicLift(vanMesh,Infinity);
+    }
+    const allowBoost=canDrive&&!panelOpen&&condition>=30&&canUseStreetPower();
+    const boostHeld=allowBoost&&Boolean(keys.has('shift')||hud.touchState.boost);
+    if(boostHeld&&!streetMode.on){streetMode.on=true;hud.showToast('Street Mode on',1.8);}
+    const askedThrottle=hud.touchState.boost&&allowBoost?Math.max(input.y,.88):input.y;
     const driveInput = {
-      throttle: canDrive ? input.y : 0,
+      throttle: canDrive&&!panelOpen ? askedThrottle : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
-      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+      brake: seatExit || handbrake || panelOpen ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
+    const streetEnabled=allowBoost&&streetMode.on;
+    streetMode.control=streetControlStep(streetMode.control,{
+      enabled:streetEnabled,canDrive,boost:boostHeld,brake:handbrake||driveInput.brake>.25,
+      steer:driveInput.steer,throttle:driveInput.throttle,speed:vanState.speed,delta,
+    });
+    const streetProposal=streetDriveProposal(driveInput,wornSpec,streetMode.control);
+    if(streetEnabled&&streetMode.control.drift&&config.motors?.wetGrip&&weather?.wetness)
+      streetProposal.spec={...streetProposal.spec,grip:streetProposal.spec.grip*(1-(1-config.motors.wetGrip)*weather.wetness)};
+
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
@@ -7704,12 +7865,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     // Keep each collision sample inside half the car's width even when the
     // renderer supplies a long frame at highway speed.
-    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const travel = (Math.abs(vanState.speed) + streetProposal.spec.acceleration * delta) * delta;
     const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
     let resolved = vanState;
     let impact = 0;
     for (let i = 0; i < substeps; i += 1) {
-      const next = stepVehicle(resolved, driveInput, delta / substeps, wornSpec);
+      const next = stepVehicle(resolved, streetProposal.input, delta / substeps, streetProposal.spec);
       resolved = resolveVehicleFootprint(next, solids, footprint);
       impact = Math.max(impact, resolved.impact);
     }
@@ -7734,6 +7895,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : trafficBoxes,footprint});
     vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
+    if(streetMode.on){
+      const wheels=streetMode.control;
+      if(streetEnabled&&!streetMode.fx){
+        streetMode.roads=mapRoadRects(sceneInfo.map?.roads||[]);
+        streetMode.fx=createStreetJuiceEffects(engine.scene);
+      }
+      const terrain=streetMode.fx?streetTerrain(vanState.x,vanState.z):null;
+      streetMode.fx?.update({delta,state:vanState,config,
+        groundY:terrain?.top||0,sampleSurface:streetTerrain,surface:terrain?.kind||'unpaved',
+        throttle:driveInput.throttle,drift:wheels.drift,boost:wheels.boost,burnout:wheels.burnout,
+        active:streetEnabled,enabled:true,mobileLow:engine.settings.mobile===true||engine.settings.detail==='low',
+        reducedMotion:reduceItemMotion(),
+      });
+      const receipts=streetMode.scorer.update({delta,enabled:streetEnabled,state:vanState,
+        width:config.dimensions.width,length:config.dimensions.length,
+        traffic:streetEnabled?nearbyStreetTraffic():[],drift:wheels.drift,driftCeiling:config.motors?.driftCeiling,collided:impact>.1,
+      });
+      if(receipts.length){
+        const reward=callbacks.onStreetStyle?.(receipts,{scene:currentSceneId,day:cityDay});
+        if(reward?.save){
+          save=reward.save;hud.setSave(save);
+          hud.showToast(reward.lines.join('  ·  '),2.7);
+        }
+      }
+    }
     if (canDrive && currentSceneId === 'scene-corridor' && vanState.speed >= I77_TREND_MPS &&
         !save?.world?.socialReactions?.highwayPosted && elapsed - lastSpeedTrendAttempt >= 5) {
       lastSpeedTrendAttempt = elapsed;
@@ -7836,14 +8022,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       dt: delta,
       brake: brakeAmount,
       speed: vanState.speed,
+      steer:vanState.steer,signal:streetMode.signal,hazard:streetMode.hazard,
       engineOn: !(dry || wrecked),
       shadows: engine.settings.shadows,
       dynamicLights: engine.settings.dynamicLights,
       detail: engine.settings.detail,
     });
+    streetMode.signal=0;
+    streetMode.appliedSignal=vanMesh.userData.lighting?.indicatorState?.side||0;
     audio.engineSpeed(vanState.speed, true);
     // The sound has no made-up boost event on unmodified stock cars.
-    foley.turbo({delta,boosting:vanState.street?.boosting===true,
+    foley.turbo({delta,boosting:streetMode.control.boost===true,
       throttle:driveInput.throttle,speed:vanState.speed,active:canDrive});
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
@@ -8679,7 +8868,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
       if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
-        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
+        speed:vanState.speed,fuel:instrumentState.fuel,street:streetMode.on&&canUseStreetPower()?{
+          charge:streetMode.control.charge,boosting:streetMode.control.boost,
+        }:null,
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
@@ -9338,6 +9529,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function motorsYardObjectives(){
+    if(currentSceneId!==MOTORS_YARD.sceneId||currentMissionId||!vanMesh||!streetActionsAvailable())return false;
+    const focus=mode==='vehicle'?vanState:player;
+    if(distance(focus,MOTORS_YARD.console)>MOTORS_YARD.console.radius)return false;
+    if(!isAtMotorsDyno(vanState)||Math.abs(vanState.speed)>.35){
+      if(mode==='foot')setPrompt('TGG Motors Yard · park your car on the yellow dyno lines');
+      return mode==='foot';
+    }
+    setPrompt('Press E · TGG Motors Yard: tune, dyno & repair');
+    if(!interactPressed)return true;
+    interactPressed=false;keys.clear();hud.consumeTouchAction?.();
+    motorsPanel=openMotorsYard({
+      root:hud.overlayRoot||container,save,vehicleId:activeVehicleType,
+      onAction:request=>{
+        if(currentSceneId!==MOTORS_YARD.sceneId||!isAtMotorsDyno(vanState)||Math.abs(vanState.speed)>.35||
+          request?.vehicleId!==activeVehicleType)return {ok:false,line:'Keep your own vehicle parked on the dyno.'};
+        const result=callbacks.onMotorsYardAction?.(request);
+        if(result?.ok&&result.save){save=result.save;hud.setSave(save);syncPhone();}
+        return result;
+      },
+      onClose:()=>{motorsPanel=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();},
+    });
+    return true;
+  }
+
   function cultureObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel || cultureOpen()) return false;
     const spot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === currentSceneId && distance(player, spot) <= spot.radius);
@@ -9347,7 +9563,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  function motorsYardObjectives() {
+  function motorsYardWalkupObjectives() {
     const bay = currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
     if(!bay || mode!=='foot' || currentMissionId || furnitureSeat ||
         distance(player,bay)>bay.radius || cultureOpen()) return false;
@@ -10039,7 +10255,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
-    const blocked = cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = cultureOpen() || radioDialog || motorsPanel || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
@@ -10198,6 +10414,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Door closing continues after the body is back on foot, so an exit does
     // not leave a door frozen half-open when the vehicle update stops.
     updateVehicleDoors(vanMesh, delta);
+    if(hydraulicAge!==null){
+      hydraulicAge+=delta;
+      applyHydraulicLift(vanMesh,reduceItemMotion()?Infinity:hydraulicAge);
+      if(hydraulicAge>=1.3)hydraulicAge=null;
+    }
+    updateVehicleShowcase(vanMesh,{dt:delta,bass:worldRadio.bassLevel?.()||0,enabled:!reduceItemMotion()});
+    if(mode==='foot'&&streetMode.fx)streetMode.fx.update({delta,enabled:true,active:false,
+      mobileLow:engine.settings.mobile===true||engine.settings.detail==='low'});
+    if(!streetMode.on&&streetMode.fx){streetMode.fx.reset();streetMode.fx=null;}
+    const showStreet=!blocked&&streetActionsAvailable();
+    const streetDriving=showStreet&&mode==='vehicle'&&playerSeatId==='driver'&&!seatEntry&&!seatExit;
+    const panels=vanMesh?.userData?.doorController?.states;
+    hud.renderStreetControls?.({near:showStreet&&mode==='foot'&&distance(player,vanState)<5,driving:streetDriving,
+      eligible:streetDriving&&canUseStreetPower(),parked:Math.abs(vanState.speed)<.3&&!!vanMesh?.userData?.doors?.hood,
+      lowrider:showStreet&&activeVehicleType==='vm-lowrider-velvet'&&Math.abs(vanState.speed)<.4,
+      street:streetMode.on,hood:(panels?.get('hood')?.target||0)>.5,
+      trunk:(panels?.get('trunk')?.target||0)>.5,signal:streetMode.appliedSignal,hazard:streetMode.hazard,radio:worldRadio.snapshot().listening});
     updateTransportRide(delta);
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
@@ -10227,7 +10460,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nearbySoundInteraction();
+    const atAttraction = motorsYardObjectives() || motorsYardWalkupObjectives() || cultureObjectives() || streetballObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -10615,8 +10848,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
-    radioDialog?.close?.();worldRadio.destroy();foley.reset();
+    radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
+    motorsPanel?.close?.();
+    streetMode.fx?.reset();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
     stopMogulAudio();
@@ -10805,6 +11040,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     openDecorateHome() {
       return requestRoomBuild();
+    },
+    streetControlAction,
+    streetBundleState(){
+      const lamps=vanMesh?.userData?.lighting;
+      return {optIn:streetMode.on,control:{...streetMode.control},panels:vehicleDoorState(vanMesh),
+        indicator:{...lamps?.indicatorState},radio:worldRadio.snapshot().listening,
+        bass:vanMesh?.userData?.showcase?.bass||0,lift:hydraulicAge,marks:streetMode.fx?.snapshot()||null,
+        model:activeVehicleType,instruments:vanMesh?.userData?.instruments||null};
     },
     worldRadio:()=>worldRadio.snapshot(),
     get sceneName() {
