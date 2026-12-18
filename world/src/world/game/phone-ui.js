@@ -2035,6 +2035,14 @@ function renderGarage({ data, act, nav }) {
     h('p', { class: 'w-phone-sub', text: 'Three checkpoints. Compare stock and tuned loaners. No career stakes.' }),
     h('button', { type: 'button', class: 'w-btn', text: 'Open Exit 78 time trial', onclick: () => act('exit78Trial', {}) }),
   ));
+  wrap.append(h('div',{class:'w-phone-card'},
+    h('strong',{text:'TGG Motors · Uptown Exotic Showroom'}),
+    h('p',{class:'w-phone-sub',text:'Sonata GT · custom wraps, underbody neon and wheel camber.'}),
+    h('button',{type:'button',class:'w-btn',text:'Open Uptown Exotic Showroom',onclick:()=>act('openExoticShowroom',{})}),
+    h('p',{class:'w-phone-sub',text:'Closed courses only. Practice for free or stake in-game cash or an eligible spare car.'}),
+    h('button',{type:'button',class:'w-btn',text:'I-77 North · Rival races',onclick:()=>act('exoticRivalTrial',{courseId:'north'})}),
+    h('button',{type:'button',class:'w-btn',text:'Harbor Row · Rival races',onclick:()=>act('exoticRivalTrial',{courseId:'harbor'})}),
+  ));
   data.garage.forEach((vehicle) => {
     wrap.appendChild(
       h(
@@ -2110,7 +2118,7 @@ function renderGarage({ data, act, nav }) {
   );
 
   // ---------------------------------------------------------- dealership ---
-  const stock = (data.garageStock || []).filter((entry) => !entry.owned);
+  const stock = (data.garageStock || []).filter((entry) => !entry.owned && entry.id!=='sonata-gt');
   if (stock.length) {
     wrap.appendChild(
       sectionHead(

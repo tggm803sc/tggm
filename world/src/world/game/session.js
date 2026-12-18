@@ -1,3 +1,5 @@
+import { EXOTIC_SHOWROOM, SONATA_GT } from '../exotic-dealership.js';
+import { applyExoticCarStyle } from './exotic-car-style.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -2351,6 +2353,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
     applyVehicleRim(vanMesh,vehicle?.rim);
+    if (config.id===SONATA_GT) applyExoticCarStyle(vanMesh, vehicle?.exoticStyle);
   }
 
   /**
@@ -9729,6 +9732,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function exoticShowroomObjectives() {
+    if(currentSceneId!==EXOTIC_SHOWROOM.scene||mode!=='foot'||currentMissionId||furnitureSeat||
+       cultureOpen()||distance(player,EXOTIC_SHOWROOM)>EXOTIC_SHOWROOM.radius) return false;
+    setPrompt('Press E to enter Uptown Exotic Showroom');
+    if (interactPressed) {
+      interactPressed=false;
+      clearCultureInput();
+      callbacks.onPhone?.('openExoticShowroom',{walkup:true});
+    }
+    return true;
+  }
+
   function motorsYardObjectives() {
     const bay = currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
     if(!bay || mode!=='foot' || currentMissionId || furnitureSeat ||
@@ -10847,7 +10862,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
-    const atAttraction = crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
+    const atAttraction = crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() ||
+      streetballObjectives() || nextAlbumsWorldObjective() || exoticShowroomObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -11544,6 +11560,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         variant: playerFigure?.variant ?? null,
         error: playerIdentityError,
       };
+    },
+    applyCurrentExoticStyle() {
+      if (activeVehicleType!==SONATA_GT || !vanMesh) return false;
+      applyVehiclePaint();
+      return true;
     },
     setVehicleRim(vehicleId,rim) {
       return vehicleId === activeVehicleType && Boolean(vanMesh) && applyVehicleRim(vanMesh,rim);

@@ -20,16 +20,21 @@ const bindings = {
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', h: 'flash', n: 'boost',
 };
 
-export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRivalSettle, getRivalBackup, graphics = {} } = {}) {
+export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRivalSettle, getRivalBackup, graphics = {}, course = EXIT78_TRIAL, exotic = false } = {}) {
   if (document.querySelector('.w-exit78')) return;
+  const pavedStart = course.minZ == null ? 90 : course.minZ - 5;
+  const pavedEnd = course.maxZ == null ? 212 : course.maxZ + 5;
+  const roadMid = (pavedStart + pavedEnd) / 2;
+  const length = pavedEnd - pavedStart;
+  const direction = course.heading === 0 ? 1 : -1;
   const dialog = document.createElement('dialog');
   dialog.className = 'w-exit78';
   dialog.setAttribute('aria-labelledby', 'w-exit78-name');
   dialog.innerHTML = `
-    <header><div><small>TGG MOTOR CLUB · CLOSED COURSE</small><h2 id="w-exit78-name">I-77 / Exit 78</h2></div>
+    <header><div><small>TGG MOTOR CLUB · CLOSED COURSE</small><h2 id="w-exit78-name"></h2></div>
       <button type="button" data-exit autofocus>Back to Garage</button></header>
     <details data-midnight class="w-exit78-midnight" hidden>
-      <summary>Midnight Rivals · Pink Slip &amp; Beat Slip</summary>
+      <summary data-rival-summary>Midnight Rivals · Pink Slip &amp; Beat Slip</summary>
       <p>Fictional stakes only. Rival bosses run next to you on the closed course. Your current ride, borrowed cars and music files are never at stake.</p>
       <div class="w-exit78-options">
         <label>Rival boss <select data-rival></select></label>
@@ -57,6 +62,11 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
       <button type="button" data-input="boost">Nitrous</button></div>
     <small>Keyboard: arrows or WASD, H to flash, N for nitrous. The practice trial uses a loaner and never changes your career.</small>`;
   const $ = (selector) => dialog.querySelector(selector);
+  $('#w-exit78-name').textContent = course.title || 'I-77 / Exit 78';
+  if (exotic) {
+    $('[data-rival-summary]').textContent = 'Rival teams · In-game cash and Pink Slips';
+    $('[data-stake-kind]').replaceChildren(new Option('Cash · in-game only', 'cash'), new Option('Pink Slip · eligible spare car', 'car'));
+  }
   const stage = $('[data-stage]');
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x121a35);
@@ -71,15 +81,15 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
   const sun = new THREE.DirectionalLight(0xffdaa6, 2.2);
   sun.position.set(13, 21, 10);
   scene.add(sun);
-  const roadX = EXIT78_TRIAL.laneX;
+  const roadX = course.laneX;
   const box = (w, h, d, x, y, z, color, emissive = 0) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, emissive }));
     mesh.position.set(x, y, z);
     scene.add(mesh);
     return mesh;
   };
-  box(140, 0.3, 180, roadX, -0.38, 150, 0x243047);
-  const asphalt = box(15, 0.16, 130, roadX, -0.09, 151, 0x242833);
+  box(140, 0.3, 180, roadX, -0.38, exotic ? roadMid : 150, 0x243047);
+  const asphalt = box(15, 0.16, exotic ? length : 130, roadX, -0.09, roadMid, 0x242833);
   const renderSettings = { id:graphics.profile, detail:graphics.profile === 'pc-ultra' || graphics.profile === 'tv' ? 'ultra' : 'high',
     mobile:!high, post:true, bloom:0.18 };
   let nextgenComposer = null;
@@ -135,17 +145,27 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     });
   }
   for (const side of [-1, 1]) {
-    box(0.22, 0.68, 122, roadX + side * 7.7, 0.31, 151, 0x5a6d8a);
-    box(0.11, 0.02, 122, roadX + side * 6.45, 0.01, 151, 0xeae0c3);
-    for (let i = 100; i <= 200; i += 20) {
+    box(0.22, 0.68, length, roadX + side * 7.7, 0.31, roadMid, 0x5a6d8a);
+    box(0.11, 0.02, length, roadX + side * 6.45, 0.01, roadMid, 0xeae0c3);
+    for (let i = pavedStart + 10; i <= pavedEnd - 8; i += 20) {
       box(0.2, 5.8, 0.2, roadX + side * 8.2, 2.9, i, 0x506885);
       box(1.2, 0.13, 0.38, roadX + side * 7.8, 5.8, i, 0xf7b449, 0xd48b22);
     }
   }
-  for (let i = 100; i < 209; i += 7) box(0.12, 0.018, 2.9, roadX, 0.012, i, 0xa49d8b);
-  const gates = EXIT78_TRIAL.gates.map((z) => {
-    const rails = [-1, 1].map((s) => box(0.22, 3.3, 0.28, roadX + s * EXIT78_TRIAL.halfWidth, 1.65, z, 0x469df5, 0x2266bd));
-    rails.push(box(EXIT78_TRIAL.halfWidth * 2, 0.25, 0.36, roadX, 3.3, z, 0x469df5, 0x2266bd));
+  for (let i = pavedStart + 10; i < pavedEnd - 3; i += 7) box(0.12, 0.018, 2.9, roadX, 0.012, i, 0xa49d8b);
+  if (exotic) {
+    const harbor = course.id === 'exotic-harbor-row-closed';
+    for (let i = pavedStart + 12; i < pavedEnd; i += 24) {
+      for (const side of [-1,1]) {
+        // A few batched-looking static silhouettes, no dynamic lamps on phones.
+        if (harbor) box(4.5,2.6,12,roadX+side*12.5,1.3,i,side>0?0x8b485a:0x285c67);
+        else box(7,12,2.5,roadX+side*16,6,i,0x283345);
+      }
+    }
+  }
+  const gates = course.gates.map((z) => {
+    const rails = [-1, 1].map((s) => box(0.22, 3.3, 0.28, roadX + s * course.halfWidth, 1.65, z, 0x469df5, 0x2266bd));
+    rails.push(box(course.halfWidth * 2, 0.25, 0.36, roadX, 3.3, z, 0x469df5, 0x2266bd));
     return rails;
   });
   const loaner = buildVehicle('performance-sedan', { paint: '#467af5' });
@@ -188,20 +208,22 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
   const option = (label, id) => new Option(label, id);
   const updateStatus = (line) => { wagerStatus.hidden = !line; wagerStatus.textContent = line; };
   const hideConfirmation = () => { confirmation.hidden = true; acknowledge.checked = false; confirmWager.disabled = true; };
+  const stakesFor = (offer, kind) => offer?.[kind === 'car' ? 'carStakes' : kind === 'cash' ? 'cashStakes' : 'stemStakes'] || [];
+  const prizeFor = (offer, kind) => kind === 'car' ? offer?.carName : kind === 'cash' ? '$'+offer?.cashPrize+' game cash' : offer?.stemName;
   const currentOffer = () => offers.find(({ id }) => id === selection.value);
   const fillStakes = () => {
     hideConfirmation();
     const offer = currentOffer();
-    const stakes = offer?.[wagerKind.value === 'car' ? 'carStakes' : 'stemStakes'] || [];
+    const stakes = stakesFor(offer,wagerKind.value);
     stakeInput.replaceChildren(...stakes.map((stake) => option(stake.name, stake.id)));
     stakeInput.disabled = !stakes.length;
     review.disabled = !stakes.length;
-    const prize = wagerKind.value === 'car' ? offer?.carName : offer?.stemName;
+    const prize = prizeFor(offer,wagerKind.value);
     offerLine.textContent = stakes.length
       ? `Prize: ${prize}. Beat ${offer.name}’s ${offer.seconds.toFixed(1)} s.`
       : wagerKind.value === 'car'
         ? 'Keep a painted or tuned spare in the garage, and choose a rival whose prize model you do not own.'
-        : 'No eligible stem rights for this rival.';
+        : wagerKind.value === 'cash' ? 'No cash stakes available with your current game balance.' : 'No eligible stem rights for this rival.';
   };
   const refreshOffers = () => {
     const oldRival = selection.value;
@@ -235,7 +257,7 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     }
     attempt = startTrial({
       tuned: wagerId ? ticket.tuned : setup.value === 'sport', nitrous: opt.checked,
-      rolling: !!ticket, vehicleId: wagerId,
+      rolling: !!ticket, vehicleId: wagerId, course,
     });
     flashAt = -Infinity;
     kit.visible = attempt.tuned && playerCar === loaner;
@@ -346,12 +368,12 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     if (ticket || attempt.race.phase === 'running') return;
     const offer = currentOffer();
     const kind = wagerKind.value;
-    const stake = offer?.[kind === 'car' ? 'carStakes' : 'stemStakes'].find((entry) => entry.id === stakeInput.value);
+    const stake = stakesFor(offer,kind).find((entry) => entry.id === stakeInput.value);
     if (!stake) return;
     confirmation.hidden = false;
     acknowledge.checked = false;
     confirmWager.disabled = true;
-    $('[data-confirm-text]').textContent = `Stake: ${stake.name}. Prize: ${kind === 'car' ? offer.carName : offer.stemName}. Once you flash at rolling pace, a slower finish, timeout, going off course, or confirmed forfeit loses this fictional stake. A verified backup is required first.`;
+    $('[data-confirm-text]').textContent = `Stake: ${stake.name}. Prize: ${prizeFor(offer,kind)}. Once you flash at rolling pace, a slower finish, timeout, going off course, or confirmed forfeit loses this fictional stake. A verified backup is required first.`;
     acknowledge.focus();
   });
   listen($('[data-cancel-confirm]'), 'click', () => { hideConfirmation(); review.focus(); });
@@ -400,9 +422,9 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     playerCar.rotation.y = car.heading;
     if (ticket && rivalCar) {
       const progress = Math.min(1.025, race.seconds / rival.seconds) ** 1.16;
-      const start = EXIT78_TRIAL.start.z, finish = EXIT78_TRIAL.gates.at(-1);
+      const start = course.start.z, finish = course.gates.at(-1);
       rivalCar.position.set(roadX + 3.6, 0, start - (start - finish) * progress);
-      rivalCar.rotation.y = Math.PI;
+      rivalCar.rotation.y = course.heading ?? Math.PI;
     }
     if (ticket && !wagerDone && race.rollingStarted && ['finished', 'timed-out', 'aborted'].includes(race.phase)) settle(race);
     else if (ticket && !wagerDone && race.phase === 'aborted') {
@@ -410,20 +432,20 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
       updateStatus('You left the staging marks before a rolling flash. No stake was transferred.');
     }
     beams.intensity = now - flashAt < 240 ? 180 : 13;
-    camera.position.set(car.x, 3.9, car.z + 7.2);
-    camera.lookAt(car.x, 1.15, car.z - 8);
+    camera.position.set(car.x, 3.9, car.z - direction * 7.2);
+    camera.lookAt(car.x, 1.15, car.z + direction * 8);
     for (let i = 0; i < gates.length; i++) for (const rail of gates[i])
       rail.material.emissive.setHex(i < race.gate ? 0x157950 : i === race.gate ? 0x2f7fff : 0x10274c);
     if(nextgenComposer) nextgenComposer.render();
     else renderer.render(scene, camera);
-    const receipt = exit78Receipt(race);
+    const receipt = exit78Receipt(race,course);
     const line = receipt ? `Finished · ${(receipt.milliseconds / 1000).toFixed(2)} s`
       : ({ armed: ticket ? car.speed >= ROLLING_SPEED.min ? 'Rolling pace · Flash headlights now' : 'Roll forward first · Then flash headlights' : 'Flash headlights to start',
-        running: ticket ? `Race ${rival.name} · All three checkpoints` : 'Run all three checkpoints',
+        running: ticket ? `Race ${rival.name} · All checkpoints` : 'Run all checkpoints',
         aborted: ticket ? 'Round ended · Off course' : 'Off course · Reset to retry',
         'timed-out': ticket ? 'Round ended · Time expired' : 'Time expired · Reset to retry' })[race.phase];
     if (phase.textContent !== line) phase.textContent = line;
-    stats.textContent = `${race.gate}/3 gates · ${speedKmh(car)} km/h · ${race.seconds.toFixed(1)} s · NOS ${attempt.nitrous ? race.remaining.toFixed(1)+' s' : 'off'}`;
+    stats.textContent = `${race.gate}/${course.gates.length} gates · ${speedKmh(car)} km/h · ${race.seconds.toFixed(1)} s · NOS ${attempt.nitrous ? race.remaining.toFixed(1)+' s' : 'off'}`;
     setup.disabled = opt.disabled = !!ticket || race.phase === 'running';
     retry.disabled = !!ticket && race.phase === 'running';
     if (ticket) retry.textContent = wagerDone ? 'Return to Practice Trial' : 'Cancel staged wager';

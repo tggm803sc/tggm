@@ -1,3 +1,4 @@
+import { EXOTIC_SHOWROOM } from '../exotic-dealership.js';
 /**
  * Midtown Meridian — the first open city district.
  *
@@ -90,6 +91,8 @@ export const DISTRICT_BUILDINGS = [
   { id: 'the-vault', name: 'The Vault', x: -40, z: 23, w: 34, d: 46, height: 23, style: 'bank', storefront: true, landmarkId: 'the-vault' },
   { id: 'vega-casting', name: 'Vega Casting', x: 40, z: 23, w: 34, d: 46, height: 18, style: 'deco', storefront: true, landmarkId: 'vega-casting' },
   { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true, landmarkId: 'meridian-diner' },
+  { id:EXOTIC_SHOWROOM.id, name:EXOTIC_SHOWROOM.name, x:70, z:7, w:18, d:14, height:9,
+    style:'glass', storefront:true, landmarkId:EXOTIC_SHOWROOM.id, districtId:'midtown' },
   { id: 'east-tower', name: 'East End Tower', x: 124, z: 23, w: 36, d: 46, height: 31, style: 'glass', storefront: true, landmarkId: 'east-tower', sceneId: 'scene-east-tower' },
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true, landmarkId: 'voss-office' },
   { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true, landmarkId: 'harborline', sceneId: 'scene-harborline' },
@@ -227,6 +230,9 @@ export const RETAIL_UNITS = {
  * candidate for a future mission or business.
  */
 export const DISTRICT_LANDMARKS = [
+  {id:EXOTIC_SHOWROOM.id,name:EXOTIC_SHOWROOM.name,kind:'showroom',
+    opportunity:'Sonata GT · exclusive wraps, neon and camber',x:70,z:7,
+    entrance:{x:EXOTIC_SHOWROOM.x,z:EXOTIC_SHOWROOM.z},marker:'#bd91ff'},
   {
     id: 'neon-room',
     name: 'The Neon Room',
