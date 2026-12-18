@@ -5,6 +5,9 @@ import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, cust
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
 import { beginDarkDaysDrive, darkDaysDriveCue, stepDarkDaysDrive } from '../story/dark-days-drive.js';
 import { mountDarkDaysScene } from './dark-days-ui.js';
+import { createOpenRoadAdrenaline, createAdrenalineStunts, OPEN_ROAD_PULLS } from '../adrenaline-open-road.js';
+import { createArcadePursuit, applyPursuitContact } from './arcade-pursuit.js';
+import { mountOpenRoadPresentation } from './open-road-presentation.js';
 import { mountDarkDaysUndertow } from './dark-days-undertow.js';
 import { createWorldFoley } from './world-foley.js';
 import { CREW_HANGOUT_CONTACTS, CREW_HANGOUTS, crewHangoutView, readCrewHangout } from '../crew-hangouts.js';
@@ -464,6 +467,47 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let needsActiveMinutes = 0;
   let needsSeatedMinutes = 0;
   let chesterHornPending=false,chesterHornAt=-Infinity;
+  let arcadeKeyHorn=false,arcadeWasPadX=false,arcadeView=null,arcadeNotice='',arcadeNoticeUntil=-1;
+  let arcadeRecover=save?.world?.openRoadPulls?.active?.id??null,arcadeRecoverAt=-1;
+  let arcadeFreeRoam=false;
+  const arcadePursuit=createArcadePursuit();
+  function arcadeSignal({label,amount=.25}){
+    arcadeNotice=label;arcadeNoticeUntil=elapsed+2.1;
+    if(reducedMotion)return;
+    try{
+      const effect=connectedGamepad()?.vibrationActuator?.playEffect?.('dual-rumble',{
+        duration:Math.round(95+amount*85),strongMagnitude:amount,weakMagnitude:amount*.56,
+      });
+      effect?.catch?.(()=>{});
+    }catch{ /* optional hardware feature */ }
+  }
+  function arcadeWallet(action){
+    const result=callbacks.onAdrenalineWallet?.(action);
+    if(result?.ok&&result.save){save=result.save;hud.setSave(save);}
+    return result;
+  }
+  const arcadeRace=createOpenRoadAdrenaline({wallet:arcadeWallet,signal:arcadeSignal});
+  const arcadeStunts=createAdrenalineStunts(arcadeSignal);
+  function releaseArcadeWorld(){
+    arcadeRace.cancel();arcadeStunts.clear();
+    arcadeView?.dispose();arcadeView=null;arcadeFreeRoam=false;arcadeKeyHorn=false;
+    hud.setAdrenalineReadout?.(null);
+  }
+  function arcadeReadout(pull,chase){
+    const title=pull?.phase==='countdown'?'Heads-up · '+pull.count:
+      pull?.phase==='running'?pull.route.label+' · '+pull.gate+'/'+pull.route.gates.length:
+      chase.tier?'HEAT '+chase.tier+(chase.active?' · PURSUIT':'') :
+      pull?.offer?pull.route.label:'';
+    let detail='';
+    if(pull?.offer&&pull.phase==='staging')detail=pull.offer.canStake?
+      (connectedGamepad()?'X or hold RT + LT':'H to race')+' · $25 game cash':'$25 game cash to race';
+    else if(pull?.phase==='running')detail=pull.boost>0?'Nitro pad active':'Follow the flares';
+    else if(chase.active)detail=chase.inUndertow?'Undertow':'Lose the chase';
+    if(chase.active&&pull?.phase==='running')detail+=' · HEAT '+chase.tier;
+    const notice=elapsed<arcadeNoticeUntil?arcadeNotice:'';
+    hud.setAdrenalineReadout?.(title||notice?{title,detail,notice,heat:chase.tier}:null);
+  }
+
   let furnitureBuild = null;
   let storefrontReturn = null;
   let streetballPanel = null;
@@ -883,6 +927,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo.nextgenDressing?.setState({ enabled:false });
       engine.setNextgenScene?.();
       sceneInfo.chesterSocial?.dispose?.();
+      releaseArcadeWorld();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -2252,6 +2297,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     radioSpeakers=mountWorldRadioProps(sceneInfo.root,{sceneId,familyZ:sceneInfo.familyPlotOffsetZ||0,courts:sceneInfo.streetballVenues||[]});
     radioRoads=mapRoadRects(sceneInfo.map?.roads||[]);
     engine.scene.add(sceneInfo.root);
+    const laneRows=sceneInfo.map?.roads||[];
+    const knownRoads=sceneId==='scene-corridor'?
+      [...laneRows,{from:{x:-36,z:283},to:{x:-36,z:348},width:8.2}]:laneRows;
+    arcadePursuit.setScene(sceneId,knownRoads);
+    if(sceneId==='scene-family-home'||OPEN_ROAD_PULLS.some(track=>track.scene===sceneId)){
+      arcadeView=mountOpenRoadPresentation(sceneInfo.root,sceneId,{
+        reducedMotion,mobile:engine.profile==='mobile-low'||engine.settings.mobile===true,
+      });
+    }
     sceneInfo.root.userData.refreshNextgenMaterials = group => {
       if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(group);
     };
@@ -2481,6 +2535,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo.nextgenDressing?.setState({ enabled:false });
       engine.setNextgenScene?.();
       sceneInfo.chesterSocial?.dispose?.();
+      releaseArcadeWorld();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -6427,7 +6482,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    const playing=worldRadio.snapshot().audible;
+    const radioState = worldRadio.snapshot();
+    const playing = radioState.audible;
+    hud.setRoadRadio?.(zone === 'car' ? radioState : null);
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -7454,7 +7511,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(down&&code.toLowerCase()==='h'&&!event.repeat&&(sceneInfo?.localTraffic||traffic)&&mode==='vehicle'&&
        playerSeatId==='driver'&&!seatEntry&&!seatExit&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen){
       if(elapsed-chesterHornAt>=1.1){
-        chesterHornAt=elapsed;chesterHornPending=true;audio.cue?.('horn',{gain:.42});
+        chesterHornAt=elapsed;arcadeKeyHorn=true;
+        chesterHornPending=true;audio.cue?.('horn',{gain:.42});
       }
       event.preventDefault();return;
     }
@@ -7564,7 +7622,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const pad = gameplayPad(connectedGamepad());
+    const controller=connectedGamepad();
+    const pad = gameplayPad(controller);
     x += pad.x;
     y += pad.y;
     if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
@@ -7586,7 +7645,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x /= length;
       y /= length;
     }
-    return { x, y, pad, touchWalk: touchWalk && !pad.x && !pad.y };
+    return { x, y, pad, controller, touchWalk: touchWalk && !pad.x && !pad.y };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -8149,33 +8208,58 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
+    const exactVehicleBefore=vanState;
+    const arcadeAllowed=!currentMissionId&&!readRide(save).active&&!darkDaysDrive&&
+      !awaitingStarterGarageDeparture(save)&&!save.world?.sideHustles?.active;
+    arcadeFreeRoam=canDrive&&arcadeAllowed;
+    if(arcadeRecover&&elapsed>=arcadeRecoverAt){
+      arcadeRecoverAt=elapsed+3;
+      if(arcadeWallet({kind:'refund',id:arcadeRecover})?.ok)arcadeRecover=null;
+    }
+    const padX=Boolean(input.controller?.buttons?.[2]?.pressed);
+    const hornEdge=canDrive&&padX&&!arcadeWasPadX&&elapsed-chesterHornAt>=.5;
+    arcadeWasPadX=padX;
+    const raceWasActive=arcadeRace.active;
+    const result=arcadeRace.before({scene:currentSceneId,vehicle:vanState,cash:save.profile.cash,
+      blocked:!arcadeFreeRoam||!!arcadeRecover,delta,
+      accelerate:input.pad?.accelerate||0,brake:input.pad?.brake||0,horn:hornEdge||arcadeKeyHorn});
+    arcadeKeyHorn=false;
+    if(!raceWasActive&&arcadeRace.active&&save.settings?.trafficLaws!==false)arcadePursuit.addHeat(1);
+    if(hornEdge){
+      chesterHornAt=elapsed;
+      if(!result.consumedHorn){chesterHornPending=true;audio.cue?.('horn',{gain:.42});}
+    }
+    const activeSpec=result.boost?{...wornSpec,acceleration:wornSpec.acceleration*1.28,maxSpeed:wornSpec.maxSpeed*1.10}:wornSpec;
     const driveInput = {
-      throttle: canDrive ? input.y : 0,
+      throttle: canDrive && !result.hold ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
-      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+      brake: seatExit || handbrake || result.hold ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
     // the body sideways the moment it spawns.
-    const solids = [...solidColliders({ doors: true, ownVehicle: false, vehicleClearance: config.dimensions.height }), ...trafficBoxes];
+    const worldSolids=solidColliders({ doors: true, ownVehicle: false, vehicleClearance: config.dimensions.height });
+    const solids=[...worldSolids,...trafficBoxes,...arcadePursuit.obstacleBoxes()];
     const footprint = {
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
     };
     // Keep each collision sample inside half the car's width even when the
     // renderer supplies a long frame at highway speed.
-    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const travel = (Math.abs(vanState.speed) + activeSpec.acceleration * delta) * delta;
     const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
     let resolved = vanState;
     let impact = 0;
-    const brakeForce=masteryBrakeForce(save,wornSpec.brakeForce,{
+    // Apply career braking to the already tuned arcade vehicle spec. Using
+    // wornSpec here would discard the nitro acceleration and speed bonus.
+    const brakeForce=masteryBrakeForce(save,activeSpec.brakeForce,{
       driving:canDrive,free:!currentMissionId&&darkDaysDrive?.status!=='running',handbrake,
       hasJob:!!save?.world?.sideHustles?.active||!!save?.world?.tggRide?.active,
       brake:driveInput.brake,throttle:driveInput.throttle,speed:vanState.speed,
     });
-    const driveSpec=brakeForce!==wornSpec.brakeForce?{...wornSpec,brakeForce}:wornSpec;
+    const driveSpec=brakeForce!==activeSpec.brakeForce?{...activeSpec,brakeForce}:activeSpec;
     for (let i = 0; i < substeps; i += 1) {
       const next = stepVehicle(resolved, driveInput, delta / substeps, driveSpec);
       resolved = resolveVehicleFootprint(next, solids, footprint);
@@ -8203,13 +8287,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : trafficBoxes,footprint});
     vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
+    const extraTraffic=currentSceneId==='scene-corridor'&&Array.isArray(sceneInfo.traffic)?
+      sceneInfo.traffic.flatMap(car=>car.collider?[{...car.collider,tag:'i77:'+car.mesh?.uuid}]:[]):[];
+    const chaseTraffic=[...trafficBoxes,...extraTraffic];
+    arcadeRace.after({before:exactVehicleBefore,after:bounded,delta});
+    const chase=arcadePursuit.update(delta,{vehicle:vanState,driving:canDrive,
+      enabled:arcadeAllowed&&save.settings?.trafficLaws!==false,
+      legalSpeed:currentSceneId==='scene-corridor'?29:sceneInfo.connectedChester&&vanState.x>150?19:16.7,
+      solids:worldSolids,traffic:chaseTraffic});
+    if(chase.contact){
+      vanState=applyPursuitContact(vanState,chase.contact);
+      arcadeSignal({label:'Pursuit bump',amount:.53});
+    }else if(chase.event){
+      arcadeSignal({label:chase.event==='started'?'Pursuit active':chase.event==='undertow'?'Lost them in The Undertow':'Pursuit ended',amount:.43});
+    }
+    arcadeStunts.update({scene:currentSceneId,before:exactVehicleBefore,after:bounded,delta,
+      enabled:arcadeFreeRoam,impact,brake:handbrake,steer:driveInput.steer,traffic:chaseTraffic,footprint});
+    const pull=arcadeRace.view(currentSceneId);
+    arcadeView?.update(pull,arcadeStunts.view(),delta,{night:cityHour>=18.5||cityHour<6,
+      vehicle:vanState,pursuit:chase,tunnelAlreadyMounted:!!darkDaysTunnel});
+    if(!currentMissionId&&canDrive)arcadeReadout(pull,chase);
+    else hud.setAdrenalineReadout?.(null);
     if (canDrive && currentSceneId === 'scene-corridor' && vanState.speed >= I77_TREND_MPS &&
         !save?.world?.socialReactions?.highwayPosted && elapsed - lastSpeedTrendAttempt >= 5) {
       lastSpeedTrendAttempt = elapsed;
       const result = callbacks.onI77Milestone?.({sceneId:currentSceneId,speed:vanState.speed,position:vanState,day:cityDay});
       if (result?.ok) save = result.save;
     }
-    vanMesh.position.set(vanState.x, 0, vanState.z);
+    vanMesh.position.set(vanState.x, arcadeStunts.view().height, vanState.z);
     vanMesh.rotation.y = vanState.heading;
     // The grip points are children of the steering wheel, so they follow the
     // van heading and the wheel's steering rotation. Resolve them after the van
@@ -9145,11 +9250,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       const targetPoint = resolved.target;
       const desired = resolved.position;
-      applyCameraFov(resolved.fov);
+      const jump=arcadeStunts.view();
+      const actionCamera=!reducedMotion&&!resolved.hideBody&&!resolved.fallback?jump.arc:0;
+      if(jump.height){
+        desired.y+=jump.height*(resolved.hideBody?1:.48);
+        targetPoint.y+=jump.height*(resolved.hideBody?1:.73);
+      }
+      applyCameraFov(resolved.fov+actionCamera*3);
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
-      if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
+      if(showRoadInstruments) hud.updateDrivingData?.({
         speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
@@ -9158,7 +9269,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // Driving needs a responsive follow rig: a slow chase camera trails the
       // vehicle through turns and makes the road disappear off the frame.
-      const smooth = snapCamera ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
+      const smooth = snapCamera ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12-actionCamera*4));
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
       cameraPosition.lerp(desired, smooth);
       cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
@@ -9719,6 +9830,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     player = { ...player, x: target.x, z: target.z, heading: vanState.heading, speed: 0 };
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     mode = 'foot';
+    arcadeRace.cancel();arcadeStunts.clear();
     // The E press that started the exit must not immediately re-enter the van
     // when the on-foot interaction pass runs later in this same frame.
     interactPressed = false;
@@ -10396,6 +10508,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (hit.type === 'red-light' && !entered.includes(hit.intersectionId)) return;
     lastViolation = elapsed;
     violations += 1;
+    if(arcadeFreeRoam&&hit.type==='red-light')arcadePursuit.addHeat(1);
     const fine = hit.type === 'red-light' ? 50 : 25;
     const label =
       hit.type === 'red-light'
@@ -10900,7 +11013,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
-    if (mode === 'foot') updateFoot(delta,mealDelta);
+    if (mode === 'foot') {
+      arcadeWasPadX=Boolean(connectedGamepad()?.buttons?.[2]?.pressed);
+      const chase=arcadePursuit.update(delta,{driving:false});
+      arcadeView?.update(null,arcadeStunts.view(),delta,{pursuit:chase,tunnelAlreadyMounted:!!darkDaysTunnel});
+      updateFoot(delta,mealDelta);
+    }
     else updateVehicle(delta);
     if (currentSceneId !== movementScene) return;
     if(vanMesh?.userData.lighting){
@@ -11901,6 +12019,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * seconds of wall time, so a QA run has to be able to see the gate instead
      * of pressing keys into it and concluding the vehicle is broken.
      */
+    debugAdrenaline() {
+      const pull=arcadeRace.view(currentSceneId),chase=arcadePursuit.snapshot();
+      return {pull,stunts:arcadeStunts.view(),chase,notice:elapsed<arcadeNoticeUntil?arcadeNotice:null};
+    },
     debugDriveState() {
       return {
         mode,

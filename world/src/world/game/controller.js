@@ -222,7 +222,9 @@ export function installController({
         fireEscape();
       }
       if (edge(PAD.X)) fireKey('Enter', 'Enter');
-    } else if (menuOpen === false && onInteract && edge(PAD.X)) {
+    } else if (!menuOpen && onInteract && edge(PAD.X) && !doc.querySelector('.w-hud--road-corners')) {
+      // A live driver owns X horns and street challenges in the vehicle tick,
+      // not the menu adapter's old tap (which would also try to exit the seat).
       onInteract();
     }
 
