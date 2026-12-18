@@ -1,3 +1,4 @@
+import { OLD_TOWN_ROCK_HILL, mountRockHillOldTown } from './rock-hill-old-town.js';
 import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
@@ -522,6 +523,8 @@ export function buildCorridor({ settings = {} } = {}) {
   colliders.push({ minX: -69, maxX: -55, minZ: 601, maxZ: 611, tag: 'fuel-store', maxY: 4.2 });
   colliders.push({ minX: -57, maxX: -39, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
+  const oldTown = mountRockHillOldTown(root, colliders, grounds, { roadMat, low: settings.mobile || settings.detail === 'low' });
+
   // Southbound off-ramp: Exit 78 to SC-9. Paved, marked and railed, so the
   // drive home stays on the road the GPS is counting down.
   let exitRampDeck;
@@ -819,7 +822,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // both carriageways, the return apron and the Rock Hill service ramps.
   const bridgeClearings = overpassClearings();
   const gradedDeck = [
-    ...bridgeClearings,
+    ...bridgeClearings, OLD_TOWN_ROCK_HILL.grading,
     { minX: -69, maxX: 37, minZ: -12, maxZ: 964 },
     { minX: 28, maxX: 86, minZ: 217, maxZ: 465 },
   ];
@@ -834,7 +837,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { x: 0, z: -400, r: 140 }, { x: 0, z: -150, r: 140 },
         { x: 0, z: 100, r: 140 }, { x: 0, z: 350, r: 140 },
       ],
-      clearings: [...bridgeClearings, { minX: -69, maxX: 120, minZ: -140, maxZ: 1040 }],
+      clearings: [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, { minX: -69, maxX: 120, minZ: -140, maxZ: 1040 }],
       exaggerate: 1.8,
     },
   });
@@ -852,7 +855,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { x: 0, z: -80, r: 150 }, { x: 0, z: 170, r: 150 }, { x: 0, z: 420, r: 150 },
       ],
       featureBand: I77_DISTRICT_FEATURE_BANDS.rockHill,
-      clearings: [...bridgeClearings, { minX: -69, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.rockHill }],
+      clearings: [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, { minX: -69, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.rockHill }],
       exaggerate: 1.8,
     },
   });
@@ -865,7 +868,7 @@ export function buildCorridor({ settings = {} } = {}) {
       flattenWorld: gradedDeck,
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
       featureBand: I77_DISTRICT_FEATURE_BANDS.fortMill,
-      clearings: [...bridgeClearings, { minX: -60, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.fortMill }],
+      clearings: [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, { minX: -60, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.fortMill }],
       exaggerate: 1.8,
     },
   });
@@ -897,7 +900,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const forest = createCorridorForestStream(root, {
     mobile: settings.mobile,
     sampleTerrain: terrainForForest,
-    exclude: (x, z) => bridgeClearings.some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
+    exclude: (x, z) => [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading].some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
   });
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
@@ -1019,19 +1022,19 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
-        ...serviceRoads,
+        ...serviceRoads, oldTown.road,
       ],
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
         { x: 74.5, z: 325, w: 15, d: 12, label: 'Richburg Southbound Visitor Shelter' },
-        ...restrooms.map(({footprint}) => footprint),
+        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse,
         { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
         { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
       zones: [
         { ...RICHBURG_REST, r: 13 },
         { ...RICHBURG_SOUTH, r: 13 },
-        ...restrooms.map(({entrance}) => entrance),
+        ...restrooms.map(({entrance}) => entrance), oldTown.park,
         { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],

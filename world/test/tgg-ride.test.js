@@ -6,6 +6,7 @@ import {
   bookPassengerRide,
   cancelActive,
   completeActiveRide,
+  driverFareScene,
   driverView,
   readRide,
   rideSummary,
@@ -184,4 +185,19 @@ test('the dispatch board carries the rivals and the hot zone', () => {
   const standings = rivalStandings({ save, day: 4, hour: 23 });
   assert.equal(standings.length, 3);
   assert.deepEqual(standings, rivalStandings({ save, day: 4, hour: 23 }));
+});
+
+test('the displayed driver board is the persisted accept contract across a live clock tick',()=>{
+  const save=makeSave();
+  const initial=setOnline(save,true,{day:12,hour:8,at:10});
+  const offers=driverView(initial.save,{day:12,hour:9}).board;
+  assert.deepEqual(offers,initial.board);
+  const posted=offers.find(row=>row.fromId==='the-vault'&&row.toId==='vega-casting');
+  assert.ok(posted);
+  const accepted=acceptRequest(initial.save,posted.id,{day:12,hour:9,at:20});
+  assert.equal(accepted.ok,true);
+  assert.equal(accepted.save.world.tggRide.active.request.id,posted.id);
+  assert.equal(driverFareScene(accepted.save.world.tggRide.active.request),'scene-district');
+  assert.equal(driverFareScene({airportHustle:true}),'scene-airport');
+  assert.equal(driverFareScene(null),null);
 });
