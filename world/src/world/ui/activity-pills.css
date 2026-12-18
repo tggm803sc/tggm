@@ -1,0 +1,62 @@
+/* Keep the existing interaction button, timing meter, and text contract. Only
+   known activities get compact visual content, so story and hold cues stay put. */
+#world-root .w-activity-pill,
+#world-root .w-activity-controller,
+#world-root .w-activity-choice-pad { display:none; }
+#world-root .w-hud .w-prompt[data-activity] {
+  position:relative;
+  display:flex;align-items:center;gap:7px;
+  max-width:min(100%,calc(100vw - 24px));min-height:42px;
+  padding:5px 7px;border:1px solid #729d9677;border-radius:999px;
+  background:#0b171cf5;color:#eefaf7;
+  box-shadow:0 5px 20px #0007;font:650 13px/1.2 system-ui,sans-serif;
+  letter-spacing:.005em;
+}
+#world-root .w-hud .w-prompt[data-activity].hidden { display:none; }
+#world-root [data-activity=food] { --activity-tone:#ffca82; }
+#world-root [data-activity=fuel] { --activity-tone:#72caff; }
+#world-root [data-activity=race] { --activity-tone:#d2f982; }
+#world-root [data-activity=arena] { --activity-tone:#ccb4ff; }
+#world-root .w-hud .w-prompt[data-activity] .w-prompt-label {
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none;
+}
+#world-root .w-hud .w-prompt[data-activity] .w-activity-pill,
+#world-root .w-activity-choice-inner { display:flex;align-items:center;gap:7px;min-width:0; }
+#world-root .w-activity-symbol {
+  display:grid;place-items:center;flex:0 0 27px;height:27px;
+  border-radius:50%;color:var(--activity-tone,#76e4ce);background:#20333a;
+}
+#world-root .w-activity-name {
+  display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#world-root .w-activity-price {
+  flex:none;padding:4px 8px;border-radius:24px;
+  color:#e8ffd6;background:#254333;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+#world-root .w-activity-price[hidden] { display:none; }
+#world-root .w-hud .w-prompt[data-activity] .w-prompt-hint { border-radius:16px;min-width:24px; }
+#world-root .w-hud .w-prompt[data-activity][data-kind=guide] { box-shadow:none;pointer-events:none; }
+#world-root .w-hud .w-prompt[data-activity][data-kind=guide] .w-prompt-hint,
+body.w-controller #world-root .w-hud .w-prompt[data-activity] .w-prompt-hint { display:none; }
+body.w-controller #world-root .w-hud .w-prompt[data-activity][data-kind=action] .w-activity-controller {
+  display:flex;align-items:center;gap:3px;flex:none;
+}
+#world-root .w-activity-slash { opacity:.65;font-size:10px; }
+#world-root .w-activity-key {
+  align-items:center;justify-content:center;border-radius:999px;
+  min-width:19px;height:19px;display:inline-flex;font:800 11px/1 system-ui,sans-serif;
+  color:#0b2023;background:#8dd7ff;
+}
+#world-root .w-activity-key.is-a { background:#a6ed99; }
+#world-root .w-activity-choice { padding-block:.55rem; }
+#world-root .w-activity-choice-inner .w-activity-name { flex:1; }
+#world-root .w-activity-choice .w-activity-choice-pad { display:none; }
+body.w-controller #world-root .w-activity-choice .w-activity-choice-pad,
+body.w-controller #world-root .w-checkout-amount .w-activity-choice-pad { display:inline-flex; }
+#world-root .w-checkout-amount .w-activity-key { margin-inline-start:7px; }
+#world-root .w-checkout-amount .w-activity-choice-pad { display:none; }
+@media (max-width:480px) {
+  #world-root .w-hud .w-prompt[data-activity] { gap:5px;padding-inline:5px;font-size:12px; }
+  #world-root .w-activity-pill { gap:5px; }
+  #world-root .w-activity-price { padding-inline:6px; }
+}
