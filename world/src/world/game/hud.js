@@ -11,6 +11,7 @@ import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
 import '../ui/radar-hud.css';
+import '../ui/driving-corner-hud.css';
 import '../ui/needs-hud.css';
 import { readNeeds, needMood } from '../life/needs.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
@@ -151,7 +152,28 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     driveNitrous.dataset.active=String(boostActive);
   }
 
-  // Bottom-center: prompt, subtitles, toast.
+  let radioKey = '';
+  const radioStation = h('strong', { class:'w-road-radio-station' });
+  const radioTrack = h('span', { class:'w-road-radio-track' });
+  const radioTicker = h('div', { class:'w-road-radio', role:'group',
+    'aria-label':'World Radio now playing', hidden:true }, radioStation, radioTrack);
+  function setRoadRadio(info) {
+    const name = info?.station?.label;
+    const title = info?.title || '';
+    const current = Boolean(info?.listening && info.zone === 'car' && name);
+    radioTicker.hidden = !current;
+    if (!current) return;
+    const key = name + '\n' + title;
+    if (key === radioKey) return;
+    radioKey = key;
+    radioStation.textContent = name;
+    radioTrack.textContent = title;
+    radioTicker.title = name + (title ? ' · ' + title : '');
+  }
+
+  // One shared set of controls: the same prompt/listeners are moved when
+  // driving, not duplicated or replaced with a passive copy.
+
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
   const promptFill = h('span', { class: 'w-prompt-fill' });
   const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: touch ? 'ACT' : 'E' });
@@ -187,7 +209,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     class: 'w-round-btn w-driving-view-btn hidden',
     type: 'button',
     text: 'FULL VIEW',
-    title: 'Expand the driving camera and hide the HUD',
+    title: 'Expand the driving camera with corner readouts',
     'aria-label': 'Enter full-screen driving camera view',
     'aria-pressed': 'false',
     onclick: () => setDrivingView(!drivingView),
@@ -243,7 +265,28 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
-  hud.append(objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge);
+  const roadRail = side => h('div', {class:'w-road-corner w-road-' + side});
+  const roadTL = roadRail('tl'), roadTR = roadRail('tr'), roadBL = roadRail('bl'), roadBR = roadRail('br');
+  const roadCorners = h('div', {class:'w-road-corners', hidden:true}, roadTL, roadTR, roadBL, roadBR);
+  const footNodes = [objectives, stats, needsHud, minimap, center, hudButtons, decorateBtn, portraitHorizon, driveTelemetry, fiberBadge];
+  let cornerDriving = false;
+  function setCornerDriving(active) {
+    if (active === cornerDriving) return;
+    cornerDriving = active;
+    hud.classList.toggle('w-hud--road-corners', active);
+    roadCorners.hidden = !active;
+    if (active) {
+      roadTL.append(objectives, radioTicker, tutorial, toast, subtitles);
+      roadTR.append(hudButtons, prompt);
+      roadBL.append(minimap);
+      roadBR.append(portraitHorizon, driveTelemetry);
+    } else {
+      center.append(tutorial, prompt, subtitles, toast);
+      for (const node of footNodes) hud.insertBefore(node, roadCorners);
+      radioTicker.hidden = true;
+    }
+  }
+  hud.append(...footNodes, roadCorners);
   if (touch) hud.appendChild(touchLayer);
   root.appendChild(hud);
 
@@ -1391,6 +1434,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     hideComplete,
     drawMinimap,
     updateDrivingData,
+    setRoadRadio,
     togglePhone,
     setPhoneData,
     setPaused,
@@ -1452,6 +1496,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     /** Show the mobile camera control only while the player owns a vehicle. */
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
+      setCornerDriving(active);
       cameraBtn.classList.toggle('hidden', !active);
       gasBtn.classList.toggle('hidden', !active);
       if (!active && gasHeld) releaseGas();

@@ -6406,7 +6406,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    const playing=worldRadio.snapshot().audible;
+    const radioState = worldRadio.snapshot();
+    const playing = radioState.audible;
+    hud.setRoadRadio?.(zone === 'car' ? radioState : null);
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -9052,7 +9054,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
-      if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
+      if(showRoadInstruments) hud.updateDrivingData?.({
         speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
