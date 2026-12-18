@@ -1,0 +1,19 @@
+﻿name: TGG Autonomous Roadmap & Issue Dispatcher
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+
+jobs:
+  dispatch-ai-task:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'ai-build')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log Autonomous Queue Trigger
+        run: |
+          echo "TGG Autonomous Cloud Pipeline triggered for issue: ${{ github.event.issue.title || 'Manual Dispatch' }}"
