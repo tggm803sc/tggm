@@ -1,8 +1,17 @@
-# TGG World auto-lane queue
+# TGG World map and region queue
 
-Pick the first unchecked item. Use a separate branch off current `origin/main` for each item, verify the feature before checking it off, publish the branch and open a PR. A checked box means implemented and verified; the linked PR remains the record for merge and deployment. Do not bypass required checks.
+The checked boxes describe work verified in the linked feature PR, not deployment or a physical-device pass. Keep one bounded item per PR and build from the current main branch.
 
-- [x] **CI / QA:** Harden the Playtest Matrix and Cinematic screenshot timeouts. [PR #959](https://github.com/tggm803sc/tggm/pull/959)
-- [x] **Vehicle / Dyno:** Deep Performance Dyno & Engine Swap Garage.
-- [ ] **Vehicle / UI:** Custom Livery & Wrap Designer.
-- [ ] **Sports:** Statewide 3v3 Streetball & Pro-Am Leagues.
+## Gameplay and QA
+
+- [x] Harden the Playtest Matrix and Cinematic screenshot timeouts ([PR #959](https://github.com/tggm803sc/tggm/pull/959)).
+- [x] Deep Performance Dyno & Engine Swap Garage ([PR #963](https://github.com/tggm803sc/tggm/pull/963)).
+
+## Map and architecture
+
+- [x] East Chester: Brainerd Institute's Kumler Hall and Carmel Presbyterian Church.
+- [x] Gadsden Street: 1850s Southern Railway Freight Depot and its connection to the existing Walnut Street railroad crossing.
+- [x] Springsteen Mill Village: a walkable block of mill houses, streets, and industrial history.
+- [ ] York County / Rock Hill: map and architecture pass.
+- [ ] Charlotte: map and architecture pass.
+- [ ] Additional South Carolina regions: define the next bounded region item before implementation.
