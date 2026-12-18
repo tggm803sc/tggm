@@ -1,3 +1,5 @@
+import { i77TouchLaneSteer } from './i77-touch-lane-assist.js';
+import { EXIT65_LANES } from './exit65-interchange.js';
 import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, CHESTER_BUS_STOPS, chesterBusBody, makeChesterBusService } from './chester-bus-service.js';
 import { mountChesterBus } from './chester-bus-visual.js';
 import { buildRailRideView, mountRailPlatforms, nearRailDoors, RAIL_STOPS, railService, railStopsIn, requestRailExit, startRailRide, stepRailRide } from './passenger-rail.js';
@@ -8447,6 +8449,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (keys.has('a') || keys.has('arrowleft')) x -= 1;
     if (keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
+    const touchVehicle = mode === 'vehicle' && (!!touch?.active || touch?.y < 0) && !x && !y;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
     if (touch && (touch.x || touch.y)) {
       x += touch.x;
@@ -8479,7 +8482,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       x /= length;
       y /= length;
     }
-    return { x, y, pad, controller, touchWalk: touchWalk && !pad.x && !pad.y };
+    return { x, y, pad, controller, touchWalk: touchWalk && !pad.x && !pad.y,
+      touchVehicle: touchVehicle && !pad.x && !pad.y && !pad.accelerate && !pad.brake };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -9153,7 +9157,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const driveInput = {
       throttle: canDrive && !autoStop && !result.hold ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
-      steer: seatExit ? 0 : -input.x,
+      steer: seatExit ? 0 : i77TouchLaneSteer(-input.x, {
+        vehicle: vanState, lanes: EXIT65_LANES[0],
+        touch: canDrive && !autoStop && !result.hold && input.touchVehicle && input.y >= 0,
+        braking: handbrake, sceneId: currentSceneId,
+      }),
       brake: seatExit || autoStop || handbrake || result.hold ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
     const trafficBoxes = trafficObstacleBoxes();
