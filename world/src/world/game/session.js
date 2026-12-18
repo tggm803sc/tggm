@@ -82,6 +82,7 @@ import { buildStudio } from './studio.js';
 import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
 import { buildChesterParkForestArchitecture } from './chester-architecture-residential.js';
+import { buildChesterKumlerInterior,CHESTER_KUMLER_SCENE,CHESTER_KUMLER_DOOR } from './chester-kumler-hall.js';
 import { buildChesterArchitectureInterior,CHESTER_ARCH_RECORDS,CHESTER_ARCH_STUDIO,CHESTER_RECORD_CRATES } from './chester-architecture-interiors.js';
 import { buildChesterStatePark,CHESTER_STATE_PARK_SCENE_ID,CHESTER_STATE_PARK_SPAWN } from './chester-state-park.js';
 import { CHESTER_PARK_GATE } from './chester-saluda-park-link.js';
@@ -547,6 +548,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let storefrontReturn = null;
   let chesterParkReturn = null;
   let chesterArchitectureReturn = null;
+  let chesterKumlerReturn = null;
   let chesterParkRun = null;
   let streetballPanel = null;
   let sparring = null;
@@ -2434,6 +2436,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if(sceneId===CHESTER_ARCH_RECORDS||sceneId===CHESTER_ARCH_STUDIO){
       sceneInfo=buildChesterArchitectureInterior(sceneId,engine.settings,{tracks:readMusic(save).tracks});
       syncChesterRehearsalPlaque();
+    } else if (sceneId === CHESTER_KUMLER_SCENE) {
+      sceneInfo=buildChesterKumlerInterior();
     } else if (sceneId === CHESTER_STATE_PARK_SCENE_ID) {
       sceneInfo=buildChesterStatePark({settings:engine.settings});
       const forest=buildChesterParkForestArchitecture({trail:sceneInfo.trail,keepClear:sceneInfo.colliders,settings:engine.settings});
@@ -4900,6 +4904,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
     if(sceneInfo.chesterArchitectureInterior)return chesterArchitectureReturn||undefined;
+    if(sceneInfo.chesterKumlerInterior)return chesterKumlerReturn||undefined;
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID)return chesterParkReturn||undefined;
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
     if (!currentMissionId && sceneInfo.venue && outside?.musicReturn) return outside.musicReturn;
@@ -10922,6 +10927,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function chesterCityObjectives() {
     if(currentMissionId||cinematicPlayer?.active||cultureOpen()||hud.dialogueOpen||furnitureSeat)return false;
+    if (mode==='foot'&&!hud.phoneOpen) {
+      const interior=sceneInfo?.chesterKumlerInterior;
+      const door=interior?.door||sceneInfo?.chesterKumlerDoor;
+      if(door&&distance(player,door)<=door.radius){
+        setPrompt(interior?'Press E / X · Return to East Chester':'Press E / X · Enter Kumler Hall');
+        if(interactPressed){
+          interactPressed=false;
+          if(interior){
+            const checkpoint=chesterKumlerReturn;
+            chesterKumlerReturn=null;
+            if(!checkpoint||!restoreWorldPosition(checkpoint)?.ok){
+              enterScene('scene-neighborhood',{spawn:{...CHESTER_KUMLER_DOOR,z:CHESTER_KUMLER_DOOR.z+1.8,y:.095}});
+            }
+          }else{
+            const checkpoint=worldPosition();
+            if(!checkpoint)return true;
+            chesterKumlerReturn=checkpoint;
+            enterScene(CHESTER_KUMLER_SCENE);
+          }
+          audio.door();
+        }
+        return true;
+      }
+      const exhibit=(interior?.stories||sceneInfo?.eastChesterPlaces)?.find(place=>distance(player,place)<=place.radius);
+      if(exhibit){
+        setPrompt('Press E / X · '+(exhibit.action||exhibit.label));
+        if(interactPressed){interactPressed=false;hud.showToast(exhibit.text,8);}
+        return true;
+      }
+    }
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&mode==='foot'&&distance(player,CHESTER_PARK_RUN_REGISTER)<=CHESTER_PARK_RUN_REGISTER.radius){
       setPrompt('Press E · Chester Park timed 5K / marathon');
       if(interactPressed){
@@ -13069,6 +13104,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugActionOpening:()=>({state:readActionOpening(save),curb:actionOpeningScene?.visual.snapshot()??null}),
     debugChesterHeritage:()=>sceneInfo?.chesterHeritage?.places||[],
     debugWalnutRailroad:()=>sceneInfo?.walnutRailroad?.snapshot()||null,
+    debugEastChester:()=>({kumlerDoor:sceneInfo?.chesterKumlerDoor||null,kumler:sceneInfo?.chesterKumlerInterior||null,places:sceneInfo?.eastChesterPlaces||[]}),
     debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),
     debugChesterWalkInShops:()=>sceneInfo?.chesterShops?.map(site=>({
       ...site,open:interiorDoors.find(door=>door.id===site.doorId)?.open??0
