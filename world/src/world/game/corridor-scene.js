@@ -1,4 +1,5 @@
-import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
+import { addCharlotteCorridorSkyline } from './corridor-skyline.js';
+import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, syncInterstateLamps, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
 /**
@@ -21,7 +22,8 @@ import { createCorridorForestStream } from '../geo/corridor-forest-stream.js';
 import { addOverpasses, createOverpassDetailStream, overpassClearings, I77_OVERPASSES } from '../geo/corridor-overpasses.js';
 import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
-import { createTree, createGrassClump, createBush } from './vegetation.js';
+import { buildI77RoadDressing, buildI77OverpassReflectors } from './corridor-road-dressing.js';
+import { mountCorridorRoadsideLandmarks, planCorridorRoadsideLandmarks } from './corridor-roadside-landmarks.js';
 import { batchStaticScene } from './static-batch.js';
 import { exit78Dressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
@@ -250,6 +252,7 @@ function trafficCar(color, truck = false) {
 export function buildCorridor({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-corridor';
+  const skyline=addCharlotteCorridorSkyline(root,{mobile:settings.mobile});
   const colliders = [];
   const grounds = [];
   const traffic = [];
@@ -730,26 +733,7 @@ export function buildCorridor({ settings = {} } = {}) {
     root.add(cones);
   }
 
-  // Roadside vegetation: trees and grass clumps line the verges so the
-  // interstate reads as a real highway cutting through countryside, not a
-  // floating road on empty green. Placed off the carriageway and clear of
-  // the drive-home ramp and every landmark.
-  const vergeTrees = [];
-  const vergeZ = [120, 190, 260, 330, 400, 470, 540, 610, 680, 750, 820, 890];
-  const vergeX = [-85, 115];
-  for (const z of vergeZ) {
-    for (const x of vergeX) {
-      const kind = z % 3 === 0 ? 'pine' : 'oak';
-      const season = z % 4 === 0 ? 'autumn' : 'summer';
-      const tree = createTree({ x, z, kind, season, height: 4 + (z % 7), trunkRadius: 0.22 });
-      tree.position.y = 0;
-      root.add(tree);
-      vergeTrees.push(tree);
-      // Grass clump beside each tree.
-      root.add(createGrassClump({ x: x + (x < 0 ? -2.5 : 2.5), z, radius: 0.6 }));
-    }
-  }
-
+  // Stream the distant forest instead of retaining one draw per far tree.
   // A paved forecourt carries the carriageway under the gate; without it the
   // last 24 m of the drive fell onto the verge.
   root.add(box(38, 0.08, 72, roadMat, [16, 0.03, 928]));
@@ -897,6 +881,13 @@ export function buildCorridor({ settings = {} } = {}) {
   const forest = createCorridorForestStream(root, {
     mobile: settings.mobile,
     sampleTerrain: terrainForForest,
+    clearances:[
+      ...grounds.filter(row=>row.tag!=='verge'),...colliders.filter(row=>row.tag!=='traffic'),
+      ...bridgeClearings,
+      ...planCorridorRoadsideLandmarks('i77').map(p=>({minX:p.x-26,maxX:p.x+26,minZ:p.z-25,maxZ:p.z+25})),
+      {minX:31,maxX:51,minZ:138,maxZ:215},{minX:32,maxX:51,minZ:267,maxZ:318},
+      {minX:30,maxX:52,minZ:687,maxZ:725},{minX:-18,maxX:47,minZ:880,maxZ:972},
+    ],
     exclude: (x, z) => bridgeClearings.some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
   });
 
@@ -908,6 +899,10 @@ export function buildCorridor({ settings = {} } = {}) {
   // through its own handle and the wetness test counts its meshes.
   const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
 
+  const roadside=mountCorridorRoadsideLandmarks(root,{area:'i77',mobile:settings.mobile});
+  roadside.update({x:2.6,z:9});
+  root.add(buildI77RoadDressing({markings:laneMarkings,length:LENGTH,medianSegments:MEDIAN_SEGMENTS,mobile:settings.mobile}));
+  root.add(buildI77OverpassReflectors({bridges:I77_OVERPASSES,west:-48,east:89,surface:6.675,mobile:settings.mobile}));
   const nextgenDressing=mountNextgenSceneDressing(root,exit78Dressing({
     signX:exitSignX,signZ:exitZ,ramp:OFF_RAMP,
   }),[southboundDeck,exitRampDeck,returnRamp]);
@@ -961,6 +956,9 @@ export function buildCorridor({ settings = {} } = {}) {
     fuelStop: { ...FUEL_PULL_IN, radius: 12 },
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
+      const focus=playerVehicle??context.player;
+      skyline.update(focus);roadside.update(focus);
+      const night=context.hour>=18.75||context.hour<6.75;
       for (const car of traffic) {
         const lanes = car.direction > 0 ? LANES_N : LANES_S;
         const yieldToPlayer = corridorTrafficYield(car, playerVehicle, lanes, traffic);
@@ -996,6 +994,7 @@ export function buildCorridor({ settings = {} } = {}) {
           car.z = nextZ;
         }
         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
+        syncInterstateLamps(car.mesh,{night,brake:car.speed+2<car.baseSpeed});
         car.mesh.position.set(car.x, 0.04, car.z);
         car.mesh.rotation.y = car.direction > 0 ? 0 : Math.PI;
         car.collider.minZ = car.z - car.halfLength;

@@ -24,7 +24,7 @@ import { CHESTER_COURT, buildStreetballCourt, streetballCourtPerimeter } from '.
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { buildExit65Preview,exit65PreviewClearing } from './exit65-interchange.js';
 import { buildChesterRuralApproach } from './chester-sc9-rural.js';
-import { CHESTER_SC9_POINTS,SC9_WIDTH } from '../life/chester-sc9-route.js';
+import { CHESTER_SC9_POINTS,SC9_WIDTH, sc9PointAt } from '../life/chester-sc9-route.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { buildChesterStreetSigns } from './chester-street-signs.js';
 import { buildChesterArchitectureDowntown } from './chester-architecture-downtown.js';
@@ -902,8 +902,14 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
       [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2,.071,TOWN_EXIT.from.z + side*.145]));
   }
   const bypassClearings=[CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING];
-  const rural=buildChesterRuralApproach(roadMat,{clearings:bypassClearings});
   const bypass=buildChesterBypass(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
+  const bypassAprons=bypass.roads
+    .filter(road=>road.to.x===road.from.x&&road.to.z===sc9PointAt(road.to.x).z);
+  const shoulderOpenings=bypassAprons.map(road=>[road.to.x-road.width/2-3,road.to.x+road.width/2+3]);
+  const northWalkEndX=Math.min(...bypassAprons.map(road=>road.to.x));
+  shoulderOpenings.push([CHESTER_WASH_CLEARING.minX,CHESTER_WASH_CLEARING.maxX]);
+  const rural=buildChesterRuralApproach(roadMat,{mobile:!!settings.mobile||settings.detail==='low',
+    clearings:bypassClearings,shoulderOpenings,northWalkEndX});
   root.add(bypass.root);
   colliders.push(...bypass.colliders);
   const washEntrance=bypass.landmarks.find(spot=>spot.id==='palmetto-wash')?.entrance;
@@ -1021,6 +1027,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     colliders,
     npcs,
     geo,
+    geoPlaces:[geo,rural.forest,exit65.forest],
     spawn: familyToChester({...FAMILY_PORCH_EXIT,heading:Math.PI}),
     freeRoamSpawn: familyToChester({...FAMILY_PORCH_EXIT,heading:Math.PI}),
     familyPlotOffsetZ:-CHESTER_HOUSE_SETBACK,
@@ -1046,6 +1053,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     neighbourhood: NEIGHBORHOOD,
     localTraffic,
     update(delta,context={}) {
+      rural.update(delta,context);
       exit65.update(delta,context);
       bypass.update(delta,context);
       downtownShoppers.update(delta,context);

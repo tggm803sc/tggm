@@ -4,7 +4,10 @@ import { box, material, readableSignMaterial } from './meshes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chesterFinish } from './chester-residential-materials.js';
 import { CHESTER_SC9_POINTS,SC9_ENTRY_X,SC9_EXIT_X,SC9_WIDTH,sc9LanePoints,sc9PointAt } from '../life/chester-sc9-route.js';
-import { chesterPlantGeometry } from './chester-vegetation.js';
+import { mountSc9CorridorTraffic } from './sc9-corridor-traffic.js';
+import { createCorridorForestStream } from '../geo/corridor-forest-stream.js';
+import { buildLancasterRoadDressing } from './corridor-road-dressing.js';
+import { mountCorridorRoadsideLandmarks, planCorridorRoadsideLandmarks } from './corridor-roadside-landmarks.js';
 import { buildChesterNpcVehicle } from './chester-traffic-fleet.js';
 
 const color=(value,pattern=null)=>material(value,{roughness:.92,map:pattern?chesterFinish(pattern):null});
@@ -36,17 +39,8 @@ function plaque(root,name,label,x,y,z,w,h,yaw=0,bg='#245438'){
   mesh.name=name;mesh.userData.tggSignText=label;mesh.position.set(x,y,z);mesh.rotation.y=yaw;
   root.add(mesh);
 }
-function trees(parent,points,kind){
-  const geometry=chesterPlantGeometry(kind,{distant:true});
-  const leaves=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1});
-  const mesh=new THREE.InstancedMesh(geometry,leaves,points.length),o=new THREE.Object3D();
-  for(let i=0;i<points.length;i++){
-    const [x,z,h]=points[i];
-    o.position.set(x,0,z);o.scale.set(h*.82,h,h*.82);o.rotation.y=i*.81;o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
-  }
-  mesh.computeBoundingSphere();mesh.name='sc9-rural-'+kind;parent.add(mesh);
-}
-export function buildChesterRuralApproach(roadMat,{clearings=[]}={}){
+export function buildChesterRuralApproach(roadMat,{mobile=false,clearings=[],shoulderOpenings=[],northWalkEndX}={}){
+
   const root=new THREE.Group();root.name='chester-sc9-rural-approach';
   const half=SC9_WIDTH*.5;
   groupMesh(root,'sc9-rural-asphalt',roadMat,[band(-half,half,.06)]);
@@ -137,18 +131,23 @@ export function buildChesterRuralApproach(roadMat,{clearings=[]}={}){
     milestones.push({x,z:p.z,label:'Lancaster Hwy · Exit 65'});
   }
   for(const [mat,list] of parts)groupMesh(root,'sc9-rural-details',mat,list);
-  for(let base=SC9_ENTRY_X+50;base<SC9_EXIT_X-92;base+=180){
-    const oaks=[],pines=[];
-    for(let n=0;n<34;n++){
-      const x=base+n*5.3;
-      if(x>SC9_EXIT_X-92)break;
-      const p=sc9PointAt(x),side=n%2===0?1:-1;
-      const z=p.z+side*(36+17*(1+Math.sin(n*4.61)));
-      const crown=5; // leave space for full branch/foliage envelope
-      if(clearings.some(a=>x+crown>=a.minX&&x-crown<=a.maxX&&z+crown>=a.minZ&&z-crown<=a.maxZ))continue;
-      (n%3===0?oaks:pines).push([x,z,5.4+Math.sin(n*2.37)*2.2]);
-    }
-    trees(root,oaks,'oak');trees(root,pines,'pine');
-  }
-  return {root,grounds,colliders,buildings,milestones,roadsideFood};
+  root.add(buildLancasterRoadDressing({mobile,shoulderOpenings,northWalkEndX}));
+  const detail=mountCorridorRoadsideLandmarks(root,{area:'sc9',mobile});
+  const clearance=(x,z,r)=>({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r});
+  const sites=planCorridorRoadsideLandmarks('sc9').map(p=>clearance(p.x,p.z,p.kind==='park'?26:17));
+  const sight=[266,510,736,962,1190].map(x=>clearance(x,sc9PointAt(x).z-8,12));
+  const forest=createCorridorForestStream(root,{mobile,axis:'x',start:SC9_ENTRY_X,end:SC9_EXIT_X-38,
+    center:x=>sc9PointAt(x).z,clearances:[...grounds,...colliders,...clearings,...sites,...sight]});
+  const traffic=mountSc9CorridorTraffic(root,{mobile});
+  let previousVehicle=null,previousPlayer=null;
+  detail.update(sc9PointAt(SC9_ENTRY_X));
+  return {root,grounds,colliders,buildings,milestones,roadsideFood,forest,
+    update(delta,{vehicle,player,hour}={}){
+      const focus=vehicle??player;
+      detail.update(focus);
+      traffic.update(delta,{focus,vehicle,previousVehicle,player:vehicle?null:player,previousPlayer,hour});
+      previousVehicle=vehicle?{...vehicle}:null;
+      previousPlayer=!vehicle&&player?{...player}:null;
+    }};
+
 }

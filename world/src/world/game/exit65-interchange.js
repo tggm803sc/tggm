@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { box, material, readableSignMaterial } from './meshes.js';
+import { createCorridorForestStream } from '../geo/corridor-forest-stream.js';
 import { batchStaticScene } from './static-batch.js';
-import { buildChesterNpcVehicle } from './chester-traffic-fleet.js';
+import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-fleet.js';
 import { CHESTER_SC9_POINTS, SC9_EXIT_X, SC9_Z } from '../life/chester-sc9-route.js';
 
 export const EXIT65_NORTH = Object.freeze({minX:.4,maxX:13.6});
@@ -56,7 +57,7 @@ export function addExit65Structures(root,{colliders,roadMat}) {
   const gantry=new THREE.Group();gantry.name='exit65-gantry';root.add(gantry);
   for(const x of [-10.2,15.2])gantry.add(box(.23,6.6,.23,steel,[x,3.3,EXIT65_SIGN_Z]));
   gantry.add(box(25.65,.33,.26,steel,[2.5,6.42,EXIT65_SIGN_Z]));
-  const label='I-77 NORTH · EXIT 65\nROCK HILL / CHARLOTTE ↑';
+  const label='I-77 NORTH · EXIT 65 — CHESTER\nROCK HILL 18 MI · CHARLOTTE 42 MI ↑';
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(10.5,2.12),
     readableSignMaterial(label,{bg:'#214e35',width:1024,height:256}));
   sign.name='i77-exit-65-north-gantry';sign.userData.tggSignText=label;
@@ -106,9 +107,19 @@ export function makeInterstateVehicle(kind,color) {
     }
   }
   const red=new THREE.MeshBasicMaterial({color:'#b42414'});
-  for(const x of [-1.02,1.02])group.add(box(.24,.18,.09,light,[x,1.14,5.99]),box(.22,.19,.09,red,[x,1.25,-5.72]));
+  const front=new THREE.MeshBasicMaterial({color:'#c9bba2'});
+  group.userData.interstateSemiLenses={front,red};
+  for(const x of [-1.02,1.02])group.add(box(.24,.18,.09,front,[x,1.14,5.99]),box(.22,.19,.09,red,[x,1.25,-5.72]));
   group.traverse(node=>{if(node.isMesh)node.userData.dynamic=true;});
   return group;
+}
+
+export function syncInterstateLamps(mesh,{night=false,brake=false}={}){
+  if(syncChesterNpcLamps(mesh,{night,brake}))return;
+  const lamps=mesh.userData.interstateSemiLenses;
+  if(!lamps)return;
+  lamps.front.color.set(night?'#fff1cf':'#c9bba2');
+  lamps.red.color.set(brake?'#ff544b':night?'#ef3f32':'#912821');
 }
 
 function paint(root,from,to,color,width=.14,y=.094){
@@ -190,14 +201,27 @@ export function buildExit65Preview(roadMat,{mobile=false}={}) {
   // The batch bakes world matrices. Bake here in corridor-local coordinates
   // and place the assembly afterwards, or static detail is transformed twice.
   batchStaticScene(root,{protectMaterials:[roadMat]});
+  // Handoff preview uses the same forest layouts and local lane frame as the
+  // loaded interstate. Trees stay behind the approach, pier, and sign shields.
+  const shoulderForest=createCorridorForestStream(root,{mobile,start:0,end:240,clearances:[
+    {minX:-18,maxX:40,minZ:-12,maxZ:241},
+    {minX:-46,maxX:68,minZ:101,maxZ:124},
+  ]});
+  const forest={
+    update(focus){if(Number.isFinite(focus?.x)&&Number.isFinite(focus?.z))
+      shoulderForest.update({x:SC9_Z-focus.z,z:focus.x-anchor.x});},
+    dispose(){shoulderForest.dispose();},
+  };
   root.position.set(anchor.x,0,anchor.z);root.rotation.y=Math.PI/2;
   let active=false;
-  return {root,update(delta,{vehicle,player}={}){
+  return {root,forest,update(delta,{vehicle,player,hour=12}={}){
     const x=(vehicle??player)?.x??-Infinity;
     const near=x>SC9_EXIT_X-235;
     if(!near){active=false;return;}
     if(!active){for(const car of fleet)car.mesh.position.z=car.z;active=true;}
+    const night=hour>=18.75||hour<6.75;
     for(const {mesh,direction,speed} of fleet){
+      syncInterstateLamps(mesh,{night});
       const z=mesh.position.z+direction*speed*delta;
       mesh.position.z=z>222?85:z<85?222:z;
     }
