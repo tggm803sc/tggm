@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { baselineCourtCamera, courtLocalPoint } from './on-court-camera.js';
+import { createCourtHumanCast } from './court-human-cast.js';
 import { resolveDrip } from '../avatar/drip.js';
 
 const PERIOD = 16;
@@ -174,6 +175,7 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
   const {length,width,y}=plan;
   const root=new THREE.Group();root.name='chester-court-ambient-pickup';parent.add(root);
   const people=COURT_PALETTE.map((_,i)=>player(root,i));
+  const cast=createCourtHumanCast(root);
   const ball=new THREE.Group();ball.name='chester-court-basketball';root.add(ball);
   mesh(ball,geometry.ball,ballMaterial,0,0,0);
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
@@ -186,6 +188,7 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
     const offenseYaw=Math.atan2(-1,0);
+    cast.begin();
     for(const [i,{g,arms,legs}] of people.entries()){
       const actor=game?.actors[i];
       g.visible=(!!actor&&!(externalHero&&actor.id===game.playerId))||(!game&&i<show.lineup.length);
@@ -201,7 +204,11 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
       arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
       arms[1].rotation.x=(actor&&game.ball.ownerId===actor.id?-.68-.4*Math.sin(time*8):-.22)-step*.35;
       if(firing>0){arms[0].rotation.x-=firing*2.2;arms[1].rotation.x-=firing*2.2;}
+      if(cast.show(i,{active:!!game,controlled:actor?.id===game?.playerId,team:actor?.team,
+        x:pose.x,z:pose.z,y:y+Math.sin(firing*Math.PI)*.26,yaw:pose.yaw,stride:pose.stride,
+        firing,dribble:!!actor&&game?.ball.ownerId===actor.id,delta,time}))g.visible=false;
     }
+    cast.end();
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
       const point=courtLocalPoint(owner?.x??game.ball.x,owner?.z??game.ball.z,plan);
@@ -236,10 +243,13 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
     },
     setExternalHero(value){externalHero=value===true;},
     update,
+    setCastQuality:cast.setQuality,
+    castSnapshot:cast.snapshot,
+    disposeCast:cast.dispose,
     setLook(avatar){outfit.set(avatar);},
     setGame(next){
       game=next;
-      if(!next)liveView=null;
+      if(!next){liveView=null;cast.hide();}
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);

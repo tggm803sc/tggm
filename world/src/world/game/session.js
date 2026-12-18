@@ -923,6 +923,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.setNextgenScene?.();
       sceneInfo.chesterSocial?.dispose?.();
       engine.scene.remove(sceneInfo.root);
+      sceneInfo.streetballCourtLife?.disposeCast?.();
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
@@ -2514,6 +2515,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.setNextgenScene?.();
       sceneInfo.chesterSocial?.dispose?.();
       engine.scene.remove(sceneInfo.root);
+      sceneInfo.streetballCourtLife?.disposeCast?.();
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
@@ -9935,6 +9937,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     if (spot.kind === 'court') {
       const courtLife = sceneInfo?.streetballCourtLife;
+      courtLife?.setCastQuality?.(engine.profile);
       courtLife?.setLook?.(withStreetballGearAppearance(save.profile?.avatar, save));
       const plan=readCrewHangout(save);
       const crewGuest=spot.id==='west-end-court' && plan?.kind==='pickup' && !readRide(save).active
@@ -12210,7 +12213,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(!view)return null;
       return {hero:view.hero,hoop:view.hoop,playing:view.playing,courtId:streetballLiveCourt.courtId,
         mesh:playerMesh?.position.toArray(),position:engine.camera.position.toArray(),target:cameraTarget.toArray(),
-        fov:engine.camera.fov};
+        fov:engine.camera.fov,cast:streetballLiveCourt.castSnapshot?.()};
     },
     debugPose() {
       return {

@@ -114,7 +114,7 @@ async function assertClean(page,portrait){
 }
 
 try{
-  if(mode!=='touch'){
+  if(mode!=='touch'&&mode!=='westcast'){
     const {ctx,page}=await open();
     try{
       const outside=await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose());
@@ -123,8 +123,11 @@ try{
       await match.dispatchEvent('click');
       const live=page.locator('.s4-live-3d[open]');
       await live.waitFor();
+      await wait(page,()=>window.__TGG_WORLD__.session.debugCourtView()?.cast?.filter(e=>e.visible&&e.status==='authored').length===5);
       const before=await settledCamera(page,'chester');
-      await page.screenshot({path:join(out,'01-chester-baseline-3v3.png'),timeout:30000});
+      assert.ok(new Set(before.cast.map(e=>e.outfit)).size>=2);
+      assert.ok(before.cast.reduce((sum,e)=>sum+e.triangles,0)<35000);
+      await page.screenshot({path:join(out,'chester-authored-court-cast.png'),timeout:30000});
       const compact=await assertClean(page,false);
       assert.equal(await live.locator('[data-actor]').count(),6);
       assert.match(await live.locator('[data-court-scoreboard]').innerText(),/HOME 0\s+–\s+0 AWAY\s+\d+s Shot Clock/);
@@ -132,12 +135,13 @@ try{
       await wait(page,z=>window.__TGG_WORLD__.session.debugCourtView().hero.z<z-.45,before.hero.z);
       await page.evaluate(()=>{window.__onCourtPad.axes[0]=0;});
       const after=await settledCamera(page,'chester');
+      assert.equal(after.cast.filter(e=>e.visible&&e.status==='authored').length,5);
       await wait(page,()=>Number(document.querySelector('.s4-live-clock').textContent.match(/^\d+/)?.[0])<14);
       await button(page,2,true);
       await page.locator('.s4-hand-meter:not([hidden])').waitFor({state:'visible'});
       const meter=await page.locator('.s4-hand-meter').boundingBox();
       assert.ok(meter.x>150&&meter.x<840&&meter.y>130&&meter.y<500);
-      await page.screenshot({path:join(out,'02-chester-x-hand-meter.png'),timeout:30000});
+      await page.screenshot({path:join(out,'chester-authored-cast-in-play.png'),timeout:30000});
       await button(page,2,false);
       await wait(page,()=>Boolean(document.querySelector('.s4-shot-feedback')?.textContent));
       const release=await live.locator('.s4-shot-feedback').textContent();
@@ -152,7 +156,21 @@ try{
       console.log('CHESTER_BASELINE_X_AND_GAMEPAD_PASS',JSON.stringify({before,after,meter,release}));
     }finally{await ctx.close();}
   }
-  if(mode!=='desktop'){
+  if(mode==='westcast'){
+    const {ctx,page}=await open({portrait:true,anchor:WEST_END_COURT});
+    try{
+      await page.getByRole('button',{name:/Play West End/i}).first().tap();
+      await page.getByRole('button',{name:'Play 3v3',exact:true}).dispatchEvent('click');
+      await wait(page,()=>window.__TGG_WORLD__.session.debugCourtView()?.cast?.filter(e=>e.visible&&e.status==='authored').length===5);
+      const live=await settledCamera(page,'west-end');
+      await assertClean(page,true);
+      assert.ok(live.cast.reduce((sum,e)=>sum+e.triangles,0)<35000);
+      await page.screenshot({path:join(out,'west-end-authored-court-cast.png'),timeout:30000});
+      evidence.westCast=live;
+      console.log('WEST_END_AUTHORED_CAST_PASS',JSON.stringify(live.cast));
+    }finally{await ctx.close();}
+  }
+  if(mode!=='desktop'&&mode!=='westcast'){
     const {ctx,page}=await open({portrait:true,anchor:WEST_END_COURT});
     try{
       await page.getByRole('button',{name:/play west end pickup/i}).tap();
