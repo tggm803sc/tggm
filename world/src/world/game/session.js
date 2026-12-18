@@ -88,7 +88,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import * as xboxController from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -260,6 +260,7 @@ import { auditWalkability, normaliseGrounds, safeSpot } from './walkability.js';
 import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, advancePassageLeaf, doorPanels } from './door-collision.js';
+import { updateXboxRoadBoost, xboxRoadAuxAction, xboxCurbHit, xboxHydraulicHeight } from './xbox-road-actions.js';
 import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
 import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
@@ -400,6 +401,110 @@ function speakerName(id) {
   if (!id) return 'You';
   if (id === PRESS_HOUSE.id) return PRESS_HOUSE.name;
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
+}
+
+const { connectedGamepad, gameplayPad, isMenuSurfaceOpen, PAD } = xboxController;
+const XBOX_CAMERA_HOLD_SECONDS = .55;
+const XBOX_JUMP_SPEED = 4.2;
+const XBOX_ACTIONS = [PAD.A, PAD.B, PAD.X, PAD.Y, PAD.LB, PAD.RB, PAD.LS, PAD.RS, PAD.START, PAD.BACK,
+  PAD.UP, PAD.DOWN, PAD.LEFT, PAD.RIGHT];
+const XBOX_NEUTRAL = gameplayPad(null);
+
+/** Per-session edges use a neutral barrier, so a menu click can't leak into the world. */
+export function createXboxSessionInput() {
+  let identity = '';
+  let previous = 0;
+  let neutralRequired = true;
+  let yHeld = 0;
+  let yMode = '';
+  let cameraFired = false;
+
+  function block() {
+    previous = 0;
+    neutralRequired = true;
+    yHeld = 0;
+    yMode = '';
+    cameraFired = false;
+  }
+
+  function update(pad, { blocked = false, mode = 'foot', delta = 0 } = {}) {
+    const activeId = pad?.connected ? `${pad.index ?? 0}:${pad.id ?? ''}` : '';
+    if (activeId !== identity) {
+      block();
+      identity = activeId;
+    }
+    if (blocked || !activeId) {
+      block();
+      return null;
+    }
+    const analog = gameplayPad(pad, .15);
+    const held = index => Boolean(pad.buttons?.[index]?.pressed);
+    let buttons = 0;
+    for (const index of XBOX_ACTIONS) if (held(index)) buttons |= 1 << index;
+    if (held(PAD.START) || held(PAD.BACK)) {
+      block();
+      return null;
+    }
+    if (neutralRequired) {
+      if (!buttons && !analog.x && !analog.y && !analog.lookX && !analog.lookY &&
+          analog.accelerate <= .05 && analog.brake <= .05) neutralRequired = false;
+      return null;
+    }
+    const edge = index => held(index) && !(previous & (1 << index));
+    const released = index => !held(index) && Boolean(previous & (1 << index));
+    const vehicle = mode === 'vehicle';
+    const phone = !vehicle && edge(PAD.Y);
+    let exit = false;
+    let camera = false;
+    if (edge(PAD.Y)) {
+      yMode = mode;
+      yHeld = 0;
+      cameraFired = false;
+    }
+    if (held(PAD.Y) && vehicle && yMode === mode) {
+      yHeld += Math.max(0, Math.min(.1, delta));
+      if (!cameraFired && yHeld >= XBOX_CAMERA_HOLD_SECONDS) camera = cameraFired = true;
+    }
+    if (released(PAD.Y)) {
+      exit = vehicle && yMode === mode && !cameraFired;
+      yMode = '';
+    }
+    const controls = {
+      ...analog,
+      connected: true,
+      sprint: !vehicle && (held(PAD.LS) || held(PAD.LB)),
+      handbrake: vehicle && (held(PAD.A) || held(PAD.RB)),
+      boost: vehicle && (held(PAD.B) || held(PAD.LB)),
+      interact: !vehicle && held(PAD.A),
+      interactEdge: !vehicle && edge(PAD.A),
+      vehicleAction: edge(PAD.X),
+      vehicleActionHeld: held(PAD.X),
+      resetOrbit: edge(PAD.RS),
+      phone, exit, camera, radio: edge(PAD.RIGHT), build: !vehicle && edge(PAD.UP),
+      cancel: !vehicle && edge(PAD.B),
+    };
+    previous = buttons;
+    return controls;
+  }
+  return { update, block };
+}
+
+/** A hardware request, not a license to invent an unavailable vehicle feature. */
+export function readXboxDriveActions(controls, { canDrive = true } = {}) {
+  const ready = canDrive && !!controls?.connected;
+  return {
+    accelerate: ready ? controls.accelerate : 0,
+    brake: ready ? controls.brake : 0,
+    handbrake: ready && controls.handbrake,
+    // The current simulation consumes gas/brake/drift. Future real equipped
+    // systems can also consume these requests without adding a second poll.
+    boost: ready && !!controls.boost,
+    vehicleAction: ready && !!controls.vehicleAction,
+  };
+}
+
+export function xboxVehiclePrompt(prompt = '') {
+  return /\b(?:press\s+)?e to (?:get (?:back )?in\b|drive\b|take (?:the |your )?(?:cargo )?van\b|sit in the .* seat\b)/i.test(prompt || '');
 }
 
 export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
@@ -692,7 +797,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let interactHeld = false;
   let keyInteractHeld = false;
   let touchInteractLatch = false;
-  let padInteractLatch = false;
+  const xboxInput = createXboxSessionInput();
+  let xboxControls = XBOX_NEUTRAL;
+  let xboxPad = null;
+  let xboxBoostState = null;
+  let xboxBoostVisible = false;
+  let xboxLiftAge = null;
+  let xboxCurbAt = -Infinity;
+  let xboxWindowFocused = true;
+  let xboxJumpCandidate = false;
+  let xboxCargoHeld = false;
+  let xboxDriftAt = -Infinity;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -834,6 +949,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    xboxLiftAge = null;
     clearCrewGuest();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
@@ -7323,6 +7439,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- input ---
 
+  function requestStreetHorn({ everywhere = false } = {}) {
+    const streetListeners=Boolean(sceneInfo?.localTraffic||sceneInfo?.sidewalkLife||traffic);
+    if ((!everywhere && !streetListeners) || mode !== 'vehicle' || playerSeatId !== 'driver' ||
+      seatEntry || seatExit || hud.paused || hud.phoneOpen || hud.dialogueOpen) return false;
+    if (elapsed - chesterHornAt < 1.1) return false;
+    chesterHornAt = elapsed;
+    // Keyboard and Xbox share the same one-shot event for Chester and the
+    // city traffic sim, rather than playing sound without alerting walkers.
+    chesterHornPending = streetListeners;
+    audio.cue?.('horn', { gain:.42 });
+    return true;
+  }
+
   function key(event, down) {
     const code = event.key;
     const desk = sceneInfo?.roomMixer && (sceneInfo.console || sceneInfo.venue?.activity);
@@ -7363,9 +7492,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(down&&code.toLowerCase()==='h'&&!event.repeat&&(sceneInfo?.localTraffic||traffic)&&mode==='vehicle'&&
        playerSeatId==='driver'&&!seatEntry&&!seatExit&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen){
-      if(elapsed-chesterHornAt>=1.1){
-        chesterHornAt=elapsed;chesterHornPending=true;audio.cue?.('horn',{gain:.42});
-      }
+      requestStreetHorn();
       event.preventDefault();return;
     }
     if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -7452,14 +7579,88 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
+    xboxWindowFocused = false;
+    xboxInput.block();
   });
+  listen(window, 'focus', () => { xboxWindowFocused = true; });
+  listen(window, 'gamepadconnected', () => xboxInput.block());
+  listen(window, 'gamepaddisconnected', () => xboxInput.block());
+  listen(document, 'visibilitychange', () => xboxInput.block());
   listen(engine.renderer.domElement, 'pointerdown', pointerDown);
   listen(engine.renderer.domElement, 'pointermove', pointerMove);
   listen(engine.renderer.domElement, 'pointerup', pointerUp);
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
-  function inputVector(delta = 0) {
+  function updateXboxControls(delta, blocked) {
+    xboxPad = connectedGamepad();
+    const restricted = blocked || !xboxWindowFocused || document.hidden ||
+      !!(xboxPad && (isMenuSurfaceOpen(document) || isTyping(document.activeElement)));
+    xboxControls = xboxInput.update(xboxPad, { blocked: restricted, mode, delta }) || XBOX_NEUTRAL;
+    xboxJumpCandidate = false;
+    xboxCargoHeld = false;
+    if (!xboxControls.connected) return false;
+    const pad = xboxControls;
+    if (pad.radio && (mode === 'vehicle' || nearestRadioSpeaker('range')) && showWorldRadio()) {
+      xboxInput.block();
+      xboxController.playXboxRumble?.('interact', xboxPad);
+      return true;
+    }
+    if (pad.build && requestRoomBuild()) {
+      xboxInput.block();
+      return true;
+    }
+    if (pad.phone) {
+      keys.clear();
+      keyInteractHeld = false;
+      interactHeld = false;
+      interactPressed = false;
+      xboxInput.block();
+      hud.togglePhone(true);
+      xboxController.playXboxRumble?.('interact', xboxPad);
+      return true;
+    }
+    if (pad.resetOrbit) resetVehicleOrbit();
+    if (pad.lookX || pad.lookY) {
+      const sensitivity = save?.settings?.lookSensitivity ?? 1;
+      orbitYaw -= pad.lookX * delta * 1.8 * sensitivity;
+      orbitPitch = Math.min(.85, Math.max(-.12, orbitPitch + pad.lookY * delta * 1.2 * sensitivity));
+    }
+    if (mode === 'foot') {
+      if (pad.cancel && furnitureApproach) furnitureApproach = null;
+      if (pad.cancel && furnitureSeat && !familyMeal.active) interactPressed = true;
+      if (pad.interactEdge) {
+        // Let the real objectives resolve first; only an unhandled press with
+        // no contextual prompt turns into a free jump at the end of this tick.
+        xboxJumpCandidate = !liveDialogue && !furnitureSeat && !furnitureApproach;
+        interactPressed = true;
+      }
+      if (pad.vehicleAction && xboxVehiclePrompt(lastPrompt)) interactPressed = true;
+    } else {
+      if (pad.camera && !seatEntry && !seatExit) cycleVehicleCamera();
+      // Select the same exit action as E, with the authored/cargo mission
+      // guards intact. A cancellation/blur can never synthesize its release.
+      if (pad.exit && Math.abs(vanState.speed) < 1.5 && !seatEntry && !seatExit &&
+          /\be to get out\b/i.test(lastPrompt || '')) interactPressed = true;
+      const vehicleTask = /\b(?:press|hold) e (?:to|for)\b/i.test(lastPrompt || '') &&
+        !/\be to get out\b/i.test(lastPrompt || '');
+      xboxCargoHeld = pad.vehicleActionHeld && vehicleTask;
+      if (pad.vehicleAction && vehicleTask) interactPressed = true;
+      else if (pad.vehicleAction) {
+        const action = xboxRoadAuxAction({ pressed:true, allowed:playerSeatId === 'driver' && !seatEntry && !seatExit,
+          vehicleId:activeVehicleType, speed:vanState.speed, gas:pad.accelerate,
+          inMotion:xboxLiftAge !== null, reducedMotion:reduceItemMotion() });
+        if (action === 'bounce' && vanMesh?.userData?.motionRig?.body) {
+          xboxLiftAge = 0;
+          audio.latch?.();
+          xboxController.playXboxRumble?.('curb', xboxPad);
+        } else if (action) requestStreetHorn({ everywhere:true });
+      }
+    }
+    return false;
+  }
+
+  function inputVector() {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
@@ -7469,34 +7670,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
+    const pad = xboxControls;
+    const padWalk = mode === 'foot' && !x && !y && !touch?.x && !touch?.y && !!(pad.x || pad.y);
     if (touch && (touch.x || touch.y)) {
       x += touch.x;
-      // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const pad = gameplayPad(connectedGamepad());
     x += pad.x;
-    y += pad.y;
-    if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
-      y += pad.accelerate;
-      if (vanState.speed <= 0.5 && !pad.accelerate) y -= pad.brake;
-    }
-    if (delta > 0) {
-      orbitYaw -= pad.lookX * delta * 1.8;
-      orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
-    }
+    // On the road the triggers own the pedals. Don't normalize the steering
+    // axis together with throttle, which reduces full-turn authority at speed.
+    // Thumb-stick Y remains a walking input, not an accidental driving pedal.
+    if (mode === 'foot') y += pad.y;
     const touchInteract = !!hud.touchState.interact;
     if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
-    if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
-    padInteractLatch = pad.interact;
-    interactHeld = keyInteractHeld || touchInteract || pad.interact;
+    interactHeld = keyInteractHeld || touchInteract || pad.interact || xboxCargoHeld;
     const length = Math.hypot(x, y);
     if (length > 1) {
       x /= length;
       y /= length;
     }
-    return { x, y, pad, touchWalk: touchWalk && !pad.x && !pad.y };
+    x = Math.max(-1, Math.min(1, x));
+    return { x, y, pad, touchWalk: (touchWalk && !pad.x && !pad.y) || padWalk };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -7825,7 +8020,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateFoot(delta, mealDelta=delta) {
     updateDoors(delta);
-    const input = inputVector(delta);
+    const input = inputVector();
     if(kitchenActive()&&(!!interactPressed||Math.hypot(input.x,input.y)>.20)){
       interactPressed=false;
       stopKitchenCooking('Moved away');
@@ -8027,8 +8222,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const fromX = vanState.x;
     const fromZ = vanState.z;
-    const input = inputVector(delta);
-    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
+    const input = inputVector();
+    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
@@ -8058,12 +8253,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
+    const xboxDrive = readXboxDriveActions(input.pad, { canDrive });
+    const padDrift = xboxDrive.handbrake;
+    const rt = xboxDrive.accelerate;
+    const lt = xboxDrive.brake;
+    const reverse = vanState.speed <= .5 && rt <= .05;
     const driveInput = {
-      throttle: canDrive ? input.y : 0,
+      throttle: canDrive ? Math.max(-1, Math.min(1, input.y + rt - (reverse ? lt : 0))) : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
-      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+      brake: seatExit || handbrake ? 1 : reverse ? 0 : lt,
+      handbrake: padDrift,
     };
+    const nativeNitrous = Boolean(vanState.street);
+    xboxBoostVisible = canDrive && !!input.pad?.connected && !nativeNitrous;
+    const boost = xboxBoostVisible || xboxBoostState?.boosting
+      ? updateXboxRoadBoost(xboxBoostState, { connected:xboxBoostVisible, allowed:canDrive && condition >= 30,
+        boost:xboxDrive.boost, gas:rt, brake:Math.max(driveInput.brake, lt),
+        drifting:handbrake || padDrift, speed:vanState.speed, dt:delta, nativeNitrous }) : null;
+    if (boost) xboxBoostState = boost.status;
+    if (boost?.started) xboxController.playXboxRumble?.('boost', xboxPad);
+    const activeSpec = boost && boost.multiplier > 1 ? { ...wornSpec,
+      acceleration:wornSpec.acceleration * boost.multiplier,
+      maxSpeed:wornSpec.maxSpeed * (1 + .27 * (boost.multiplier - 1)),
+    } : wornSpec;
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
@@ -8075,12 +8288,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     // Keep each collision sample inside half the car's width even when the
     // renderer supplies a long frame at highway speed.
-    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const travel = (Math.abs(vanState.speed) + activeSpec.acceleration * delta) * delta;
     const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
     let resolved = vanState;
     let impact = 0;
     for (let i = 0; i < substeps; i += 1) {
-      const next = stepVehicle(resolved, driveInput, delta / substeps, wornSpec);
+      const next = stepVehicle(resolved, driveInput, delta / substeps, activeSpec);
       resolved = resolveVehicleFootprint(next, solids, footprint);
       impact = Math.max(impact, resolved.impact);
     }
@@ -8088,6 +8301,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // wall scrape cannot shred the whole body in a single second.
     if (impact >= 4 && collisionCooldown <= 0) {
       collisionCooldown = 1.4;
+      if (input.pad?.connected) xboxController.playXboxRumble?.('impact', xboxPad);
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
       const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
@@ -8098,9 +8312,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(darkDaysDrive?.status==='running' && impact>.05) darkDaysHits++;
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    if (canDrive && input.pad?.connected && impact < 4 && Math.abs(bounded.speed) >= 2.8 && elapsed - xboxCurbAt >= .54) {
+      const roadHeight = (x,z) => groundAt(footSurfaces,x,z,{feetY:0})?.top;
+      const yaw = bounded.heading;
+      const front = footprint.halfLength * .74;
+      const lateral = footprint.radius * .66;
+      // Each front wheel can hit the curb separately; one shared cooldown
+      // prevents a diagonal crossing from buzzing twice.
+      for (const side of [-1,1]) {
+        const dx = Math.sin(yaw)*front + Math.cos(yaw)*lateral*side;
+        const dz = Math.cos(yaw)*front - Math.sin(yaw)*lateral*side;
+        if (!xboxCurbHit({before:roadHeight(fromX+dx,fromZ+dz),after:roadHeight(bounded.x+dx,bounded.z+dz),
+          speed:bounded.speed,distance:Math.hypot(bounded.x-fromX,bounded.z-fromZ),elapsed,last:xboxCurbAt})) continue;
+        xboxCurbAt=elapsed;
+        xboxController.playXboxRumble?.('curb', xboxPad);
+        break;
+      }
+    }
+    if (padDrift && Math.abs(driveInput.steer) >= .4 && Math.abs(bounded.speed) >= 7 &&
+        elapsed - xboxDriftAt >= 1.1) {
+      xboxDriftAt = elapsed;
+      xboxController.playXboxRumble?.('drift', xboxPad);
+    }
     const rushRide = save?.world?.cityRush?.active && canDrive ? readRide(save).active : null;
     rushDrivingCombo.update({rideId:rushRide?.phase === 'dropoff' ? rushRide.request.id : null,
-      before:vanState,after:bounded,delta,impact,brake:handbrake,steer:driveInput.steer,trafficGroup:currentSceneId,
+      before:vanState,after:bounded,delta,impact,brake:handbrake || padDrift,steer:driveInput.steer,trafficGroup:currentSceneId,
       traffic:rushRide && Array.isArray(sceneInfo?.traffic)
         ? sceneInfo.traffic.filter(car=>car.collider).map(car=>({...car.collider,tag:`i77:${car.direction}:${car.mesh.uuid}`}))
         : trafficBoxes,footprint});
@@ -8157,19 +8393,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerSeated && playerMesh) {
       playerMesh.rotation.x = Number(currentVehicleConfig().seatFit?.bodyPitch) || 0;
     }
-    const brakeAmount = handbrake ? 1 : 0;
+    const brakeAmount = handbrake || padDrift ? 1 : driveInput.brake;
     driverInput.seated = playerSeated;
     driverInput.entering = !!seatEntry;
     driverInput.exiting = !!seatExit;
     driverInput.speed = vanState.speed;
-    driverInput.throttle = Math.max(0, input.y);
+    driverInput.throttle = Math.max(0, driveInput.throttle);
     driverInput.brake = brakeAmount;
     driverInput.steer = vanState.steer / 0.6;
     driverInput.delta = delta;
     const driverState = driverMachine ? driverMachine.update(driverInput) : null;
     drivingAnimator?.update({
       steer: driverState ? driverState.weights.steer : vanState.steer / 0.6,
-      throttle: driverState ? driverState.weights.throttle : Math.max(0, input.y),
+      throttle: driverState ? driverState.weights.throttle : Math.max(0, driveInput.throttle),
       brake: driverState ? driverState.weights.brake : brakeAmount,
       speed: vanState.speed,
       time: elapsed,
@@ -8183,7 +8419,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerSeatId === 'driver') {
       animateVanControls(vanMesh, {
         steer: vanState.steer / 0.6,
-        throttle: Math.max(0, input.y),
+        throttle: Math.max(0, driveInput.throttle),
         brake: brakeAmount,
         speed: vanState.speed,
         dt: delta,
@@ -8195,11 +8431,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Suspension and cornering need the same inputs the wheels get, otherwise
     // the sedan spins its wheels but never rolls into a turn.
     instrumentState.steer = vanState.steer / 0.6;
-    instrumentState.throttle = Math.max(0, input.y);
+    instrumentState.throttle = Math.max(0, driveInput.throttle);
     instrumentState.dt = delta;
-    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
+    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: driveInput.throttle });
     instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
     vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
+    if (xboxLiftAge !== null) {
+      xboxLiftAge += delta;
+      const rig = vanMesh.userData.motionRig;
+      if (!canDrive || Math.abs(vanState.speed) > .5 || reduceItemMotion() || xboxLiftAge >= 1.15 || !rig?.body) xboxLiftAge = null;
+      else rig.body.position.y += xboxHydraulicHeight(xboxLiftAge);
+    }
     // One lighting update per frame for the active vehicle — driver, passenger
     // or standing beside it — so headlights, brake lamps, beam cone and road
     // pool keep running when the driver's seat is empty. `dynamicLights: 0`
@@ -8215,7 +8457,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     audio.engineSpeed(vanState.speed, true);
     // The sound has no made-up boost event on unmodified stock cars.
-    foley.turbo({delta,boosting:vanState.street?.boosting===true,
+    foley.turbo({delta,boosting:vanState.street?.boosting===true || (xboxBoostVisible && xboxBoostState?.boosting===true),
       throttle:driveInput.throttle,speed:vanState.speed,active:canDrive});
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
@@ -9053,7 +9295,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
       if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
-        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
+        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street ?? (xboxBoostVisible ? xboxBoostState : null),
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
@@ -9570,7 +9812,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     mode = 'vehicle';
     resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
-    if (!continuing) audio.door();
+    if (!continuing) {
+      audio.door();
+      if (xboxControls.vehicleAction || xboxControls.interactEdge) xboxController.playXboxRumble?.('interact', xboxPad);
+    }
     audio.startEngine();
     syncPlayerToVan();
     playerSeatId = requested.id || 'driver';
@@ -9635,6 +9880,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function exitVehicle() {
     if (mode !== 'vehicle' || seatExit || seatEntry) return false;
+    if (xboxControls.exit) xboxController.playXboxRumble?.('interact', xboxPad);
     // Step out on the kerb side, then resolve against the nearest wall. The
     // local offset is vehicle configuration, so a wider vehicle exits wider.
     const config = currentVehicleConfig();
@@ -9876,8 +10122,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return result;
         },
         live3d: Boolean(courtLife),
-        onMatch: game => {
-          courtLife?.setGame(game);
+        onMatch: (game, delta) => {
+          courtLife?.setGame(game, delta);
           streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
         },
         onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),
@@ -10655,13 +10901,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
     const blocked = nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
-    if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
-    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
+    const xboxOpenedPhone = updateXboxControls(delta, blocked || !!cinematicPlayer?.active || photoMode);
+    if(kitchenActive()&&(blocked||xboxOpenedPhone||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
+    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||xboxOpenedPhone||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
       if(place)applyHomeBodyCare(finishedCare,place);
     }
-    const buildUnit=blocked?null:decorateHomeUnit(true);
+    const buildUnit=(blocked||xboxOpenedPhone)?null:decorateHomeUnit(true);
     hud.setDecorateHouse?.(!!buildUnit);
     hud.setSpectrumOnline?.(activeSpectrumConnection(buildUnit));
     const cinematicSpeakerActor = cinematicSpeakerName
@@ -10727,9 +10974,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.setFocus(player.x, player.z);
       districtCast.animate(engineElapsed);
     }
-    if (blocked) {
+    if (blocked || xboxOpenedPhone) {
       hud.consumeTouchAction?.();
-      padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
@@ -11050,6 +11296,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Suppress stale objective prompts on the completion frame. The next
     // frame releases the completed run to ordinary free-roam gameplay.
     if (completed && lastPrompt !== null) setPrompt(null);
+    if (xboxJumpCandidate && interactPressed && mode === 'foot' && !lastPrompt && footState.grounded &&
+        !hud.dialogueOpen && !hud.paused && !hud.phoneOpen && !liveDialogue && !furnitureSeat &&
+        !furnitureBuild && !streetballPanel && !wardrobePanel && !cinematicPlayer?.active) {
+      footState = { ...footState, vy: XBOX_JUMP_SPEED, grounded: false };
+      xboxController.playXboxRumble?.('interact', xboxPad);
+    }
     interactPressed = false;
   }
 

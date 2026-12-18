@@ -178,11 +178,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const phoneBadge = h('span', { class: 'w-badge hidden', text: '' });
   const phoneBtn = h(
     'button',
-    { class: 'w-round-btn', type: 'button', title: 'Phone (P)', 'aria-label': 'Phone', onclick: () => togglePhone() },
+    { class: 'w-round-btn w-xbox-phone', type: 'button', title: 'Phone (P)', 'aria-label': 'Phone', onclick: () => togglePhone() },
     h('span', { text: '☎' }),
     phoneBadge,
   );
-  const pauseBtn = h('button', { class: 'w-round-btn', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
+  const pauseBtn = h('button', { class: 'w-round-btn w-xbox-pause', type: 'button', title: 'Pause (Escape)', 'aria-label': 'Pause', text: '⏸', onclick: () => setPaused(true) });
   const drivingViewBtn = h('button', {
     class: 'w-round-btn w-driving-view-btn hidden',
     type: 'button',
@@ -193,7 +193,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     onclick: () => setDrivingView(!drivingView),
   });
   const decorateBtn = h('button', {
-    class: 'w-decorate-house hidden', type: 'button', text: 'Build / Buy',
+    class: 'w-decorate-house w-xbox-build hidden', type: 'button', text: 'Build / Buy',
     'aria-label': 'Decorate House: Build / Buy', title: 'TGG Build / Buy (B)',
     onclick: () => state.handlers.decorateHouse?.(),
   });
@@ -664,6 +664,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       const kind = promptKind(text, progress);
       promptLabel.textContent = text;
       prompt.dataset.kind = kind;
+      const vehicle = /\b(get (?:in|out)|enter (?:the )?(?:car|van|truck|vehicle)|take (?:the )?driver.?s seat|ride \u00b7)/i.test(text);
+      promptHint.dataset.xboxGlyph = vehicle ? (driveTelemetry.hidden ? 'X' : 'Y') : kind === 'hold' ? 'Hold A' : 'A';
+      promptLabel.dataset.xboxCopy = text.replace(/^\s*(?:(?:Press|Hold)\s+)?\[?(?:E|ACT)\]?\s*(?:\u00b7|:|\u2192)\s*/i, '');
       prompt.setAttribute('aria-label', text);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
       promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');

@@ -1,0 +1,71 @@
+/* Visual hints only. Keyboard/touch hit targets and accessible labels stay
+   unchanged; actual controller focus never changes tab order. */
+.w-controller .w-pad-focus {
+  outline: 3px solid #d6ee92 !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #0a131ddd !important;
+}
+.w-controller .w-prompt[data-kind="hold"] .w-prompt-hint[data-xbox-glyph],
+.w-controller .w-prompt[data-kind="action"] .w-prompt-hint[data-xbox-glyph],
+.w-controller .w-prompt:not([data-kind="guide"]) .w-prompt-hint[data-xbox-glyph] {
+  font-size: 0;
+}
+.w-controller .w-prompt:not([data-kind="guide"]) .w-prompt-hint[data-xbox-glyph]::after {
+  content: attr(data-xbox-glyph);
+  display: inline-block;
+  min-width: 1.45em;
+  border: 1px solid #c8e685;
+  border-radius: 1em;
+  padding: .17em .3em;
+  background: #14231c;
+  color: #f2ffdc;
+  font: 700 .78rem/1.2 system-ui, sans-serif;
+  text-align: center;
+}
+.w-controller .w-prompt-label[data-xbox-copy] { font-size: 0; }
+.w-controller .w-prompt-label[data-xbox-copy]::before {
+  content: attr(data-xbox-copy);
+  font-size: .84rem;
+}
+.w-controller .w-game:not(:has(.w-drive-telemetry:not([hidden]))) .w-xbox-phone::after,
+.w-controller .w-xbox-pause::after {
+  display: block;
+  line-height: 1.1;
+  font-size: .66rem;
+  font-weight: 800;
+  color: #eaffbc;
+}
+.w-controller .w-game:not(:has(.w-drive-telemetry:not([hidden]))) .w-xbox-phone::after { content: "[Y]"; }
+.w-controller .w-xbox-pause::after { content: "[Menu]"; }
+
+.w-xbox-keyboard {
+  position: fixed;
+  z-index: 2147483000;
+  inset: auto 50% 6vh auto;
+  transform: translateX(50%);
+  width: min(720px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  box-sizing: border-box;
+  color: #f3ffec;
+  background: #101b25;
+  border: 1px solid #c8e685;
+  border-radius: 1rem;
+  padding: 1rem;
+  box-shadow: 0 0 0 100vmax #02060be0;
+}
+.w-xbox-keyboard h2 { margin: 0 0 .5rem; font: 700 1rem/1.4 system-ui,sans-serif; }
+.w-xbox-keyboard output { display:block; margin-bottom:.65rem; padding:.5rem; min-height:1.2em; white-space:pre-wrap; overflow-wrap:anywhere; background:#09111a; }
+.w-xbox-keys { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:.4rem; }
+.w-xbox-keys button { min-height:2.5rem; border-radius:.25rem; background:#253648; color:inherit; border:1px solid #597080; }
+.w-xbox-keys [data-xbox-key] { grid-column:span 2; }
+
+.w-build-pad-hint { display:none; }
+.w-controller .w-build-pad-hint { display:inline-flex; }
+.w-controller .w-xbox-build:not(.hidden)::after {
+  content: " [↑]";
+  color: #eaffbc;
+  font-weight: 800;
+}
+.w-controller .tgg-pause-esc { font-size: 0; }
+.w-controller .tgg-pause-esc::after { content: "[Menu] Resume  ·  [Y] Photo Mode"; font-size: .68rem; }

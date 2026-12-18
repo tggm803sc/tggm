@@ -60,9 +60,19 @@ test('standard gamepad mapping supports sparse slots, analog triggers and camera
   const buttons=Array.from({length:16},()=>({pressed:false,value:0}));
   buttons[PAD.RT].value=0.8;buttons[PAD.LT].value=0.35;
   buttons[PAD.A].pressed=true;buttons[PAD.LB].pressed=true;buttons[PAD.LS].pressed=true;
-  const pad={connected:true,axes:[0.5,-0.7,0.4,0.05],buttons};
+  const pad={connected:true,mapping:'standard',index:1,axes:[0.5,-0.7,0.4,0.05],buttons};
   assert.equal(connectedGamepad({getGamepads:()=>[null,pad]}),pad);
-  assert.deepEqual(gameplayPad(pad),{x:0.5,y:0.7,lookX:0.4,lookY:0,accelerate:0.8,brake:0.35,interact:true,sprint:true,handbrake:true});
+  const input = gameplayPad(pad);
+  assert.equal(input.accelerate, 0.8);
+  assert.equal(input.brake, 0.35);
+  assert.ok(input.interact && input.sprint && input.handbrake && input.boost);
+  // Radial calibration attenuates magnitudes without bending directions.
+  assert.ok(input.x > 0 && input.x < .5 && input.y > 0 && input.y < .7);
+  assert.ok(Math.abs(input.x / input.y - .5/.7) < 1e-8);
+  assert.ok(input.lookX > 0 && input.lookX < .4 && input.lookY > 0 && input.lookY < .05);
+  assert.ok(Math.abs(input.lookX / input.lookY - 8) < 1e-8);
+  const drift = gameplayPad({...pad,axes:[.10,.10,.09,.10]});
+  assert.deepEqual([drift.x,drift.y,drift.lookX,drift.lookY],[0,0,0,0]);
   assert.equal(gameplayPad(null).accelerate,0);
   assert.equal(connectedGamepad({getGamepads:()=>{throw Error('unavailable')}}),null);
 });

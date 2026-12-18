@@ -192,15 +192,18 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
       const lineup=actor?project(actor.x,actor.z):null;
       const pose=lineup?{x:lineup[0],z:lineup[1],yaw:actor.team==='home'?-Math.PI/2:Math.PI/2,stride:.34}:show.lineup[i];
       const step=Math.sin(time*9+i*1.7)*pose.stride;
-      g.position.set(pose.x,y+Math.abs(step)*.055,pose.z);g.rotation.y=pose.yaw;
-      legs[0].rotation.x=step*.50;legs[1].rotation.x=-step*.50;
-      arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
-      arms[1].rotation.x=-.22-step*.49;
+      const gesture=actor&&actor.id===game?.playerId?game.playerGesture:null;
+      const lift=gesture ? Math.sin(Math.PI*(1-gesture.remaining/gesture.duration)) : 0;
+      g.position.set(pose.x,y+Math.abs(step)*.055+lift*.48,pose.z);g.rotation.y=pose.yaw;
+      legs[0].rotation.x=step*.50-lift*.25;legs[1].rotation.x=-step*.50-lift*.13;
+      arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51-lift*1.75;
+      arms[1].rotation.x=-.22-step*.49-lift*(gesture?.kind==='rebound'?1.76:.95);
     }
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
       const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
-      ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):1.6),z+.23);
+      const height=owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):Math.max(.14,game.ball.height||.14);
+      ball.position.set(x,y+height,z+(owner?.id ? .23 : 0));
     }else ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
     ball.rotation.x=time*5.4;
   }
@@ -209,12 +212,15 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
     cameraFocus:{x:parent.position.x,z:parent.position.z},
     update,
     setLook(avatar){outfit.set(avatar);},
-    setGame(next){
+    setGame(next,delta=0){
       game=next;
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);
       board(courtScoreboard(game));
+      // The 3D session pauses ambient simulation while its modal owns input.
+      // Apply real match snapshots here so the ball and player still move.
+      update(delta);
     },
   };
 }
