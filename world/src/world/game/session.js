@@ -304,7 +304,7 @@ import { DOOR_SOLID_BELOW, advancePassageLeaf, doorPanels } from './door-collisi
 import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
 import { DROPOFF_RADIUS, PICKUP_RADIUS, stopById } from '../transport-data.js';
 import { showroomRows, transportSummary } from '../transportation.js';
-import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
+import { RIDE_BOARD_LIMIT, driverFareScene, driverView, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
 import { readRush, rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
@@ -6560,6 +6560,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       airportHustleReady: canStartAirportHustle() && !readRush(current).active,
       career: transportSummary(current),
       driver: rideSummary(current),
+      offers: driverView(current).board,
       trips,
       cabinStatus:cabinRide?.phase||null,
       cabinAvailability:cabinEligibility(),
@@ -6592,13 +6593,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
-    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+    if (currentSceneId !== driverFareScene(active.request)) {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
     }
     // A fare belongs to the street: an interior scene has no road to drive.
-    if (sceneInfo?.venue || mode !== 'vehicle') return;
+    if (sceneInfo?.venue || mode !== 'vehicle' || playerSeatId !== 'driver') return;
     if (ridePassenger && ridePassenger.fareId === active.request.id) return;
     const spot = stopById(active.request.fromId);
     if (!spot) return;
@@ -6635,14 +6636,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
-    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+    if (currentSceneId !== driverFareScene(active.request)) {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
     }
     const step = advancePassenger(ridePassenger, delta);
     ridePassenger = step.state;
-    const street = !sceneInfo?.venue && mode === 'vehicle';
+    const street = !sceneInfo?.venue && mode === 'vehicle' && playerSeatId === 'driver';
     const near = (stop, radius) =>
       !!stop && Math.hypot(vanState.x - stop.x, vanState.z - stop.z) <= radius;
     if (street && ridePassenger.phase === 'waiting' && near(stopById(active.request.fromId), PICKUP_RADIUS)) {

@@ -2295,7 +2295,7 @@ function renderRide({ data, act, nav }) {
       h('div',{class:'w-phone-actions'},
         ...[['sedan','Sedan'],['suv','XL SUV']].map(([kind,label])=>h('button',{class:'w-btn',type:'button',
           text:label+' · '+money(trip[kind]),onclick:()=>act('rideshareSummon',{id:trip.id,label:trip.label,kind})})))))));
-  wrap.appendChild(h('strong',{text:'Driver mode · NPC fares & ratings'}));
+  wrap.appendChild(h('strong',{text:'Driver mode · Meridian NPC fares & ratings'}));
   wrap.appendChild(
     h(
       'div',
@@ -2368,7 +2368,9 @@ function renderRide({ data, act, nav }) {
       ),
     );
   } else if (driver.online) {
-    const requests = app.board.requests;
+    // Accept resolves against the persisted board created by Go online /
+    // Refresh. The live demand preview uses a different seed and is not an offer.
+    const requests = app.offers;
     if (!requests.length) wrap.appendChild(emptyNote('No requests at this hour. Refresh in a few minutes.'));
     requests.forEach((request) => {
       wrap.appendChild(

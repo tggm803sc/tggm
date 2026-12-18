@@ -335,6 +335,15 @@ export function settleCabinFare(save, receipt, at = Date.now()) {
     { ...ride, passenger:trip, history:[trip,...ride.history].slice(0,40) }, at) };
 }
 
+/**
+ * Fare coordinates are local to their authored street. A point on the map
+ * with the same numeric coordinates in another district is not the curb.
+ */
+export function driverFareScene(request) {
+  if (!request) return null;
+  return request.airportHustle ? 'scene-airport' : 'scene-district';
+}
+
 /** A driver's own view: what is on the board and what the trip pays. */
 export function driverView(save, { day = 1, hour = 12 } = {}) {
   const ride = readRide(save);
