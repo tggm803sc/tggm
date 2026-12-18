@@ -285,6 +285,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, proBoostBtn),
   );
 
+  const cabinBadge=h('button',{class:'w-cabin-ride',type:'button',hidden:true,
+    onclick:()=>state.handlers.promptTap?.()});
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
     text: 'TGG Spectrum Wi-Fi · 3× uploads' });
   const roadRail = side => h('div', {class:'w-road-corner w-road-' + side});
@@ -325,6 +327,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
   hud.append(...footNodes, roadCorners);
   hud.appendChild(touchLayer);
+  hud.appendChild(cabinBadge);
   root.appendChild(hud);
 
   // Overlays live outside the HUD layer so pointer events stay simple.
@@ -1518,6 +1521,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     drawMinimap,
     updateDrivingData,
     setRoadRadio,
+    setCabinRide(label,aboard=false) {
+      cabinBadge.hidden=!label;
+      if(label&&cabinBadge.textContent!==label)cabinBadge.textContent=label;
+      if(!aboard&&cabinBadge.dataset.aboard!=='true')return;
+      cabinBadge.dataset.aboard=String(aboard);
+      setCornerDriving(aboard);
+    },
     setAdrenalineReadout,
     setChesterFootLayout(active) {
       hud.classList.toggle('w-hud--chester-foot', Boolean(active));

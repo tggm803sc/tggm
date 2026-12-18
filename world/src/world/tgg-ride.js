@@ -318,6 +318,32 @@ export function bookPassengerRide(
   };
 }
 
+/** Settle only after the live passenger stepped out, never on dispatch. */
+export function settleCabinFare(save, receipt, at = Date.now()) {
+  const ride = readRide(save);
+  if (!receipt?.id || receipt.phase !== 'dropped-off' ||
+      !Number.isSafeInteger(receipt.fare) || receipt.fare <= 0 || receipt.fare > 1000) {
+    return { ok:false, reason:'The passenger trip is not complete.' };
+  }
+  if (ride.history.some(row => row.id === receipt.id) || ride.passenger?.id === receipt.id)
+    return { ok:true, save, charged:false };
+  const cash = Number(save.profile?.cash) || 0;
+  if (cash < receipt.fare) return { ok:false, reason:'Not enough cash to settle the ride.' };
+  const trip = { ...receipt, kind:'passenger', mode:'passenger', total:receipt.fare, tip:0, at };
+  return { ok:true, charged:true, trip, save:withRide(
+    { ...save, profile:{ ...save.profile, cash:Math.round((cash-receipt.fare)*100)/100 } },
+    { ...ride, passenger:trip, history:[trip,...ride.history].slice(0,40) }, at) };
+}
+
+/**
+ * Fare coordinates are local to their authored street. A point on the map
+ * with the same numeric coordinates in another district is not the curb.
+ */
+export function driverFareScene(request) {
+  if (!request) return null;
+  return request.airportHustle ? 'scene-airport' : 'scene-district';
+}
+
 /** A driver's own view: what is on the board and what the trip pays. */
 export function driverView(save, { day = 1, hour = 12 } = {}) {
   const ride = readRide(save);
