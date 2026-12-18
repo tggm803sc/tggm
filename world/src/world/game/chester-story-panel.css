@@ -1,0 +1,8 @@
+.w-chester-saga-dialog { width:min(560px,calc(100vw - 36px)); padding:clamp(14px,4vw,28px);
+  background:#101b29;color:#f5f7fb;border:1px solid #71c4cd;border-radius:16px;
+  box-shadow:0 20px 80px #000b;box-sizing:border-box;max-height:85dvh;overflow:auto }
+.w-chester-saga-dialog::backdrop { background:#070e1bb8 }
+.w-chester-saga-dialog h2 { color:#eef8fa;margin:.3em 0 }
+.w-chester-saga-caption { line-height:1.58 }
+.w-chester-saga-actions { display:flex;flex-wrap:wrap;gap:8px }
+.w-chester-saga-actions .w-btn { min-height:44px }
