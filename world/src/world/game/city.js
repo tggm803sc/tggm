@@ -2503,6 +2503,12 @@ export function buildDistrict({
       rotation: 0,
     }));
   });
+  if (plan.id === MIDTOWN_DISTRICT.id) {
+    const pole=box(.16,3.2,.16,sharedMaterial('#56605e',{roughness:.65}),[-136,1.60,55.1]);
+    const panel=signs.board('I-277 WEST','I-77 NORTH',{width:3.65,height:1.18,background:'#1b5437',color:'#fff5db'});
+    panel.name='i277-ninth-street-direction-sign';
+    panel.position.set(-136,3.14,55.1);panel.rotation.y=Math.PI/2;root.add(pole,panel);
+  }
   const propDetail = settings.detail || 'high';
   PARKED_CARS.forEach((car) => root.add(kitParkedCar({ ...car, detail: propDetail, name: 'midtown-parked-car' })));
   if (density >= 0.5) {

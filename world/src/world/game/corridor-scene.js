@@ -1,3 +1,5 @@
+import { addI277Connector } from './i277-connector.js';
+import { I277_CORRIDOR_GRADING } from '../data/i277-connector.js';
 import { addCatawbaCrossing, CATAWBA_CHANNEL } from './catawba-crossing.js';
 import { ROCK_HILL_COLLEGES, buildRockHillCollegeCampuses } from './rock-hill-college-campuses.js';
 import { OLD_TOWN_ROCK_HILL, mountRockHillOldTown } from './rock-hill-old-town.js';
@@ -299,7 +301,7 @@ export function buildCorridor({ settings = {} } = {}) {
   guardRail(root, -0.9, 120, 217);
   guardRail(root, -0.9, 266, 408);
   guardRail(root, -0.9, 510, 691);
-  guardRail(root, -0.9, 760, LENGTH);
+  guardRail(root, -0.9, 855, LENGTH);
   // Two openings on the southbound outer shoulder, no crossing of the median.
   guardRail(root, 32.9, 78, 217);
   guardRail(root, 32.9, 270, 425);
@@ -376,6 +378,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // directly to northbound traffic, without opening the median or crossing southbound.
   signBoard(root, 'EXIT 82\nRock Hill · Fuel →', { x: -4, y: 4.1, z: 465, w: 6.5, h: 2.3, rotation: Math.PI }).name = 'corridor-sign-exit-82-rock-hill';
   signBoard(root, 'I-77 NORTH\nCharlotte ↑', { x: -29, y: 3.6, z: 626, w: 5.6, h: 2.0 });
+  const i277Roads = addI277Connector(root,{roadMat,grounds,colliders});
   const serviceRoads = [];
   const addServiceRoute = (points, name, label, tag) => {
     for (let i = 1; i < points.length; i += 1) {
@@ -753,6 +756,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const vergeX = [-85, 115];
   for (const z of vergeZ) {
     for (const x of vergeX) {
+      if (x<0&&z===820) continue;
       const kind = z % 3 === 0 ? 'pine' : 'oak';
       const season = z % 4 === 0 ? 'autumn' : 'summer';
       const tree = createTree({ x, z, kind, season, height: 4 + (z % 7), trunkRadius: 0.22 });
@@ -831,7 +835,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
-  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL];
+  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING];
   const gradedDeck = [
     ...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing,
     { minX: -69, maxX: 37, minZ: -12, maxZ: 964 },
@@ -1037,7 +1041,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
-        ...serviceRoads, oldTown.road, ...colleges.roads,
+        ...serviceRoads, ...i277Roads, oldTown.road, ...colleges.roads,
       ],
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
