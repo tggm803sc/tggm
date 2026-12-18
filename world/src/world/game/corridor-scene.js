@@ -1,3 +1,4 @@
+import { buildRockHillCrossPointe } from './rock-hill-cross-pointe.js';
 import { buildRockHillFireMuseum } from './rock-hill-fire-museum.js';
 import { buildRockHillMainLibrary } from './rock-hill-main-library.js';
 import { mountSodiumLenses } from './street-sodium.js';
@@ -557,6 +558,10 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(fireMuseum.root);
   grounds.push(...fireMuseum.grounds);
   colliders.push(...fireMuseum.colliders);
+  const crossPointe = buildRockHillCrossPointe();
+  root.add(crossPointe.root);
+  grounds.push(...crossPointe.grounds);
+  colliders.push(...crossPointe.colliders);
   const colleges = buildRockHillCollegeCampuses({ roadMat, mobile: settings.mobile || settings.detail === 'low' });
   root.add(colleges.root);
   grounds.push(...colleges.grounds);
@@ -858,7 +863,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
-  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING, ...YORK_I77_EXITS.map(exit=>exit.zone), ...library.clearings, ...fireMuseum.clearings,
+  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING, ...YORK_I77_EXITS.map(exit=>exit.zone), ...library.clearings, ...fireMuseum.clearings, ...crossPointe.clearings,
     { minX:-82,maxX:6,minZ:860,maxZ:897 }, { minX:24,maxX:83,minZ:829,maxZ:901 }];
   const gradedDeck = [
     ...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing,
@@ -973,8 +978,10 @@ export function buildCorridor({ settings = {} } = {}) {
     vanSpawn: { x: 2.6, z: 9, heading: 0 },
     bounds: { minX: -123, maxX: 120, minZ: -10, maxZ: 1020 },
     grounds,
-    cameraRooms: [...colleges.cameraRooms,...library.rooms,...fireMuseum.rooms],
-    weatherExclusions: [...library.rooms,...fireMuseum.rooms],
+    cameraRooms: [...colleges.cameraRooms,...library.rooms,...fireMuseum.rooms,crossPointe.room],
+    weatherExclusions: [...library.rooms,...fireMuseum.rooms,crossPointe.room],
+    roadsideFood: crossPointe.menu,
+    chesterFuelBay: crossPointe.bay,
     civicPlaces: [...library.places,...fireMuseum.places],
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
@@ -1075,7 +1082,7 @@ export function buildCorridor({ settings = {} } = {}) {
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
         { x: 74.5, z: 325, w: 15, d: 12, label: 'Richburg Southbound Visitor Shelter' },
-        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse, library.building, fireMuseum.building, ...colleges.buildings,
+        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse, library.building, fireMuseum.building, crossPointe.building, ...colleges.buildings,
         { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
         { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
@@ -1083,7 +1090,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { x:16,z:(CATAWBA_CHANNEL.minZ+CATAWBA_CHANNEL.maxZ)/2,r:15,label:'Catawba River' },
         { ...RICHBURG_REST, r: 13 },
         { ...RICHBURG_SOUTH, r: 13 },
-        ...restrooms.map(({entrance}) => entrance), oldTown.park, library.zone, fireMuseum.zone, ...colleges.zones,
+        ...restrooms.map(({entrance}) => entrance), oldTown.park, library.zone, fireMuseum.zone, crossPointe.zone, ...colleges.zones,
         { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],

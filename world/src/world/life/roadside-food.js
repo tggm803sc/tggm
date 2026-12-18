@@ -40,7 +40,7 @@ export function buyRoadsideFood(save, itemId, context) {
   if(menu.inventoryId){
     const result=buyChesterGrocery(save,menu.inventoryId,{hour:context.hour});
     return {...result,message:result.line||(context.hour<7||context.hour>=21?
-      'Palmetto grocery checkout is open from 7 AM to 9 PM.':result.reason)};
+      'Grocery checkout is open from 7 AM to 9 PM.':result.reason)};
   }
   const cash=save?.profile?.cash;
   if(!Number.isFinite(cash)||cash<menu.price)
