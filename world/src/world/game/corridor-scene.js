@@ -1,4 +1,5 @@
 import { ROCK_HILL_COLLEGES, buildRockHillCollegeCampuses } from './rock-hill-college-campuses.js';
+import { avoidsRockHillReturnTrees, mountRockHillReturnFrontage, ROCK_RETURN_OPENING } from './rock-hill-return-frontage.js';
 import { OLD_TOWN_ROCK_HILL, mountRockHillOldTown } from './rock-hill-old-town.js';
 import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
@@ -295,7 +296,8 @@ export function buildCorridor({ settings = {} } = {}) {
   guardRail(root, -0.9, 120, 217);
   guardRail(root, -0.9, 266, 408);
   guardRail(root, -0.9, 510, 691);
-  guardRail(root, -0.9, 760, LENGTH);
+  guardRail(root, -0.9, 760, ROCK_RETURN_OPENING.fromZ);
+  guardRail(root, -0.9, ROCK_RETURN_OPENING.toZ, LENGTH);
   // Two openings on the southbound outer shoulder, no crossing of the median.
   guardRail(root, 32.9, 78, 217);
   guardRail(root, 32.9, 270, 425);
@@ -525,6 +527,7 @@ export function buildCorridor({ settings = {} } = {}) {
   colliders.push({ minX: -57, maxX: -39, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
   const oldTown = mountRockHillOldTown(root, colliders, grounds, { roadMat, low: settings.mobile || settings.detail === 'low' });
+  const rockHillReturnFrontage=mountRockHillReturnFrontage(root,grounds,colliders,{roadMat});
   const colleges = buildRockHillCollegeCampuses({ roadMat, mobile: settings.mobile || settings.detail === 'low' });
   root.add(colleges.root);
   grounds.push(...colleges.grounds);
@@ -905,7 +908,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const forest = createCorridorForestStream(root, {
     mobile: settings.mobile,
     sampleTerrain: terrainForForest,
-    exclude: (x, z) => [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing].some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
+    exclude: (x, z) => avoidsRockHillReturnTrees(x,z) || [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing].some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
   });
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
@@ -924,6 +927,7 @@ export function buildCorridor({ settings = {} } = {}) {
     nextgenDressing,
     nextgenReflectors:nextgenDressing.getReflectors,
     batching,
+    rockHillReturnFrontage,
     roads: [roadMat],
     colliders,
     npcs,
@@ -981,9 +985,15 @@ export function buildCorridor({ settings = {} } = {}) {
           car.collider.minX = car.x - car.halfWidth;
           car.collider.maxX = car.x + car.halfWidth;
         }
-        car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
+        // A leased coach crossover acts as a real northbound red signal.
+        // Drivers already past the stop line finish clearing the junction;
+        // no vehicle is removed, relocated, or exempted from the swept check.
+        const signalGap=rockHillReturnFrontage.holdTraffic&&car.direction>0&&car.z+car.halfLength<=rockHillReturnFrontage.stopLine
+          ?Math.max(0,rockHillReturnFrontage.stopLine-car.z-car.halfLength-.55):Infinity;
+        const wanted=Math.min(yieldToPlayer.speed,Math.sqrt(8*signalGap));
+        car.speed += (wanted - car.speed) * Math.min(1, delta * 2.6);
         const intended = car.speed * delta;
-        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
+        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle), signalGap);
         const nextZ = car.z + travel * car.direction;
         if (travel < intended && delta > 0) car.speed = travel / delta;
         if (car.direction > 0 && nextZ > LENGTH + 20) {
