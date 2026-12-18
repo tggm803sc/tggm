@@ -191,7 +191,10 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   let portrait = false;
   let identityFigure = null;
   let sculptBackup = null, importedFigure = null, exchangeBusy = false, exchangeRun=0;
-  let portraitReturn = false, closeHumanExtras = () => {};
+  let portraitReturn = false;
+  let performancePanel = null, performanceOpen = false, performanceRun = 0, applyPerformanceFrame = null;
+  let generatedActor = null, generatedLabel = null, humanPose = null, humanMouth = null;
+  const performanceReduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let playableHistory = null;
   let figureToken = 0;
   let currentCategory = 'face';
@@ -398,6 +401,12 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   const exportButton = h('button',{type:'button',class:'w-btn',text:'Export avatar GLB',onclick:()=>void exportAvatar()});
   const importButton = h('button',{type:'button',class:'w-btn',text:'Import avatar GLB',onclick:()=>glbInput.click()});
   const exchangePanel=h('div',{class:'w-human-exchange',hidden:wardrobeOnly},sculptButton,exportButton,importButton,glbInput,exchangeStatus);
+  const performanceHost=h('div',{id:'studio-human-performance',class:'w-human-performance-host',hidden:true});
+  const performanceButton=h('button',{type:'button',class:'w-btn',text:'Population & performance',
+    'aria-expanded':'false','aria-controls':'studio-human-performance',onclick:()=>void toggleHumanPerformance()});
+  const performanceStatus=h('p',{class:'w-fineprint',role:'status'});
+  const performanceSection=h('div',{class:'w-human-performance-entry',hidden:true},
+    performanceButton,performanceStatus,performanceHost);
 
   const overlay = h(
     'div',
@@ -491,7 +500,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           // any section (identity included) is missing.
           ...(wardrobeOnly ? [errorLine, controlsContainer, looksDock] : buildSidebarSections(h, {
             name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-            identity: h('section',{},identitySection(h, { sourceRow, sourceNote }),exchangePanel),
+            identity: h('section',{},identitySection(h, { sourceRow, sourceNote }),exchangePanel,performanceSection),
             categories: categoryTabs,
             subcategories: subcategoryTabs,
             controls: controlsContainer,
@@ -711,10 +720,11 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         talking: clip === 'talk',
         performing: clip === 'perform',
       });
-      updateStudioFace(character, {
-        time: clock,
-        expression: preview.faceExpression,
-        talking: clip === 'talk',
+      const expression=(generatedActor||preview).faceExpression;
+      updateStudioFace(character,{time:clock,expression,talking:clip==='talk'});
+      if(humanPose||humanMouth?.level)applyPerformanceFrame?.(character,{
+        pose:humanPose,mouth:humanMouth,time:clock,delta,expression,
+        reducedMotion:!!performanceReduceMotion?.matches,
       });
     }
     renderer.render(scene, camera);
@@ -788,7 +798,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function addProceduralFigure() {
-    character = buildStudioCharacter(preview, { detail: mobileStudio ? 'mobile' : 'hero', physicalSkin:true });
+    character = buildStudioCharacter(generatedActor||preview, { detail: mobileStudio ? 'mobile' : 'hero', physicalSkin:true });
     character.traverse((node) => {
       if (node.isMesh) {
         node.castShadow = true;
@@ -798,7 +808,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     turntable.add(character);
     rebuildCamera();
     const outfit = avatarOutfitById(preview.castOutfit) || AVATAR_OUTFITS[0];
-    status.textContent = `${identityEntry().label} · ${outfit.label} · ${outfit.wear} · face rig`;
+    status.textContent = generatedActor ? generatedLabel+' · temporary actor' :
+      `${identityEntry().label} · ${outfit.label} · ${outfit.wear} · face rig`;
   }
 
   async function rebuildFigure() {
@@ -1768,18 +1779,62 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   function updateExchange() {
     if (wardrobeOnly)return;
     const sculpt=identityEntry().kind==='procedural';
+    performanceSection.hidden=!renderer||!sculpt||!!importedFigure;
+    if(performanceSection.hidden&&performanceOpen)closeHumanPerformance();
     sculptButton.textContent=importedFigure ? 'Return to my avatar' : sculptBackup ? 'Back to playable look' : 'Human Sculpt';
     sculptButton.setAttribute('aria-pressed',String(sculpt||!!importedFigure));
     importButton.disabled=exchangeBusy;
-    exportButton.disabled=exchangeBusy||!sculpt||!!importedFigure;
+    exportButton.disabled=exchangeBusy||!sculpt||!!importedFigure||!!generatedActor;
     const footer=overlay.querySelector('#studio-save');
-    footer.disabled=!!importedFigure||!!sculptBackup;
+    footer.disabled=!!importedFigure||!!sculptBackup||!!generatedActor;
     for (const element of [controlsContainer,nameInput,sourceRow,categoryTabs,subcategoryTabs,overlay.querySelector('.w-studio-actions-row')]) {
-      if(element)element.inert=!!importedFigure;
+      if(element)element.inert=!!importedFigure||!!generatedActor;
     }
-    looksDock.inert=!!importedFigure||!!sculptBackup;
+    looksDock.inert=!!importedFigure||!!sculptBackup||!!generatedActor;
     const population=overlay.querySelector('#studio-population');
-    if(population)population.disabled=!!importedFigure||!!sculptBackup;
+    if(population)population.disabled=!!importedFigure||!!sculptBackup||!!generatedActor;
+  }
+
+  function closeHumanPerformance({restore=false}={}) {
+    const needsRestore=!!generatedActor;
+    ++performanceRun;performanceOpen=false;
+    overlay.classList.remove('has-human-performance');
+    performancePanel?.dispose();performancePanel=null;
+    generatedActor=null;generatedLabel=null;humanPose=null;humanMouth=null;applyPerformanceFrame=null;
+    performanceHost.hidden=true;performanceHost.replaceChildren();
+    performanceButton.setAttribute('aria-expanded','false');
+    performanceStatus.textContent='';
+    if(restore&&needsRestore&&!disposed&&!importedFigure)void rebuildFigure();
+  }
+
+  async function toggleHumanPerformance() {
+    if(performanceOpen){closeHumanPerformance({restore:true});updateExchange();return;}
+    if(wardrobeOnly||!renderer||identityEntry().kind!=='procedural'||importedFigure||exchangeBusy)return;
+    const run=++performanceRun;
+    performanceOpen=true;performanceHost.hidden=false;
+    overlay.classList.add('has-human-performance');
+    performanceButton.setAttribute('aria-expanded','true');
+    performanceStatus.textContent='Opening local performance preview…';
+    try{
+      const module=await import('../human-studio/panel.js');
+      if(disposed||run!==performanceRun)return;
+      applyPerformanceFrame=module.applyHumanPerformanceFrame;
+      performancePanel=module.mountHumanPerformance(performanceHost,{mobile:mobileStudio,
+        onPose(value){humanPose=value;},
+        onMouth(value){humanMouth=value;},
+        onAvatar(avatar,row){
+          generatedActor={...avatar,name:preview.name};generatedLabel=row.label;
+          performanceStatus.textContent='Temporary actor only. Close Population & performance to return to your sculpt.';
+          updateExchange();void rebuildFigure();
+        },
+      });
+      performanceStatus.textContent='';
+    }catch{
+      if(run!==performanceRun)return;
+      closeHumanPerformance();
+      performanceStatus.textContent='Could not open the local performance preview.';
+    }
+    updateExchange();
   }
 
   function discardImport() {
@@ -1804,6 +1859,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   function toggleSculpt() {
     if(exchangeBusy)return;
+    if(performanceOpen)closeHumanPerformance({restore:true});
     if(importedFigure){
       discardImport();
       exchangeStatus.textContent='Back to your avatar. No career data changed.';
@@ -1829,6 +1885,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   async function importAvatar(file) {
     if(exchangeBusy)return;
+    if(performanceOpen)closeHumanPerformance({restore:true});
     const run=++exchangeRun;
     exchangeBusy=true;
     exchangeStatus.textContent='Checking local avatar…';
@@ -1867,7 +1924,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   async function exportAvatar() {
-    if(exchangeBusy||identityEntry().kind!=='procedural'||importedFigure)return;
+    if(exchangeBusy||identityEntry().kind!=='procedural'||importedFigure||generatedActor)return;
     exchangeBusy=true;
     exchangeStatus.textContent='Preparing your portable sculpt…';
     updateExchange();
@@ -1888,7 +1945,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function save() {
-    if(importedFigure || sculptBackup)return;
+    if(importedFigure || sculptBackup || generatedActor)return;
     if (playableOnly) Object.assign(preview, selectPlayableAvatar(preview));
     const identity = identityEntry();
     preview.identityId = identity.id;
@@ -1915,7 +1972,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     if (disposed) return;
     disposed = true;
     closePopulationBatch();
-    closeHumanExtras();
+    closeHumanPerformance();
     discardImport();
     if (rebuildTimer) clearTimeout(rebuildTimer);
     if (renderer) {
@@ -1939,6 +1996,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function openPopulationBatch() {
+    if(performanceOpen){closeHumanPerformance({restore:true});updateExchange();}
     let batchOverlay = document.querySelector('.w-character-batch-overlay');
     if (batchOverlay) return;
     let batchStudio = null;
@@ -2012,6 +2070,16 @@ style.textContent = `
 [hidden].w-human-exchange { display:none; }
 .w-human-exchange { display:flex; flex-wrap:wrap; gap:6px; margin:7px 0 5px; }
 .w-human-exchange-status { flex-basis:100%; margin:2px 0; }
+.w-human-performance-host { margin-top:6px; }
+.w-avatar-studio.has-human-performance .w-studio-sidebar {
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+  scroll-padding-block:10px;
+}
+@media (max-width:860px) {
+  .w-avatar-studio.has-human-performance .w-studio-sidebar { overflow:visible; }
+}
 .w-avatar-studio.is-live-wardrobe .w-studio-shell { background:#0c1120; }
 .is-live-wardrobe .w-studio-sidebar { min-height:0; padding:14px; overflow:auto; }
 .is-live-wardrobe .w-studio-controls-scroll { flex:none; max-height:none; overflow:visible; padding:0; }
