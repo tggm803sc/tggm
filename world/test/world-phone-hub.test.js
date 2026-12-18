@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PHONE_HUB_APPS, phoneHubIcon } from '../src/world/game/phone-hub.js';
 
-test('quick apps enter existing game features in one action, including Build / Buy and Wardrobe', () => {
+test('quick apps enter existing game features in one action, including Build / Buy, Wardrobe and Active Fit', () => {
   const shortcuts = Object.fromEntries(PHONE_HUB_APPS.map(row=>[row.id,[row.action,row.payload]]));
-  assert.equal(new Set(PHONE_HUB_APPS.map(row=>row.id)).size,10);
+  assert.equal(new Set(PHONE_HUB_APPS.map(row=>row.id)).size,11);
   assert.deepEqual(shortcuts,{
     gram:['act2Culture',{app:'gram'}],stream:['act2Culture',{app:'stream'}],
     map:['openApp',{id:'map'}],ride:['openApp',{id:'ride'}],garage:['openApp',{id:'garage'}],
-    beats:['studioConsole',undefined],build:['phoneBuildBuy',undefined],
+    beats:['studioConsole',undefined],'active-fit':['activeFit',undefined],build:['phoneBuildBuy',undefined],
     wardrobe:['openWardrobe',undefined],career:['openApp',{id:'profile'}],contacts:['openApp',{id:'contacts'}],
   });
 });

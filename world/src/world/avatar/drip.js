@@ -9,6 +9,8 @@ export const DRIP_CATALOG = Object.freeze({
     ['night-hoodie', 'Midnight hoodie', '#484170', '#e5b7f2'],
     ['808-bomber', 'Studio 808 bomber', '#55283d', '#fa8a57'],
     ['uptown-varsity', 'Uptown varsity', '#274d62', '#e1c88e'],
+    ['tgg-active-training', 'TGG Active training top', '#163e46', '#83ffdd'],
+    ['tgg-active-finisher', 'TGG Active finisher top', '#211732', '#ffab55'],
   ]),
   chain: options([
     ['none', 'No chain'],
@@ -20,6 +22,8 @@ export const DRIP_CATALOG = Object.freeze({
     ['uptown-hi', 'Uptown highs', '#7b3139', '#f5e3c7'],
     ['808-trainers', '808 trainers', '#2e6562', '#b9e7dd'],
     ['court-ivory', 'Court ivory', '#efddad', '#6a4655'],
+    ['tgg-active-trainers', 'TGG Active trainers', '#54ccb8', '#172a44'],
+    ['tgg-active-finisher-shoes', 'TGG Active finisher trainers', '#ed8e52', '#211732'],
   ]),
   hat: options([
     ['none', 'No hat'],

@@ -26,6 +26,11 @@ import { mountCypherCrowd } from '../../act2-cypher-crowd.js';
 import { chartCoverCampaign } from '../act2-cover-campaign.js';
 import { labelStudioConflict, mogulChart, mogulView } from '../mogul-empire.js';
 import { stopMogulAudio } from './mogul-panel.js';
+import { ACTIVE_FIT_RACES, activeFitRaceView, activeFitCourseMarkers, resumeActiveFitRace, stepActiveFitRace } from '../life/active-fit-races.js';
+import { readActiveFit, withActiveFitOutfit } from '../life/active-fit-fitness.js';
+import { mountActiveFitCourse } from './active-fit-route.js';
+import { createActiveFitBike } from './active-fit-bike.js';
+import { mountActiveFitRaceHud } from '../ui/active-fit-race-hud.js';
 import { streetballCarryover } from '../streetball.js';
 import { withStreetballGearAppearance } from '../streetball-merch.js';
 import { openStreetballCourt } from '../ui/streetball-court.js';
@@ -432,6 +437,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerCharacter = null;
 
   let sceneInfo = null;
+  let activeFitPanel=null,activeFitRace=null,fitRaceHud=null,fitBike=null;
+  let fitPulse=0,fitPulseAt=-10,fitCheckpoint=0,fitDrawAt=0,fitWater=false,fitPad=false,fitMarker='';
+  const activeFitBonus=()=>readActiveFit(save);
   let radioDialog=null,radioSpeakers=[],radioRoads=[],radioTick=0;
   const worldRadio=createWorldRadio({getSave:()=>save,station:save?.settings?.worldRadioStation,
     onStation:id=>{
@@ -849,6 +857,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
     radioDialog?.close?.();
+    stopFitRace(true);
+    activeFitPanel?.close();
     radioSpeakers=[];radioRoads=[];foley.reset();
     familyMeal.stop();
     pendingFamilyMeal=false;
@@ -1161,7 +1171,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function spawnPlayer(config, start = null) {
-    config = withStreetballGearAppearance(config || {}, save);
+    config = withActiveFitOutfit(withStreetballGearAppearance(config || {}, save),save);
     plantWalkingPlayer(start || sceneInfo.spawn);
     playerFigure = null;
     playerSeated = false;
@@ -2251,6 +2261,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
     // three different sets of tops.
+    if(!currentMissionId){
+      const course=mountActiveFitCourse(sceneInfo.root,currentSceneId);
+      if(course.grounds.length)sceneInfo.grounds=[...(sceneInfo.grounds||[]),...course.grounds];
+    }
     footSurfaces = buildSurfaceIndex(sceneInfo.grounds || []);
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footLastTick = null;
@@ -2462,6 +2476,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
     radioDialog?.close?.();
+    stopFitRace(true);
+    activeFitPanel?.close();
     radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
       traffic.dispose();
@@ -3408,7 +3424,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           show.energy = Math.max(0, show.energy - 5);
         }
       });
-      show.energy = Math.max(0, show.energy - delta * 1.1);
+      show.energy = Math.max(0, show.energy - delta * 1.1 / activeFitBonus().breath);
       let pulse = 0;
       if (cue && interactPressed && !cue.song.resolved) {
         hitCrownCue(cue);
@@ -3834,7 +3850,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           show.energy = Math.max(0, show.energy - 5);
         }
       });
-      show.energy = Math.max(0, show.energy - delta * 1.1);
+      show.energy = Math.max(0, show.energy - delta * 1.1 / activeFitBonus().breath);
       let pulse = 0;
       if (cue && interactPressed && !cue.song.resolved) {
         hitCircuitCue(cue);
@@ -6726,6 +6742,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       return true;
     }
+    if(action==='activeFit')return showActiveFit();
     if (action === 'openWardrobe') return requestWardrobe();
     if (action === 'act2Culture') return showCulture(payload.app);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
@@ -6986,6 +7003,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const placePins=(sceneInfo.streetballVenues||[]).filter(venue=>venue.kind==='court').map(court=>({
       x:court.x,z:court.z,label:court.label,kind:'court',color:'#e4adff',
     }));
+    placePins.push(...activeFitCourseMarkers(save,currentSceneId,activeFitRace));
     for (const point of sideHustleMarkers(save,currentSceneId))
       placePins.push({...point,kind:'location',color:'#ffce7c'});
     if(Number.isFinite(sceneInfo.familyPlotOffsetZ) && sceneInfo.exitRoute?.to){
@@ -7348,7 +7366,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (furnitureBuild || streetballPanel || wardrobePanel || (down && isTyping(event.target))) return;
+    if (activeFitPanel || furnitureBuild || streetballPanel || wardrobePanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -7869,6 +7887,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // On foot, the touchscreen stick moves sideways as well as forward.
     // Keep the viewing heading independent so moving around a jamb does not
     // rotate the destination out from under a held stick. Driving is unchanged.
+    if(activeFitRace&&fitPulse>0&&!input.touchWalk&&input.y>=0)
+      input.y=Math.max(input.y,Math.min(1,fitPulse));
     const vector = touchWalkVector(input.touchWalk ? input.x : 0, input.y, heading);
     let moveX = vector.x, moveZ = vector.z;
     const kitchenMovement=kitchenWalkingInput(delta);
@@ -7904,10 +7924,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (!touchFootFacing) {
       player.heading = heading;
     }
-    const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
+    const sprint = keys.has('shift') || input.pad?.sprint || (activeFitRace&&fitPulse>.35) ? 1.65 : 1;
     const courtFitness = currentMissionId ? null : streetballCarryover(save);
-    const maxSpeed = 3.5 * sprint * (courtFitness?.agilityMultiplier ?? 1) *
-      (sprint > 1 ? courtFitness?.staminaMultiplier ?? 1 : 1);
+    const trained = !currentMissionId&&sprint>1 ? activeFitBonus() : null;
+    const maxSpeed = fitBike ? (sprint>1?11:6.2) : 3.5 * sprint * (courtFitness?.agilityMultiplier ?? 1) *
+      (sprint > 1 ? (courtFitness?.staminaMultiplier ?? 1)*(trained?.sprint??1)*(trained?.stamina??1) : 1);
     const moving = length > 0.05;
     // Analog sticks can approach furniture and doorways at a walking crawl.
     // Keyboard forward/back retains full speed, including while turning.
@@ -9848,6 +9869,144 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return false;
   }
 
+  function commitActiveFit(action,payload={},context={}){
+    const result=callbacks.onActiveFit?.(action,payload,{...context,day:cityDay,hour:cityHour});
+    if(result?.ok){save=result.save;hud.setSave(save);}
+    return result;
+  }
+
+  function setFitDestination(course,position=course.start,label=course.name){
+    navTarget={...position,id:'active-fit:'+course.id,label,radius:2.2};drawMap();
+  }
+
+  async function showActiveFit(){
+    if(activeFitPanel||activeFitRace||currentMissionId||mode!=='foot'||!sceneInfo||hud.dialogueOpen)return false;
+    const scene=currentSceneId;
+    hud.togglePhone(false);keys.clear();interactPressed=false;
+    const {openActiveFitPanel}=await import('../ui/active-fit-panel.js');
+    if(destroyed||currentSceneId!==scene||mode!=='foot'||activeFitPanel)return false;
+    activeFitPanel=openActiveFitPanel({
+      races:ACTIVE_FIT_RACES.map(course=>{
+        const data=activeFitRaceView(save,course.id);
+        const district=fitDistrict(course);
+        return {...data,label:data.name,district,distance:(data.meters/1000).toFixed(data.meters%1000?1:0)+' km',
+          description:(data.personal?data.personal.medal+' medal · ':'')+(data.active?'Registered · resume available':data.hours?'Starts 6 p.m.–5 a.m. city time':district+' course')};
+      }),
+      fitness:activeFitBonus(),
+      onWorkoutComplete:event=>{
+        const result=commitActiveFit('workout',event);
+        if(result)hud.showToast(result.ok?result.line:result.reason,4);
+        return result;
+      },
+      onEquip:id=>{
+        const result=commitActiveFit('equip',{id});
+        if(result?.ok){const place={...player};releasePlayerMesh();spawnPlayer(save.profile?.avatar||{},place);}
+        return result;
+      },
+      onFindRace:id=>{
+        const course=ACTIVE_FIT_RACES.find(row=>row.id===id);
+        if(!course)return;
+        if(currentSceneId===course.sceneId){
+          const resumed=resumeActiveFitRace(save);
+          setFitDestination(course,resumed?.id===id?resumed.last:course.start,resumed?.id===id?'Resume '+course.name:course.name);
+          hud.showToast('Course pinned. Go to the marker and press E.',3);
+        }else hud.showToast('Travel to '+fitDistrict(course)+' to enter.',4);
+        activeFitPanel?.close();
+      },
+      onClose(){activeFitPanel=null;keys.clear();interactPressed=false;engine.renderer.domElement.focus?.();},
+    });
+    return true;
+  }
+  function fitDistrict(course){
+    return course.sceneId==='scene-neighborhood'?'Chester':course.sceneId==='scene-corridor'?'Rock Hill along I‑77':'Charlotte Uptown';
+  }
+  function stopFitRace(checkpoint){
+    if(checkpoint&&activeFitRace&&!activeFitRace.finish)commitActiveFit('checkpoint',{race:activeFitRace});
+    activeFitRace=null;fitRaceHud?.close();fitRaceHud=null;
+    fitBike?.root?.removeFromParent();fitBike=null;
+    fitPulse=0;fitWater=false;fitPad=false;fitMarker='';
+    if(navTarget?.id?.startsWith('active-fit:'))navTarget=null;
+  }
+  function activeFitPulse(){
+    if(!activeFitRace||elapsed-fitPulseAt<.26||hud.paused||hud.phoneOpen)return;
+    fitPulseAt=elapsed;fitPulse=Math.min(1,Math.max(.5,fitPulse+.26));
+  }
+  function beginFitRace(course,race){
+    activeFitRace=race;fitCheckpoint=race.elapsed;fitDrawAt=0;fitPulseAt=-10;fitPulse=0;
+    if(course.sport==='cycle'){
+      fitBike=createActiveFitBike();sceneInfo.root.add(fitBike.root);
+      fitBike.update({x:player.x,y:player.y||0,z:player.z,heading:player.heading,speed:0,delta:0});
+    }
+    fitRaceHud=mountActiveFitRaceHud({
+      onCadence:activeFitPulse,onMotion:activeFitPulse,onWater:()=>{fitWater=true;},
+      onPause:()=>{
+        const saved=commitActiveFit('checkpoint',{race:activeFitRace});
+        if(saved?.ok){stopFitRace(false);hud.showToast('Bib and pace saved. Press E at your checkpoint to resume.',4);}
+        else hud.showToast(saved?.reason||'Could not save the checkpoint.',4);
+      },
+      onWithdraw:()=>{
+        if(commitActiveFit('withdraw')?.ok){stopFitRace(false);hud.showToast('Race withdrawn.',3);}
+      },
+    });
+    fitRaceHud.render({...race,name:course.name,total:course.meters,nextDistance:distance(player,race.next),canDrink:false});
+  }
+  function activeFitObjectives(){
+    if(mode!=='foot'||currentMissionId||furnitureSeat||hud.phoneOpen||activeFitPanel||streetballPanel||crownShow||circuitShow)return false;
+    if(activeFitRace){
+      if(activeFitRace.offCourse)setPrompt('Active Fit · return to the marked route');
+      return true;
+    }
+    const resumed=resumeActiveFitRace(save);
+    const course=ACTIVE_FIT_RACES.find(row=>row.sceneId===currentSceneId&&distance(player,row.id===resumed?.id?resumed.last:row.start)<2.2);
+    if(!course)return false;
+    const checkpoint=resumed?.id===course.id?resumed:null;
+    setPrompt('Press E · '+(checkpoint?'Resume ':'Enter ')+course.name);
+    if(interactPressed){
+      interactPressed=false;
+      if(checkpoint)beginFitRace(course,checkpoint);
+      else{
+        const result=commitActiveFit('register',{id:course.id},{sceneId:currentSceneId,x:player.x,z:player.z});
+        if(result?.ok)beginFitRace(course,result.race);
+        else hud.showToast(result?.reason||'Registration is unavailable.',4);
+      }
+    }
+    return true;
+  }
+  function updateFitRaceInput(delta){
+    if(!activeFitRace)return;
+    fitPulse=Math.max(0,fitPulse-delta*1.4);
+    const down=Boolean(connectedGamepad()?.buttons?.[0]?.pressed);
+    if(down&&!fitPad)activeFitPulse();
+    fitPad=down;
+    if(mode!=='foot')stopFitRace(true);
+  }
+  function tickActiveFitRace(delta){
+    if(!activeFitRace)return;
+    const course=ACTIVE_FIT_RACES.find(row=>row.id===activeFitRace.id);
+    if(!course||course.sceneId!==currentSceneId||mode!=='foot'){stopFitRace(true);return;}
+    const nearWater=distance(player,course.start)<2;
+    const water=fitWater||(nearWater&&interactPressed&&activeFitRace.hydration<95);
+    if(water)interactPressed=false;
+    fitWater=false;
+    activeFitRace=stepActiveFitRace(activeFitRace,{x:player.x,z:player.z,sceneId:currentSceneId,mode:fitBike?'cycle':'foot'},delta,{water});
+    fitBike?.update({x:player.x,y:player.y||0,z:player.z,heading:player.heading,speed:player.speed||0,delta});
+    if(activeFitRace.finish){
+      if(elapsed<fitDrawAt)return;
+      fitDrawAt=elapsed+1.25;
+      const result=commitActiveFit('finish',{race:activeFitRace});
+      if(result?.ok){hud.showToast(result.medal+' medal · Bib '+result.bib+' saved!',5);stopFitRace(false);}
+      else hud.showToast('Finish recorded. Retrying the career save.',3);
+      return;
+    }
+    if(activeFitRace.elapsed-fitCheckpoint>=45){fitCheckpoint=activeFitRace.elapsed;commitActiveFit('checkpoint',{race:activeFitRace});}
+    const nextKey=course.id+':'+activeFitRace.segment;
+    if(nextKey!==fitMarker){fitMarker=nextKey;setFitDestination(course,activeFitRace.next,'Active Fit · next turn');}
+    if(elapsed>=fitDrawAt){
+      fitDrawAt=elapsed+.2;
+      fitRaceHud?.render({...activeFitRace,name:course.name,total:course.meters,nextDistance:distance(player,activeFitRace.next),canDrink:nearWater&&activeFitRace.hydration<95});
+    }
+  }
+
   function streetballObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
     const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
@@ -9867,6 +10026,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const crewGuest=spot.id==='west-end-court' && plan?.kind==='pickup' && !readRide(save).active
         ? {id:plan.id,contactId:plan.contactId,name:CREW_HANGOUT_CONTACTS[plan.contactId].name} : null;
       streetballPanel = openStreetballCourt({
+        fitness:activeFitBonus(),
         crewGuest,
         courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
         label: spot.label, save, onClose: close,
@@ -10654,7 +10814,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
-    const blocked = nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = activeFitPanel || nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    if(blocked||photoMode||cinematicPlayer?.active)fitRaceHud?.cameraOff();
     if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
@@ -10802,9 +10963,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
+    updateFitRaceInput(delta);
     if (mode === 'foot') updateFoot(delta,mealDelta);
     else updateVehicle(delta);
     if (currentSceneId !== movementScene) return;
+    tickActiveFitRace(delta);
     if(vanMesh?.userData.lighting){
       const pose=vanMesh.position;
       syncVehicleContactSurface(vanMesh,groundAt(footSurfaces,pose.x,pose.z,{feetY:pose.y})?.top);
@@ -10847,7 +11010,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
-    const atAttraction = crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
+    const atAttraction = activeFitObjectives() || crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -11237,6 +11400,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
+    activeFitPanel?.close();
+    stopFitRace(true);
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
@@ -13300,6 +13465,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
         traffic: traffic?.count || null,
         trafficHits,
+        activeFit:activeFitRace ? {id:activeFitRace.id,bib:activeFitRace.bib,distance:activeFitRace.distance,offCourse:activeFitRace.offCourse} : null,
         violations,
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: sceneInfo?.localTraffic?.snapshot() || traffic?.vehicleSnapshot?.(8) || null,
