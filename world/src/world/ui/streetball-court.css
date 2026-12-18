@@ -22,3 +22,25 @@
 .s4-live-3d .s4-controls{gap:.25rem}
 .s4-court.s4-live-3d button{padding:.25rem .5rem;min-height:36px}
 @media (pointer:coarse){.s4-court.s4-live-3d button{min-height:44px}}
+
+.s4-career,.s4-guide{margin:.45rem 0;color:#eddba9}
+.s4-career summary,.s4-guide summary{cursor:pointer;font-weight:800;padding:.22rem .1rem}
+.s4-career-badges{padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.38rem;list-style:none}
+.s4-career-badges li{display:grid;grid-template-columns:1fr auto;gap:.25rem;padding:.38rem;border:1px solid #836f43;border-radius:8px}
+.s4-career-badges small{grid-column:1/-1;color:#d5ded7}
+.s4-court .s4-release{margin:.24rem 0;color:#ffe5a2;font-weight:750}
+.s4-court .s4-release[data-grade="green"]{color:#8effbe}
+.s4-court progress::-webkit-progress-bar{background:linear-gradient(to right,#222c32 0 var(--court-green-start,59%),#45846a var(--court-green-start,59%) var(--court-green-end,73%),#222c32 var(--court-green-end,73%) 100%);border-radius:8px}
+.s4-court progress::-webkit-progress-value{background:#fac971;border-radius:8px}
+.s4-live-3d.s4-court h2~p.s4-release{display:block}
+.s4-live-3d.s4-court h2~p.s4-release[hidden]{display:none}
+.s4-live-3d.s4-court .s4-controls{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.s4-live-3d.s4-court .s4-controls[hidden]{display:none}
+@media(max-width:600px){
+ .s4-live-3d.s4-court .s4-controls{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .s4-live-3d.s4-court button{font-size:.73rem;padding:.16rem .13rem;overflow-wrap:anywhere}
+ .s4-live-3d.s4-court{max-height:42dvh}
+}
+
+.s4-mode label{display:flex;align-items:center;font-size:.87rem}
+.s4-mode select{border:1px solid #8c754b;color:#fff2d1;background:#253542;border-radius:9px;min-height:44px;padding:.35rem .55rem}

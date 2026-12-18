@@ -2974,6 +2974,7 @@ export function buildDistrict({
     grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? [])],
     roadsideFood: driveThru?.points ?? [],
     streetballVenues,
+    streetballCourtLife: streetballCourt?.life,
     colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
     street2026: studioStreet,
     studioRow,

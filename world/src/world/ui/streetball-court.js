@@ -1,4 +1,5 @@
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
+import { proBadgeCard, PRO_SIGNATURES } from '../streetball-pro.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
 import { withStreetballGearAppearance } from '../streetball-merch.js';
@@ -23,6 +24,8 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const score = node('p', 'HOME 0 · 0 AWAY', { class: 's4-score', 'aria-label': 'Match score' });
   const meter = node('progress', '', { max: '1', value: '0', 'aria-label': 'Shot meter' });
   const meterLabel = node('span', 'SHOT METER');
+  const release = node('p', '', { class:'s4-release', 'data-streetball-release':'', 'aria-live':'polite' });
+  release.hidden = true;
   const readout = node('p', '', { class: 's4-readout' });
   const board = svg('svg', { viewBox: '0 0 600 368', role: 'img', tabindex: '0', 'aria-label': 'Overhead pickup court', 'data-streetball-board': '' });
   board.append(svg('rect', { x:0,y:0,width:600,height:368,rx:14,fill:'#232b31' }),
@@ -38,10 +41,10 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   controls.hidden = true;
   const keys = new Set();
   const pointers = new Map();
-  const bindings = { arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'up',w:'up',arrowdown:'down',s:'down',j:'dribble',k:'pass',i:'steal',' ':'shoot',l:'shoot' };
+  const bindings = { arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'up',w:'up',arrowdown:'down',s:'down',j:'dribble',k:'pass',i:'steal',u:'block',' ':'shoot',l:'shoot',q:'behind',z:'euro',x:'spin',f:'dunk',o:'lob',shift:'guard' };
   let pending = {};
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
-  const saved = readStreetball(save);
+  let saved = readStreetball(save);
   const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
   const drip = resolveDrip(avatar.drip);
   const worn = [drip.top, drip.sneakers, drip.chain, drip.hat, drip.hair, drip.hairColor]
@@ -50,15 +53,35 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const sneakerColor = drip.sneakers.color || avatar.streetballGear?.sneakerColor || '#efecdc';
   const outfit = node('p', worn.length ? 'Your court fit · ' + worn.join(' · ') : '', { 'data-court-fit': '' });
   outfit.hidden = worn.length === 0;
-  const achievements = node('p', 'Court rep ' + (saved.rep || 0) + ' · Badges: ' +
-    (saved.badges?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id).join(', ') || 'none yet'));
+  const career = node('details','',{class:'s4-career'});
+  const careerSummary = node('summary','MyCareer · Badges and rep');
+  const careerStats = node('p','',{class:'s4-career-stats'});
+  const careerBadges = node('ul','',{class:'s4-career-badges'});
+  career.append(careerSummary,careerStats,careerBadges);
+  function drawCareer() {
+    const card=proBadgeCard(saved);
+    careerStats.textContent=card.rank+' · '+saved.rep+' rep · '+saved.wins+'/'+saved.games+' wins'+(card.next ? ' · next rank at '+card.next+' rep':'');
+    careerBadges.replaceChildren(...card.badges.map(badge=>{
+      const item=node('li','',{'data-court-badge':badge.id});
+      item.append(node('strong',badge.label),node('span',badge.earned?'Earned':badge.progress+' / '+badge.target),node('small',badge.hint));
+      return item;
+    }));
+  }
+  drawCareer();
   const rules = node('p', 'First to 7 · 100 seconds regulation · 14-second shot clock.');
-  const intro = node('p', 'WASD / arrows to move · J to dribble · K to pass · I to steal · hold and release Space to shoot. On touch, hold the arrows and use the action buttons.');
+  const signature = node('select','',{id:'s4-court-signature'});
+  for(const [id,style] of Object.entries(PRO_SIGNATURES)) {
+    signature.append(node('option',style.label,{value:id}));
+  }
+  signature.value='carolina';
+  setup.append(node('label','Signature moves ',{for:'s4-court-signature'}),signature);
+  const guide = node('details','',{class:'s4-guide'});
+  guide.append(node('summary','Pro pickup controls'),node('p','Move: WASD/arrows. Hold and release Space in the green window. J crossover · Q behind-the-back · Z Eurostep · X spin (then shoot for a layup) · F dunk · O alley-oop (3v3) · K pass · Shift guard · I steal · U block. Touch: hold an arrow or Guard and tap a move. The defender must be leaning before a dribble breaks their ankles.'));
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
   function start(mode, paid = false) {
-    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest });
+    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest, rules:'pro', badges:saved.badges, signature:signature.value });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);
@@ -66,16 +89,25 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     }
     game = candidate;
     if(live3d)dialog.classList.add('s4-live-3d');
+    career.open=false; career.hidden=true; guide.open=false; guide.hidden=true;
     setup.hidden = true;
     controls.hidden = false;
     message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
     board.focus({ preventScroll:true });
-    draw();
+    draw(0);
     last = null;
     frame = requestAnimationFrame(tick);
   }
-  function draw() {
-    onMatch?.(game);
+  function draw(delta) {
+    onMatch?.(game,delta);
+    const shot=game.feedback;
+    release.hidden=!shot;
+    if(shot){
+      const text=shot.label+' · '+shot.contestLabel+' ('+Math.round(shot.pressure*100)+'%) · '+shot.distance.toFixed(1)+'m';
+      if(release.textContent!==text)release.textContent=text;
+      release.dataset.grade=shot.key;
+    }
+
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
@@ -111,6 +143,10 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     meter.value = bound(game.shot?.meter || 0, 0, 1);
     const sweet = game.shot?.sweetSpot;
     const target = typeof sweet === 'number' ? Math.round(sweet*100) : null;
+    const slotted = Math.round((game.shot?.sweetWidth || 0)*50);
+    meter.style.setProperty('--court-green-start', (target-slotted)+'%');
+    meter.style.setProperty('--court-green-end', (target+slotted)+'%');
+    meterLabel.textContent=game.guard?'GUARD STANCE':'SHOT METER';
     readout.textContent = Math.ceil(game.clock) + 's · Shot clock ' + Math.ceil(game.possessionClock) + 's · Stamina ' + Math.round(game.stamina * 100) + '%' +
       (target === null ? '' : ' · Release near ' + target + '%') + ' · ' +
       (game.possession === 'home' ? 'Offense' : 'Defense');
@@ -121,6 +157,9 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const result = onFinish?.(game);
     if (!result?.ok) { message(result?.reason || 'Couldn’t save your match. Use Save result to retry.'); retry.hidden = false; return; }
     settled = true; retry.hidden = true;
+    if(result.save) saved=readStreetball(result.save);
+    drawCareer();
+    career.hidden=false;
     const title = game.score.home > game.score.away ? 'You won.' : game.score.home < game.score.away ? 'Away takes it.' : 'Draw.';
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
     message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
@@ -133,14 +172,16 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
       game = stepStreetballGame(game, {
         moveX: Number(pressed('down'))-Number(pressed('up')),
         moveZ: Number(pressed('right'))-Number(pressed('left')),
-        shoot: pressed('shoot'), steal: pressed('steal') || pending.steal, pass: pressed('pass') || pending.pass, dribble: pressed('dribble') || pending.dribble,
+        shoot: pressed('shoot'), guard:pressed('guard'),
+        ...Object.fromEntries(['steal','pass','dribble','behind','euro','spin','dunk','lob','block'].map(action=>[action,pressed(action)||pending[action]])),
+
       }, dt);
       pending = {};
       if(onMadeShot){
         const basket=pickupMadeShot(scoreBefore,game.score,courtId);
         if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
       }
-      draw();
+      draw(dt);
       if (game.result) { controls.hidden = true; submit(); return; }
       if (game.lastEvent) message(typeof game.lastEvent === 'string' ? game.lastEvent : game.lastEvent.label || game.lastEvent.message || game.lastEvent.type);
     }
@@ -151,7 +192,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if (!action || !game || game.result || (event.key === ' ' && event.target === exit)) return;
     event.preventDefault(); event.stopPropagation();
     if (event.type === 'keydown') {
-      keys.add(action); if (!event.repeat && (['pass','dribble','steal'].includes(action))) pending[action] = true;
+      keys.add(action); if (!event.repeat && (['pass','dribble','steal','behind','euro','spin','dunk','lob','block'].includes(action))) pending[action] = true;
     } else keys.delete(action);
   }
   function close() {
@@ -173,11 +214,11 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     setup.append(b, node('small', 'Game cash only. Win $' + (2*STREETBALL_ENTRY_CASH) +
       ' total, draw returns the entry. Leaving forfeits your entry.'));
   }
-  for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['shoot','Hold to shoot']]) {
+  for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Crossover'],['behind','Behind-back'],['euro','Eurostep'],['spin','Spin'],['pass','Pass'],['lob','Lob'],['guard','Guard'],['steal','Steal'],['block','Block'],['dunk','Dunk'],['shoot','Hold to shoot']]) {
     const b=node('button',label,{type:'button','data-court-control':action});
     b.addEventListener('pointerdown',event=>{
-      event.preventDefault(); b.setPointerCapture(event.pointerId); pointers.set(event.pointerId,action);
-      if (['pass','dribble','steal'].includes(action)) pending[action]=true;
+      event.preventDefault(); b.setPointerCapture?.(event.pointerId); pointers.set(event.pointerId,action);
+      if (['pass','dribble','steal','behind','euro','spin','dunk','lob','block'].includes(action)) pending[action]=true;
     });
     for(const type of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(type,event=>pointers.delete(event.pointerId));
     b.addEventListener('keydown', event=>{
@@ -191,7 +232,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   dialog.addEventListener('keyup',key);
   dialog.addEventListener('cancel',event=>{ event.preventDefault(); close(); });
   dialog.addEventListener('close',close,{once:true});
-  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
+  dialog.append(career,outfit,rules,guide,setup,score,board,meterLabel,meter,readout,release,controls,status,retry,exit);
   document.body.append(dialog); dialog.showModal();
   return { close };
 }

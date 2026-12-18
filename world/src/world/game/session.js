@@ -8918,10 +8918,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (applyLiveDialogueCamera(delta)) return;
     }
     if (streetballLiveCourt && mode==='foot') {
-      const {x,z}=streetballLiveCourt;
+      const {x,z,yaw=0,accent=0}=streetballLiveCourt;
       const portrait=engine.camera.aspect<.8;
-      engine.camera.position.set(x+(portrait?1.5:5),portrait?24:17,z-(portrait?20:16));
-      engine.camera.lookAt(x,.55,z);
+      const motion=portrait||reduceItemMotion()?0:accent;
+      const localX=(portrait?1.5:5)+motion*.36;
+      const localZ=-(portrait?20:16)+motion*.72;
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      engine.camera.position.set(x+localX*c+localZ*s,(portrait?24:17)-motion*.38,z-localX*s+localZ*c);
+      engine.camera.lookAt(x,.55+motion*.16,z);
       if(engine.camera.fov!==58){engine.camera.fov=58;engine.camera.updateProjectionMatrix();}
       return;
     }
@@ -9818,7 +9822,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
         live3d: Boolean(courtLife),
         onMatch: game => {
-          courtLife?.setGame(game);
+          courtLife?.setGame(game,{reduceMotion:reduceItemMotion()});
           streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
         },
         onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),

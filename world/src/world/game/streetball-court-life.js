@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { STREETBALL_BOUNDS } from '../streetball.js';
+import { proCourtPose, PRO_RIM_HEIGHT } from '../streetball-pro.js';
+import { STREETBALL_BOUNDS, STREETBALL_HOOPS } from '../streetball.js';
 import { resolveDrip } from '../avatar/drip.js';
 
 const PERIOD = 16;
@@ -132,7 +133,7 @@ function makeCourtLook(ambientRoot) {
   };
 }
 
-function makeBoard(parent,width,y) {
+function makeBoard(parent,width,y,label) {
   const post=standard(0x273137), frame=standard(0x172025);
   // Both posts are beyond the marked boundary, leaving the court and entry aisle open.
   for(const x of [-1.64,1.64])mesh(parent,new THREE.BoxGeometry(.12,2.93,.12),post,x,y+1.47,width/2+.75);
@@ -157,7 +158,7 @@ function makeBoard(parent,width,y) {
     ctx.fillStyle='#0a151c';ctx.fillRect(0,0,768,252);
     ctx.fillStyle='#173943';ctx.fillRect(0,0,768,64);
     ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='#d1e5eb';ctx.font='bold 38px system-ui';ctx.fillText('CHESTER PARK  /  '+info.status,384,31);
+    ctx.fillStyle='#d1e5eb';ctx.font='bold 38px system-ui';ctx.fillText(label+'  /  '+info.status,384,31);
     ctx.fillStyle='#79afbc';ctx.font='bold 31px system-ui';
     ['HOME','GAME','SHOT','AWAY'].forEach((label,i)=>ctx.fillText(label,102+i*188,99));
     const fmt=n=>String(n).padStart(2,'0');
@@ -170,51 +171,79 @@ function makeBoard(parent,width,y) {
   };
 }
 
-export function mountChesterCourtLife(parent,{length,width,y}) {
+export function mountChesterCourtLife(parent,{length,width,y,label='CHESTER PARK'}) {
   const root=new THREE.Group();root.name='chester-court-ambient-pickup';parent.add(root);
   const people=COURT_PALETTE.map((_,i)=>player(root,i));
   const ball=new THREE.Group();ball.name='chester-court-basketball';root.add(ball);
   mesh(ball,geometry.ball,ballMaterial,0,0,0);
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
-  const board=makeBoard(root,width,y);
+  const board=makeBoard(root,width,y,label);
   const outfit=makeCourtLook(root);
-  let time=0,game=null;
+  let time=0,game=null,reduced=false;
+  const spot=new THREE.Vector3(), axis=new THREE.Vector3();
   function update(delta,focus){
-    if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
+    if(focus){parent.getWorldPosition(spot);if(Math.hypot(focus.x-spot.x,focus.z-spot.z)>95)return;}
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
     const dims=STREETBALL_BOUNDS;
-    const project=(x,z)=>[z/(dims.maxZ-dims.minZ)*(length-1.2),x/(dims.maxX-dims.minX)*(width-1.0)];
+    const project=(x,z)=>game?.rules==='pro'
+      ? [z/Math.abs(STREETBALL_HOOPS.home.z)*(length/2-1.7),x/(dims.maxX-dims.minX)*(width-1.0)]
+      : [z/(dims.maxZ-dims.minZ)*(length-1.2),x/(dims.maxX-dims.minX)*(width-1.0)];
     for(const [i,{g,arms,legs}] of people.entries()){
       const actor=game?.actors[i];
       g.visible=!!actor||(!game&&i<show.lineup.length);
       if(!g.visible)continue;
       const lineup=actor?project(actor.x,actor.z):null;
       const pose=lineup?{x:lineup[0],z:lineup[1],yaw:actor.team==='home'?-Math.PI/2:Math.PI/2,stride:.34}:show.lineup[i];
-      const step=Math.sin(time*9+i*1.7)*pose.stride;
-      g.position.set(pose.x,y+Math.abs(step)*.055,pose.z);g.rotation.y=pose.yaw;
-      legs[0].rotation.x=step*.50;legs[1].rotation.x=-step*.50;
-      arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
-      arms[1].rotation.x=-.22-step*.49;
+      const effect=proCourtPose(actor?.motion,reduced);
+      const lateral=actor?.motion ? effect.lean : 0;
+      const moveFactor=actor&&game?.rules==='pro'&&!actor.motion ? Math.min(1,Math.hypot(actor.vx||0,actor.vz||0)/3) : 1;
+      const step=Math.sin(time*9+i*1.7)*pose.stride*moveFactor*(actor?.motion?.kind==='shot'?.10:1);
+      g.position.set(pose.x,y+Math.abs(step)*.055+effect.lift,pose.z);
+      g.rotation.set(0,pose.yaw+effect.yaw,lateral);
+      legs[0].rotation.x=step*.50-effect.leg;
+      legs[1].rotation.x=-step*.50+effect.leg*.52;
+      arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51-effect.arm;
+      arms[1].rotation.x=-.22-step*.49-effect.arm*.74;
+      if(game?.rules==='pro'&&game.guard&&actor?.id===game.playerId&&!actor.motion){
+        legs[0].rotation.x=-.24;legs[1].rotation.x=-.24;
+        g.position.y-=.08;arms[0].rotation.z=-.65;arms[1].rotation.z=.65;
+      }else{arms[0].rotation.z=-.29;arms[1].rotation.z=.29;}
     }
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
       const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
-      ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):1.6),z+.23);
+      if(game.rules==='pro'){
+        const motion=owner?.motion;
+        const t=motion?motion.elapsed/motion.duration:0;
+        const back=motion?.kind==='behind-back';
+        const side=motion?.side||1;
+        const flip=motion ? Math.cos(Math.PI*t) : 1;
+        const dribbleZ=owner ? (.21*side*flip) : 0;
+        const dribbleX=owner ? (back ? -.36*Math.sin(Math.PI*t) : .09) * (owner.team==='home'?-1:1) : 0;
+        ball.position.set(x+dribbleX,y+(owner ? .20+.88*Math.abs(Math.sin(time*8)) : game.ball.height||PRO_RIM_HEIGHT),z+dribbleZ);
+      }else ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):1.6),z+.23);
     }else ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
     ball.rotation.x=time*5.4;
   }
   board(courtScoreboard(null));update(0);
   return {
-    cameraFocus:{x:parent.position.x,z:parent.position.z},
+    get cameraFocus(){
+      parent.getWorldPosition(spot);parent.getWorldDirection(axis);
+      const active=game?.flight?.style;
+      const actor=game?.actors?.find(a=>a.id===game.flight?.shooterId);
+      const accent=['poster','dunk','alley-oop'].includes(active)?proCourtPose(actor?.motion,reduced).snap:0;
+      return {x:spot.x,z:spot.z,yaw:Math.atan2(axis.x,axis.z),accent};
+    },
     update,
     setLook(avatar){outfit.set(avatar);},
-    setGame(next){
-      game=next;
+    setGame(next,{reduceMotion=false}={}){
+      game=next;reduced=reduceMotion;
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);
       board(courtScoreboard(game));
+      update(0);
     },
   };
 }

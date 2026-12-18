@@ -145,8 +145,11 @@ export function buildStreetballCourt(parent, anchor) {
   support(sign.x, sign.z, 0.21, 0.21);
   addBoard(parent, anchor.label, sign.x + Math.sin(sign.turn) * 0.09, y + 2.03,
     sign.z + Math.cos(sign.turn) * 0.09, sign.turn, 3.15, 0.58, { bg: '#273637' });
-  const life = anchor.id === CHESTER_COURT.id ? mountChesterCourtLife(root, plan) : null;
-  if (life) for (const dx of [-1.64,1.64]) support(x+dx,z+width/2+.75,.15,.15,'streetball-scoreboard-post');
+  const life = mountChesterCourtLife(root,{...plan,label:anchor.id===CHESTER_COURT.id?'CHESTER PARK':'WEST END'});
+  if (life) for (const dx of [-1.64,1.64]) {
+    const dz=width/2+.75;
+    support(x+dx*Math.cos(turn)+dz*Math.sin(turn),z-dx*Math.sin(turn)+dz*Math.cos(turn),.15,.15,'streetball-scoreboard-post');
+  }
   return { grounds, colliders, life };
 }
 
