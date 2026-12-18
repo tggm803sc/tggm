@@ -643,6 +643,17 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       spin = 0.25;
     });
 
+    overlay.addEventListener('tgg-avatar-orbit',event=>{
+      const { x=0,zoom=0 }=event.detail||{};
+      spin=0;
+      turntable.rotation.y+=clamp(x,-.3,.3);
+      camera.position.z=clamp(camera.position.z+clamp(zoom,-.18,.18),portrait ? .68 : 1.65,portrait ? 3.0 : 7.8);
+    });
+    renderer.domElement.addEventListener('wheel',event=>{
+      if(!event.cancelable)return;
+      event.preventDefault();
+      camera.position.z=clamp(camera.position.z+clamp(event.deltaY*.002,-.23,.23),portrait ? .68 : 1.65,portrait ? 3.0 : 7.8);
+    },{passive:false});
     renderer.setAnimationLoop(tick);
   }
 
@@ -995,13 +1006,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         h('legend', { text: DRIP_LABELS[slot] }),
         ...items.map(item => h('button', {
           type: 'button', class: 'w-drip-choice', 'aria-pressed': String(selected[slot] === item.id),
-          'data-drip-id': item.id,
+          'data-drip-id': item.id, 'data-drip-slot': slot,
           onclick: () => {
             if (selected[slot] === item.id) return;
             preview.drip = { ...selected, [slot]: item.id };
             scheduleRebuild();
             renderDripControls();
-            controlsContainer.querySelector(`[data-drip-id="${item.id}"]`)?.focus({ preventScroll: true });
+            controlsContainer.querySelector(`[data-drip-slot="${slot}"][data-drip-id="${item.id}"]`)?.focus({ preventScroll: true });
             saveToHistory();
           },
         },

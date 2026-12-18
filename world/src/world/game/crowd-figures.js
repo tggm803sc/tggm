@@ -77,13 +77,6 @@ function capsule(radius, length, [x, y, z], { tilt = 0, depth = 1 } = {}) {
   return geometry;
 }
 
-function box(size, [x, y, z], rotationY = 0) {
-  const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
-  if (rotationY) geometry.rotateY(rotationY);
-  geometry.translate(x, y, z);
-  return geometry;
-}
-
 function merge(parts) {
   const merged = mergeGeometries(parts, false);
   parts.forEach((part) => part.dispose());
@@ -100,7 +93,7 @@ function merge(parts) {
  * chin taper, cheekbones, brow, eye sockets and a nose ridge. The result has no
  * seams because there is only one surface.
  */
-function headGeometry() {
+export function sculptCrowdHead() {
   const geometry = new THREE.SphereGeometry(SKULL_RADIUS, 20, 16);
   const position = geometry.attributes.position;
   const direction = new THREE.Vector3();
@@ -146,7 +139,7 @@ function headGeometry() {
 }
 
 /** Small opaque ellipsoids, fitted to the skull, with per-part vertex color. */
-function faceGeometry() {
+export function sculptCrowdFeatures() {
   const parts = [];
   function feature(color, center, size) {
     const geometry = ball(1, center, size, 6);
@@ -160,6 +153,7 @@ function faceGeometry() {
     const x = side * 0.035;
     feature('#d4c6ae', [x, 1.592, 0.083], [0.012, 0.005, 0.010]);
     feature('#352b25', [x, 1.592, 0.092], [0.0048, 0.0048, 0.0025]);
+    feature('#e7ddd0', [x - .0015, 1.594, .094], [.0012, .0012, .001]);
     feature('#342722', [x, 1.612, 0.083], [0.015, 0.003, 0.008]);
   }
   feature('#74493f', [0, 1.538, 0.080], [0.019, 0.004, 0.009]);
@@ -203,15 +197,11 @@ function figureGeometry() {
       tube(0.05, 0.056, 0.055, [right, 0.105, 0.004], { depth: 1.02 }),
     ]),
     shoes: merge([
-      box([0.104, 0.062, 0.205], [left, 0.062, 0.042]),
-      box([0.104, 0.062, 0.205], [right, 0.062, 0.042]),
-      ball(0.05, [left, 0.058, 0.138], [1.02, 0.84, 0.9], 10),
-      ball(0.05, [right, 0.058, 0.138], [1.02, 0.84, 0.9], 10),
-      box([0.111, 0.02, 0.235], [left, 0.012, 0.05]),
-      box([0.111, 0.02, 0.235], [right, 0.012, 0.05]),
-      // Heel block: reads as a sole line from the side.
-      box([0.09, 0.026, 0.07], [left, 0.026, -0.045]),
-      box([0.09, 0.026, 0.07], [right, 0.026, -0.045]),
+      ...[left, right].flatMap(x => [
+        ball(1, [x, .064, .045], [.051, .044, .103], 10),
+        ball(1, [x, .022, .048], [.056, .021, .115], 10),
+        ball(1, [x, .058, .112], [.053, .037, .056], 10),
+      ]),
     ]),
     torso: merge([
       // Jacket body: waist, chest, then the shoulders the sleeves hang from.
@@ -236,7 +226,7 @@ function figureGeometry() {
       // Neck, then jaw and cranium as two volumes. One sphere for a head is
       // exactly the silhouette that reads as a toy.
       tube(0.048, 0.056, 0.1, [0, 1.452, 0], { depth: 0.95 }),
-      headGeometry(),
+      sculptCrowdHead(),
       // Ears, kept as two small volumes: a sculpted ear is not worth the
       // triangles when a lock of hair covers half of it.
       ball(0.019, [-0.103, 1.568, -0.014], [0.32, 1.05, 0.6], 8),
@@ -326,7 +316,7 @@ export function createCrowd({
   const legs = make(geometry.legs, 0.88);
   const shoeMesh = make(geometry.shoes, 0.62, 0.05);
   const torso = make(geometry.torso, 0.8);
-  const head = make(geometry.head, 0.72);
+  const head = make(geometry.head, 0.74, 0);
   // Reserve exactly the actors who wear each style. Zero-scale instances
   // were invisible but still submitted every vertex of two unused hairstyles
   // per person, including both main-street crowds around the Vault.
@@ -336,7 +326,7 @@ export function createCrowd({
     mesh.visible = false;
     return mesh;
   });
-  const face = make(growHead(faceGeometry()), 0.78, 0);
+  const face = make(growHead(sculptCrowdFeatures()), 0.78, 0);
   face.name = 'crowd-sculpted-features';
   const bodyMeshes = [legs, shoeMesh, torso, head, face];
   const meshes = [legs, shoeMesh, torso, head, ...hairMeshes, face];
@@ -347,7 +337,7 @@ export function createCrowd({
     legs.setColorAt(index, new THREE.Color(trousers[index % trousers.length]));
     shoeMesh.setColorAt(index, new THREE.Color(shoes[index % shoes.length]));
     torso.setColorAt(index, new THREE.Color(coats[index % coats.length]));
-    const skin = new THREE.Color(skins[(index * 3 + 1) % skins.length]);
+    const skin = new THREE.Color(skins[(index + Math.abs(Math.trunc(seed))) % skins.length]);
     head.setColorAt(index, skin);
     // Hair colour is drawn from a different stride so a dark coat does not
     // imply a dark head, and so neighbouring figures rarely match.

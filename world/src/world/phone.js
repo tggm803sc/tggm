@@ -139,6 +139,7 @@ const REPLIES = {
 export const QUICK_REPLIES = {
   'ray-stackhouse': ['Can we meet up?', 'I’ll check in soon.'],
   'denise-stackhouse': ['Can we meet up?', 'I’ll call you soon.'],
+  'rowan-park': ['How’s your day going?', 'Want to catch up?', 'See you around the city.'],
   'tariq-vaughn': ['On my way.', 'Gate 9 or the long way?', 'Crate is loaded.'],
   'maya-osei': ['I have the loop.', 'Give me an hour.', 'What time is the room free?'],
   'zara-kade': ['Put me on the list.', 'Four tracks, no filler.', 'What does the door pay?'],

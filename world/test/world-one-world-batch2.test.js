@@ -62,7 +62,7 @@ test('standard gamepad mapping supports sparse slots, analog triggers and camera
   buttons[PAD.A].pressed=true;buttons[PAD.LB].pressed=true;buttons[PAD.LS].pressed=true;
   const pad={connected:true,axes:[0.5,-0.7,0.4,0.05],buttons};
   assert.equal(connectedGamepad({getGamepads:()=>[null,pad]}),pad);
-  assert.deepEqual(gameplayPad(pad),{x:0.5,y:0.7,lookX:0.4,lookY:0,accelerate:0.8,brake:0.35,interact:true,sprint:true,handbrake:true});
+  assert.deepEqual(gameplayPad(pad),{x:0.5,y:0.7,lookX:0.4,lookY:0,accelerate:0.8,brake:0.35,interact:true,act:true,leaveVehicle:false,vehicleCamera:false,sprint:true,handbrake:true});
   assert.equal(gameplayPad(null).accelerate,0);
   assert.equal(connectedGamepad({getGamepads:()=>{throw Error('unavailable')}}),null);
 });

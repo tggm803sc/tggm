@@ -812,7 +812,9 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     ambienceRequest = null;
   }
 
-  function step(kind, index = 0, when = 0) {
+  function step(kind, index = 0, when = 0, channelGain = 1) {
+    const level=Number.isFinite(channelGain)?Math.min(1,Math.max(0,channelGain)):1;
+    if(!level)return;
     const context = ensure();
     if (!context) return;
     const time = when || context.currentTime;
@@ -821,7 +823,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       const gain = context.createGain();
       osc.frequency.setValueAtTime(150, time);
       osc.frequency.exponentialRampToValueAtTime(42, time + 0.16);
-      gain.gain.setValueAtTime(0.9, time);
+      gain.gain.setValueAtTime(0.9 * level, time);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
       osc.connect(gain).connect(master);
       osc.start(time);
@@ -837,7 +839,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       filter.type = 'lowpass';
       filter.frequency.value = 480;
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.exponentialRampToValueAtTime(0.4, time + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.4 * level, time + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.42);
       osc.connect(filter).connect(gain).connect(master);
       osc.start(time);
@@ -855,7 +857,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
         filter.type = 'lowpass';
         filter.frequency.value = 950;
         gain.gain.setValueAtTime(0.0001, time);
-        gain.gain.exponentialRampToValueAtTime(0.11, time + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.11 * level, time + 0.03);
         gain.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
         osc.connect(filter).connect(gain).connect(master);
         osc.start(time);
@@ -869,7 +871,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       osc.type = 'square';
       osc.frequency.value = MELODY_NOTES[index % MELODY_NOTES.length];
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.exponentialRampToValueAtTime(0.09, time + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.09 * level, time + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
       osc.connect(gain).connect(master);
       osc.start(time);

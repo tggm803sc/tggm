@@ -1,0 +1,25 @@
+.w-night-meet{box-sizing:border-box;color:#eeeef8;background:#171628f5;border:1px solid #78638c;border-radius:14px;padding:clamp(12px,3vw,26px);width:min(820px,94vw);max-height:88vh;overflow:auto;box-shadow:0 18px 62px #000a;font:inherit}
+.w-night-meet::backdrop{background:#090815a8}
+.w-night-meet [hidden]{display:none!important}
+.w-night-meet header,.w-night-meet [data-options],.w-night-meet [data-controls]{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.w-night-meet h2{margin:.15rem 0}.w-night-meet header small{color:#ffbd91}
+.w-night-meet [data-cards]{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.55rem;margin:.85rem 0}
+.w-night-meet button,.w-night-meet select{color:#f1edf9;background:#28243a;border:1px solid #70658a;border-radius:.5rem;min-height:42px;padding:.48rem .65rem;font:inherit}
+.w-night-meet button:not(:disabled){cursor:pointer}.w-night-meet button:disabled{opacity:.55}
+.w-night-meet select{max-width:200px}
+.w-night-meet :focus-visible,.w-night-meet button[aria-pressed=true]{outline:2px solid #a9f7e5;outline-offset:1px}
+.w-night-meet .meet-rival{display:grid;gap:.32rem;text-align:left}
+.w-night-meet .meet-rival i{width:22px;height:7px;border-radius:4px;border:1px solid #fff6}
+.w-night-meet small{color:#cdcae6}
+.w-night-meet [data-view]{position:relative;height:clamp(175px,43vh,430px);overflow:hidden;border-radius:.65rem;background:#282640;margin:.65rem 0}
+.w-night-meet canvas{display:block;width:100%;height:100%}
+.w-night-meet [data-speed],.w-night-meet [data-go],.w-night-meet [data-marker]{position:absolute;color:#fff;font-weight:700;text-shadow:0 1px 4px #000}
+.w-night-meet [data-speed]{right:12px;bottom:10px}.w-night-meet [data-marker]{left:12px;top:10px}.w-night-meet [data-go]{left:12px;bottom:10px;font-size:1.8rem}
+.w-night-meet [data-controls] button{touch-action:none;flex:1}.w-night-meet [data-race]>small{display:block;margin-top:.55rem}
+.w-night-meet [data-confirm-box]{border-left:2px solid #ffbb87;padding:.2rem .65rem;margin-top:.75rem}
+.w-night-meet details{margin-top:.45rem}
+
+.w-night-meet.has-gamepad [data-controls]{display:none}
+@media (pointer:fine),(min-width:900px){
+  .w-night-meet [data-controls]{display:none}
+}

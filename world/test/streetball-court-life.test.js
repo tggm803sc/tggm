@@ -73,3 +73,44 @@ test('Chester 3D pickup wears the saved kit only on the controlled actor', () =>
   assert.equal(hero.getObjectByName('chester-court-player-wardrobe'),undefined);
   assert.equal(wardrobe.visible,false);
 });
+
+test('court figures use smooth meshes and jointed locomotion, charge and release', () => {
+  const scene = new Group();
+  const venue = buildStreetballCourt(scene, CHESTER_COURT);
+  const game = createStreetballGame({ courtId:'chester', mode:'3v3', seed:65 });
+  const hero = scene.getObjectByName('chester-court-baller-1');
+  assert.ok(hero.getObjectByName('court-sculpted-head').geometry.attributes.normal);
+  hero.traverse(part => {
+    if (part.isMesh) {
+      assert.ok(part.material.isMeshStandardMaterial);
+      assert.notEqual(part.geometry.type,'BoxGeometry');
+      assert.notEqual(part.geometry.type,'PlaneGeometry');
+    }
+  });
+  const wrist=hero.getObjectByName('court-wrist'), hip=hero.getObjectByName('court-hip');
+  const knee=hero.getObjectByName('court-knee'), ankle=hero.getObjectByName('court-ankle');
+  assert.equal(knee.parent,hip);
+  assert.equal(ankle.parent,knee);
+  assert.equal(wrist.parent.name,'court-elbow');
+  venue.life.setGame(game);
+  venue.life.update(.05,{x:54,z:30});
+  assert.equal(hip.rotation.x,0,'idle players do not simulate fake steps');
+  game.actors[0].x+=.18;
+  venue.life.update(.05,{x:54,z:30});
+  assert.notEqual(hip.rotation.x,0,'advancing across the court moves the leg pivots');
+  game.shot.active=true; game.shot.meter=.64;
+  venue.life.update(.05,{x:54,z:30});
+  assert.ok(knee.rotation.x>.25,'loaded jump shot bends the knees');
+  game.flight={kind:'shot',shooterId:game.playerId,duration:1,remaining:.8};
+  game.ball={x:2,z:4,height:2.7,ownerId:null};
+  const loadedY=hero.position.y;
+  venue.life.update(.05,{x:54,z:30});
+  assert.ok(hero.position.y>loadedY+.2,'release is a real jump pose');
+  assert.ok(hero.getObjectByName('court-shoulder').rotation.x<-2,'arms follow through on release');
+  const ball=scene.getObjectByName('chester-court-basketball');
+  assert.ok(ball.position.y-hero.position.y>2,'flight uses simulation trajectory height');
+  venue.life.update(.05,{x:88,z:30});
+  assert.equal(hero.getObjectByName('court-near-facial-detail').visible,false);
+  venue.life.update(.05,{x:54,z:30});
+  assert.equal(hero.getObjectByName('court-near-facial-detail').visible,true);
+});

@@ -29,8 +29,8 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('.w-create-preview-card [role="status"]')?.textContent === '');
   assert.ok(await canvas.evaluate(el => el.width > 1 && el.height > 1), '3D avatar rendered to the canvas');
-  await page.getByRole('button', { name: 'Close-up', exact: true }).click();
-  assert.equal(await page.getByRole('button', { name: 'Close-up', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: 'Face Close-Up', exact: true }).click();
+  assert.equal(await page.getByRole('button', { name: 'Face Close-Up', exact: true }).getAttribute('aria-pressed'), 'true');
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(pmremWarnings, []);
   console.log('PMREM proof: avatar rendered, close-up worked, zero sigmaRadians warnings.');

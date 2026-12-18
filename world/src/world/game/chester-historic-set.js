@@ -41,8 +41,8 @@ function meshBaker(site) {
   const box=(kind,color,w,h,d,x,y,z,angle=0)=>{
     const g=new THREE.BoxGeometry(w,h,d);
     const uv=g.getAttribute('uv');
-    if(kind==='brick' || kind==='pavers' || kind==='stone' || kind==='asphalt') {
-      const period = kind==='brick'?1.2:kind==='pavers'?1.05:2.4;
+    if(kind==='brick' || kind==='pavers' || kind==='masonry' || kind==='stone' || kind==='asphalt') {
+      const period = kind==='brick'?1.2:kind==='pavers'?1.05:kind==='masonry'?1.5:2.4;
       for(let i=0;i<uv.count;i++){
         const f = Math.floor(i/4);
         const sizeU=f<2?d:w, sizeV=f===2||f===3?d:h;
@@ -79,7 +79,7 @@ function meshBaker(site) {
       const geo=mergeGeometries(bin);
       bin.forEach(g=>g.dispose());
       if(!geo) throw new Error('Cannot batch Chester historic '+kind);
-      const map=kind==='brick'||kind==='pavers'?chesterFinish('brick'):kind==='stone'?chesterFinish('concrete'):kind==='asphalt'?chesterFinish('aggregate'):null;
+      const map=kind==='brick'||kind==='pavers'?chesterFinish('brick'):kind==='masonry'?chesterFinish('limestone'):kind==='stone'?chesterFinish('concrete'):kind==='asphalt'?chesterFinish('aggregate'):null;
       const material=new THREE.MeshStandardMaterial({vertexColors:true, map, roughness:kind==='glass'?.23:.83, metalness:kind==='glass'?.20:0});
       const mesh=new THREE.Mesh(geo,material);
       mesh.name='chester-historic-'+kind;
@@ -116,6 +116,21 @@ function courtyard(site) {
   box('masonry',0xb6afa0,19.22,.66,16.04,0,9.12,-7.98);
   box('masonry',0xa9a797,19.15,3.12,.21,0,1.56,-.04);
   for(let i=1;i<=6;i++) box('solid',0x8e8a7c,19.21,.027,.038,0,i*.43,.088);
+  // Give the two elevations seen from the approach a stone coursing break,
+  // real sash frames and a visible depth step instead of a blank white slab.
+  for(const side of [-1,1]){
+    for(const [y,h,d] of [[.42,.23,15.86],[3.67,.17,15.88],[8.66,.14,15.9]]){
+      box('masonry',0xbbb09a,.18,h,d,side*9.52,y,-8);
+    }
+    for(const z of [-13.35,-8.1,-2.85]){
+      box('masonry',0xd4c6ac,.18,3.03,1.55,side*9.51,5.63,z);
+      box('solid',0x53524a,.026,2.56,1.18,side*9.608,5.63,z);
+      box('glass',GLASS,.018,2.39,1.05,side*9.627,5.63,z);
+      box('masonry',0xd5c6ac,.28,.105,1.68,side*9.59,4.15,z);
+      box('solid',0xded5c5,.026,.070,1.11,side*9.643,5.61,z);
+      box('solid',0xded5c5,.026,2.44,.053,side*9.643,5.65,z);
+    }
+  }
   // Arcaded plinth, scored quoins and paired sash windows behind the portico.
   for(const x of [-5,-2.5,0,2.5,5]){
     arch('masonry',0xd1c6af,x,.19,1.92,2.43,.108,.17);

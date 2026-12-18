@@ -1,3 +1,4 @@
+import { renderProceduralStoryPanel } from './procedural-story-panel.js';
 /**
  * TGG World — phone UI.
  *
@@ -10,12 +11,14 @@
 import releaseIndex from '../story/dark-days-release-index.json' with { type: 'json' };
 import { mountDarkDaysLocalAudio } from './dark-days-local-audio.js';
 import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
+import { renderCrewChemistry } from './crew-chemistry-panel.js';
 import { CREW_HANGOUT_CONTACTS } from '../crew-hangouts.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned, GARAGE_RIMS } from '../garage.js';
-import { TOTAL_GARAGE_CAP } from '../dealership.js';
+import { renderProDyno } from './pro-dyno-panel.js';
+import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
 import '../ui/phone-2027.css';
@@ -37,6 +40,7 @@ const ICONS = {
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
+  cityCalls: '◈',
   profile: '◍',
   mogul: '♫',
   culture: '✺',
@@ -57,6 +61,7 @@ export const PHONE_TABS = [
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
+  { id: 'cityCalls', label: 'City Calls' },
   { id: 'mogul', label: 'Label' },
   { id: 'culture', label: 'Culture' },
   { id: 'storefronts', label: 'Storefronts' },
@@ -86,6 +91,7 @@ export const PHONE_HOME_APPS = [
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
+  { id: 'cityCalls', label: 'City Calls', icon: '◈', tone: 'gold', group: 'Work' },
   { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
   { id: 'storefronts', label: 'Storefronts', icon: '▤', tone: 'mint', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
@@ -199,12 +205,14 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
+  } else if (section === 'cityCalls') {
+    body.appendChild(renderProceduralStoryPanel({view:data.cityCalls,act}));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
-    body.appendChild(renderGarage({ data, act, nav }));
+    body.appendChild(renderGarage({ data, act, nav, state }));
   } else if (section === 'settings') {
     body.appendChild(renderSettings({ data, act }));
   } else if (section === 'alerts') {
@@ -787,6 +795,8 @@ function renderContactDetail({ data, contactId, act, nav }) {
   );
   const crew=crewHangoutCard({data,contactId,act});
   if(crew)wrap.append(crew);
+  const chemistry=renderCrewChemistry(data.crewHangout?.chemistry?.[contactId],contactId,act);
+  if(chemistry)wrap.append(chemistry);
   const thread = data.phone.threads.find((entry) => entry.contactId === contact.id);
   if (thread?.messages?.length) {
     wrap.append(
@@ -1014,6 +1024,24 @@ function nextAlbumsCard(board,act){
         onclick:()=>act('nextAlbums',{kind:'track',id:row.id})}):null)));
 }
 
+function chesterCareerRouteCard(view,act){
+  if(!view)return null;
+  const done=view.completed>=view.total;
+  const target=view.current?.site?.label;
+  const reason=!view.unlocked?'Collect your opening gear, then find the kit outside the family porch.':
+    !view.isChester?'A local Chester job. Return by the normal roads before choosing a stop.':
+    target?`Next · ${target}`:done?'Town set complete. Studio 808, Meridian Diner and Motors Yard are out-of-town trips.':'Set-up kit ready.';
+  return h('section',{class:'w-phone-card','aria-label':'Chester Local Set'},
+    h('h4',{text:`Chester Local Set · ${view.completed}/${view.total}`}),
+    h('p',{class:'w-phone-sub',text:reason}),
+    ...view.rows.map(row=>h('div',{class:'w-mission-row'},
+      h('strong',{text:row.title}),h('span',{class:'w-phone-sub',text:row.state==='complete'?'Saved':row.state==='next'?row.label:'Later stop'}))),
+    view.trailComplete?h('p',{class:'w-phone-sub',text:'Chester State Park trail walked · saved'}):null,
+    view.unlocked&&(!done||target||!view.isChester&&!view.trailComplete)
+      ?h('button',{class:'w-btn',type:'button',text:view.isChester?'Pin Chester stop':'Route back to Chester',
+        onclick:()=>act('routeChesterCareer')}):null);
+}
+
 function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
@@ -1022,6 +1050,7 @@ function renderMissions({ data, act }) {
   if (music) wrap.append(music);
   if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
   if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
+  if(data.chesterCareerRoute)wrap.append(chesterCareerRouteCard(data.chesterCareerRoute,act));
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
       h('h4', { text: 'YOUR NEXT CHAPTER' }),
@@ -1947,6 +1976,24 @@ function identityHead(identity, { bar = true } = {}) {
   );
 }
 
+function renderLifetimeMastery(record,act){
+  if(!record)return null;
+  return h('section',{class:'w-phone-card','aria-label':'Skills and Lifetime Aspirations'},
+    h('h4',{text:'Skills & Lifetime Aspirations'}),
+    h('p',{class:'w-phone-sub',text:'Earn ranks from finished gameplay. Ranks and awards stay with this career.'}),
+    h('ul',{class:'w-phone-list'},...record.skills.map(skill=>h('li',{},
+      h('span',{},h('strong',{text:skill.label}),h('span',{class:'w-phone-sub',text:skill.practice+' '+skill.perk+'.'})),
+      h('em',{text:'Rank '+skill.level+'/'+skill.max})))),
+    ...record.aspirations.map(choice=>h('details',{class:'w-phone-card',open:choice.selected},
+      h('summary',{text:choice.label+' · '+choice.earned+'/'+choice.total}),
+      h('ol',{class:'w-phone-list'},...choice.steps.map(step=>h('li',{},
+        h('span',{text:step.label+' · '+step.requirement}),h('strong',{text:step.earned?'Earned':'Not yet'})))),
+      choice.earned===choice.total?h('p',{class:'w-phone-sub',text:'Career badge earned: '+choice.badge}):null,
+      !choice.selected?h('button',{class:'w-btn',type:'button',text:'Pursue '+choice.label,
+        onclick:()=>act('lifetimeAspiration',{id:choice.id})}):h('p',{class:'w-phone-sub',text:'Current aspiration'}),
+    )));
+}
+
 function renderProfile({ data, act }) {
   const profile = data.profile;
   const avatar = profile.avatar || {};
@@ -1963,6 +2010,7 @@ function renderProfile({ data, act }) {
       h('div', {}, h('h3', { text: profile.name }), h('p', { class: 'w-phone-sub', text: `${profile.career} · ${profile.district}` })),
     ),
     identityHead(profile.identity),
+    renderLifetimeMastery(data.lifetimeMastery,act),
     h(
       'div',
       { class: 'w-phone-stats' },
@@ -2027,20 +2075,68 @@ function garageTunePanel(vehicle, cash, act) {
   );
 }
 
-function renderGarage({ data, act, nav }) {
+function renderGarage({ data, act, nav, state }) {
   const wrap = h('div', {});
-  wrap.append(sectionHead('Garage', 'Owned vehicles and retrieval'));
+  wrap.append(sectionHead('Garage', 'Owned vehicles, storage and valet'));
+  const valet=data.garageValet || {};
+  const sites=valet.sites || [], stored=valet.stored || {};
+  const siteLabel=id=>sites.find(site=>site.id===id)?.label ?? 'Garage';
+  const here=valet.nearest ? siteLabel(valet.nearest) : null;
+  const receipt=valet.lastReceipt;
+  const byId=new Map(data.garage.map(vehicle=>[vehicle.id,vehicle]));
+  const status=valet.restriction || (here
+    ? valet.current ? `At ${here}. Store your checked-out car before calling another. Park in the gold bay and step out.`
+      : `At ${here}. Call any car in your collection to the gold bay.`
+    : 'Walk to a marked pickup bay to store or call a car. Browse the collection from anywhere.');
+  const storagePanel=h('div',{class:'w-phone-card'},
+    h('strong',{text:'My garages'}),
+    h('p',{class:'w-phone-sub',text:status}),
+    state?.garageNote ? h('p',{class:'w-phone-sub',role:'alert',text:state.garageNote}) : null,
+    receipt ? h('p',{class:'w-phone-sub',role:'status','data-valet-receipt':'',text:
+      `${byId.get(receipt.vehicleId)?.name || 'Vehicle'} ${receipt.kind==='store'?'stored':'ready'} · ${siteLabel(receipt.siteId)}${receipt.from && receipt.from!==receipt.siteId?' · from '+siteLabel(receipt.from):''}`}) : null,
+  );
+  const options=[h('option',{value:'all',text:'All owned vehicles'}),
+    ...sites.map(site=>h('option',{value:site.id,text:`${site.label} (${Object.values(stored).filter(id=>id===site.id).length})`}))];
+  const cards=[];
+  const empty=h('p',{class:'w-phone-sub',hidden:true,text:'No vehicles stored at this location.'});
+  const filter=h('select',{'aria-label':'Browse garage location',class:'w-btn',onchange:event=>{
+    const next=event.target.value;
+    let shown=0;
+    for(const {id,card} of cards) {
+      card.hidden=next!=='all' && stored[id]!==next;
+      if(!card.hidden) shown++;
+    }
+    empty.hidden=shown>0;
+  }},...options);
+  storagePanel.append(filter);
+  const siteList=h('details',{},h('summary',{text:'Pickup locations'}));
+  for(const site of sites) siteList.append(h('div',{class:'w-phone-card'},
+    h('strong',{text:site.label}),
+    h('p',{class:'w-phone-sub',text:site.locked || (site.id===valet.nearest?'Pickup bay nearby':'Marked pickup bay')}),
+    h('button',{type:'button',class:'w-btn',text:`Route to ${site.label}`,disabled:!!site.locked,
+      onclick:()=>act('garageValet',{kind:'route',siteId:site.id})}),
+  ));
+  storagePanel.append(siteList);
+  wrap.append(storagePanel,empty);
+  if(data.proDyno?.races?.length)wrap.append(h('section',{class:'w-phone-card','aria-label':'Chester race starts'},
+    h('strong',{text:'Chester race starts'}),
+    h('p',{class:'w-phone-sub',text:'Drive to the marked start. Stop and interact to race; no teleport.'}),
+    ...data.proDyno.races.map(({id,label})=>h('button',{type:'button',class:'w-btn',text:'Route to '+label,
+      onclick:()=>act('chesterRaceRoute',{id})})),
+  ));
   wrap.append(h('div', { class: 'w-phone-card' },
     h('strong', { text: 'Exit 78 · Closed-course time trial' }),
     h('p', { class: 'w-phone-sub', text: 'Three checkpoints. Compare stock and tuned loaners. No career stakes.' }),
     h('button', { type: 'button', class: 'w-btn', text: 'Open Exit 78 time trial', onclick: () => act('exit78Trial', {}) }),
   ));
   data.garage.forEach((vehicle) => {
-    wrap.appendChild(
-      h(
+    const isCurrent=valet.current===vehicle.id;
+    const card=h(
         'div',
-        { class: 'w-phone-card vehicle' },
+        { class: 'w-phone-card vehicle', 'data-garage-vehicle':vehicle.id },
         h('div', { class: 'w-vehicle-head' }, h('strong', { text: vehicle.name }), h('span', { class: 'w-plate', text: vehicle.plate })),
+        h('p',{class:'w-phone-sub',text:stored[vehicle.id] ? 'Stored · '+siteLabel(stored[vehicle.id])
+          : isCurrent ? 'Checked out' : 'In your collection · ready to call'}),
         h(
           'div',
           { class: 'w-phone-stats' },
@@ -2062,6 +2158,8 @@ function renderGarage({ data, act, nav }) {
           ),
         ),
         garageTunePanel(vehicle, data.profile?.cash || 0, act),
+        data.proDyno?.races?.length ? renderProDyno(vehicle,{...data.proDyno,note:state?.proDynoNote?.id===vehicle.id?state.proDynoNote.line:''},
+          fitment=>act('proFitment',{id:vehicle.id,fitment})) : null,
         h('details', { class:'w-phone-card' },
           h('summary', { text:'TGG auto service · Alloy rims' }),
           h('p', { class:'w-phone-sub', text:'Cosmetic finishes only. Owned finishes can be re-equipped for free.' }),
@@ -2092,21 +2190,30 @@ function renderGarage({ data, act, nav }) {
             disabled: !vehicle.refuelCost || (data.profile?.cash || 0) < vehicle.refuelCost,
             onclick: () => act('refuelVehicle', { id: vehicle.id }),
           }),
-          h('button', { class: 'w-btn primary', type: 'button', text: 'Retrieve here', onclick: () => act('retrieveVehicle', { id: vehicle.id }) }),
-          h('button', { class: 'w-btn', type: 'button', text: 'Navigate to van', onclick: () => nav('van') }),
+          isCurrent ? h('button',{class:'w-btn primary',type:'button',text:here ? `Store at ${here}` : 'Store at a pickup bay',
+            disabled:!valet.parked || !!valet.restriction,
+            onclick:()=>act('garageValet',{kind:'store',id:vehicle.id,siteId:valet.nearest})})
+            : h('button',{class:'w-btn primary',type:'button',text:here ? `Call to ${here}` : 'Call at a pickup bay',
+              disabled:!valet.canSummon,
+              onclick:()=>act('garageValet',{kind:'summon',id:vehicle.id,siteId:valet.nearest})}),
+          valet.live===vehicle.id ? h('button',{class:'w-btn',type:'button',text:'Find checked-out car',onclick:()=>nav('van')})
+            : stored[vehicle.id] ? h('button',{class:'w-btn',type:'button',text:'Route to storage',
+              disabled:!!sites.find(site=>site.id===stored[vehicle.id])?.locked,
+              onclick:()=>act('garageValet',{kind:'route',siteId:stored[vehicle.id]})}) : null,
           h('button', {
             class: 'w-btn',
             type: 'button',
-            text: vehicle.salePrice ? `Sell · +${money(vehicle.salePrice)}` : 'Sell · last vehicle',
-            disabled: !vehicle.salePrice,
+            text: isCurrent ? 'Store before selling' : vehicle.salePrice ? `Sell · +${money(vehicle.salePrice)}` : 'Sell · last vehicle',
+            disabled: isCurrent || !vehicle.salePrice,
             onclick: () => act('sellVehicle', { id: vehicle.id }),
           }),
         ),
-      ),
     );
+    cards.push({id:vehicle.id,card});
+    wrap.append(card);
   });
   wrap.appendChild(
-    h('p', { class: 'w-phone-empty', text: 'Retrieval brings the van to the nearest curb. Repair and refuel are paid from your cash; driving burns fuel and traffic fines wear the van.' }),
+    h('p', { class: 'w-phone-empty', text: 'Valet is free. Only one car can be checked out. Stored cars stay in your collection and can be called to another unlocked pickup bay.' }),
   );
 
   // ---------------------------------------------------------- dealership ---
@@ -2115,7 +2222,7 @@ function renderGarage({ data, act, nav }) {
     wrap.appendChild(
       sectionHead(
         'Dealership',
-        `${data.garage.length} of ${TOTAL_GARAGE_CAP} bays used · TGG Motors has its own collection bays`,
+        `${data.garage.length} of ${GARAGE_CAP} bays used`,
       ),
     );
     const cash = data.profile?.cash || 0;
@@ -2142,8 +2249,8 @@ function renderGarage({ data, act, nav }) {
             h('button', {
               class: 'w-btn primary',
               type: 'button',
-              text: entry.purchaseReason || `Buy · ${money(entry.price)}`,
-              disabled: !!entry.purchaseReason || cash < entry.price,
+              text: cash >= entry.price ? `Buy · ${money(entry.price)}` : `Need ${money(entry.price - cash)} more`,
+              disabled: cash < entry.price || data.garage.length >= GARAGE_CAP,
               onclick: () => act('buyVehicle', { id: entry.id }),
             }),
           ),

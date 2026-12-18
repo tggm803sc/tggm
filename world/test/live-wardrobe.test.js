@@ -65,6 +65,8 @@ describe('live wardrobe', () => {
     const shader = { vertexShader:'#include <common>\n#include <begin_vertex>', fragmentShader:'#include <common>\n#include <map_fragment>', uniforms:{} };
     privateMaterial.onBeforeCompile(shader);
     assert.equal(shader.uniforms.tggHasSneakers.value, 1);
+    assert.equal(shader.uniforms.tggClipGroom.value, 1);
+    assert.match(shader.vertexShader,/tggClipGroom \* crownMask/);
     assert.equal(shader.uniforms.tggHoodie.value, 1);
     assert.equal(shader.uniforms.tggSneaker.value.getHexString(), '7b3139');
     assert.equal(shader.uniforms.tggHairTint.value.getHexString(), 'bd693a');

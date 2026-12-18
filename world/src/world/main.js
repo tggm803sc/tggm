@@ -1,3 +1,16 @@
+import { keepChesterRehearsal } from './life/chester-rehearsal.js';
+import { applyActionOpening } from './action-opening.js';
+import { settleLiveCityEvent } from './live-city-events.js';
+import './game/live-city-event-overlay.css';
+import { isChesterWalkInOrder } from './life/chester-walk-in-shops.js';
+import { doActivity } from './life/city-activities.js';
+import { commitChesterCareerStep } from './chester-career-route.js';
+import './game/chester-career-route.css';
+import { commitChesterRefuel } from './life/chester-fuel-bay.js';
+import './game/crew-meet-panel.css';
+import { settleCrewMeetRace } from './crew-night-meets.js';
+import { chooseLifetimeAspiration, refreshMastery } from './life/mastery.js';
+import { applyProceduralStory, settleProceduralStory } from './procedural-stories.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -53,6 +66,8 @@ import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { transactSideHustle } from './side-hustles.js';
+import { applyAdrenalineWallet } from './adrenaline-open-road.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -84,6 +99,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
+import { applyProFitment } from './pro-tuning.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
@@ -111,6 +127,7 @@ import {
   serviceVehicle as serviceTransportVehicle,
 } from './transport-empire.js';
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
+import { playChesterHaircut } from './game/chester-haircut.js';
 import { isHomeWardrobeOutfit, nextHomeOutfit } from './game/home-physical-controls.js';
 import {
   acceptOpportunity,
@@ -119,6 +136,8 @@ import {
   settleOpportunityAfterVenueWork,
 } from './opportunities.js';
 import { createHud } from './game/hud.js';
+import { createPlaytestRecorder } from './game/playtest-recorder.js';
+import { mountPlaytestStudio } from './ui/playtest-studio.js';
 import { createSession } from './game/session.js';
 import { createAudio } from './game/audio.js';
 import { detectProfile, webglSupported } from './game/engine.js';
@@ -128,6 +147,8 @@ import { isFullscreenLaunch, launchMissionId } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
+import { downloadUniverseProfile } from './universe-profile-export.js';
+import { confirmNewLife } from './ui/new-life-confirm.js';
 import { openMysticAdventure } from './ui/mystic.js';
 // The story's own cutscenes are the session's (`cinematic-sequences.js`); this
 // module is the authoring engine behind the timeline editor and its previews.
@@ -137,7 +158,9 @@ import { advanceNeeds } from './life/needs.js';
 import { finishBodyCare } from './life/body-care.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
-import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { eatFamilyMeal, FAMILY_MOTHER, finishFamilySupper, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { buyUptownPlaza } from './life/uptown-plaza.js';
+import { buyRoadsideFood } from './life/roadside-food.js';
 import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
   defaultWildRun,
@@ -259,6 +282,7 @@ const RUNTIME = {
   wild: null,
   wildReturn: null,
   photo: null,
+  playtest: null,
   controller: null,
 };
 
@@ -284,12 +308,16 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false, positionOverride } = {}) {
+function persistSave({ force = false, positionOverride, storageOverride, clockOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
+  const worldBeforeMastery=RUNTIME.save.world;
+  const mastery=refreshMastery(RUNTIME.save);
+  const creditedMastery=mastery!==RUNTIME.save;
+  if(creditedMastery)RUNTIME.save.world=mastery.world;
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
   // the hour the player actually reached.
-  const clock = RUNTIME.session?.clock?.();
+  const clock = clockOverride ?? RUNTIME.session?.clock?.();
   if (clock && Number.isFinite(clock.hour) && Number.isFinite(clock.day)) {
     RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
   }
@@ -297,7 +325,7 @@ function persistSave({ force = false, positionOverride } = {}) {
     const position = positionOverride === undefined ? RUNTIME.session.worldPosition?.() : positionOverride;
     if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
-  const result = writeSave(RUNTIME.save, undefined, { force });
+  const result = writeSave(RUNTIME.save, storageOverride, { force });
   if (result.ok) {
     // Adopt the slot's revision in place so this tab's next write is not stale
     // and the save object every open panel holds stays current.
@@ -305,6 +333,7 @@ function persistSave({ force = false, positionOverride } = {}) {
     RUNTIME.staleWarned = false;
     return result;
   }
+  if (creditedMastery)RUNTIME.save.world=worldBeforeMastery;
   if (!result.stale) {
     console.warn('[TGG World] save failed', result.message);
     return result;
@@ -315,6 +344,12 @@ function persistSave({ force = false, positionOverride } = {}) {
     RUNTIME.hud?.showToast?.(result.message, 5);
   }
   return result;
+}
+
+function withCityCallBonus(save,event,context) {
+  if(!context || context.free!==true || !event) return save;
+  const win=settleProceduralStory(save,event,context);
+  return win.ok?pushAlert(win.save,{kind:'job',title:'City Call complete',body:win.line,section:'cityCalls'}):save;
 }
 
 function persistProject() {
@@ -335,6 +370,8 @@ function clearRoot() {
 let disposeCoopPanel;
 let disposeMindset;
 function teardownGame() {
+  RUNTIME.playtest?.destroy();
+  RUNTIME.playtest = null;
   disposeMindset?.();
   disposeMindset = null;
   disposeCoopPanel?.();
@@ -752,6 +789,8 @@ function handleHomeAction(action, context = {}) {
     openAtlasInWorld();
     return;
   }
+  // A returning player's plate is settled by the physical chair controller.
+  if (sceneId === 'scene-family-home' && action === 'breakfast' && readEntry(RUNTIME.save).stage !== 'family-home') return;
   const objective = HOME_ACTION_OBJECTIVE[action];
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
@@ -1200,11 +1239,21 @@ function showMenu() {
   mountMenu(root, {
     save,
     project: RUNTIME.project,
+    onExportAvatar: save ? () => {
+      try { downloadUniverseProfile(save); }
+      catch {
+        const notice=document.createElement('p');
+        notice.className='w-save-warning';
+        notice.setAttribute('role','status');
+        notice.textContent='Could not download this avatar profile.';
+        root.append(notice);
+      }
+    } : null,
     recovery: save ? recoveryState(save) : null,
     onContinue: (target) => startGame(target || continueTarget(save), {resumePosition:true}),
     onNewLife: () => {
-      if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
-      showCreation();
+      if(save)confirmNewLife(root,showCreation);
+      else showCreation();
     },
     onCampaign: (missionId) => {
       if (!save) {
@@ -1453,7 +1502,9 @@ function startGame(missionId, options = {}) {
   // Normal play begins in the live world. Film sequences remain explicit
   // Studio previews and never seize the camera on scene entry.
   const display = applyDisplaySettings();
+  const recorder = createPlaytestRecorder();
   const session = createSession({
+    recorder,
     container: canvasHost,
     hud,
     audio,
@@ -1675,13 +1726,27 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
-      onMusic: ({ save: next, title, body, section = 'jobs' } = {}) => {
+      onCityCall: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyProceduralStory(previous,action,payload,context);
+        if(!result.ok || result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message||'City Call choice could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onMusic: ({ save: next, title, body, section = 'jobs', cityCallEvent, cityCallContext } = {}) => {
         // The portfolio, the release desk and the release itself all produce a
         // whole save; the host only records it, tells the phone and persists.
         if (!next) return RUNTIME.save;
-        const reacted = recordReleasedTracks(RUNTIME.save, next);
+        const reacted = withCityCallBonus(recordReleasedTracks(RUNTIME.save, next),cityCallEvent,cityCallContext);
+        const previous=RUNTIME.save;
         RUNTIME.save = title ? pushAlert(reacted, { kind: 'venue', title, body: body || '', section }) : reacted;
-        persistSave();
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return previous;}
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
@@ -1785,8 +1850,10 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
-      onCrownShow: ({ save: next, result }) => {
+      onCrownShow: ({ save: next, result, cityCallContext }) => {
         if (!next || !result) return RUNTIME.save;
+        const previous=RUNTIME.save;
+        next=withCityCallBonus(next,{family:'concert',site:'the-crown',score:result.quality,success:true,key:'crown:'+result.id},cityCallContext);
         const set = (result.setlist || []).map((track) => `“${track.title}”`).join(' · ');
         RUNTIME.save = pushAlert(next, {
           kind: 'show',
@@ -1807,7 +1874,8 @@ function startGame(missionId, options = {}) {
               ? `A ${result.crowd?.label?.toLowerCase() || 'warm'} room, ${result.sold} in. Nothing broke and nothing broke out. Play the next set like the last song matters.`
               : `That was a polite room, not a Crown room. The stage stays yours, but the door will be lighter next time — bring a set worth the walk.`;
         RUNTIME.save = receiveMessage(RUNTIME.save, NORTHSIDE_LABEL.contactId, line);
-        persistSave();
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return previous;}
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
@@ -1829,8 +1897,11 @@ function startGame(missionId, options = {}) {
         }
         return {...settled,save:RUNTIME.save};
       },
-      onCircuitShow: ({ save: next, result }) => {
+      onCircuitShow: ({ save: next, result, cityCallContext }) => {
         if (!next || !result) return RUNTIME.save;
+        const previous=RUNTIME.save;
+        next=withCityCallBonus(next,{family:'concert',site:result.venueId,score:result.score,success:result.success===true,
+          key:'circuit:'+result.id},cityCallContext);
         RUNTIME.save = pushAlert(next, {
           kind: 'booking',
           title: `${result.support ? `${result.headliner} · support` : result.venueName} · ${result.title}`,
@@ -1848,7 +1919,8 @@ function startGame(missionId, options = {}) {
             ? `${result.venueName} set landed: ${result.score} on the room's card, ${result.followers} new names on the list. I will put you on the next board.`
             : `That set did not clear the room — ${result.score} against the ${result.threshold} I needed. The guarantee stays with the house. Play the next one like it costs you something.`;
         RUNTIME.save = receiveMessage(RUNTIME.save, result.promoterId, line);
-        persistSave();
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return previous;}
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return RUNTIME.save;
@@ -1934,6 +2006,68 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
+      onCrewMeetSettle: (run) => {
+        const previous=RUNTIME.save;
+        const result=settleCrewMeetRace(previous,run);
+        if(!result.ok||result.save===previous)return result;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if(!storageOverride)return {ok:false,reason:'No durable save available.'};
+          RUNTIME.save=result.save;
+          const receipt=persistSave({storageOverride});
+          if(receipt.ok){
+            hud.setSave(RUNTIME.save);hud.refreshPhone();
+            return {...result,save:RUNTIME.save};
+          }
+        } catch {}
+        RUNTIME.save=previous;
+        return {ok:false,reason:'Could not save the race result. No payout changed.'};
+      },
+      onGarageValet: (next, position) => {
+        // Commit the ledger and spawn checkpoint together in browser storage
+        // before altering the local vehicle mesh. Never use volatile fallback.
+        const prior=RUNTIME.save;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if (!storageOverride) return null;
+          RUNTIME.save=next;
+          if (persistSave({positionOverride:position,storageOverride}).ok) return RUNTIME.save;
+        } catch {
+          // The localStorage accessor itself can throw in restricted browsers.
+        }
+        RUNTIME.save=prior;
+        return null;
+      },
+      onSideHustle: (request, context) => {
+        const previous=RUNTIME.save;
+        const result=transactSideHustle(previous,request,context);
+        if(!result.ok)return result;
+        RUNTIME.save=withCityCallBonus(result.save,{family:'escort',site:result.job?.id,success:result.action==='deliver',
+          key:'hustle:'+request.receipt},{free:context.freeRoam,day:context.day});
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'The contract was not saved or paid.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onProFitment: ({id,fitment}) => {
+        const prior=RUNTIME.save;
+        const result=applyProFitment(prior,id,fitment);
+        if(!result.ok) return result;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if(storageOverride){
+            RUNTIME.save=result.save;
+            const written=persistSave({storageOverride});
+            if(written.ok)return {...result,save:RUNTIME.save};
+            RUNTIME.save=prior;
+            return {ok:false,reason:written.message || 'Fitment could not be saved. Nothing was changed.'};
+          }
+        }catch{}
+        RUNTIME.save=prior;
+        return {ok:false,reason:'Fitment could not be saved. Nothing was changed.'};
+      },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
         RUNTIME.save = next;
@@ -2004,11 +2138,12 @@ function startGame(missionId, options = {}) {
         }
         return { ok: true, save: RUNTIME.save };
       },
-      onCypherDuelFinish: battle => {
+      onCypherDuelFinish: (battle,cityCallContext) => {
         const previous=RUNTIME.save;
         const result=settleCypherBattle(previous,battle);
         if(!result.ok)return result;
-        RUNTIME.save=result.save;
+        RUNTIME.save=withCityCallBonus(result.save,{family:'cypher',site:cityCallContext?.site,success:result.verdict==='win',
+          key:'cypher:'+result.receipt?.id},cityCallContext);
         const receipt=persistSave();
         if(!receipt.ok){
           RUNTIME.save=previous;
@@ -2016,7 +2151,7 @@ function startGame(missionId, options = {}) {
         }
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
-        return result;
+        return {...result,save:RUNTIME.save};
       },
       onI77Milestone: (event) => {
         const previous = RUNTIME.save;
@@ -2032,6 +2167,19 @@ function startGame(missionId, options = {}) {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
         return RUNTIME.save;
       },
+      onAdrenalineWallet: (action) => {
+        const previous=RUNTIME.save;
+        const result=applyAdrenalineWallet(previous,action);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt.message||'Game cash stake could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onStreetballStake: (game) => {
         const previous = RUNTIME.save;
         const result = reserveStreetballStake(previous, game);
@@ -2044,6 +2192,15 @@ function startGame(missionId, options = {}) {
         }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
+      },
+      onLifetimeAspiration: id=>{
+        const prior=RUNTIME.save, result=chooseLifetimeAspiration(prior,id);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const stored=persistSave();
+        if(!stored.ok){RUNTIME.save=prior;return {ok:false};}
+        hud.setSave(RUNTIME.save);
+        return {ok:true,save:RUNTIME.save};
       },
       onCrewHangout: (action,payload,context) => {
         const previous=RUNTIME.save;
@@ -2058,13 +2215,15 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
-      onStreetballFinish: (game) => {
+      onStreetballFinish: (game,cityCallContext) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
         const planId=game.crewGuest?.id;
         const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
-        RUNTIME.save = recordPickupWin(social?.ok ? social.save : result.save, game);
+        const won=(Number(result.save.world.streetball?.wins)||0)>(Number(previous.world?.streetball?.wins)||0);
+        RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : result.save, game),
+          {family:'court',site:game.courtId,success:won,key:'court:'+game.id},cityCallContext);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -2102,6 +2261,30 @@ function startGame(missionId, options = {}) {
           return { ok: false, reason: receipt.message || 'The convoy result could not be saved.' };
         }
         return { ...result, save: RUNTIME.save };
+      },
+      onLiveCityEvent: (proof) => {
+        const previous=RUNTIME.save;
+        const result=settleLiveCityEvent(previous,proof);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'Pop-up reward could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterCareerStep: (proof, context) => {
+        const previous=RUNTIME.save;
+        const result=commitChesterCareerStep(previous,proof,context);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'This Chester step could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onNextAlbums: (action,payload,context) => {
         const previous=RUNTIME.save;
@@ -2672,7 +2855,26 @@ function startGame(missionId, options = {}) {
         const result=finishBodyCare(old,context);
         if(!result.ok)return result;
         RUNTIME.save=result.save;
-        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The activity could not be saved.'};}
+        // The session keeps its pre-rest time until the combined care and clock
+        // transaction succeeds. Normal saves continue to use the live clock.
+        if(!persistSave({clockOverride:result.napClock})?.ok){
+          RUNTIME.save=old;
+          return {ok:false,reason:'The activity could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onFinishFamilySupper: context => {
+        const before=RUNTIME.save;
+        if(!['family-home','neighborhood'].includes(RUNTIME.session?.sceneName))
+          return {ok:false,reason:'Finish this meal at the Chester family table.'};
+        const result=finishFamilySupper(before,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:'The family meal could not be saved.'};
+        }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
@@ -2686,6 +2888,29 @@ function startGame(missionId, options = {}) {
         if(!persistSave()?.ok){
           RUNTIME.save=before;
           return {ok:false,reason:'The meal finished but its save was not written.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onUptownPlazaPurchase: (id,context) => {
+        if(RUNTIME.session?.sceneName!=='district')
+          return {ok:false,reason:'Visit the Uptown Arena plaza to buy this.'};
+        const before=RUNTIME.save;
+        const result=buyUptownPlaza(before,id,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=before;return {ok:false,reason:'Purchase canceled: the game could not save it.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onPurchaseRoadsideFood: offerId => {
+        const before=RUNTIME.save;
+        const result=buyRoadsideFood(before,offerId,RUNTIME.session?.roadsideFoodContext?.());
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,message:'Your order was canceled because the game could not save it.'};
         }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
@@ -2711,6 +2936,16 @@ function startGame(missionId, options = {}) {
         RUNTIME.save=result.save;
         const receipt=persistSave();
         if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterHaircut: (choice, context) => {
+        const old=RUNTIME.save;
+        if(RUNTIME.session?.sceneName!=='neighborhood')return {ok:false,reason:'Visit Chester Barbershop to use this service.'};
+        const result=playChesterHaircut(old,choice,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The haircut could not be saved.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
@@ -2764,6 +2999,57 @@ function startGame(missionId, options = {}) {
           return receipt;
         },
       }),
+      onActionOpening: (kind,payload={}) => {
+        const previous=RUNTIME.save;
+        const result=applyActionOpening(previous,kind,payload);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave({positionOverride:payload.position??undefined});
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,save:previous,reason:written?.message||'The curb invitation could not be saved.'};
+        }
+        return {ok:true,save:RUNTIME.save};
+      },
+      onChesterRehearsal:payload=>{
+        const before=RUNTIME.save;
+        const result=keepChesterRehearsal(before,payload);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        let written;
+        try { written=persistSave(); }
+        finally { if(!written?.ok)RUNTIME.save=before; }
+        if(!written?.ok)return {ok:false,save:before,reason:written?.message||'Practice was not saved. Try again.'};
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterShopOrder: (id,clock) => {
+        const before=RUNTIME.save;
+        if(!isChesterWalkInOrder(id))return {ok:false,reason:'That local order is not available.'};
+        const result=doActivity(before,id,clock);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:written?.message||'No order was placed; the career could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterFuel:quote=>{
+        const prior=RUNTIME.save;
+        const result=commitChesterRefuel(prior,quote,RUNTIME.session?.chesterFuelContext?.(),next=>{
+          RUNTIME.save=next;
+          let written;
+          try{
+            written=persistSave();
+            return written?.ok?{ok:true,save:RUNTIME.save}:written;
+          }finally{
+            if(!written?.ok)RUNTIME.save=prior;
+          }
+        });
+        if(result.ok)hud.setSave(RUNTIME.save);
+        return result;
+      },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running
@@ -2844,16 +3130,22 @@ function startGame(missionId, options = {}) {
         }
         return { ...result, save: RUNTIME.save };
       },
-      onStudioSession: (record) => {
-        // The desk keeps its own book: title, tempo, tuning and chain, so the
-        // console reopens onto the same session. No audio and no payout.
-        const result = saveStudioSession(RUNTIME.save, record);
+      onStudioSession: (record, context) => {
+        // Desk state and the optional earned duet credit commit together. No
+        // raw take or microphone metadata is persisted in the career.
+        const previous=RUNTIME.save;
+        const result=saveStudioSession(previous,record,context);
         if (!result.ok) return result;
-        RUNTIME.save = result.save;
-        persistSave();
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if (!receipt?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt?.message || 'The desk session could not be kept.'};
+        }
         hud.setSave?.(RUNTIME.save);
-        if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP', 3);
-        return { ok: true, session: result.session };
+        if (result.duoXp) hud.showToast('Studio duo · +' + result.duoXp + ' producer XP',3);
+        else if (result.moodletXp) hud.showToast('Moodlets · +' + result.moodletXp + ' studio XP',3);
+        return {ok:true,session:result.session,save:RUNTIME.save};
       },
       onSurrealVideo: (entry) => {
         const previous = RUNTIME.save;
@@ -2902,9 +3194,30 @@ function startGame(missionId, options = {}) {
       },
       onExit: showMenu,
       onPhotoMode: () => openPhotoModeInGame(),
+      onPlaytest: () => openPlaytest(),
+      onPlaytestFrame: () => RUNTIME.playtest?.heartbeat(),
     },
   });
   RUNTIME.session = session;
+  RUNTIME.playtest = mountPlaytestStudio({
+    host: gameRoot, recorder,
+    snapshot: () => ({
+      ...session.playtestContext(),
+      build: import.meta.env.VITE_TGG_BUILD_SHA || 'dev',
+      width: gameRoot.clientWidth, height: gameRoot.clientHeight,
+    }),
+    captureFrame: (copy) => session.captureFrame(copy),
+    onClose: () => {
+      session.setPlaytestReview(false);
+      hud.setPaused(false);
+    },
+  });
+  function openPlaytest() {
+    if (RUNTIME.photo || !RUNTIME.playtest || RUNTIME.playtest.open) return;
+    hud.setPaused(true);
+    session.setPlaytestReview(true);
+    RUNTIME.playtest.show();
+  }
   if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
     disposeCoopPanel = mountCoopPanel(hud.el.querySelector('.w-hud-buttons') || root, session);
   }
@@ -2932,6 +3245,7 @@ function startGame(missionId, options = {}) {
     career: () => showCareerSelect(),
     settings: () => showSettingsScreen(),
     photo: () => openPhotoModeInGame(),
+    playtest: () => openPlaytest(),
     // Permanent recovery. Each of these leaves money, career, garage, seals and
     // profile untouched; only the entry stage or the checklist changes.
     unstuck: () => session.unstuck(),
@@ -3794,6 +4108,7 @@ function boot() {
       else RUNTIME.hud?.showToast?.('Start a life before opening the map.', 3);
     },
     onInteract: () => RUNTIME.session?.tapInteract?.(),
+    ownsButtons: () => Boolean(RUNTIME.session?.sparringActive),
     onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
   });
   showMenu();

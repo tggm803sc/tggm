@@ -1,6 +1,8 @@
+import { chesterBaseline, chesterCourtLocal } from './chester-park-pickup.js';
 import * as THREE from 'three';
-import { STREETBALL_BOUNDS } from '../streetball.js';
 import { resolveDrip } from '../avatar/drip.js';
+import { sculptCrowdHead, sculptCrowdFeatures } from './crowd-figures.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const PERIOD = 16;
 const COURT_PALETTE = [0x4ebba4, 0xe1804d, 0xcfc575, 0xa779b5, 0x3b82a2, 0xd0a566];
@@ -40,36 +42,105 @@ export function courtMotion(time, hoopX) {
 }
 
 const standard = color => new THREE.MeshStandardMaterial({color,roughness:.77});
-const jersey = COURT_PALETTE.map(standard), skin = SKIN.map(standard);
+const jersey = COURT_PALETTE.map(standard), skin = SKIN.map(color =>
+  new THREE.MeshStandardMaterial({color,roughness:.75,metalness:0}));
 const shorts = standard(0x28343a), shoes=standard(0xe2dacf), rubber=standard(0x3d2a24);
+const hairPaint = [0x231916,0x412b21,0x1c1511].map(standard);
+const facePaint = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.79});
+function silhouette(rings, depth) {
+  return new THREE.LatheGeometry(rings.map(([y,r])=>new THREE.Vector2(r,y)),10).scale(1,1,depth);
+}
+function oval(x,y,z) {
+  return new THREE.SphereGeometry(1,9,7).scale(x,y,z);
+}
 const geometry = {
-  body:new THREE.CapsuleGeometry(.22,.32,2,7), head:new THREE.SphereGeometry(.127,9,6),
-  arm:new THREE.CapsuleGeometry(.052,.23,2,5), leg:new THREE.CapsuleGeometry(.075,.25,2,6),
-  shoe:new THREE.BoxGeometry(.15,.092,.23), ball:new THREE.SphereGeometry(.122,14,10),
-  seam:new THREE.TorusGeometry(.122,.005,4,16),
+  // The shell tapers continuously from the rounded shoulder down to the hem.
+  body:silhouette([[-.29,0],[-.29,.13],[-.25,.16],[-.05,.175],[.14,.211],[.22,.218],[.259,.17],[.279,.083],[.279,0]],.69),
+  head:new THREE.SphereGeometry(.127,10,8),
+  sculpt:sculptCrowdHead().translate(0,-1.588,.004),
+  features:sculptCrowdFeatures().translate(0,-1.588,.004),
+  pelvis:silhouette([[-.12,0],[-.12,.11],[-.055,.158],[.045,.167],[.11,.143],[.11,0]],.84),
+  thigh:silhouette([[-.31,0],[-.31,.06],[-.23,.08],[-.08,.099],[0,.095],[.035,0]],.88),
+  calf:silhouette([[-.36,0],[-.36,.032],[-.3,.037],[-.17,.055],[-.05,.061],[.03,.052],[.03,0]],.89),
+  upperArm:silhouette([[-.25,0],[-.25,.032],[-.21,.043],[-.07,.056],[.02,.046],[.045,0]],.93),
+  forearm:silhouette([[-.24,0],[-.24,.026],[-.19,.028],[-.075,.04],[.022,.042],[.022,0]],.94),
+  palm:oval(.035,.055,.024),
+  fingers:mergeGeometries([
+    ...[-.02,-.006,.008,.021].map((x,i)=>oval(.008,.026-(i===3?.004:0),.008).translate(x,-.046,.004)),
+    oval(.01,.022,.009).rotateZ(-.45).translate(-.028,-.005,.014),
+  ]),
+  ear:oval(.014,.026,.014), neck:oval(.055,.087,.054),
+  fade:new THREE.SphereGeometry(.104,12,7,0,Math.PI*2,0,Math.PI*.43).scale(1,1.1,1.01),
+  coil:mergeGeometries(Array.from({length:9},(_,i)=>{
+    const theta=i*2.399963;
+    return oval(.029,.025,.028).translate(.069*Math.cos(theta),.086+(i%3)*.012,.067*Math.sin(theta));
+  })),
+  shoe:oval(.076,.045,.128), sole:oval(.079,.019,.135),
+  ball:new THREE.SphereGeometry(.122,14,10), seam:new THREE.TorusGeometry(.122,.005,4,16),
 };
 const ballMaterial=standard(0xde7830);
 function mesh(parent,model,mat,x,y,z) {
   const m=new THREE.Mesh(model,mat);m.position.set(x,y,z);parent.add(m);return m;
 }
+function joint(parent,name,x=0,y=0,z=0){
+  const pivot=new THREE.Group();pivot.name=name;pivot.position.set(x,y,z);parent.add(pivot);return pivot;
+}
 function player(parent,i) {
-  const g=new THREE.Group();g.name='chester-court-baller-'+(i+1);parent.add(g);
-  const shirt=mesh(g,geometry.body,jersey[i],0,1.20,0);
+  const g=joint(parent,'chester-court-baller-'+(i+1));
+  const spine=joint(g,'court-spine',0,.85);
+  const shirt=mesh(spine,geometry.body,jersey[i],0,.335,0);
   shirt.name='chester-court-shirt';
-  shirt.scale.z=.77;
-  mesh(g,geometry.head,skin[i],0,1.68,0);
-  mesh(g,geometry.body,shorts,0,.88,0).scale.set(.92,.40,.80);
-  const arms=[], legs=[], kicks=[];
-  for(const s of [-1,1]){
-    const leg=new THREE.Group();g.add(leg);leg.position.set(s*.113,.73,0);
-    mesh(leg,geometry.leg,skin[i],0,-.37,0).scale.y=1.75;
-    const shoe=mesh(leg,geometry.shoe,shoes,0,-.67,.045);
-    shoe.name='chester-court-sneaker'; kicks.push(shoe);
-    const arm=new THREE.Group();g.add(arm);arm.position.set(s*.25,1.42,0);arm.rotation.z=s*.29;
-    mesh(arm,geometry.arm,skin[i],0,-.218,0).scale.y=1.4;
-    arms.push(arm);legs.push(leg);
+  mesh(spine,geometry.neck,skin[i],0,.67,0);
+  const crown=joint(spine,'court-head',0,.775);
+  mesh(crown,geometry.sculpt,skin[i],0,0,0).name='court-sculpted-head';
+  const baseHair = joint(crown,'court-natural-hair');
+  mesh(baseHair,geometry.fade,hairPaint[i%3],0,.014,-.009);
+  const detail=joint(crown,'court-near-facial-detail');
+  mesh(detail,geometry.features,facePaint,0,0,0);
+  for(const s of [-1,1]) mesh(detail,geometry.ear,skin[i],s*.096,-.017,-.018);
+  const details=[detail];
+  if(i%3!==0){
+    const coils=mesh(baseHair,geometry.coil,hairPaint[i%3],0,.016,-.012);
+    details.push(coils);
   }
-  return {g,arms,legs,shirt,kicks,originalShirt:jersey[i]};
+  mesh(g,geometry.pelvis,shorts,0,.84,0);
+  const arms=[], elbows=[], wrists=[], legs=[], knees=[], ankles=[], kicks=[];
+  for(const s of [-1,1]){
+    const leg=joint(g,'court-hip',s*.098,.81);
+    mesh(leg,geometry.thigh,shorts,0,0,0);
+    const knee=joint(leg,'court-knee',0,-.35);
+    mesh(knee,geometry.calf,skin[i],0,0,0);
+    const ankle=joint(knee,'court-ankle',0,-.36);
+    const shoe=mesh(ankle,geometry.shoe,shoes,0,-.044,.04);
+    shoe.name='chester-court-sneaker';kicks.push(shoe);
+    mesh(ankle,geometry.sole,rubber,0,-.077,.041);
+    const arm=joint(spine,'court-shoulder',s*.202,.53);
+    mesh(arm,geometry.upperArm,skin[i],0,0,0);
+    const elbow=joint(arm,'court-elbow',0,-.234);
+    mesh(elbow,geometry.forearm,skin[i],0,0,0);
+    const wrist=joint(elbow,'court-wrist',0,-.22);
+    mesh(wrist,geometry.palm,skin[i],0,0,0);
+    details.push(mesh(wrist,geometry.fingers,skin[i],0,0,0));
+    arms.push(arm);elbows.push(elbow);wrists.push(wrist);legs.push(leg);knees.push(knee);ankles.push(ankle);
+  }
+  return {g,spine,crown,arms,elbows,wrists,legs,knees,ankles,shirt,kicks,details,baseHair,travel:0,lastX:null,lastZ:null,originalShirt:jersey[i]};
+}
+
+// The pose is visual only. Displacement, possession and release are owned by
+// the match; pauses and check-ball teleports never accumulate fake strides.
+export function courtJointPose({phase=0,pace=0,owner=false,charge=0,release=0,crossover=0}={}) {
+  const swing=Math.sin(phase)*pace;
+  const leap=Math.sin(Math.PI*release);
+  return {
+    lift:leap*.36+Math.abs(swing)*.025-charge*.06,
+    hinge:.10+pace*.14+charge*.22+crossover*.17,
+    hip:[swing*.52-charge*.25-leap*.19,-swing*.52-charge*.25-leap*.17],
+    knee:[Math.max(0,-swing)*.74+charge*.47+leap*.28,Math.max(0,swing)*.74+charge*.47+leap*.31],
+    shoulders:owner?[-.42-swing*.21-crossover*.31,-.47-.29*Math.sin(phase)]:
+      [-.22-swing*.52,-.18+swing*.52],
+    elbows:owner?[-.82+.23*Math.cos(phase),-.59]:[-.24-Math.max(0,-swing)*.39,-.24-Math.max(0,swing)*.39],
+    aim:Math.min(1,charge*.78+(release>0?1:0)),
+  };
 }
 
 function makeCourtLook(ambientRoot) {
@@ -98,6 +169,7 @@ function makeCourtLook(ambientRoot) {
   function wear(actor) {
     if (bound) {
       bound.shirt.material=bound.originalShirt;
+      bound.baseHair.visible=true;
       bound.kicks.forEach(shoe=>{shoe.material=shoes;});
     }
     bound = actor;
@@ -112,6 +184,7 @@ function makeCourtLook(ambientRoot) {
       topper.scale.set(1.08,saved.hat.id==='chester-cap'?.61:.75,1.07);
     }
     hair.visible=!topper.visible&&(saved.hair.id!=='original'||Boolean(saved.hairColor.color));
+    actor.baseHair.visible=!topper.visible&&!hair.visible;
     if (hair.visible) {
       hairPaint.color.set(saved.hairColor.color||'#21191a');
       puff.scale.set(.96,saved.hair.id==='wave-fade'?.37:.60,.95);
@@ -161,8 +234,8 @@ function makeBoard(parent,width,y) {
     ctx.fillStyle='#79afbc';ctx.font='bold 31px system-ui';
     ['HOME','GAME','SHOT','AWAY'].forEach((label,i)=>ctx.fillText(label,102+i*188,99));
     const fmt=n=>String(n).padStart(2,'0');
-    const game=fmt(Math.floor(info.clock/60))+':'+fmt(info.clock%60);
-    [fmt(info.home),game,fmt(info.shot),fmt(info.away)].forEach((value,i)=>{
+    const timeDisplay=fmt(Math.floor(info.clock/60))+':'+fmt(info.clock%60);
+    [fmt(info.home),timeDisplay,fmt(info.shot),fmt(info.away)].forEach((value,i)=>{
       ctx.fillStyle=i===2&&info.shot<=4?'#fc8467':'#ffd174';ctx.font='bold '+(i===1?62:79)+'px monospace';
       ctx.fillText(value,102+i*188,178);
     });
@@ -170,75 +243,7 @@ function makeBoard(parent,width,y) {
   };
 }
 
-// Two damped degrees of motion. The attachment ring never moves and the
-// deformation returns to rest quickly even after repeated made shots.
-export function courtNetMotion(seconds, side = 1) {
-  if(!Number.isFinite(seconds)||seconds<0||seconds>=1.55)return {x:0,z:0,pull:0};
-  const fall=Math.exp(-seconds*4.5);
-  return {x:side*.15*Math.sin(seconds*17)*fall,z:.055*Math.sin(seconds*26)*fall,
-    pull:.13*Math.sin(seconds*21)*fall};
-}
-function makeNet(parent,{x,side},y) {
-  const portions=8, data=new Float32Array(portions*4*6);
-  const geometry=new THREE.BufferGeometry();
-  const attribute=new THREE.BufferAttribute(data,3).setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('position',attribute);
-  const lines=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color:side<0?0xe9dec6:0xb5c7ca}));
-  lines.position.set(x,y+3.05,0);lines.name=side<0?'chester-nylon-net':'chester-chain-net';lines.frustumCulled=false;
-  parent.add(lines);
-  let active=false;
-  function update(seconds){
-    const moving=seconds<1.55;
-    if(!moving&&!active)return;
-    active=moving;
-    const {x:dx,z:dz,pull}=courtNetMotion(seconds,side);
-    let i=0;
-    function add(index,ring) {
-      const angle=(index+ring*.5)*Math.PI/4;
-      const r=[.21,.145,.118][ring], bend=ring*.5;
-      data[i++]=Math.cos(angle)*r+dx*bend*bend;
-      data[i++]=-(ring*.185+pull*bend);
-      data[i++]=Math.sin(angle)*r+dz*bend*bend;
-    }
-    for(let j=0;j<portions;j++) for(let ring=0;ring<2;ring++) {
-      add(j,ring);add(j,ring+1);add(j,ring);add(j-1,ring+1);
-    }
-    attribute.needsUpdate=true;
-  }
-  update(0);return {side,update};
-}
-function makeSpectators(parent,y,z) {
-  const xs=[-6,-4.65,4.8], model=new THREE.Object3D();
-  const body=new THREE.InstancedMesh(geometry.body,standard(0xffffff),xs.length);
-  const head=new THREE.InstancedMesh(geometry.head,standard(0xffffff),xs.length);
-  const arms=new THREE.InstancedMesh(geometry.arm,standard(0xffffff),xs.length*2);
-  body.name='chester-court-spectator-torsos';head.name='chester-court-spectator-heads';
-  arms.name='chester-court-spectator-cheers';arms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  arms.frustumCulled=false;
-  const pivot=new THREE.Object3D(), local=new THREE.Object3D();
-  local.position.y=-.18;local.updateMatrix();
-  xs.forEach((x,i)=>{
-    model.position.set(x,y+.8,z);model.updateMatrix();body.setMatrixAt(i,model.matrix);body.setColorAt(i,jersey[i+2].color);
-    model.position.y=y+1.28;model.updateMatrix();head.setMatrixAt(i,model.matrix);head.setColorAt(i,skin[i+2].color);
-    arms.setColorAt(i*2,skin[i+2].color);arms.setColorAt(i*2+1,skin[i+2].color);
-  });
-  parent.add(body,head,arms);
-  let idle=false;
-  return (cheer,time)=>{
-    if(!cheer&&idle)return;
-    idle=!cheer;
-    for(let i=0;i<xs.length;i++)for(let j=0;j<2;j++){
-      const sign=j===0?-1:1;
-      pivot.position.set(xs[i]+sign*.21,y+1.01,z);
-      pivot.rotation.set(-cheer*(1.8+.44*Math.sin(time*18+i+j)),Math.PI,sign*(.22+cheer*.38));
-      pivot.updateMatrix();model.matrix.multiplyMatrices(pivot.matrix,local.matrix);
-      arms.setMatrixAt(i*2+j,model.matrix);
-    }
-    arms.instanceMatrix.needsUpdate=true;
-  };
-}
-
-export function mountChesterCourtLife(parent,{length,width,y,netAnchors=[]}) {
+export function mountChesterCourtLife(parent,{length,width,y}) {
   const root=new THREE.Group();root.name='chester-court-ambient-pickup';parent.add(root);
   const people=COURT_PALETTE.map((_,i)=>player(root,i));
   const ball=new THREE.Group();ball.name='chester-court-basketball';root.add(ball);
@@ -246,48 +251,74 @@ export function mountChesterCourtLife(parent,{length,width,y,netAnchors=[]}) {
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
   const board=makeBoard(root,width,y);
   const outfit=makeCourtLook(root);
-  const nets=netAnchors.map(anchor=>makeNet(root,anchor,y));
-  const updateSpectators=makeSpectators(root,y,width/2+.63);
-  const boom=mesh(root,new THREE.BoxGeometry(.57,.25,.22),shorts,-3.8,y+.22,width/2+.67);
-  boom.name='chester-court-boombox';
-  let time=0,game=null,netSide=0,netTime=-10,lastHit=null,lastAmbient=-1;
-  function strike(side){netSide=side;netTime=time;}
+  let time=0,game=null;
+  const grip=new THREE.Vector3(), center=new THREE.Vector3();
+  const courtPlan={length,width};
+  const project=(x,z)=>{
+    const result=chesterCourtLocal(x,z,courtPlan);
+    return [result.x,result.z];
+  };
+  function worldPoint(x,z,height=0){
+    const [px,pz]=project(x,z);
+    return parent.localToWorld(new THREE.Vector3(px,y+height,pz));
+  }
   function update(delta,focus){
-    if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
+    if(focus){
+      parent.getWorldPosition(center);
+      if(Math.hypot(focus.x-center.x,focus.z-center.z)>95)return;
+    }
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
-    const cycle=Math.floor(time/PERIOD);
-    if(!game && time%PERIOD>=8.8 && lastAmbient!==cycle){
-      lastAmbient=cycle;strike(cycle%2===0?1:-1);
-    }
-    for(const net of nets)net.update(net.side===netSide?time-netTime:2);
-    const cheer=Math.max(0,1-(time-netTime)/1.4);
-    updateSpectators(cheer,time);
-    const dims=STREETBALL_BOUNDS;
-    const project=(x,z)=>[z/(dims.maxZ-dims.minZ)*(length-1.2),x/(dims.maxX-dims.minX)*(width-1.0)];
-    for(const [i,{g,arms,legs}] of people.entries()){
+    for(const [i,person] of people.entries()){
+      const {g,spine,crown,arms,elbows,wrists,legs,knees,ankles,details}=person;
       const actor=game?.actors[i];
       g.visible=!!actor||(!game&&i<show.lineup.length);
-      if(!g.visible)continue;
-      const lineup=actor?project(actor.x,actor.z):null;
-      const pose=lineup?{x:lineup[0],z:lineup[1],yaw:actor.team==='home'?-Math.PI/2:Math.PI/2,stride:.34}:show.lineup[i];
-      const step=Math.sin(time*9+i*1.7)*pose.stride;
-      const shooting=actor && game.flight?.kind==='shot' && game.flight.shooterId===actor.id;
-      const gather=actor?.id===game?.playerId && game?.shot?.active;
-      const jumpProgress=shooting ? 1-game.flight.remaining/game.flight.duration : 0;
-      const jump=shooting ? .30*Math.sin(Math.PI*Math.max(0,Math.min(1,jumpProgress*1.45))) : 0;
-      g.position.set(pose.x,y+Math.abs(step)*.055+jump,pose.z);g.rotation.y=pose.yaw;
-      legs[0].rotation.x=step*.50-jump*.55;legs[1].rotation.x=-step*.50-jump*.55;
-      const lift=shooting ? 1.7-Math.min(1,jumpProgress)*1.3
-        : gather ? .5+game.shot.meter*.8
-          : i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1 ? 1.18 : .21;
-      arms[0].rotation.x=-lift+step*.51;
-      arms[1].rotation.x=-lift*.67-step*.49;
+      if(!g.visible){person.lastX=null;continue;}
+      const target=actor?project(actor.x,actor.z):null;
+      const pose=target?{x:target[0],z:target[1],yaw:actor.team==='home'?-Math.PI/2:Math.PI/2,stride:0}:show.lineup[i];
+      const dx=person.lastX==null?0:pose.x-person.lastX;
+      const dz=person.lastX==null?0:pose.z-person.lastZ;
+      const step=Math.hypot(dx,dz);
+      person.lastX=pose.x;person.lastZ=pose.z;
+      const moving=step>.0005&&step<1.15;
+      if(moving) person.travel+=step;
+      const possession=game?.ball.ownerId===actor?.id && !!actor;
+      const shot=game?.flight?.kind==='shot'&&game.flight.shooterId===actor?.id?game.flight:null;
+      const charge=possession&&game.shot.active?Math.max(.18,game.shot.meter):0;
+      const release=shot?Math.min(1,(shot.duration-shot.remaining)/.46):0;
+      const crossover=possession&&actor.id===game.playerId&&['breaker','dribble'].includes(game.lastEvent?.kind)
+        ? Math.max(0,(game.dribbleCooldown-.72)/.28):0;
+      const pace=moving?Math.min(1,step/Math.max(1/60,delta)/3.9):0;
+      const rhythm=moving?person.travel*6.7:time*8+i*.71;
+      const motion=courtJointPose({phase:rhythm,pace,owner:possession||(!game&&i===0),charge,release:
+        release||(!game&&i===0&&time%PERIOD>7.1&&time%PERIOD<7.8?(time%PERIOD-7.1)/.7:0),crossover});
+      const facing=actor&&moving&&!motion.aim?Math.atan2(dx,dz):pose.yaw;
+      const turn=Math.atan2(Math.sin(facing-g.rotation.y),Math.cos(facing-g.rotation.y));
+      g.position.set(pose.x,y+motion.lift,pose.z);g.rotation.y+=turn*Math.max(0,Math.min(1,delta*13));
+      spine.rotation.x=motion.hinge;spine.rotation.z=.022*Math.sin(time*2+i)+crossover*.19;
+      crown.rotation.x=-motion.hinge*.55;crown.rotation.y=.041*Math.sin(time*1.2+i);
+      for(let s=0;s<2;s++){
+        legs[s].rotation.x=motion.hip[s];knees[s].rotation.x=motion.knee[s];
+        ankles[s].rotation.x=-motion.hip[s]-.7*motion.knee[s];
+        arms[s].rotation.z=(s===0?-1:1)*(.19-motion.aim*.14+crossover*.08);
+        arms[s].rotation.x=THREE.MathUtils.lerp(motion.shoulders[s],-2.30,motion.aim);
+        elbows[s].rotation.x=THREE.MathUtils.lerp(motion.elbows[s],-.43,motion.aim);
+        wrists[s].rotation.x=-.11+.18*Math.cos(rhythm+(s*Math.PI))*(-1+motion.aim);
+      }
+      const close=!focus||Math.hypot(focus.x-parent.position.x-pose.x,focus.z-parent.position.z-pose.z)<=18;
+      for(const node of details)node.visible=close;
     }
     if(game){
-      const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
-      const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
-      ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):(game.ball.height || 1.6)),z+.23);
+      const ownerIndex=game.actors.findIndex(actor=>actor.id===game.ball.ownerId);
+      const owner=people[ownerIndex];
+      const [x,z]=project(game.ball.x,game.ball.z);
+      if(owner) {
+        const pivot=owner.wrists[game.lastEvent?.kind==='breaker'&&game.dribbleCooldown>.86?0:1];
+        pivot.getWorldPosition(grip);
+        root.worldToLocal(grip);
+        const carry=game.shot.active?1:.16+.84*Math.abs(Math.sin(time*7));
+        ball.position.set(grip.x,y+.125+(Math.max(.25,grip.y-y)-.125)*carry,grip.z+.055);
+      } else ball.position.set(x,y+Math.max(.125,game.ball.height??1.6),z);
     }else ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
     ball.rotation.x=time*5.4;
   }
@@ -296,10 +327,13 @@ export function mountChesterCourtLife(parent,{length,width,y,netAnchors=[]}) {
     cameraFocus:{x:parent.position.x,z:parent.position.z},
     update,
     setLook(avatar){outfit.set(avatar);},
+    chesterView(portrait=false){
+      const controller=game?.actors.find(actor=>actor.id===game.playerId);
+      if(!controller)return null;
+      return chesterBaseline(worldPoint(controller.x,controller.z),worldPoint(0,-12.7,3.05),portrait);
+    },
     setGame(next){
       game=next;
-      const hit=game?.netHit && game.id+':'+game.netHit.serial;
-      if(hit && hit!==lastHit){lastHit=hit;strike(game.netHit.side);}
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);

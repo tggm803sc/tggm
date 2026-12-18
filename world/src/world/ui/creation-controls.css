@@ -45,3 +45,25 @@
     font-size: 11px;
   }
 }
+
+.w-create-orbit-hint, .w-create-pad-hint {
+  color: #eef0f7;
+  font-size: clamp(.66rem, .95vw, .82rem);
+  line-height: 1.4;
+}
+.w-create-orbit-hint { background: #101827e8; padding: 3px 8px; border-radius: 6px; }
+.w-create-pad-hint { display: none; }
+.w-controller .w-create-pad-hint { display: inline; }
+.w-creation button.w-pad-focus, .w-creation :is(select,input).w-pad-focus {
+  outline: 2px solid #ffdf91;
+  outline-offset: 2px;
+}
+@media (min-width: 1000px) {
+  .w-creation.w-create-2027[data-step] {
+    --creator-rail-width: clamp(345px, 28vw, 520px);
+  }
+}
+@media (max-width: 560px) {
+  .w-create-orbit-hint, .w-controller .w-create-pad-hint { display: none; }
+  .w-create-2027 .w-stage-control-group { flex-wrap: wrap; }
+}

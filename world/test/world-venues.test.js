@@ -24,10 +24,10 @@ function memoryStore() {
   };
 }
 
-test('all 22 venues, including the two Uptown clubs, are complete and inside the district', () => {
-  assert.equal(VENUES.length, 22);
+test('all 23 venues, including the two Uptown clubs and arena, are complete and inside the district', () => {
+  assert.equal(VENUES.length, 23);
   const ids = new Set(VENUES.map((venue) => venue.id));
-  assert.deepEqual([...ids].sort(), ['afterline', 'crown-records', 'east-lofts', 'east-tower', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-crown', 'the-current', 'the-vault', 'vega-casting', 'violet-switch', 'voss-office', 'west-annex', 'west-depot']);
+  assert.deepEqual([...ids].sort(), ['afterline', 'crown-records', 'east-lofts', 'east-tower', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-crown', 'the-current', 'the-vault', 'uptown-arena', 'vega-casting', 'violet-switch', 'voss-office', 'west-annex', 'west-depot']);
   VENUES.forEach((venue) => {
     assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
     assert.ok(venue.entrance, `${venue.id} has a door on the street`);
@@ -37,6 +37,8 @@ test('all 22 venues, including the two Uptown clubs, are complete and inside the
     assert.ok(venue.exit && venue.spawn, `${venue.id} has an exit and a spawn`);
   });
   assert.equal(venueById('neon-room').name, 'The Neon Room');
+  assert.equal(venueById('uptown-arena').name, 'Uptown Arena');
+  assert.equal(venueSceneId('uptown-arena'), 'scene-venue-uptown-arena');
   assert.equal(venueById('nope'), null);
   // Standalone interior scenes override the default scene-venue- id.
   assert.equal(venueById('east-lofts').sceneId, 'scene-east-lofts');
