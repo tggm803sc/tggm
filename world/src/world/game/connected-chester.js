@@ -88,6 +88,7 @@ function normalized(info,dz){
     furnitureSeats:(info.furnitureSeats||[]).map(row=>shift(row,dz,['z','approachZ'])),
     seatedFixtures:pointRows(info.seatedFixtures,dz),
     streetballVenues:pointRows(info.streetballVenues,dz),
+    carWash:info.carWash?{...point(info.carWash,dz),entrance:point(info.carWash.entrance,dz),exit:point(info.carWash.exit,dz)}:undefined,
     spawn:point(info.spawn,dz),freeRoamSpawn:point(info.freeRoamSpawn,dz),
     driveway:point(info.driveway,dz),vanSpawn:point(info.vanSpawn,dz),
     garage:info.garage?{...info.garage,bay:rect(info.garage.bay,dz),gate:point(info.garage.gate,dz),
@@ -135,6 +136,10 @@ export function buildConnectedChester({settings={},streetFrame=false}={}){
     ...street,...home,...contents,
     root,home,street,connectedChester:true,streetFrame,
     roads:street.roads,geo:street.geo,
+    carWash:street.carWash,carWashPulse:street.carWashPulse,
+    update(delta, context={}) {
+      street.update?.(delta,{...context,player:point(context.player,-streetOffset),vehicle:point(context.vehicle,-streetOffset)});
+    },
     bounds:street.bounds,exitRoute:street.exitRoute,
     localTraffic:street.localTraffic,sidewalkLife:street.sidewalkLife,chesterSocial:street.chesterSocial,
     streetballVenues:street.streetballVenues,neighbourhood:street.neighbourhood,setChartCover:street.setChartCover,

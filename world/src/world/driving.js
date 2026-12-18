@@ -7,6 +7,7 @@
  */
 
 import { VEHICLE_TYPES, vehicleConfig } from './game/vehicle-config.js';
+import { wetRoadTireResponse } from './game/wet-road-driving.js';
 
 // The van's tuning now lives with every other vehicle definition, so the
 // driving model has no vehicle name baked into it. The exported spec keeps the
@@ -43,6 +44,10 @@ export function stepVehicle(state, input = {}, dt = 1 / 60, spec = VAN_SPEC) {
   const brake = clamp(Number(input.brake) || 0, 0, 1);
   const steerInput = clamp(Number(input.steer) || 0, -1, 1);
 
+  const tires = input.wetness > .18
+    ? wetRoadTireResponse(input.wetness, state.speed, { brake: Math.max(brake, -throttle), steer: steerInput })
+    : null;
+  const availableBrake = spec.brakeForce * (tires?.braking ?? 1);
   let speed = state.speed;
   if (throttle > 0) {
     // Torque tapers near top speed, so the van pulls hard off the line and
@@ -52,11 +57,11 @@ export function stepVehicle(state, input = {}, dt = 1 / 60, spec = VAN_SPEC) {
   }
   if (throttle < 0) {
     // Reverse is deliberately weak and only engages near a standstill.
-    speed += (speed > 0.5 ? spec.brakeForce * throttle * 0.6 : spec.acceleration * 0.55 * throttle) * delta;
+    speed += (speed > 0.5 ? availableBrake * throttle * 0.6 : spec.acceleration * 0.55 * throttle) * delta;
   }
   if (brake > 0) {
     // Brakes stop the van; they never drive it backwards.
-    const stopping = spec.brakeForce * brake * delta;
+    const stopping = availableBrake * brake * delta;
     speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - stopping);
     if (Math.abs(speed) < 0.02) speed = 0;
   }
@@ -77,7 +82,7 @@ export function stepVehicle(state, input = {}, dt = 1 / 60, spec = VAN_SPEC) {
   const steer = state.steer + clamp(targetSteer - state.steer, -rate * delta, rate * delta);
 
   const yawBoost = input.handbrake ? spec.handbrakeYaw : 1;
-  const heading = state.heading + (speed / spec.wheelbase) * Math.tan(steer) * delta * spec.grip * yawBoost;
+  const heading = state.heading + (speed / spec.wheelbase) * Math.tan(steer) * delta * spec.grip * yawBoost * (tires?.lateral ?? 1);
   const x = state.x + Math.sin(heading) * speed * delta;
   const z = state.z + Math.cos(heading) * speed * delta;
   return {
