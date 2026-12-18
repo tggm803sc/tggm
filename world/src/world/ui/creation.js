@@ -223,7 +223,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
     const header = h(
       'header',
       { class: 'w-create-head' },
-      h('button', { class: 'w-btn ghost w-create-back', type: 'button', text: 'Back to menu', onclick: () => { disposePreview(); onCancel(); } }),
+      h('button', { class: 'w-btn ghost w-create-back', 'data-pad-studio-back': state.step === 0, type: 'button', text: 'Back to menu', onclick: () => { disposePreview(); onCancel(); } }),
       h(
         'div',
         { class: 'w-create-brand' },
@@ -254,6 +254,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
         maxlength: '24',
         placeholder: 'Your name in Meridian',
         'aria-label': 'Character name',
+        'aria-invalid': /^Name (needs|must)/.test(state.error) ? 'true' : undefined,
+        'aria-describedby': /^Name (needs|must)/.test(state.error) ? 'w-create-error' : undefined,
         oninput: (event) => {
           state.avatar.name = event.target.value;
         },
@@ -288,6 +290,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
             class: 'w-btn',
             type: 'button',
             text: 'Advanced editor',
+            'data-pad-studio-last': true,
             onclick: () =>
               openAvatarStudio({
                 avatar: state.avatar,
@@ -479,7 +482,7 @@ export function mountCreation(root, { onCancel, onCreate }) {
       }
     }
 
-    if (state.error) form.prepend(h('div', { class: 'w-error', role: 'alert', text: state.error }));
+
     // The live 3D figure is the screen; the controls are a slim rail beside it.
     const stage = h('section', { class: 'w-create-stage', 'aria-label': 'Character studio stage' }, previewCard);
     const rail = h(
@@ -502,20 +505,25 @@ export function mountCreation(root, { onCancel, onCreate }) {
     const footer = h(
       'footer',
       { class: 'w-create-foot' },
-      h('span', step.id === 'look'
+      state.error
+        ? h('span', { class: 'w-create-action-feedback', id: 'w-create-error', role: 'alert', text: state.error })
+        : blocked
+          ? h('span', { class: 'w-create-action-feedback', id: 'w-create-required', text: step.id === 'career' ? 'Choose a career before continuing.' : 'Choose a background before continuing.' })
+          : h('span', step.id === 'look'
         ? { class: 'w-fineprint', text: 'Appearance is saved with your career.' }
         : { class: 'w-create-settings-note', text: 'You can change graphics and motion settings in the phone.' }),
       h(
         'div',
         { class: 'w-create-actions' },
-        state.step > 0 ? h('button', { class: 'w-btn', type: 'button', text: 'Back', onclick: () => { state.step -= 1; render(); } }) : null,
+        state.step > 0 ? h('button', { class: 'w-btn', 'data-pad-studio-back': true, type: 'button', text: 'Back', onclick: () => { state.error = ''; state.step -= 1; render(); } }) : null,
         h('button', {
           class: 'w-btn primary',
           type: 'button',
           text: nextLabel,
+          'data-pad-studio-next': true,
           disabled: blocked,
           'aria-disabled': blocked ? 'true' : 'false',
-          'aria-describedby': gated ? hintId : undefined,
+          'aria-describedby': blocked ? 'w-create-required' : gated ? hintId : undefined,
           title: blocked ? 'Choose one card to continue' : undefined,
           onclick: () => next(),
         }),
@@ -532,7 +540,11 @@ export function mountCreation(root, { onCancel, onCreate }) {
       : gated
         ? screen.querySelector('.w-card-choice')
         : null;
-    if (focusTarget) focusTarget.focus({ preventScroll: true });
+    if (/^Name (needs|must)/.test(state.error)) {
+      const input = screen.querySelector('[aria-label="Character name"]');
+      input?.focus();
+      input?.scrollIntoView({ block: 'nearest' });
+    } else if (focusTarget) focusTarget.focus({ preventScroll: true });
   }
 
   function profileStat(label, value) {
