@@ -24,6 +24,7 @@ import {
   venueJobs,
 } from '../src/world/phone.js';
 import { VENUES, applyVenueShift, isVenueOpen } from '../src/world/venues.js';
+import { CREW_HANGOUT_CONTACTS } from '../src/world/crew-hangouts.js';
 import { recordBookingPlayed } from '../src/world/relationships.js';
 import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 import { levelForXp } from '../src/world/avatar-config.js';
@@ -83,7 +84,8 @@ test('contacts come from the cast with numbers and quick replies', () => {
   assert.equal(contacts.length, CONTACT_IDS.length);
   contacts.forEach((contact) => {
     assert.ok(contact.name && contact.role && contact.number.startsWith('(555) 01'));
-    assert.ok(QUICK_REPLIES[contact.id]?.length >= 2, `${contact.id} has tap replies`);
+    if(contact.id==='dante-story')assert.equal(QUICK_REPLIES[contact.id],undefined,'the Dante story contact has no scripted texts');
+    else assert.ok(QUICK_REPLIES[contact.id]?.length >= 2, `${contact.id} has tap replies`);
   });
   assert.ok(contacts.find((contact) => contact.id === 'maya-osei').bio.includes('Studio 808'));
 });
@@ -94,11 +96,12 @@ test('phone seeds once and keeps history after that', () => {
   save = ensurePhone(save, 1000);
   const phone = readPhone(save);
   assert.equal(phone.seeded, true);
-  assert.equal(phone.threads.length, CONTACT_IDS.length);
+  const seeded=CONTACT_IDS.filter(id=>!CREW_HANGOUT_CONTACTS[id]?.contact);
+  assert.deepEqual(phone.threads.map(thread=>thread.contactId),seeded,'new crew contacts have no invented historical threads');
   assert.ok(phone.alerts.length === 1);
   assert.ok(unreadCount(save) >= 2, 'seeded unread messages count');
   const again = ensurePhone(save, 2000);
-  assert.equal(readPhone(again).threads.length, CONTACT_IDS.length, 'seeding is idempotent');
+  assert.equal(readPhone(again).threads.length, seeded.length, 'seeding is idempotent');
 });
 
 test('sending a message appends, replies, alerts and marks unread', () => {
