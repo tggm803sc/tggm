@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const worldDefault=fileURLToPath(new URL('..',import.meta.url));
 const catalogPath='src/world/story/custom-music-missions.json';
 const audioPrefix='./audio/tgg-catalog/';
-const manifestLimit=2*1024*1024;
+const manifestLimit=12*1024*1024;
 const cap=24;
 
 async function atPath(root, parts, kind){
@@ -38,11 +38,14 @@ export async function checkCustomMusicCatalog({worldDir=worldDefault,normalize}=
     let data;
     const found=await atPath(root,catalogPath.split('/'),'file');
     if(found.info.size>manifestLimit)return {...result,status:'invalid',issues:[{error:'catalog-exceeds-read-limit'}]};
-    try{data=JSON.parse(await readFile(found.root,'utf8'));}
+    try{data=JSON.parse((await readFile(found.root,'utf8')).replace(/^\uFEFF/, ''));}
     catch{return {...result,status:'invalid',issues:[{error:'malformed-json'}]};}
     const raw=Array.isArray(data)?data:data?.tracks;
     if(!Array.isArray(raw)||!raw.length)return {...result,status:'invalid',issues:[{error:'expected-nonempty-track-list'}]};
     result.declared=raw.length;
+    const {MAX_CATALOG_TRACKS}=await import('../src/world/story/custom-music-catalog.js');
+    if(raw.length>MAX_CATALOG_TRACKS)
+      return {...result,status:'invalid',issues:[{error:'unexpected-catalog-row-count',maximum:MAX_CATALOG_TRACKS}]};
     const validator=normalize??(await import('../src/world/story/custom-music-catalog.js')).validateCustomMusicCatalog;
     let tracks;
     try{tracks=validator(data);}

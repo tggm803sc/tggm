@@ -26,8 +26,8 @@ export function validateCustomMusicCatalog(raw) {
     if (typeof id !== 'string' || !trackId.test(id) || reserved.has(id)) continue;
     if (seen.has(id)) { valid.delete(id); continue; }
     seen.add(id);
-    const title = label(row.title);
-    const audioPath = normalizeCatalogAudioPath(row.audioPath ?? row.audioFile ?? row.filename);
+    const title = label(row.title ?? row.songTitle);
+    const audioPath = normalizeCatalogAudioPath(row.audioPath ?? row.audioFile ?? row.filename ?? row.audioUrl);
     const { videoVenueId = 'vega-casting', stageVenueId = 'neon-room' } = row;
     if (!title || !audioPath || !videoVenues.has(videoVenueId) || !stageVenues.has(stageVenueId)) continue;
     valid.set(id, Object.freeze({ id, title, audioPath, artist: label(row.artist) || 'TGG Catalog',
@@ -36,12 +36,23 @@ export function validateCustomMusicCatalog(raw) {
   return Object.freeze([...valid.values()]);
 }
 
-function shippedCatalog() {
-  // Exact-file glob, not a mandatory import: legacy/private builds still work.
-  // Vite statically expands this; Node tools/tests can import the validator too.
-  if (typeof import.meta.glob !== 'function' && !import.meta.env) return [];
-  const modules = import.meta.glob('./custom-music-missions.json', { eager: true, import: 'default' });
-  return modules['./custom-music-missions.json'];
+export const MAX_CATALOG_TRACKS = 156;
+const darkDaysId = ['digital-mindset','got-the-time','hurt-my-soul','what-is-l-u-v','heart-racing-demon-chasing','goals'];
+
+/** Fail closed on generated expansion or unclassified exports. Preserve the raw
+ * owner manifests in source, but project only validated rows into the client. */
+export function selectPlayableMusicCatalog(rollout, chapter) {
+  const all = Array.isArray(rollout) ? rollout : rollout?.tracks;
+  const bounded = Array.isArray(all) && all.length <= MAX_CATALOG_TRACKS;
+  const authoredRows = Array.isArray(chapter) && chapter.length === darkDaysId.length
+    ? chapter.filter((row,i)=>row.trackNumber===i+1 && row.release==='The Dark Days' && row.role==='story-mission')
+      .map(row=>({id:darkDaysId[row.trackNumber-1],title:row.title,audioFile:row.assetFilename,artist:'Yung Superstar'})) : [];
+  const allowRollouts = bounded && (!Array.isArray(chapter) || all.every(row=>['story-mission','side-gig','radio-rotation'].includes(row.category??row.role)));
+  const rollouts = allowRollouts ? validateCustomMusicCatalog(rollout) : [];
+  const used = new Set(rollouts.map(row=>row.id));
+  return Object.freeze([...rollouts,...validateCustomMusicCatalog(authoredRows).filter(row=>!used.has(row.id))]);
 }
 
-export const CUSTOM_MUSIC_TRACKS = validateCustomMusicCatalog(shippedCatalog());
+export const CUSTOM_MUSIC_TRACKS = validateCustomMusicCatalog(
+  typeof __TGG_PLAYABLE_MUSIC__ === 'undefined' ? [] : __TGG_PLAYABLE_MUSIC__,
+);

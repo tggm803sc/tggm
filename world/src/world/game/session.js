@@ -5628,7 +5628,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (active.step.id === 'film') {
       rolloutDirector?.dispose();
       rolloutDirector = createAct2Director({
-        root: hud.overlayRoot || container, engine, getSubject: () => playerMesh || player,
+        // The Director is above the HUD stacking context: the Studio preview
+        // chip otherwise intercepts the Keep button in desktop and touch views.
+        root: document.body, engine, getSubject: () => playerMesh || player,
         getCameraBounds: () => ({ colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])] }),
         rollout: { title: active.track.title, onKeep: cut => completeCustomMusicStep(active, { cut }),
           onClose: () => { clearCultureInput(); if (!destroyed) engine.renderer.domElement.focus?.(); } },
