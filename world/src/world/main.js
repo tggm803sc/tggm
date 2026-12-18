@@ -1,3 +1,4 @@
+import { applyExtendedPilotEvent, completeExtendedCourtReceipt, extendedPilotPlan, extendedPilotProgress } from './game/extended-carolinas-cast-pilot.js';
 import { applyPilotCastEvent } from './game/carolinas-cast-pilot.js';
 import { applyProAmGame, startNextProAmSeason } from './pro-am-league.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
@@ -2238,12 +2239,14 @@ function startGame(missionId, options = {}) {
         const won=(Number(result.save.world.streetball?.wins)||0)>(Number(previous.world?.streetball?.wins)||0);
         RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : matchSave, game),
           {family:'court',site:game.courtId,success:won,key:'court:'+game.id},cityCallContext);
+        const extendedCast=completeExtendedCourtReceipt(previous,RUNTIME.save,game,cityCallContext);
+        if(extendedCast)RUNTIME.save=extendedCast.save;
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
           return { ok:false, reason: receipt.message || 'Match wasn’t saved. Try saving the result again.' };
         }
-        return { ...result, save: RUNTIME.save };
+        return { ...result, save: RUNTIME.save,extendedCastCompleted:extendedCast?.completed===true };
       },
       onStreetballGear: (action, value) => {
         const previous = RUNTIME.save;
@@ -3026,7 +3029,8 @@ function startGame(missionId, options = {}) {
       },
       onCarolinasCastEvent:(id,event,context)=>{
         const before=RUNTIME.save;
-        const result=applyPilotCastEvent(before,id,event,context);
+        if(event?.type==='offer'&&extendedPilotProgress(before).active)return {ok:false,reason:'unavailable'};
+        const result=extendedPilotPlan(id)?applyExtendedPilotEvent(before,id,event,context):applyPilotCastEvent(before,id,event,context);
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         let written;

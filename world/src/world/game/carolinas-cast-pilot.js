@@ -19,14 +19,14 @@ const byId=new Map(pilot.map(row=>[row.id,row]));
 export const pilotCastProgress=save=>normalizeCastProgress(readSlice(save,'carolinasCast1086'));
 export const pilotCastView=(save,id)=>castEncounterView(id,pilotCastProgress(save));
 
-export function pilotCastPlacements({sceneId,colliders,surfaces,focus,registry}={}) {
-  return pilot.filter(row=>row.sceneId===sceneId).flatMap(row=>
+export function pilotCastPlacements({sceneId,colliders,surfaces,focus,registry,plans=pilot}={}) {
+  return plans.filter(row=>row.sceneId===sceneId).flatMap(row=>
     castAtVenue({sceneId,venueId:row.venueId,focus,registry,
       resolveAnchor:(id,npc)=>{
         if(id!==row.anchorId||npc.id!==row.id)return null;
         const {x,z,heading}=row.position;
         const ground=groundAt(surfaces,x,z,{feetY:0});
-        if(ground?.surface.tag!==row.groundTag||blockedByCapsule(colliders,x,z,ground.top,{radius:.63,height:1.85}))return null;
+        if((ground?.surface.tag??ground?.surface.kind)!==row.groundTag||blockedByCapsule(colliders,x,z,ground.top,{radius:.63,height:1.85}))return null;
         return {x,y:ground.top,z,heading,walkable:true};
       },
     }));
