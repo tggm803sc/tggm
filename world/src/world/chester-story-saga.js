@@ -3,7 +3,7 @@ import { CHESTER_HOUSE_SETBACK } from './life/chester-property-layout.js';
 const option=(id,label)=>Object.freeze({id,label});
 const scene=(frame,label,x,z,radius=.95)=>Object.freeze({frame,label,x,z,radius});
 const chapter=(id,title,...steps)=>Object.freeze({id,title,steps:Object.freeze(steps.map(Object.freeze))});
-export const CHESTER_SAGA=Object.freeze([
+export const CHESTER_SAGA_OPENING=Object.freeze([
   chapter('porch-lights','Porch Lights on Saluda',{
     id:'porch-plan',site:scene('family','Stackhouse front porch',-2.35,8.9), speaker:'Denise Stackhouse',
     line:'Saluda goes quiet after the porch lights come on. If you want the block to hear you someday, start with one rough demo. Try Second Spin; ask what is on the used shelf.',
@@ -44,10 +44,72 @@ export const CHESTER_SAGA=Object.freeze([
   },{
     id:'park-playback',site:scene('street','Chester Park Court · apron',47.1,34.3,1.1),speaker:'Dante',
     line:'Right here. Play the bedroom take once, just loud enough to hear the tail. That porch promise is good. Keep the master with you.',
-    actions:[option('finish-take','Play the private take · finish the saga')],answer:'finish-take',cue:2,
+    actions:[option('finish-take','Play the private take · close Act I')],answer:'finish-take',cue:2,
     note:'Chester Park playback complete. The demo is still private.',
   }),
 ]);
+
+// These chapter titles and beats were authored for the sequel; no external
+// roadmap, recordings, or career progression is required.
+export const CHESTER_SAGA_SEQUEL=Object.freeze([
+  chapter('keep-the-headroom','Keep the Headroom',{
+    id:'annex-level',prompt:'Set the reference level',site:scene('scene-chester-studio-808-annex','Studio 808 Chester Annex · side of control room',-2.7,1.68),
+    speaker:'Maya Osei',line:'That trunk test told us the tail works. Set the reference low first. We listen for the space; we don’t win by pushing the meter red.',
+    actions:[option('low','Set a low reference level'),option('red','Push into the red')],answer:'low',
+    miss:'Red hides the difference we came here to hear. Back it down before we compare.',cue:1,note:'Annex reference: low level, clear tail.',
+  },{
+    id:'annex-print',prompt:'Keep a listening copy',site:scene('scene-chester-studio-808-annex','Studio 808 Chester Annex · side of control room',-2.7,1.68),
+    speaker:'Maya Osei',line:'Now we know what to compare. Make one listening copy. The original stays in the notebook plan, not on a public upload.',
+    actions:[option('copy','Keep the private listening copy'),option('publish','Post the original')],answer:'copy',
+    miss:'We haven’t agreed to release anything. Keep a private reference instead.',note:'Separate listening copy logged; the original stays private.',
+  }),
+  chapter('hardwares-borrowed-case','The Borrowed Case',{
+    id:'hardware-case',site:scene('street','Eastside Hardware · Main Street sidewalk',-45,16.35),
+    speaker:'Eastside clerk',line:'You can borrow a padded case for the listening night. Take the return tag too so it comes back with your name on it. The loan is free.',
+    actions:[option('return-tag','Take case and return tag'),option('untagged','Take the untagged case')],answer:'return-tag',
+    miss:'I cannot lend it without the tag. The crew needs to know what to return.',note:'Loan recorded: padded case and its return tag, no charge.',
+  }),
+  chapter('test-the-tail','Test the Tail',{
+    id:'park-a-b',site:scene('street','Chester Park Court · south apron',46.8,33),
+    speaker:'Dante',line:'Compare the original two hits against the crowded loop. We want the one where a person can answer back before the next beat.',
+    actions:[option('crowded','Choose the packed loop'),option('breath','Choose the version with space')],answer:'breath',
+    miss:'The packed loop takes up the whole conversation. Give the reply a breath.',cue:1,note:'Park A/B choice: use the open version.',
+  }),
+  chapter('pine-bend-postcard','A Postcard at Pine Bend',{
+    id:'pine-bend-note',site:scene('street','Chester State Park · Pine Bend',-152.2,38.7),
+    speaker:'Jordan',line:'No room noise here except footsteps. I can hear Denise’s porch promise again. Write two quiet counts into the intro before the first kick.',
+    actions:[option('two-counts','Write in two silent counts')],answer:'two-counts',note:'Pine Bend intro: two quiet counts before the first kick.',
+  }),
+  chapter('small-sign-on-saluda','Small Sign on Saluda',{
+    id:'saluda-invite',site:scene('street','Saluda Street · neighborhood notice frontage',-138.55,-208.50),
+    speaker:'Tariq Vaughn',line:'Put a start time, a place and “listening only” on the card. Nobody needs a surprise set after their shift. No tickets, no release link.',
+    actions:[option('clear-time','Put up the listening-only invite'),option('ticket','Sell a ticket')],answer:'clear-time',
+    miss:'It’s a free listening circle, not a paid set. The card needs the time and place.',note:'Saluda card: 7 PM, family yard, listening only.',
+  }),
+  chapter('sleeve-with-a-name','A Sleeve with a Name',{
+    id:'spin-sleeve',site:scene('scene-chester-second-spin','Second Spin Records · empty sleeve crate',-1.78,-2.55),
+    speaker:'Second Spin clerk',line:'Label the listening copy, credit Jordan’s notes and the crew’s feedback, and set that sleeve apart from anything for sale.',
+    actions:[option('private-sleeve','Label and file the private sleeve'),option('sale-bin','Put it in the sale bin')],answer:'private-sleeve',
+    miss:'That bin is for stock. Your listening copy needs to stay with the set kit.',note:'Second Spin sleeve filed separately from sale stock.',
+  }),
+  chapter('yard-listening-night','The Yard Listening Night',{
+    id:'yard-count',prompt:'Count the yard in',site:scene('family','Stackhouse backyard · patio approach',.5,-10.85),
+    speaker:'Denise Stackhouse',line:'Everybody’s here to hear the quiet bit too. Count it in like you did at the park, then let the first two hits speak for themselves.',
+    actions:[option('quiet-count','Give the two-count and cue the demo'),option('skip-count','Start over the conversation')],answer:'quiet-count',
+    miss:'Give everyone a moment to listen first. Start with the two-count.',cue:3,note:'Yard playback: two-count, then the private listening cue.',
+  },{
+    id:'yard-feedback',prompt:'Log local feedback',site:scene('family','Stackhouse backyard · patio approach',.5,-10.85),
+    speaker:'Denise Stackhouse',line:'The first pair landed. On the last pair, leave the tail even longer. Take that decision back to the courthouse when you’re ready.',
+    actions:[option('log-tail','Write “leave a longer tail”')],answer:'log-tail',note:'Denise’s yard note: leave a longer tail on the final pair.',
+  }),
+  chapter('chester-keeps-a-copy','Chester Keeps a Copy',{
+    id:'square-legacy',site:scene('street','Historic courthouse square · listening mark',-196.5,-175.9,1.15),
+    speaker:'Maya Osei',line:'The block gets a labeled listening copy. You still own the original and choose if it ever comes out. Save the longer tail and close the notebook.',
+    actions:[option('seal-private','Keep the longer tail and close the notebook'),option('ship','Release the master now')],answer:'seal-private',
+    miss:'This is a private handoff, not a release. Save the note without making it public.',cue:3,note:'Chester listening copy complete. The master remains private.',
+  }),
+]);
+export const CHESTER_SAGA=Object.freeze([...CHESTER_SAGA_OPENING,...CHESTER_SAGA_SEQUEL]);
 
 const flat=CHESTER_SAGA.flatMap((ep,index)=>ep.steps.map((step)=>Object.freeze({...step,ep:ep.id,title:ep.title,number:index+1})));
 const inChester=(id)=>id==='scene-family-home'||id==='scene-neighborhood';
@@ -100,5 +162,6 @@ export function sagaNotesForCue(cue){
   if(cue===0)return [0];
   if(cue===1)return [0,.36];
   if(cue===2)return [0,.36,.96,1.32];
+  if(cue===3)return [.84,1.20,1.86,2.22];
   return [];
 }
