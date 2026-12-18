@@ -15,7 +15,8 @@ test('the actual Chester map mounts solid outdoor booths, patio seating, and a p
   const scene=buildNeighbourhood({settings:{mobile:true,detail:'low'}});
   const social=buildChesterSocialSeats({root:scene.root,colliders:scene.colliders,roads:scene.map.roads,mobile:true});
   const occupants=social.snapshot();
-  assert.deepEqual(occupants.map(p=>p.site),['counter-booth','counter-booth','market-patio','market-patio','park-bench']);
+  assert.deepEqual(occupants.map(p=>p.site),['counter-booth','counter-booth','market-patio','market-patio','park-bench',
+    'saluda-okafor-porch-bench','saluda-doyle-porch-bench']);
   const roads=scene.map.roads.filter(row=>row.label!=='Market parking access');
   for(const site of CHESTER_SOCIAL_SITES){
     const actual=scene.root.getObjectByName('chester-social-'+site.id);
