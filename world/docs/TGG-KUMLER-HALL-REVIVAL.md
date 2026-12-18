@@ -35,3 +35,13 @@ The localhost proof starts with no saga receipts and uses **X** to collect the
 published kit and open all five stops. It stages approach positions, uses both
 native building entrances, and checks ordinary Continue in a disposable QA
 slot. It only checks controller behavior that is actually supported.
+
+Verified on exact executable commit `46a0766` (directly on main
+`6edb15c`): nine targeted Node tests plus Chromium in a localhost QA
+slot. All five stops and the original $80 survived ordinary Continue;
+the regular-save sentinel, Chester Local Set receipt, and legacy story
+ledger did not change. Synthetic Xbox **X** opened stops and the native
+doors; Xbox **B** did **not** close the stock album overlay, so the proof
+used **Escape** to cancel it and confirmed no receipt was written.
+This does not certify a physical Xbox controller, full walking route,
+production build, or a publicly hosted preview.
