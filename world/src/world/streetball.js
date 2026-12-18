@@ -65,18 +65,21 @@ function newPossession(g, team) {
   ballAt(g, actorFor(g, g.teams[team][0]));
 }
 
-export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id } = {}) {
+export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest } = {}) {
   if (!own(STREETBALL_COURTS, courtId)) throw new RangeError('Unknown streetball court');
   if (mode !== '1v1' && mode !== '3v3') throw new RangeError('Unknown pickup format');
   const random = Math.floor(finite(seed, 1)) >>> 0;
   const count = mode === '1v1' ? 1 : 3;
+  const guest=mode==='3v3' && courtId==='west-end' && typeof crewGuest?.id==='string' && /^[a-z]+-[a-z]+$/.test(crewGuest?.contactId)
+    ? {...crewGuest} : null;
   const teams = {
-    home: Array.from({ length: count }, (_, i) => i === 0 ? 'jordan' : `home-${i}`),
+    home: Array.from({ length: count }, (_, i) => i === 0 ? 'jordan' : i===1 && guest ? guest.contactId : `home-${i}`),
     away: Array.from({ length: count }, (_, i) => `away-${i}`),
   };
   const g = {
     id: typeof id === 'string' && id.length > 0 ? id : `${courtId}:${mode}:${random.toString(36)}`,
     courtId, mode, random, teams,
+    ...(guest ? {crewGuest:guest} : {}),
     actors: ['home', 'away'].flatMap((team) => teams[team].map((actorId, slot) => ({
       id: actorId, team, slot, x: 0, z: 0, stun: 0, actionTime: 0,
     }))),
