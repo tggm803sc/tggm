@@ -6,6 +6,8 @@ import { box, material, mergeGroupByMaterial, readableSignMaterial } from './mes
 import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-fleet.js';
 import { BUS_STOP, CHESTER_BLOCK, STREETS, TOWN_EXIT } from '../life/neighborhood.js';
 
+import { crossingBrakeGap, stopSignReady } from './street-right-of-way.js';
+
 const START = CHESTER_BLOCK.west - 10, END = TOWN_EXIT.to.x + 12, PAD = 0.45;
 const WEST_LANE = 14.35, EAST_LANE = 9.55;
 const branch=STREETS.find(street=>street.id==='school');
@@ -13,17 +15,21 @@ export const CHESTER_SIGNAL = Object.freeze({
   id:'chester-school-road-signal', x:branch.from.x, z:branch.from.z,
   halfWidth:branch.width/2, period:24,
 });
-const turn=Object.freeze({
+const schoolTurn=Object.freeze({
   startX:CHESTER_SIGNAL.x+1.48, r:7.8, entryZ:WEST_LANE+7.8,
   spawnZ:branch.to.z+9, endZ:WEST_LANE,
 });
+const pine=STREETS.find(street=>street.id==='pine');
+const pineTurn=Object.freeze({...schoolTurn,startX:pine.from.x+1.48,spawnZ:pine.to.z,stop:true});
 const route = [
   { id:'chester-eastbound-estate',x:33,z:EAST_LANE,dir:1,cruise:13.5,kind:'estate',color:'#7f3e31',halfLength:2.14,halfWidth:.94,height:1.59 },
   { id:'chester-westbound-saloon',x:-22,z:WEST_LANE,dir:-1,cruise:9.5,kind:'saloon',color:'#406d91',halfLength:2.07,halfWidth:.95,height:1.45 },
   { id:'chester-77x',x:44,z:WEST_LANE,dir:-1,cruise:8.8,kind:'bus',color:'#d5d6cc',halfLength:4.45,halfWidth:1.17,height:3.04 },
   { id:'chester-county-patrol',x:-138,z:EAST_LANE,dir:1,cruise:10.6,kind:'patrol',color:'#e4e8df',halfLength:2.35,halfWidth:1.02,height:1.52 },
   { id:'chester-westbound-delivery',x:152,z:WEST_LANE,dir:-1,cruise:9.1,kind:'van',color:'#c4bd97',halfLength:2.58,halfWidth:1.05,height:2.15 },
-  { id:'chester-school-road-pickup',x:turn.startX,z:57,dir:-1,cruise:8,kind:'pickup',color:'#867e56',halfLength:2.55,halfWidth:1.00,height:1.83,phase:'approach',heading:Math.PI },
+  { id:'chester-school-road-pickup',x:schoolTurn.startX,z:57,dir:-1,cruise:8,kind:'pickup',color:'#867e56',halfLength:2.55,halfWidth:1.00,height:1.83,phase:'approach',heading:Math.PI },
+  { id:'chester-pine-stop-sedan',x:pineTurn.startX,z:72,dir:-1,cruise:7.8,kind:'saloon',color:'#595f56',halfLength:2.04,halfWidth:.91,height:1.48,
+    phase:'approach',heading:Math.PI,junction:pineTurn },
 ];
 const clocks=new WeakMap();
 
@@ -117,7 +123,7 @@ function nextSpeed(actor,space,dt,limit=actor.cruise) {
   return travel;
 }
 
-function stepMain(actor,blockers,dt,sig) {
+function stepMain(actor,blockers,dt,sig,crossing,mergeEnvelope) {
   const stop=actor.kind==='bus'&&!actor.served? BUS_STOP.x:null;
   let stopGap=stop===null?Infinity:Math.max(0,actor.x-stop);
   if(stopGap<.06&&actor.speed<.25){
@@ -127,11 +133,16 @@ function stepMain(actor,blockers,dt,sig) {
   const {clearance,blockedBy}=freeDistance(actor,blockers);
   const free=Math.max(0,clearance-PAD);
   const lightGap=mainSignalGap(actor,sig.main);
-  const allowed=Math.min(stopGap,free,lightGap);
-  actor.reason=allowed<9?(free===allowed?blockedBy:lightGap===allowed?'signal': 'bus-stop'):null;
-  actor.x+=actor.dir*nextSpeed(actor,allowed,dt);
+  const crossGap=crossing?crossingBrakeGap(actor):Infinity;
+  const allowed=Math.min(stopGap,free,lightGap,crossGap);
+  actor.reason=allowed<9?(free===allowed?blockedBy:lightGap===allowed?'signal':crossGap===allowed?'crosswalk':'bus-stop'):null;
+  const mergeGap=mergeEnvelope?freeDistance(actor,[mergeEnvelope]).clearance:Infinity;
+  const yieldLimit=mergeGap>0&&mergeGap<18?Math.max(2.4,mergeGap*.57):actor.cruise;
+  if(!actor.reason&&yieldLimit<actor.cruise)actor.reason='driveway-yield';
+  actor.x+=actor.dir*nextSpeed(actor,allowed,dt,Math.min(actor.cruise,yieldLimit));
   if((actor.dir>0&&actor.x<=END)||(actor.dir<0&&actor.x>=START))return;
   if(actor.fromSchool) {
+    const turn=actor.junction??schoolTurn;
     const parked={...actor,x:turn.startX,z:turn.spawnZ,heading:Math.PI};
     const box=volume(parked);
     if(blockers.some(other=>other.tag!==actor.id&&overlaps(box,other,PAD))){
@@ -161,14 +172,17 @@ function approachGap(actor,blockers) {
 }
 
 function stepSchool(actor,blockers,dt,sig) {
+  const turn=actor.junction??schoolTurn;
   if(actor.phase==='approach'){
     const {gap,tag}=approachGap(actor,blockers);
     const ahead=actor.z-turn.entryZ;
     const conflict={minX:turn.startX-turn.r-5,maxX:turn.startX+3,minZ:8.5,maxZ:turn.entryZ+.1};
-    const busy=blockers.some(other=>other.tag!==actor.id&&overlaps(conflict,other,.2));
-    const wait=sig.side!=='green'||busy;
+    const busy=blockers.some(other=>other.tag!==actor.id&&overlaps(turn.stop?{...conflict,minX:conflict.minX-12,maxX:conflict.maxX+12}:conflict,other,.2));
+    const atLine=ahead<=.045&&actor.speed<.16;
+    const stopReady=turn.stop&&stopSignReady(actor,atLine,busy,dt);
+    const wait=turn.stop?!stopReady:sig.side!=='green'||busy;
     const allowed=Math.min(gap,Math.max(0,ahead));
-    actor.reason=gap<Math.min(ahead,9)?tag:wait&&ahead<6?(busy?'intersection-yield':'signal'):null;
+    actor.reason=gap<Math.min(ahead,9)?tag:wait&&ahead<6?(busy?'intersection-yield':turn.stop?'stop-sign':'signal'):null;
     actor.indicator=ahead<14?'right':null;
     actor.z-=nextSpeed(actor,allowed,dt,6.9);
     if(actor.z<=turn.entryZ+.02&&!wait&&gap>1){
@@ -201,23 +215,29 @@ export function createChesterTrafficState() {
     phase:spec.phase??'main',heading:spec.heading??spec.dir*Math.PI/2}));
 }
 
-export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousVehicle,previousPlayer,night=false,horn=false,onHorn,signalState}={}) {
+export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousVehicle,previousPlayer,night=false,horn=false,onHorn,signalState,pedestrians=[],crossing=false}={}) {
   const dt=Math.min(.1,Math.max(0,seconds||0));
   if(!dt)return;
   const clock=getTrafficClock(actors);
   clock.elapsed+=dt;
   clock.signal=signalState??chesterSignalPhase(clock.elapsed);
-  if(clock.signal.main==='green'&&actors.some(actor=>actor.phase==='turn')){
+  if(clock.signal.main==='green'&&actors.some(actor=>actor.phase==='turn'&&!actor.junction?.stop)){
     // If an occupied crosswalk held a committed turn, keep both approaches
     // red until its chassis clears rather than release traffic into it.
     clock.signal={main:'red',side:'red'};
   }
   const blockers=[];
   if(validPosition(vehicle))blockers.push(swept(vehicle,previousVehicle,vehicleVolume));
+  // Preview only a genuine moving pullout. This gently slows traffic before
+  // the nose reaches its lane; only the real swept body can cap travel.
+  const mergeEnvelope=validPosition(vehicle)&&Math.abs(vehicle.speed)>0.3&&Math.abs(Math.cos(vehicle.heading))>.6
+    ?vehicleVolume({...vehicle,x:vehicle.x+Math.sin(vehicle.heading)*vehicle.speed*.85,
+      z:vehicle.z+Math.cos(vehicle.heading)*vehicle.speed*.85}):null;
   if(validPosition(player))blockers.push(swept(player,previousPlayer,playerVolume));
+  for(const person of pedestrians)if(validPosition(person))blockers.push({...playerVolume(person),tag:'crosswalk-pedestrian'});
   for(const actor of actors){
     const occupied=[...blockers,...actors.map(other=>volume(other))];
-    if(actor.phase==='main')stepMain(actor,occupied,dt,clock.signal);
+    if(actor.phase==='main')stepMain(actor,occupied,dt,clock.signal,crossing,mergeEnvelope);
     else stepSchool(actor,occupied,dt,clock.signal);
     actor.lightsOn=Boolean(night);
     actor.blinkOn=Math.floor(clock.elapsed/.48)%2===0;
@@ -335,6 +355,7 @@ function buildTrafficSignal(root) {
   const faces=[];
   const paint=new THREE.MeshBasicMaterial({color:'#ded6b8'});
   const {x,z,halfWidth}=CHESTER_SIGNAL;
+  const turn=schoolTurn;
   for(const a of [
     {x:x-halfWidth-2.5,z:z-5.9,yaw:-Math.PI/2,route:'main'},
     {x:x+halfWidth+2.5,z:z+5.99,yaw:Math.PI/2,route:'main'},
@@ -360,6 +381,18 @@ function buildTrafficSignal(root) {
     group.add(box(.24,.013,3.18,paint,[x-direction*(halfWidth+1.9),.072,direction>0?EAST_LANE:WEST_LANE]));
   }
   group.add(box(2.79,.013,.24,paint,[turn.startX,.071,turn.entryZ-2.55]));
+  // Pine is deliberately unsignalized; the minor leg stops and yields to Main.
+  group.add(box(.09,2.48,.09,signalPoles,[pineTurn.startX+2.58,1.24,pineTurn.entryZ]));
+  const sign=new THREE.Mesh(new THREE.CircleGeometry(.37,8,Math.PI/8),
+    new THREE.MeshStandardMaterial({color:'#ad2529',roughness:.8}));
+  sign.name='chester-pine-stop-sign';
+  sign.position.set(pineTurn.startX+2.58,2.42,pineTurn.entryZ+.055);
+  group.add(sign);
+  const text=new THREE.Mesh(new THREE.PlaneGeometry(.53,.22),
+    readableSignMaterial('STOP',{bg:'#ad2529',fg:'#fff7ed',width:160,height:64}));
+  text.position.z=.003;
+  sign.add(text);
+  group.add(box(2.8,.013,.24,paint,[pineTurn.startX,.072,pineTurn.entryZ-2.04]));
   let prior=null;
   return (phase)=>{
     if(prior?.main===phase.main&&prior?.side===phase.side)return;
