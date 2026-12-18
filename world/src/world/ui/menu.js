@@ -6,6 +6,8 @@
  * live in a side drawer so the menu never becomes a dashboard, and every old
  * entry (campaign, free roam, garage, Atlas, creator) is still one click away.
  */
+import { universeModeRows } from '../universe-modes.js';
+import { buildUniverseModeList } from './universe-mode-list.js';
 import { h } from '../../ui/dom.js';
 import { CHAPTERS, MISSIONS } from '../data/story.js';
 import { CHARACTERS } from '../data/cast.js';
@@ -49,6 +51,10 @@ export function mountMenu(root, {
   onSettings,
   onAtlas,
   onLife,
+  onLostHeir,
+  onUniverseMode,
+  onUniverseProfileExport,
+  universeCapabilities,
   recovery = null,
 }) {
   const summary = save ? careerSummary(save) : null;
@@ -188,6 +194,15 @@ export function mountMenu(root, {
       sub: 'Sound, motion, text size and subtitles.',
       onclick: () => (onSettingsScreen ? onSettingsScreen() : openPanel('settings')),
     }),
+    ...(onLostHeir ? [navItem({
+      index: '07',
+      label: 'The Lost Heir',
+      ariaLabel: 'The Lost Heir Bonus Episode',
+      sub: 'A Princess’s Promise · separate four-chapter story',
+      tag: 'Bonus Episode',
+      artwork: 'chapter',
+      onclick: () => onLostHeir(),
+    })] : []),
   );
 
   const more = h(
@@ -497,7 +512,10 @@ export function mountMenu(root, {
     screen.classList.add('has-panel');
     drawer.innerHTML = '';
     if (kind === 'modes') {
-      drawer.append(panelHead('Game Modes', 'Choose your next move'), h('div', { class: 'tgg-drawer-body' }, more));
+      const modes = onUniverseMode ? buildUniverseModeList(universeModeRows({
+        hasCareer: Boolean(save?.profile?.id), capabilities: universeCapabilities,
+      }), { onLaunch:onUniverseMode, onExport:save ? onUniverseProfileExport : null }) : null;
+      drawer.append(panelHead('Game Modes', 'One career · many ways to play'), h('div', { class:'tgg-drawer-body' }, modes, more));
     } else if (kind === 'story') {
       drawer.append(panelHead('Game Universe', 'chapters · cast · realms'), h('div', { class: 'tgg-drawer-body' }, chapterList));
     } else if (kind === 'settings') {

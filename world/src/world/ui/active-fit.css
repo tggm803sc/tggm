@@ -1,0 +1,12 @@
+.active-fit-dialog { color:#f5efe4;background:#151b27;border:1px solid #a99a79;border-radius:12px;
+  width:min(35rem,88vw); max-height:85dvh;overflow:auto;padding:clamp(.85rem,4vw,1.5rem); font:1rem/1.45 system-ui,sans-serif; }
+.active-fit-dialog::backdrop {background:#05070dc9}
+.active-fit-dialog header,.active-fit-actions {display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}
+.active-fit-dialog header {justify-content:space-between}
+.active-fit-dialog h2 {margin:0;color:#ffe2a6}
+.active-fit-dialog button { min-height:44px;color:#fff5df;background:#273148;border:1px solid #a99a79;
+  border-radius:6px;padding:.4rem .65rem;cursor:pointer;font:inherit; }
+.active-fit-dialog button:focus-visible {outline:3px solid #b9e5ff;outline-offset:2px}
+.active-fit-dialog video {width:100%;max-height:34dvh;margin-top:.7rem;object-fit:contain;background:#000}
+.active-fit-dialog [hidden] {display:none!important}
+.active-fit-counter {font-weight:700;color:#ffe2a6}

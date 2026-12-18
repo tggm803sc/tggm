@@ -1,0 +1,14 @@
+.w-face-scan { width:100%; box-sizing:border-box; padding:.8rem; border:1px solid #aa8d634f; border-radius:.65rem; background:#18202bb8; color:#fff1db; }
+.w-face-scan summary { min-height:44px; display:list-item; align-content:center; cursor:pointer; font-weight:700; }
+.w-face-scan > * + * { margin-top:.65rem; }
+.w-face-scan video { display:block; width:min(100%,22rem); max-height:15rem; object-fit:contain; background:#07080c; border-radius:.45rem; }
+.w-face-scan video[hidden] { display:none; }
+.w-face-actions { display:flex; flex-wrap:wrap; gap:.45rem; }
+.w-face-actions button { min-height:44px; }
+.w-face-actions button:disabled { opacity:.55; }
+.w-face-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(8.2rem,1fr)); gap:.55rem; }
+.w-face-scan label { box-sizing:border-box; display:grid; gap:.2rem; min-width:0; font-size:.83rem; }
+.w-face-scan input,.w-face-scan select { width:100%; min-width:0; color-scheme:dark; }
+.w-face-scan input[type=range] { min-height:36px; accent-color:#ffd897; }
+.w-face-scan output { color:#ffe2ab; }
+.w-face-scan :focus-visible { outline:2px solid #b7eeeb; outline-offset:2px; }

@@ -3,6 +3,8 @@
  */
 import './creation-2027.css';
 import './creation-controls.css';
+import './local-face-panel.css';
+import { mountLocalFacePanel } from './local-face-panel.js';
 import { h } from '../../ui/dom.js';
 import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
 import { createCreationPreview } from './creation-preview.js';
@@ -184,17 +186,30 @@ export function mountCreation(root, { onCancel, onCreate }) {
     ),
   );
   let previewFrame = 0;
+  let facePanel = null;
+  let faceDraft = null;
+  const faceAppearance = ({ faceRig, skin, hair, hairColor, facialHair }) => ({ faceRig, skin, hair, hairColor, facialHair });
+  function closeFacePanel() {
+    facePanel?.dispose();
+    facePanel = null;
+    if (faceDraft) {
+      faceDraft = null;
+      updatePreview();
+    }
+  }
   function updatePreview() {
     cancelAnimationFrame(previewFrame);
-    previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar }));
+    previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar, ...(faceDraft ? faceAppearance(faceDraft) : {}) }, { sculptedFace: !!faceDraft }));
   }
 
   function disposePreview() {
+    closeFacePanel();
     cancelAnimationFrame(previewFrame);
     preview.dispose();
   }
 
   function render() {
+    closeFacePanel();
     screen.innerHTML = '';
     const step = STEPS[state.step];
     syncLightingControl();
@@ -280,6 +295,18 @@ export function mountCreation(root, { onCancel, onCreate }) {
         stylePresets,
         colourway,
       );
+      facePanel = mountLocalFacePanel({
+        avatar: state.avatar,
+        onPreview: (draft) => { faceDraft = draft; frame(true); updatePreview(); },
+        onApply: (draft) => {
+          state.avatar = { ...state.avatar, ...faceAppearance(draft) };
+          faceDraft = draft;
+          frame(true);
+          updatePreview();
+        },
+        onPlayLook: () => { faceDraft = null; updatePreview(); },
+      });
+      form.append(facePanel.surface);
       form.append(
         h(
           'div',
@@ -288,7 +315,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
             class: 'w-btn',
             type: 'button',
             text: 'Advanced editor',
-            onclick: () =>
+            onclick: () => {
+              if (facePanel) facePanel.surface.open = false;
               openAvatarStudio({
                 avatar: state.avatar,
                 playableOnly: true,
@@ -299,7 +327,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
                   render();
                   updatePreview();
                 },
-              }),
+              });
+            },
           }),
         ),
       );

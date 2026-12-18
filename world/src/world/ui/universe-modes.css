@@ -1,0 +1,19 @@
+.tgg-universe-modes {
+  display: grid;
+  gap: .65rem;
+}
+.tgg-universe-modes[open] > summary { margin-bottom: .65rem; }
+.tgg-universe-modes > summary { cursor: pointer; font-weight: 700; }
+.tgg-universe-mode {
+  display: grid;
+  gap: .3rem;
+  padding: .65rem;
+  border: 1px solid #a9c5f631;
+  border-radius: .6rem;
+  background: #1724396c;
+}
+.tgg-universe-mode + .tgg-universe-mode { margin-top: .35rem; }
+.tgg-universe-mode button { min-height: 44px; width: 100%; text-align: left; }
+.tgg-universe-mode button:disabled { opacity: .6; }
+.tgg-universe-mode p { margin: 0; color: #c6d7ed; font-size: .82rem; line-height: 1.4; }
+.tgg-universe-modes + .tgg-more { margin-top: 1rem; }

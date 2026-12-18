@@ -1,3 +1,9 @@
+import { universeMode } from './universe-modes.js';
+import { downloadUniverseProfile } from './universe-profile-export.js';
+import './ui/universe-modes.css';
+import './ui/active-fit.css';
+import { applyActiveFit } from './life/active-fit.js';
+import { mountActiveFitPanel } from './ui/active-fit.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -44,6 +50,9 @@ import './ui/game-shell-2027.css';
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
 import './ui/cinematics-2027.css';
+import './ui/lost-heir.css';
+import { mountLostHeir } from './ui/lost-heir.js';
+
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
 import './game/surreal-video.css';
@@ -337,7 +346,12 @@ function clearRoot() {
 
 let disposeCoopPanel;
 let disposeMindset;
+let disposeLostHeir;
+let activeFitPanel;
 function teardownGame() {
+  disposeLostHeir?.(false);
+  activeFitPanel?.close();
+  activeFitPanel=null;
   disposeMindset?.();
   disposeMindset = null;
   disposeCoopPanel?.();
@@ -945,6 +959,35 @@ function handleWildTick({ player } = {}) {
   }
 }
 
+function saveActiveFit(action,payload,context){
+  const prior=RUNTIME.save;
+  const result=applyActiveFit(prior,action,payload,context);
+  if(!result.ok)return result;
+  RUNTIME.save=result.save;
+  const stored=persistSave();
+  if(!stored.ok){RUNTIME.save=prior;return {ok:false,reason:'Could not save this career’s Active Fit checkpoint.'};}
+  RUNTIME.hud?.setSave?.(RUNTIME.save);
+  return {...result,save:RUNTIME.save};
+}
+
+function openActiveFitWorkout(){
+  if(activeFitPanel)return true;
+  const trigger=document.activeElement;
+  activeFitPanel=mountActiveFitPanel(root,{
+    onComplete(payload){
+      const day=RUNTIME.session?.clock?.().day??RUNTIME.save?.world?.day;
+      const saved=saveActiveFit('workout-finish',payload,{day});
+      if(saved.ok)RUNTIME.session?.syncSave?.(saved.save);
+      return saved;
+    },
+    onClose(){
+      activeFitPanel=null;
+      trigger?.focus?.();
+    },
+  });
+  return true;
+}
+
 /** Life & World: one hub over the apartment, travel, atlas, school, career and city. */
 function showLifeHub(initialTab = 'home') {
   if (!RUNTIME.save) {
@@ -1195,6 +1238,91 @@ function showSettingsScreen() {
   return panel;
 }
 
+// Leaving or reloading the standalone episode must never churn a career or
+// production project revision. A real game launch resumes ordinary autosave.
+let bonusMenuVisit = false;
+function openLostHeirEpisode() {
+  bonusMenuVisit = true;
+  clearRoot();
+  mountLostHeir(root, {onBack:()=>{
+    showMenu();
+    root.querySelector('[aria-label="The Lost Heir Bonus Episode"]')?.focus();
+  }});
+}
+
+// The phone entry keeps the live career parked in memory. It never loads
+// the bonus checkpoint through the career writer or creates another career.
+function openLostHeirFromPhone({hud=RUNTIME.hud, inMission=false}={}) {
+  if (!hud || !RUNTIME.session || inMission || hud.dialogueOpen || hud.state?.completeOpen || disposeLostHeir) {
+    hud?.showToast?.('Open this bonus episode from free roam or the Main Menu.', 4);
+    return false;
+  }
+  const dialog = document.createElement('dialog');
+  if (typeof dialog.showModal !== 'function') return false;
+  dialog.className = 'lh-career-overlay';
+  dialog.setAttribute('aria-label', 'The Lost Heir Bonus Episode');
+  const screen = document.createElement('div');
+  dialog.append(screen);
+  document.body.append(dialog);
+  const oldPause = hud.paused;
+  const oldPhone = hud.phoneOpen;
+  const finish = (returnToCareer = true) => {
+    disposeLostHeir = null;
+    dialog.remove();
+    if (returnToCareer && RUNTIME.hud === hud) {
+      hud.setPaused(oldPause);
+      if (oldPhone) hud.togglePhone(true);
+    }
+  };
+  try { dialog.showModal(); }
+  catch { dialog.remove(); return false; }
+  disposeLostHeir = finish;
+  hud.togglePhone(false);
+  if (!oldPause) hud.setPaused(true);
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    finish();
+  });
+  dialog.addEventListener('keydown', event => event.stopPropagation());
+  mountLostHeir(screen, { onBack:()=>finish(), backLabel:'Back to Career' });
+  return true;
+}
+
+// Install only real mode entry points supplied by this build. The launcher
+// never invents a bonus checkpoint, a workout, or a second player profile.
+const universeModeAdapters = Object.freeze({
+  'active-fit':()=>openActiveFitWorkout(),
+  'lost-heir': context => context.from === 'menu' ? openLostHeirEpisode() : openLostHeirFromPhone(context),
+});
+function exportCurrentUniverseProfile(save) {
+  try {
+    downloadUniverseProfile(save || RUNTIME.save);
+    RUNTIME.hud?.showToast?.('Private Universe profile downloaded.', 4);
+    return true;
+  } catch (error) {
+    RUNTIME.hud?.showToast?.(error.message || 'Could not download this profile.', 4);
+    return false;
+  }
+}
+const universeCapabilities = () => ({
+  'active-fit': typeof universeModeAdapters['active-fit'] === 'function',
+  'lost-heir': typeof universeModeAdapters['lost-heir'] === 'function',
+});
+
+function launchUniverseFromMenu(id) {
+  const save = RUNTIME.save;
+  const mode = universeMode(id,{ hasCareer:Boolean(save?.profile?.id), capabilities:universeCapabilities() });
+  if (!mode?.available) return false;
+  if (mode.standalone) return universeModeAdapters[id]({ from:'menu', onBack:showMenu }) !== false;
+  if (!save) {
+    // Only World can get here. Open the existing creation flow, not a new slot.
+    if (id === 'world') showCreation();
+    return id === 'world';
+  }
+  startGame(continueTarget(save),{ resumePosition:true, universeModeId:id });
+  return true;
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
@@ -1219,6 +1347,10 @@ function showMenu() {
       startGame(missionId);
     },
     onLife: () => showLifeHub('home'),
+    onLostHeir: () => openLostHeirEpisode(),
+    onUniverseMode:launchUniverseFromMenu,
+    onUniverseProfileExport:()=>exportCurrentUniverseProfile(RUNTIME.save),
+    universeCapabilities:universeCapabilities(),
     onMap: () => showWorldMap('meridian'),
     onInventory: () => showInventory('all'),
     onCareerSelect: () => showCareerSelect(),
@@ -1400,6 +1532,7 @@ function openPhotoModeInGame() {
 }
 
 function startGame(missionId, options = {}) {
+  bonusMenuVisit = false;
   if (!RUNTIME.save) {
     showCreation();
     return;
@@ -1463,6 +1596,13 @@ function startGame(missionId, options = {}) {
     save: RUNTIME.save,
     displayProfile: display,
     callbacks: {
+      universeCapabilities:universeCapabilities(),
+      onUniverseProfileExport:exportCurrentUniverseProfile,
+      onUniverseAdapter: (id, context) => {
+        const launcher = universeModeAdapters[id];
+        if (typeof launcher !== 'function') return false;
+        return launcher({ ...context, from:'phone', hud, session:RUNTIME.session }) !== false;
+      },
       onMissionComplete: ({ missionId: completedId, rewards }) => {
         const mission = missionById(completedId);
         const applied = applyMissionResult(RUNTIME.save, {
@@ -2060,6 +2200,7 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onActiveFit:(action,payload,context)=>action==='open'?openActiveFitWorkout():saveActiveFit(action,payload,context),
       onCrewHangout: (action,payload,context) => {
         const previous=RUNTIME.save;
         const result=applyCrewHangout(previous,action,payload,context);
@@ -3017,6 +3158,9 @@ function startGame(missionId, options = {}) {
 
   if (checkpoint) session.restoreWorldPosition(checkpoint);
   else session.start(missionId, options);
+  if (options.universeModeId && options.universeModeId !== 'world') {
+    session.launchUniverseMode(options.universeModeId);
+  }
   if (mindsetPreview) {
     disposeMindset = mountMindset({
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
@@ -3872,6 +4016,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('beforeunload', () => {
+  if (bonusMenuVisit && !RUNTIME.session) return;
   try {
     if (RUNTIME.save) {
       // Never force here: an unload is exactly where a stale tab used to
