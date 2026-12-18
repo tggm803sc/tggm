@@ -1023,6 +1023,24 @@ function nextAlbumsCard(board,act){
         onclick:()=>act('nextAlbums',{kind:'track',id:row.id})}):null)));
 }
 
+function chesterCareerRouteCard(view,act){
+  if(!view)return null;
+  const done=view.completed>=view.total;
+  const target=view.current?.site?.label;
+  const reason=!view.unlocked?'Collect your opening gear, then find the kit outside the family porch.':
+    !view.isChester?'A local Chester job. Return by the normal roads before choosing a stop.':
+    target?`Next · ${target}`:done?'Town set complete. Studio 808, Meridian Diner and Motors Yard are out-of-town trips.':'Set-up kit ready.';
+  return h('section',{class:'w-phone-card','aria-label':'Chester Local Set'},
+    h('h4',{text:`Chester Local Set · ${view.completed}/${view.total}`}),
+    h('p',{class:'w-phone-sub',text:reason}),
+    ...view.rows.map(row=>h('div',{class:'w-mission-row'},
+      h('strong',{text:row.title}),h('span',{class:'w-phone-sub',text:row.state==='complete'?'Saved':row.state==='next'?row.label:'Later stop'}))),
+    view.trailComplete?h('p',{class:'w-phone-sub',text:'Chester State Park trail walked · saved'}):null,
+    view.unlocked&&(!done||target||!view.isChester&&!view.trailComplete)
+      ?h('button',{class:'w-btn',type:'button',text:view.isChester?'Pin Chester stop':'Route back to Chester',
+        onclick:()=>act('routeChesterCareer')}):null);
+}
+
 function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
@@ -1031,6 +1049,7 @@ function renderMissions({ data, act }) {
   if (music) wrap.append(music);
   if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
   if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
+  if(data.chesterCareerRoute)wrap.append(chesterCareerRouteCard(data.chesterCareerRoute,act));
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
       h('h4', { text: 'YOUR NEXT CHAPTER' }),

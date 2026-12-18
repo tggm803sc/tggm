@@ -1,3 +1,5 @@
+import { buildChesterWalkInShop } from './chester-shop-interiors.js';
+import { CHESTER_FUEL_BAY } from '../life/chester-fuel-bay.js';
 import { MAIN_CROSSING } from './street-right-of-way.js';
 /**
  * The Chester neighbourhood, in 3D.
@@ -12,7 +14,7 @@ import { MAIN_CROSSING } from './street-right-of-way.js';
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { box, readableSignMaterial } from './meshes.js';
+import { box, material, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
 import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_LIVING_SLAB, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
@@ -37,6 +39,7 @@ import { buildChesterSaludaParkLink,CHESTER_PARK_CLEARING } from './chester-salu
 import { buildChesterBypass,CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING } from './chester-bypass.js';
 import { makeChesterWashStation } from './chester-wash-station.js';
 import { buildChesterTraffic } from './chester-traffic.js';
+import { buildChesterStateParkTrail } from './chester-state-park-trail.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildChesterDowntown, CHESTER_DOWNTOWN_BOUNDS } from '../geo/chester-downtown.js';
@@ -803,6 +806,27 @@ function buildFamilyStreetMouth(root,{detail=true}={}) {
   root.add(box(0.12,1.0,0.12, HOUSE_COLUMN, [garageMouth.x+1.9,0.5,northWalkInside-.53]));
 }
 
+function buildChesterFuelBay(root,colliders){
+  const bay=CHESTER_FUEL_BAY;
+  slab(root,{x:-83,z:25.35,w:11.0,d:11.7,y:.035,color:'#51555a',name:'chester-outdoor-fuel-forecourt'});
+  slab(root,{x:-83,z:19.15,w:5.8,d:5.35,y:.019,color:'#555a5e',name:'chester-outdoor-fuel-approach'});
+  const paint=new THREE.MeshBasicMaterial({color:'#f7cf68',toneMapped:false});
+  for(const x of [bay.minX,bay.maxX])
+    root.add(box(.095,.013,bay.maxZ-bay.minZ,paint,[x,.083,bay.z]));
+  root.add(box(bay.maxX-bay.minX,.013,.095,paint,[bay.x,.083,bay.maxZ]));
+  const metal=material('#28444d',{roughness:.65});
+  const cream=material('#d8ba76',{roughness:.66});
+  root.add(box(.8,1.32,.60,metal,[-87.05,.72,24.3]));
+  root.add(box(.82,.19,.62,cream,[-87.05,1.36,24.3]));
+  root.add(box(.13,2.12,.14,metal,[-87.4,1.06,28.6]));
+  plaque(root,'garage-outdoor-fuel','MAIN STREET GARAGE\nOUTDOOR FUEL', {
+    x:-87.4,y:2.18,z:28.50,w:3.25,h:.87,rotation:Math.PI,bg:'#24353f',
+  });
+  collider(colliders,{x:-87.05,z:24.3,w:.8,d:.60,tag:'chester-fuel-pump'});
+  collider(colliders,{x:-87.4,z:28.6,w:.13,d:.14,tag:'chester-fuel-sign'});
+  return bay;
+}
+
 export function buildNeighbourhood({ settings = {}, includeStackhouse = true } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
@@ -850,6 +874,10 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     root.add(connection);
   }
 
+  const statePark=buildChesterStateParkTrail();
+  root.add(statePark.root);
+  colliders.push(...statePark.colliders);
+
   const frontYards=buildChesterFrontYards();
   root.add(buildChesterResidentialBlock(),frontYards.root);
   colliders.push(...frontYards.colliders);
@@ -868,8 +896,19 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const marketRow = STORES.find((row) => row.id === 'chester-market');
   const market = buildMarket(root, colliders, marketRow, settings);
   root.add(market.door.group);
-  STORES.filter((row) => row !== marketRow).forEach((row) => store(root, colliders, row));
-  const anchors = NEIGHBORHOOD_ANCHORS.map((anchor) => anchor.id === 'market' ? MARKET.checkout : anchor);
+  const walkIns=[];
+  STORES.filter(row=>row!==marketRow).forEach(row=>{
+    // Second Spin now uses the canonical downtown room and its actual counter;
+    // the street facade must not advertise a competing same-scene door.
+    const shop=row.id==='second-spin'?null:buildChesterWalkInShop(root,colliders,row,{settings,plaque});
+    if(shop){root.add(shop.door.group);walkIns.push(shop);}
+    else store(root,colliders,row);
+  });
+  // A shop's physical door and counter own the action now. The Market keeps its
+  // existing checkout across both connected Chester frames.
+  const anchors=NEIGHBORHOOD_ANCHORS.filter(anchor=>!['records','diner','hardware'].includes(anchor.id))
+    .map(anchor=>anchor.id==='market'?MARKET.checkout:anchor);
+  const chesterFuelBay=buildChesterFuelBay(root,colliders);
   const streetballCourt = buildStreetballCourt(root, CHESTER_COURT);
   colliders.push(...streetballCourt.colliders);
   playArea(root);
@@ -1031,13 +1070,16 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     chesterArchitecture:{residential:{lots:architectureResidential.lots.length,trees:architectureResidential.trees?.length},recordsDoor:CHESTER_RECORDS_DOOR,studioDoor:architectureDowntown.studioDoor,
       downtown:{storefronts:architectureDowntown.plan.rows.length,streetlamps:architectureDowntown.plan.lamps.length,parked:architectureDowntown.plan.parked.length},bypass:architectureBypass.stats},
     motorsYard:bypassMotors,chesterBarber:bypass.landmarks.find(spot=>spot.id==='chester-barbershop')?.entrance,
+    stateParkTrail:statePark.trail,
     homeAnchors: anchors,
+    chesterFuelBay,
     streetballVenues: [CHESTER_COURT,...(bypassKicks?[{...bypassKicks,id:'chester-808-kicks',kind:'boutique',label:'808 Kicks'}]:[])],
     streetballCourtLife: streetballCourt.life,
-    doors: overhead?[market.door,overhead]:[market.door],
-    weatherExclusions: [market.roof],
-    cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
-    grounds: [...grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    doors: [...(overhead?[market.door,overhead]:[market.door]),...walkIns.map(shop=>shop.door)],
+    chesterShops: walkIns.map(shop=>shop.site),
+    weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof)],
+    cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room)],
+    grounds: [...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -1068,8 +1110,12 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
       ],
       zones: [
         ...anchors.map((row) => ({ x:row.x, z:row.z, r:row.radius, label:row.label })),
+        ...walkIns.map(({site})=>({x:site.door.x,z:site.door.z,r:site.door.radius,label:site.title})),
         { x: CHESTER_COURT.x, z: CHESTER_COURT.z, r: CHESTER_COURT.radius, label: CHESTER_COURT.label },
         { x:lot.x, z:lot.z, r:3, label:lot.label },
+        ...statePark.trail.filter(row=>row.id==='park-trailhead'||row.id==='park-lookout')
+          .map(row=>({x:row.x,z:row.z,r:row.radius,label:row.label})),
+        {x:chesterFuelBay.x,z:chesterFuelBay.z,r:3,label:chesterFuelBay.label},
         ...stateParkLink.zones,
         ...(architectureDowntown.studioDoor?[{...architectureDowntown.studioDoor,r:1.25,label:'Studio 808 · Chester Annex'}]:[]),
         ...bypass.landmarks.map(spot=>({...spot.entrance,r:spot.entrance.radius,label:spot.name})),

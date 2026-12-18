@@ -1,3 +1,12 @@
+import { keepChesterRehearsal } from './life/chester-rehearsal.js';
+import { applyActionOpening } from './action-opening.js';
+import { settleLiveCityEvent } from './live-city-events.js';
+import './game/live-city-event-overlay.css';
+import { isChesterWalkInOrder } from './life/chester-walk-in-shops.js';
+import { doActivity } from './life/city-activities.js';
+import { commitChesterCareerStep } from './chester-career-route.js';
+import './game/chester-career-route.css';
+import { commitChesterRefuel } from './life/chester-fuel-bay.js';
 import { chooseLifetimeAspiration, refreshMastery } from './life/mastery.js';
 import { applyProceduralStory, settleProceduralStory } from './procedural-stories.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
@@ -142,7 +151,7 @@ import { advanceNeeds } from './life/needs.js';
 import { finishBodyCare } from './life/body-care.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
-import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { eatFamilyMeal, FAMILY_MOTHER, finishFamilySupper, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import { buyUptownPlaza } from './life/uptown-plaza.js';
 import { buyRoadsideFood } from './life/roadside-food.js';
 import { buyRestaurantMeal } from './life/restaurant-meals.js';
@@ -291,7 +300,7 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false, positionOverride } = {}) {
+function persistSave({ force = false, positionOverride, clockOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
   const worldBeforeMastery=RUNTIME.save.world;
   const mastery=refreshMastery(RUNTIME.save);
@@ -300,7 +309,7 @@ function persistSave({ force = false, positionOverride } = {}) {
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
   // the hour the player actually reached.
-  const clock = RUNTIME.session?.clock?.();
+  const clock = clockOverride ?? RUNTIME.session?.clock?.();
   if (clock && Number.isFinite(clock.hour) && Number.isFinite(clock.day)) {
     RUNTIME.save.world = { ...(RUNTIME.save.world || {}), hour: clock.hour, day: clock.day };
   }
@@ -770,6 +779,8 @@ function handleHomeAction(action, context = {}) {
     openAtlasInWorld();
     return;
   }
+  // A returning player's plate is settled by the physical chair controller.
+  if (sceneId === 'scene-family-home' && action === 'breakfast' && readEntry(RUNTIME.save).stage !== 'family-home') return;
   const objective = HOME_ACTION_OBJECTIVE[action];
   if (objective) markMovingDay(objective);
   if (action === 'leave') {
@@ -2180,6 +2191,30 @@ function startGame(missionId, options = {}) {
         }
         return { ...result, save: RUNTIME.save };
       },
+      onLiveCityEvent: (proof) => {
+        const previous=RUNTIME.save;
+        const result=settleLiveCityEvent(previous,proof);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'Pop-up reward could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterCareerStep: (proof, context) => {
+        const previous=RUNTIME.save;
+        const result=commitChesterCareerStep(previous,proof,context);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'This Chester step could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
       onNextAlbums: (action,payload,context) => {
         const previous=RUNTIME.save;
         const result=applyNextAlbums(previous,action,payload,context);
@@ -2749,7 +2784,26 @@ function startGame(missionId, options = {}) {
         const result=finishBodyCare(old,context);
         if(!result.ok)return result;
         RUNTIME.save=result.save;
-        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The activity could not be saved.'};}
+        // The session keeps its pre-rest time until the combined care and clock
+        // transaction succeeds. Normal saves continue to use the live clock.
+        if(!persistSave({clockOverride:result.napClock})?.ok){
+          RUNTIME.save=old;
+          return {ok:false,reason:'The activity could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onFinishFamilySupper: context => {
+        const before=RUNTIME.save;
+        if(!['family-home','neighborhood'].includes(RUNTIME.session?.sceneName))
+          return {ok:false,reason:'Finish this meal at the Chester family table.'};
+        const result=finishFamilySupper(before,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:'The family meal could not be saved.'};
+        }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
@@ -2874,6 +2928,57 @@ function startGame(missionId, options = {}) {
           return receipt;
         },
       }),
+      onActionOpening: (kind,payload={}) => {
+        const previous=RUNTIME.save;
+        const result=applyActionOpening(previous,kind,payload);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave({positionOverride:payload.position??undefined});
+        if(!written?.ok) {
+          RUNTIME.save=previous;
+          return {ok:false,save:previous,reason:written?.message||'The curb invitation could not be saved.'};
+        }
+        return {ok:true,save:RUNTIME.save};
+      },
+      onChesterRehearsal:payload=>{
+        const before=RUNTIME.save;
+        const result=keepChesterRehearsal(before,payload);
+        if(!result.ok||result.already)return result;
+        RUNTIME.save=result.save;
+        let written;
+        try { written=persistSave(); }
+        finally { if(!written?.ok)RUNTIME.save=before; }
+        if(!written?.ok)return {ok:false,save:before,reason:written?.message||'Practice was not saved. Try again.'};
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterShopOrder: (id,clock) => {
+        const before=RUNTIME.save;
+        if(!isChesterWalkInOrder(id))return {ok:false,reason:'That local order is not available.'};
+        const result=doActivity(before,id,clock);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:written?.message||'No order was placed; the career could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterFuel:quote=>{
+        const prior=RUNTIME.save;
+        const result=commitChesterRefuel(prior,quote,RUNTIME.session?.chesterFuelContext?.(),next=>{
+          RUNTIME.save=next;
+          let written;
+          try{
+            written=persistSave();
+            return written?.ok?{ok:true,save:RUNTIME.save}:written;
+          }finally{
+            if(!written?.ok)RUNTIME.save=prior;
+          }
+        });
+        if(result.ok)hud.setSave(RUNTIME.save);
+        return result;
+      },
       onHomeAction: (action, context) => {
         handleHomeAction(action, context);
         // Life interactions replace the immutable save. Update the running

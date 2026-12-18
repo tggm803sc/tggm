@@ -65,6 +65,12 @@ function translatedSocial(social,dz){
       return social.update(delta,{...context,focus:point(context.focus,-dz),viewer:point(context.viewer,-dz)});
     },
     snapshot:()=>pointRows(social.snapshot(),dz),
+    hangoutSite(kind){
+      const raw=social.hangoutSite(kind);
+      return raw?{...point(raw,dz),seat:shift(raw.seat,dz,['z','approachZ']),
+        guestStart:point(raw.guestStart,dz),guestApproach:point(raw.guestApproach,dz),
+        guestSeat:shift(raw.guestSeat,dz,['z','approachZ'])}:null;
+    },
   };
 }
 function translatedGeo(geo,dz){
@@ -85,6 +91,7 @@ function normalized(info,dz){
     rooms:rectRows(info.rooms,dz),bounds:rect(info.bounds,dz),
     npcs:(info.npcs||[]).map(npc=>({...npc,position:point(npc.position,dz)})),
     homeAnchors:pointRows(info.homeAnchors,dz),
+    chesterShops:(info.chesterShops||[]).map(site=>({...rect(site,dz),door:point(site.door,dz),service:point(site.service,dz)})),
     parkGate:point(info.parkGate,dz),motorsYard:point(info.motorsYard,dz),chesterBarber:point(info.chesterBarber,dz),
     chesterArchitecture: info.chesterArchitecture&&{...info.chesterArchitecture,
       recordsDoor:point(info.chesterArchitecture.recordsDoor,dz),studioDoor:point(info.chesterArchitecture.studioDoor,dz)},
@@ -98,11 +105,13 @@ function normalized(info,dz){
     furnitureSeats:(info.furnitureSeats||[]).map(row=>shift(row,dz,['z','approachZ'])),
     seatedFixtures:pointRows(info.seatedFixtures,dz),
     streetballVenues:pointRows(info.streetballVenues,dz),
+    stateParkTrail:pointRows(info.stateParkTrail,dz),
     spawn:point(info.spawn,dz),freeRoamSpawn:point(info.freeRoamSpawn,dz),
     driveway:point(info.driveway,dz),vanSpawn:point(info.vanSpawn,dz),
     garage:info.garage?{...info.garage,bay:rect(info.garage.bay,dz),gate:point(info.garage.gate,dz),
       entry:point(info.garage.entry,dz),starterPark:point(info.garage.starterPark,dz)}:undefined,
     exitRoute:info.exitRoute?road(info.exitRoute,dz):undefined,
+    chesterFuelBay:rect(info.chesterFuelBay,dz),
     map:mapView(info.map,dz),localTraffic:translatedTraffic(info.localTraffic,dz),
     sidewalkLife:translatedSidewalk(info.sidewalkLife,dz),chesterSocial:translatedSocial(info.chesterSocial,dz),
     geo:translatedGeo(info.geo,dz),
@@ -145,12 +154,13 @@ export function buildConnectedChester({settings={},streetFrame=false}={}){
     ...street,...home,...contents,
     root,home,street,connectedChester:true,streetFrame,
     roads:street.roads,geo:street.geo,
-    bounds:street.bounds,exitRoute:street.exitRoute,
+    bounds:street.bounds,exitRoute:street.exitRoute,chesterFuelBay:street.chesterFuelBay,
     localTraffic:street.localTraffic,sidewalkLife:street.sidewalkLife,chesterSocial:street.chesterSocial,
     update:street.update,parkGate:street.parkGate,chesterArchitecture:street.chesterArchitecture,motorsYard:street.motorsYard,chesterBarber:street.chesterBarber,
     carWash:street.carWash,updatedStreetRoads:street.updatedStreetRoads,roadsideFood:street.roadsideFood,
     streetballVenues:street.streetballVenues,neighbourhood:street.neighbourhood,setChartCover:street.setChartCover,
-    homeAnchors:home.homeAnchors,streetAnchors:street.homeAnchors,
+    stateParkTrail:street.stateParkTrail,
+    homeAnchors:home.homeAnchors,streetAnchors:street.homeAnchors,chesterShops:street.chesterShops,
     homeBounds:home.bounds,streetBounds:street.bounds,
     spawn:streetFrame?street.spawn:home.spawn,
     freeRoamSpawn:streetFrame?street.freeRoamSpawn:home.spawn,

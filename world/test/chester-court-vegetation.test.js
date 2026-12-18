@@ -52,7 +52,11 @@ test('the neighboring record shop and its real collision footprint no longer int
   assert.equal(door.x,shop.door.x);
   assert.ok(shop.x+shop.w/2+.30<exclusion.minX,'the eave clears the 3 m margin');
   const scene=buildNeighbourhood(opts);
-  const c=scene.colliders.find(box=>box.tag==='records');
-  assert.ok(c.maxX<exclusion.minX);
-  assert.ok(door.x>c.minX&&door.x<c.maxX&&door.z<c.minZ,'the linked prompt stays on the sidewalk');
+  const shell=scene.colliders.filter(box=>box.tag?.startsWith('second-spin-'));
+  assert.ok(shell.length>5,'the walk-in has a real divided shell and fixtures');
+  for(const c of shell)assert.ok(c.maxX<exclusion.minX,'no physical shop piece enters the apron');
+  const entry=scene.chesterShops.find(site=>site.id==='second-spin').door;
+  assert.equal(entry.x,door.x);
+  assert.ok(!shell.some(c=>entry.x>=c.minX&&entry.x<=c.maxX&&door.z>=c.minZ&&door.z<=c.maxZ),
+    'the linked open doorway approach is clear');
 });

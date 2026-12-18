@@ -38,6 +38,7 @@ export function gameplayPad(pad, deadzone = 0.16) {
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;
@@ -69,7 +70,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, '+SCOPED_MODAL),
   );
 }
 
@@ -120,6 +121,7 @@ export function installController({
   let focusIndex = -1;
   let repeatAt = 0;
   let lastDirection = null;
+  let lastScopedModal = null;
   const edges = { a: 0, b: 0, start: 0 };
 
   const pressed = (pad, index) => Boolean(pad?.buttons?.[index]?.pressed);
@@ -143,8 +145,11 @@ export function installController({
     return next;
   }
 
+  // Keep the pad out of the game HUD while a checkout or rap duel is open.
+  const menuControls = () => visibleControls(doc.querySelector(SCOPED_MODAL) || doc);
+
   function move(direction) {
-    const controls = visibleControls(doc);
+    const controls = menuControls();
     if (!controls.length) return;
     const current = controls.indexOf(doc.activeElement);
     focusIndex = moveFocusIndex(controls.length, current, direction);
@@ -157,10 +162,13 @@ export function installController({
 
   function activate() {
     const active = doc.activeElement;
-    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(doc).includes(active)) {
+    const controls = menuControls();
+    if (active && active !== doc.body && typeof active.click === 'function' && controls.includes(active)) {
       active.click();
       return true;
     }
+    // Leaving the modal's focus must never activate an invisible choice.
+    if (doc.querySelector(SCOPED_MODAL)) ensureFocus(controls);
     return false;
   }
 
@@ -186,6 +194,11 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    const scopedModal = doc.querySelector(SCOPED_MODAL);
+    // Never let the world A press that opens a panel carry into a choice.
+    const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
+    lastScopedModal = scopedModal;
+    if (enteringScopedModal) ensureFocus(menuControls());
 
     // Start / Back are always available: they are the console's pause and map.
     if (edge(PAD.START)) {
@@ -211,7 +224,7 @@ export function installController({
         }
       }
       lastDirection = direction;
-      if (edge(PAD.A)) {
+      if (edge(PAD.A) && !enteringScopedModal) {
         edges.a += 1;
         rumble(current, 0.25);
         activate();
@@ -221,7 +234,9 @@ export function installController({
         rumble(current, 0.2);
         fireEscape();
       }
-      if (edge(PAD.X)) fireKey('Enter', 'Enter');
+      // X opens the physical courthouse marker. The press that opened it
+      // must not also submit a menu choice if the UI poll lands that frame.
+      if (edge(PAD.X) && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
     } else if (!menuOpen && onInteract && edge(PAD.X) && !doc.querySelector('.w-hud--road-corners')) {
       // A live driver owns X horns and street challenges in the vehicle tick,
       // not the menu adapter's old tap (which would also try to exit the seat).
