@@ -154,7 +154,10 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     const quarterTop = horizon ? 0.922 : DECK_Y;
     group.add(box(.14,quarterTop-.51,rearLength-.04,paint,[side*.855,(quarterTop+.51)/2,rearPosition[2]]));
   }
-  group.add(box(1.77,.30,.08,paint,[0,.693,BOOT_BACK_Z]));
+  // On the Horizon, the shorter lid slopes down onto the painted tail
+  // panel. Close the gap above the lamps even without contact shadows.
+  group.add(box(1.77, horizon ? 0.39 : 0.30, 0.08, paint,
+    [0, horizon ? 0.733 : 0.693, BOOT_BACK_Z]));
   group.add(box(1.74,.14,.073,paint,[0,.668,2.29]));
   // Front and rear bulkheads close the cabin from the engine bay and boot.
   group.add(box(1.72, 0.62, 0.05, dark, [0, 0.58, 1.1]));
