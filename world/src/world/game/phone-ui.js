@@ -7,6 +7,7 @@
  * retrieved and settings are written to the save.
  */
 
+import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
@@ -162,7 +163,7 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   else setTimeout(publishShellState, 0);
 
   if (section === 'home') {
-    body.appendChild(renderHome({ data, act, nav }));
+    body.appendChild(renderHome({ data, act, nav, state }));
     return body;
   }
 
@@ -397,6 +398,19 @@ function homeNow({ data, act, nav }) {
   return body;
 }
 
+function renderPhoneHub(act, note) {
+  return h('section', { class: 'w-hub', 'aria-label': 'Quick apps' },
+    h('div', { class: 'w-hub-heading' },
+      h('strong', { text: 'Quick apps' }),
+      h('span', { text: 'TGG WORLD' })),
+    h('div', { class: 'w-hub-grid' }, PHONE_HUB_APPS.map(app =>
+      h('button', { class: `w-hub-app tone-${app.tone}`, type:'button',
+        dataset: { hubApp: app.id }, onclick: () => act(app.action, app.payload) },
+        h('span', { class:'w-hub-icon', 'aria-hidden':'true' }, phoneHubIcon(app.icon)),
+        h('span', { class:'w-hub-label', text: app.label })))),
+    note ? h('p', { class:'w-phone-sub', role:'status', text: note }) : null);
+}
+
 /**
  * The phone's home screen.
  *
@@ -404,7 +418,7 @@ function homeNow({ data, act, nav }) {
  * the live objective, then the apps. Every action leaves through the same
  * `openApp` / `continueStory` payload the rest of the phone already speaks.
  */
-function renderHome({ data, act, nav }) {
+function renderHome({ data, act, nav, state }) {
   const profile = data.profile || {};
   const hour = Number(data.hour) || 0;
   const day = Number(data.day) || 1;
@@ -419,6 +433,8 @@ function renderHome({ data, act, nav }) {
       h('span', { class: 'w-home-daytime', text: `NIGHT ${day} · ${clockLabel(hour)}` }),
     ),
   );
+
+  wrap.append(renderPhoneHub(act, state?.hubNote));
 
   wrap.appendChild(
     h(

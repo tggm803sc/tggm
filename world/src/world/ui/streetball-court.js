@@ -1,5 +1,7 @@
 import { createCourtBoombox } from './streetball-boombox.js';
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS } from '../streetball.js';
+import { resolveDrip } from '../avatar/drip.js';
+import { withStreetballGearAppearance } from '../streetball-merch.js';
 
 const node = (tag, text, attrs = {}) => {
   const el = document.createElement(tag);
@@ -50,6 +52,14 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   let pending = {};
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
   const saved = readStreetball(save);
+  const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
+  const drip = resolveDrip(avatar.drip);
+  const worn = [drip.top, drip.sneakers, drip.chain, drip.hat, drip.hair, drip.hairColor]
+    .filter(item => item.id !== 'none' && item.id !== 'original').map(item => item.label);
+  const topColor = drip.top.color || avatar.streetballGear?.jacketColor || '#f5cb65';
+  const sneakerColor = drip.sneakers.color || avatar.streetballGear?.sneakerColor || '#efecdc';
+  const outfit = node('p', worn.length ? 'Your court fit · ' + worn.join(' · ') : '', { 'data-court-fit': '' });
+  outfit.hidden = worn.length === 0;
   const achievements = node('p', 'Court rep ' + (saved.rep || 0) + ' · Badges: ' +
     (saved.badges?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id).join(', ') || 'none yet'));
   const rules = node('p', 'First to 7 · 100 seconds regulation · 14-second shot clock.');
@@ -83,7 +93,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const dots = game.actors.map(a => {
       const [cx,cy] = toSvg(a.x,a.z);
       const player = a.id === game.playerId;
-      return svg('circle', { cx,cy,r:player?12:9,fill:player?'#f5cb65':a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) });
+      const pos = { 'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) };
+      if (!player) return svg('circle', { cx,cy,r:9,fill:a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,...pos });
+      // Keep the overhead marker accurate on both 2D courts and Chester's
+      // compact live 3D scoreboard, without touching match simulation.
+      const figure = svg('g', { ...pos, transform:`translate(${cx} ${cy})` });
+      figure.append(svg('circle', { cx:0,cy:0,r:14,fill:'#101620',stroke:'#f5cb65','stroke-width':2 }),
+        svg('rect', { x:-7,y:-1,width:14,height:10,rx:4,fill:topColor,'data-court-top':drip.top.id }),
+        svg('path', { d:'M-5 10h3m4 0h3',stroke:sneakerColor,'stroke-width':3,'stroke-linecap':'round','data-court-sneakers':drip.sneakers.id }),
+        svg('circle', { cx:0,cy:-6,r:4,fill:drip.hat.color || drip.hairColor.color || '#4c3229' }));
+      if (drip.chain.color) figure.append(svg('path', { d:'M-2 1q2 3 4 0',fill:'none',stroke:drip.chain.color,'stroke-width':1.2 }));
+      return figure;
     });
     const owner = game.actors.find(a => a.id === game.ball.ownerId);
     const [x,y] = toSvg(owner?.x ?? game.ball.x, owner?.z ?? game.ball.z);
@@ -166,7 +186,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   dialog.addEventListener('keyup',key);
   dialog.addEventListener('cancel',event=>{ event.preventDefault(); close(); });
   dialog.addEventListener('close',close,{once:true});
-  dialog.append(achievements,rules,intro,setup,score,board,meterLabel,shotTrack,releaseReadout,readout,controls,status,beats,retry,exit);
+  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,shotTrack,releaseReadout,readout,controls,status,beats,retry,exit);
   document.body.append(dialog); dialog.showModal();
   return { close };
 }
