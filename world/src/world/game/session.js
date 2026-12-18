@@ -1,4 +1,6 @@
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
+import { chesterSagaView, sagaPoint } from '../chester-story-saga.js';
+import { createChesterSagaAudio, makeChesterStoryMarker, openChesterSagaPanel } from './chester-story-panel.js';
 import { controllerPlaytestActions } from './playtest-recorder.js';
 import { CHESTER_PRACTICE_MIXES, readChesterRehearsal } from '../life/chester-rehearsal.js';
 import { ACTION_OPENING_CHOICES, CHESTER_ACTION_POINT, crossedActionOpening, readActionOpening } from '../action-opening.js';
@@ -82,7 +84,7 @@ import { buildStudio } from './studio.js';
 import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
 import { buildChesterParkForestArchitecture } from './chester-architecture-residential.js';
-import { buildChesterArchitectureInterior,CHESTER_ARCH_RECORDS,CHESTER_ARCH_STUDIO,CHESTER_RECORD_CRATES } from './chester-architecture-interiors.js';
+import { CHESTER_RECORDS_DOOR, buildChesterArchitectureInterior,CHESTER_ARCH_RECORDS,CHESTER_ARCH_STUDIO,CHESTER_RECORD_CRATES } from './chester-architecture-interiors.js';
 import { buildChesterStatePark,CHESTER_STATE_PARK_SCENE_ID,CHESTER_STATE_PARK_SPAWN } from './chester-state-park.js';
 import { CHESTER_PARK_GATE } from './chester-saluda-park-link.js';
 import { createChesterParkRun,advanceChesterParkRun } from './chester-park-run.js';
@@ -670,6 +672,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   };
   // Optional Chester loop; neither GPS arrival nor a Phone tap completes a
   // stage. Keep the short live challenges separate from committed checkpoints.
+  const chesterSagaMarker=makeChesterStoryMarker();
+  const chesterSagaAudio=createChesterSagaAudio();
+  let chesterSagaPanel=null,chesterSagaCache=null,chesterSagaPinned=false;
   let chesterRouteCache={}, chesterRouteSceneView=null, chesterRouteLastFoot=null;
   const chesterRoutePlayer=createChesterCareerRoutePlayer({
     onCommit:proof=>{
@@ -1040,6 +1045,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    chesterSagaPanel?.close();
+    chesterSagaMarker.place(null);
     actionOpeningScene=null;
     releaseChesterRace();
     sceneInfo?.carWash?.releasePaint?.();
@@ -5907,6 +5914,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       darkDays:darkDaysBoard(save),
       chesterCareerRoute:readChesterRoute(),
+      chesterStorySaga:readChesterSaga(),
       nextAlbums:nextAlbumsBoard(save),
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
@@ -7215,6 +7223,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function phoneAction(action, payload = {}) {
     if(action==='routeChesterCareer')return pinChesterCareerRoute();
+    if(action==='routeChesterSaga')return pinChesterSaga();
     if(action==='lifetimeAspiration'){
       const result=callbacks.onLifetimeAspiration?.(payload.id);
       if(!result?.ok){hud.showToast('Could not save the aspiration. Try again.',3);return false;}
@@ -7954,7 +7963,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (furnitureBuild || streetballPanel || wardrobePanel || crewMeetPanel || (down && isTyping(event.target))) return;
+    if (chesterSagaPanel || furnitureBuild || streetballPanel || wardrobePanel || crewMeetPanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -12204,6 +12213,76 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function readChesterSaga() {
+    if(!chesterSagaCache||chesterSagaCache.save!==save||chesterSagaCache.scene!==currentSceneId)
+      chesterSagaCache={save,scene:currentSceneId,view:chesterSagaView(save,currentSceneId)};
+    return chesterSagaCache.view;
+  }
+  function sagaNavigation(next){
+    if(next?.point)return next.point;
+    if(next?.site?.frame===CHESTER_ARCH_RECORDS)
+      return sagaPoint({frame:'street',...CHESTER_RECORDS_DOOR,label:'Second Spin Records entrance'},currentSceneId);
+    return null;
+  }
+  function syncChesterSagaPin() {
+    if(!chesterSagaPinned)return;
+    const row=readChesterSaga().next,point=sagaNavigation(row);
+    if(!point||!row){
+      if(navTarget?.id?.startsWith('chester-saga:')){navTarget=null;drawMap();}
+      return;
+    }
+    const id='chester-saga:'+row.id;
+    if(navTarget?.id===id&&navTarget.x===point.x&&navTarget.z===point.z)return;
+    // Never replace a later manually chosen non-story destination.
+    if(navTarget&&!navTarget.id?.startsWith('chester-saga:')){chesterSagaPinned=false;return;}
+    navTarget={...point,id};drawMap();
+  }
+  function pinChesterSaga(){
+    const next=readChesterSaga().next;
+    if(!next)return false;
+    if(!sagaNavigation(next)){
+      if(currentSceneId===CHESTER_ARCH_RECORDS){
+        hud.showToast('Use the shop door to return to the Chester story marker.',4);
+        hud.togglePhone(false);return false;
+      }
+      if(!sceneInfo?.connectedChester)return navigateTo('journey:chester');
+      return false;
+    }
+    chesterSagaPinned=true;navTarget=null;
+    syncChesterSagaPin();hud.togglePhone(false);
+    hud.showToast('GPS set · '+next.site.label,3);
+    engine.renderer.domElement.focus?.();return true;
+  }
+  function chesterSagaContext(){
+    return {sceneId:currentSceneId,position:player,onFoot:mode==='foot',grounded:footState.grounded===true,
+      free:!!(!destroyed&&!currentMissionId&&!pendingWorldMission&&!completed&&!actionOpeningScene&&!actionOpeningBusy&&
+        !photoMode&&!cinematicPlayer?.active&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&
+        !readRide(save).active&&!furnitureApproach&&!furnitureSeat&&!seatEntry&&!seatExit&&!studioConsoleOpen&&!recordingOpen&&
+        !sparring&&!streetballPanel&&!crewMeetPanel&&!familyMeal.active&&!furnitureBuild&&!cultureOpen()&&!liveDialogue)};
+  }
+  function chesterSagaObjective(){
+    const row=readChesterSaga().next,point=row?.point;
+    const ctx=chesterSagaContext();
+    if(!ctx.free||!ctx.onFoot||!ctx.grounded||!point||distance(player,point)>point.radius)return false;
+    setPrompt('E / X · Episode '+String(row.number).padStart(2,'0')+' · '+(row.prompt||row.title));
+    if(!interactPressed)return true;
+    interactPressed=false;keys.clear();setPrompt(null);
+    const profileId=save.profile.id;
+    chesterSagaPanel=openChesterSagaPanel(hud.overlayRoot||container,row,{
+      voice:save.settings?.sound!==false ? text=>chesterSagaAudio.say(text) : null,
+      onChoose:choice=>{
+        const result=callbacks.onChesterStorySaga?.({id:row.id,choice,profileId},chesterSagaContext());
+        if(result?.ok){
+          save=result.save;hud.setSave(save);syncChesterSagaPin();syncPhone();hud.showToast(result.line,5);
+          if(result.cue!=null&&save.settings?.sound!==false)chesterSagaAudio.cue(result.cue);
+        }
+        return result;
+      },
+      onClose:()=>{chesterSagaPanel=null;chesterSagaAudio.stopVoice();clearCultureInput();},
+    });
+    return true;
+  }
+
   function chesterCareerObjectives() {
     const route=chesterRouteSceneView;
     if(!route?.action||!route.ready)return false;
@@ -12261,7 +12340,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
     sceneInfo?.crewMeet?.update(delta,{hour:cityHour,focus:mode==='vehicle'?vanState:player});
-    const blocked = sparring || crewMeetPanel || nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = chesterSagaPanel || sparring || crewMeetPanel || nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const connectedPad = connectedGamepad();
     const padFrame = connectedPad ? gameplayPad(connectedPad) : null;
     const padBlocked = blocked || photoMode || cinematicPlayer?.active ||
@@ -12530,8 +12609,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncCrewGuest(delta);
     const atCurbOpening = actionOpeningObjective(delta);
     tickChesterRoute(delta,engineElapsed);
+    const sagaTarget=readChesterSaga().next?.point;
+    const sagaFloor=sagaTarget&&groundAt(footSurfaces,sagaTarget.x,sagaTarget.z,{feetY:1});
+    chesterSagaMarker.place(sceneInfo?.root,sagaTarget,sagaFloor?.top);
+    syncChesterSagaPin();
     tickLiveCityEvent(delta,engineElapsed);
-    const atAttraction = atCurbOpening || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
+    const atAttraction = atCurbOpening || chesterSagaObjective() || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
       chesterArchitectureObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
@@ -12924,6 +13007,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
+    chesterSagaPanel?.close();chesterSagaMarker.dispose();chesterSagaAudio.dispose();
     chesterRehearsalPanel?.close();
     hideLiveEvent();
     liveEventDirector.reset();

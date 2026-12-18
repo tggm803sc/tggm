@@ -84,7 +84,7 @@ export function gameplayPad(pad, deadzone = 0.16) {
 }
 
 const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
+const SCOPED_MODAL = 'dialog.w-chester-saga-dialog[open], .act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;
@@ -360,7 +360,7 @@ export function installController({
       if (edge(PAD.X)) {
         consumeMenuButton(current, PAD.X);
         // A courthouse entry tap must not submit an opening choice.
-        if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
+        if(!inPlaytest && !scopedModal?.classList?.contains('w-chester-saga-dialog') && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
       }
     } else if (edge(PAD.X)) {
       if (!doc.querySelector('.w-hud')) onInteract?.({source:'gamepad-x'});

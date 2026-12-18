@@ -1042,6 +1042,16 @@ function chesterCareerRouteCard(view,act){
         onclick:()=>act('routeChesterCareer')}):null);
 }
 
+function chesterStorySagaCard(view,act){
+  return h('section',{class:'w-phone-card','aria-label':'Chester Story Saga'},
+    h('h4',{text:`Chester Story Saga · ${view.completed}/${view.total}`}),
+    h('p',{class:'w-phone-sub',text:view.next?`Next · ${view.next.site.label}`:'The first six episodes are saved. Your bedroom take stays private.'}),
+    view.next?h('button',{class:'w-btn',type:'button',text:'Pin next saga stop',onclick:()=>act('routeChesterSaga')}):null,
+    ...view.rows.map(row=>h('div',{class:'w-mission-row'},h('strong',{text:`Episode ${String(row.number).padStart(2,'0')} · ${row.title}`}),
+      h('span',{class:'w-phone-sub',text:row.state==='saved'?'Saved':row.state==='next'?'Next stop':'Locked'}))),
+    view.notes.length?h('details',{},h('summary',{text:'Story notebook'}),h('ol',{},...view.notes.map(text=>h('li',{text})))):null);
+}
+
 function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
@@ -1051,6 +1061,7 @@ function renderMissions({ data, act }) {
   if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
   if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
   if(data.chesterCareerRoute)wrap.append(chesterCareerRouteCard(data.chesterCareerRoute,act));
+  if(data.chesterStorySaga)wrap.append(chesterStorySagaCard(data.chesterStorySaga,act));
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
       h('h4', { text: 'YOUR NEXT CHAPTER' }),
