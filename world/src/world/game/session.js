@@ -432,6 +432,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let furnitureBuild = null;
   let storefrontReturn = null;
   let streetballPanel = null;
+  let wardrobePanel = null;
+  let openingDressHeld = false;
   let streetballLiveCourt = null;
   let act2Director;
   let act2Gram;
@@ -1024,7 +1026,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * Headless physics fixtures retain their old synthetic body for measurement.
    */
   function plantWalkingPlayer(point) {
-    player = { x: point.x, y: 0, z: point.z, heading: point.heading, speed: 0 };
+    player = { x: point.x, y: Number.isFinite(point.y) ? point.y : 0, z: point.z, heading: point.heading, speed: 0 };
     footYaw = player.heading;
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footShoulder = false;
@@ -1051,7 +1053,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
     engine.scene.add(playerMesh);
     if (!approvedOnly) addFaceFill(playerMesh);
-    playerMesh.position.set(player.x, 0, player.z);
+    playerMesh.position.set(player.x, player.y, player.z);
     playerMesh.rotation.y = player.heading;
     if (mode === 'vehicle') seatPlayerInVan();
 
@@ -1087,7 +1089,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         playerFigure = figure;
         playerMesh = figure.lod;
         addFaceFill(playerMesh);
-        playerMesh.position.set(player.x, 0, player.z);
+        playerMesh.position.set(player.x, player.y, player.z);
         playerMesh.rotation.y = player.heading;
         if (staged) {
           playerMesh.position.copy(staged.position);
@@ -1220,6 +1222,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       status: playerIdentityStatus,
       bones: playerCharacter.bones,
       clips: playerCharacter.clips,
+      wearables: playerFigure?.wearables || [],
       errors: playerCharacter.errors,
       warnings: playerCharacter.warnings,
     };
@@ -1376,6 +1379,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    wardrobePanel?.close?.();
     streetballPanel?.close();
     closeCulture();
     const porchCrossing = freeRoam && mode === 'foot' && (
@@ -3700,9 +3704,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return !!unit && spectrumOnline(save,unit,sceneInfo?.playerFurnitureByUnit?.[unit]?.room?.items);
   }
 
-  function decorateHomeUnit(allowSeated=false) {
+  function decorateHomeUnit(allowSeated=false, fromPhone=false) {
     if (mode !== 'foot' || !footState.grounded || currentMissionId || (furnitureSeat&&!allowSeated) || cinematicPlayer?.active ||
-        furnitureBuild || hud.paused || hud.dialogueOpen || hud.phoneOpen || photoMode ||
+        furnitureBuild || hud.paused || hud.dialogueOpen || (hud.phoneOpen&&!fromPhone) || photoMode ||
         cultureOpen() || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen) return null;
     if (onChesterLot()&&canReachYardBuild(player.x,familyLocalZ(player.z))) return FAMILY_YARD_UNIT;
     if (onChesterLot()&&homeRoomAt(player.x,familyLocalZ(player.z))) return FAMILY_BUILD_UNIT;
@@ -3714,9 +3718,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
 
-  function requestRoomBuild() {
-    const unit=decorateHomeUnit(true);
+  function requestRoomBuild({fromPhone=false}={}) {
+    const unit=decorateHomeUnit(true,fromPhone);
     if(!unit)return false;
+    if(fromPhone)hud.togglePhone(false);
     if(furnitureSeat){
       pendingBuildFromSeat=unit;
       furnitureSeat=requestFurnitureStand(furnitureSeat);
@@ -3891,10 +3896,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function offerHomeAnchor(near) {
     const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
-    setPrompt(`Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
+    const wardrobe = near.id === 'dress' &&
+      (save.world?.entry?.stage !== 'family-home' || save.world.entry.movingDay?.done?.includes('dress'));
+    setPrompt(wardrobe ? 'Press E to open Wardrobe / Outfits' : `Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
     if (!interactPressed) return;
     interactPressed = false;
     audio.blip(520, 0.08, 'triangle', 0.1);
+    if (wardrobe) {
+      if (!(near.id === 'dress' && openingDressHeld)) requestWardrobe();
+      return;
+    }
+    if (near.id === 'dress') openingDressHeld = interactHeld;
     if (near.id === 'door' || (near.id==='home-door'&&onChesterLot())) {
       // Opening the physical leaf never loads a scene or repositions Jordan.
       // The proximity sensor will keep the door open while he walks through.
@@ -3921,6 +3933,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
+    if (!interactHeld) openingDressHeld = false;
     const chester=onChesterLot();
     const localZ=familyLocalZ(player.z);
     const familyInterior=chester&&localZ<7.2&&homeRoomAt(player.x,localZ);
@@ -5712,7 +5725,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       act2Director.open();
       return true;
     }
-    if (app === 'radio' || app === 'cypher') {
+    if (app === 'radio' || app === 'stream' || app === 'cypher') {
       const cityId = spot?.id || save?.world?.act2Radio?.station ||
         (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
       const releases = readMusic(save).tracks.filter(track => track.status === 'released')
@@ -5799,7 +5812,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function showWorldRadio(){
     if(radioDialog||hud.dialogueOpen||hud.paused||cultureOpen()||photoMode||cinematicPlayer?.active||
-        furnitureBuild||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
+        furnitureBuild||wardrobePanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
     hud.togglePhone(false);
     clearCultureInput();
     radioDialog=openWorldRadio({radio:worldRadio,container:hud.overlayRoot||container,onClose:()=>{
@@ -5818,7 +5831,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const source=nearestRadioSpeaker('range');
     const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen();
+    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
@@ -5846,8 +5859,49 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function requestWardrobe() {
+    if (wardrobePanel) return wardrobePanel;
+    if (mode !== 'foot' || !footState.grounded || furnitureSeat || hud.dialogueOpen || currentMissionId || cinematicPlayer?.active ||
+        furnitureBuild || streetballPanel || radioDialog || sequencerOpen || studioConsoleOpen || recordingOpen ||
+        stadiumDirector || cultureOpen() || photoMode || hud.state.completeOpen || hud.paused) {
+      hud.showToast('Open Wardrobe on foot, outside an active activity.', 3);
+      return null;
+    }
+    const fromPhone = hud.phoneOpen;
+    hud.togglePhone(false);
+    keys.clear(); keyInteractHeld = false; interactHeld = false; interactPressed = false;
+    hud.consumeTouchAction?.();
+    try {
+      wardrobePanel = callbacks.onWardrobe?.(() => {
+        wardrobePanel = null;
+        engine.suspendScene?.(false);
+        keys.clear(); keyInteractHeld = false; interactHeld = false; interactPressed = false;
+        hud.consumeTouchAction?.();
+        if (!destroyed) engine.renderer.domElement.focus?.();
+      }) || null;
+    } catch {
+      // A failed mount leaves gameplay active; only suspend after success.
+      hud.showToast('Wardrobe could not open. Try again.', 3);
+      if (fromPhone) hud.togglePhone(true);
+      else engine.renderer.domElement.focus?.();
+    }
+    // The opaque wardrobe stage already draws the player. Do not draw all of
+    // Chester behind it on a second WebGL context, especially on Mobile Low.
+    if (wardrobePanel) engine.suspendScene?.(true);
+    return wardrobePanel;
+  }
+
   function phoneAction(action, payload = {}) {
     if(action==='worldRadio')return showWorldRadio();
+    if (action === 'phoneBuildBuy') {
+      if (!requestRoomBuild({fromPhone:true})) {
+        hud.state.phoneNote = { hubNote:'Open Build / Buy on foot at a property you can decorate.' };
+        hud.refreshPhone();
+        hud.overlayRoot?.querySelector?.('[data-hub-app="build"]')?.focus();
+      }
+      return;
+    }
+    if (action === 'openWardrobe') return requestWardrobe();
     if (action === 'act2Culture') return showCulture(payload.app);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
@@ -5964,6 +6018,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function tapInteract() {
+    if (wardrobePanel) return false;
     interactPressed = true;
     // A tap is a deliberate action on this beat, so act now instead of hoping
     // the next frame still sees the press.
@@ -6456,7 +6511,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (furnitureBuild || streetballPanel || (down && isTyping(event.target))) return;
+    if (furnitureBuild || streetballPanel || wardrobePanel || (down && isTyping(event.target))) return;
     if (cinematicPlayer?.active) {
       if (down && ['Escape', 'Esc', 'Enter', ' ', 'Spacebar'].includes(code)) {
         event.preventDefault?.();
@@ -8763,6 +8818,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     if (spot.kind === 'court') {
       const courtLife = sceneInfo?.streetballCourtLife;
+      courtLife?.setLook?.(withStreetballGearAppearance(save.profile?.avatar, save));
       streetballPanel = openStreetballCourt({
         courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
         label: spot.label, save, onClose: close,
@@ -9412,7 +9468,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
-    const blocked = cultureOpen() || radioDialog || furnitureBuild || streetballPanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const buildUnit=blocked?null:decorateHomeUnit(true);
     hud.setDecorateHouse?.(!!buildUnit);
     hud.setSpectrumOnline?.(activeSpectrumConnection(buildUnit));
@@ -9983,6 +10039,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setDialoguePresentation?.(null);
     destroyed = true;
     radioDialog?.close?.();worldRadio.destroy();foley.reset();
+    wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
     stopMogulAudio();
@@ -10253,7 +10310,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Rebuild the player's look in place, keeping position, heading and mode. */
     setAvatar(avatar) {
       if (!avatar || !playerMesh) return false;
-      const spot = { x: player.x, z: player.z, heading: player.heading };
+      const spot = { x: player.x, y: player.y, z: player.z, heading: player.heading };
       releasePlayerMesh();
       spawnPlayer(avatar, spot);
       return true;
