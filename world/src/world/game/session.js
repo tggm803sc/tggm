@@ -1,4 +1,14 @@
 import { controllerPlaytestActions } from './playtest-recorder.js';
+import { CHESTER_PRACTICE_MIXES, readChesterRehearsal } from '../life/chester-rehearsal.js';
+import { ACTION_OPENING_CHOICES, CHESTER_ACTION_POINT, crossedActionOpening, readActionOpening } from '../action-opening.js';
+import { buildChesterActionScene } from './action-opening-scene.js';
+import { createLiveCityDirector, liveCityEventSite } from '../live-city-events.js';
+import { createLiveEventBeacon, createLiveEventOverlay } from './live-city-event-overlay.js';
+import { chesterShopInfo, chesterShopSite, insideChesterShop } from '../life/chester-walk-in-shops.js';
+import { chesterCareerView, createChesterCareerRoutePlayer } from '../chester-career-route.js';
+import { makeChesterRoutePanel, makeChesterRouteVisual } from './chester-career-route-visual.js';
+import { chesterCourthouseCypher, CHESTER_CREW_LINES, chesterCrewHangoutSpec } from '../chester-crew.js';
+import { chesterFuelQuote, nearChesterFuelBay } from '../life/chester-fuel-bay.js';
 import { masteryBrakeForce, masteryPerk, masteryPlan } from '../life/mastery.js';
 import { proceduralStoryBoard } from '../procedural-stories.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
@@ -82,7 +92,7 @@ import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterTo
 const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
 import { createHomeDetailEffects, bathControlAt, CHESTER_BATH_FIXTURES, APARTMENT_BATH_FIXTURES,
   CHESTER_BED_REST, CHESTER_TV_SCREEN, APARTMENT_TV } from './home-detail-effects.js';
-import { canReachFamilyTv, canWatchFamilyTv, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
+import { canReachFamilyTv, canWatchFamilyTv, familySupperStatus, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
 import { nearbyRoadsideFood } from '../life/roadside-food.js';
 import { restaurantMealStatus } from '../life/restaurant-meals.js';
 import { buildCorridor } from './corridor-scene.js';
@@ -546,6 +556,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const rushDrivingCombo = createRushDrivingCombo();
   let lastSpeedTrendAttempt = -Infinity;
   let act2Radio, cypherCrowd;
+  let actionOpeningScene=null, actionOpeningArrival=false, actionOpeningBusy=false;
   const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted || save?.settings?.sound === false });
   // Keep the owner's catalog priority, but claim it synchronously before
   // HTMLMediaElement.play() instead of waiting for the next speaker poll.
@@ -578,7 +589,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot') return null;
     const venue = sceneInfo.venue;
     if ((venue?.id === 'studio-808' && distance(player, venue.activity) <= venue.activity.radius) ||
-        (currentSceneId === 'scene-studio' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius)) {
+        (['scene-studio',CHESTER_ARCH_STUDIO].includes(currentSceneId) && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius)) {
       return 'studio';
     }
     if ((venue?.activity && ['set', 'perform', 'residency'].includes(venue.activity.id) &&
@@ -609,7 +620,83 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let kitchenRun=null,kitchenProps=null,kitchenRoom=null,kitchenSeat=null,kitchenPath=null,kitchenLastProps=null;
   let kitchenPaintedMeal=false,kitchenSettle=null,kitchenTravelSeconds=0;
   const kitchenActive=()=>!!kitchenRun&&kitchenRun.phase!=='done'&&kitchenRun.phase!=='cancelled';
+  // An optional in-world pop-up has its own transient clock. The save writer
+  // is reached only for a physically completed challenge.
+  const liveEventDirector=createLiveCityDirector({
+    onJump:()=>{
+      // One opt-in, low open-air hop for this camera take. The ordinary
+      // capsule solver owns gravity and landing; there is no path or teleport.
+      if(!footState.grounded||mode!=='foot')return false;
+      footState={...footState,grounded:false,vy:3.5};
+      return true;
+    },
+    onSettle:proof=>{
+      const result=callbacks.onLiveCityEvent?.(proof);
+      if(result?.ok&&result.save&&result.save!==save) {
+        save=result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      return result;
+    },
+    onNotice:({text})=>hud.showToast(text,4),
+    onCue:(kind,index)=>{
+      if(audio.muted||save.settings?.sound===false)return;
+      const frequency=kind==='beat'?(index===0?660:550):kind==='finish'?760:kind==='offer'?390:500;
+      audio.blip?.(frequency,.065,'sine',kind==='beat'?.05:.035);
+    },
+  });
+  const liveEventBeacon=createLiveEventBeacon();
+  const liveEventPanel=createLiveEventOverlay(hud.overlayRoot,action=>{
+    if(liveEventDirector.act(action,liveEventContext())) {
+      if(action==='accept')engine.renderer.domElement.focus?.();
+    }
+  });
+  const liveEventScreen=new THREE.Vector3();
+  let liveEventView=null, liveEventPadBack=false;
+  const padBack=()=>Boolean(connectedGamepad()?.buttons?.[PAD.B]?.pressed);
+  const hideLiveEvent=()=>{
+    liveEventView=null;
+    liveEventPadBack=padBack();
+    liveEventPanel.update(null);
+    liveEventBeacon.hide();
+  };
+  // Optional Chester loop; neither GPS arrival nor a Phone tap completes a
+  // stage. Keep the short live challenges separate from committed checkpoints.
+  let chesterRouteCache={}, chesterRouteSceneView=null, chesterRouteLastFoot=null;
+  const chesterRoutePlayer=createChesterCareerRoutePlayer({
+    onCommit:proof=>{
+      const tracked=navTarget?.id?.startsWith('chester-career:')===true;
+      const result=callbacks.onChesterCareerStep?.(proof,{sceneId:currentSceneId,stateParkTrail:sceneInfo?.stateParkTrail});
+      if(result?.ok&&result.save&&result.save!==save) {
+        save=result.save;
+        hud.setSave(save);
+        if(tracked) {
+          navTarget=null;
+          const next=readChesterRoute().current;
+          if(next?.point&&next.id!=='state-park-trail')setChesterRoutePin(next.id,next.point);
+        }
+        syncPhone();drawMap();
+      }
+      return result;
+    },
+    onCue:(kind,index)=>{
+      if(audio.muted||save.settings?.sound===false)return;
+      audio.blip?.(kind==='beat'?(index===0?640:510):kind==='done'?780:440,.065,'sine',.04);
+    },
+    onNotice:line=>hud.showToast(line,4),
+  });
+  const chesterRouteVisual=makeChesterRouteVisual();
+  const chesterRoutePanel=makeChesterRoutePanel(hud.overlayRoot,()=>{
+    if(chesterRoutePlayer.use(chesterRouteContext()))engine.renderer.domElement.focus?.();
+  });
+  function hideChesterRoute({clear=false}={}) {
+    chesterRouteSceneView=null;chesterRouteLastFoot=null;
+    chesterRoutePanel.render(null);chesterRouteVisual.hide();
+    if(clear)chesterRoutePlayer.clear();
+  }
   let pendingFamilyMeal = false;
+  let familySupper = null;
   let pendingRestaurantMeal = null;
   const indoorSeating=createIndoorSeatingController();
   const freePlayerSeat=chair=>!indoorSeating.isReserved(chair.id);
@@ -798,6 +885,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let keyInteractHeld = false;
   let touchInteractLatch = false;
   let padInteractLatch = false;
+  let chesterShopPurchaseOpen = false;
   const vehiclePadExit = createVehiclePadExit();
   let livePad = null;
   let liveController = null;
@@ -805,6 +893,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
+  let chesterRehearsalPanel = null;
   let studioConsoleOpen = false;
   let recordingOpen = false;
   let surrealVideoAbort = null;
@@ -863,6 +952,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // then rolled for the night that had already ended.
   let cityHour = ((Number(save?.world?.hour ?? 23) % 24) + 24) % 24;
   let cityDay = Number(save?.world?.day ?? 1) || 1;
+  let localCityCalls=false;
   let districtCast = null;
 
   /**
@@ -943,6 +1033,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    actionOpeningScene=null;
     releaseChesterRace();
     sceneInfo?.carWash?.releasePaint?.();
     chesterParkRun=null;
@@ -963,6 +1054,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     familyMeal.stop();
+    familySupper=null;
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
     livePickup.cancel();
@@ -1474,15 +1566,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function makeNpc(data) {
     // Keep dialogue identity separate from the visual model source.
-    const character = data.character || characterById(data.id) || characterById(data.castId) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
+    const displayId=data.householdId||data.id;
+    const character = data.character || characterById(displayId) || characterById(data.castId) || CHARACTERS[(displayId?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
     const config = castAvatarConfig(character);
     const formal = config.outfit === 'suit';
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
     const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
-    const visual = sceneInfo?.home?.npcs?.some(actor=>actor.id===data.id)
-      ? createHouseholdVisual(data.id, { fallback, mobile: !!engine.settings.mobile, disposeFallback: figure => engine.disposeScene(figure) }) : null;
+    const visual = sceneInfo?.home?.npcs?.some(actor=>actor.id===displayId)
+      ? createHouseholdVisual(displayId, { fallback, mobile: !!engine.settings.mobile, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
@@ -1624,6 +1717,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
     wardrobePanel?.close?.();
+    chesterRehearsalPanel?.close();
     streetballPanel?.close();
     closeCulture();
     const porchCrossing = freeRoam && mode === 'foot' && (
@@ -2176,7 +2270,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         door.open = next.lift / fullTravel(GARAGE_OVERHEAD);
         return;
       }
-      if (door.auto !== false && door.solidLeaf) {
+      if(door.walkInShop) {
+        const shop=sceneInfo?.chesterShops?.find(site=>site.id===door.walkInShop);
+        // Exit is always allowed; occupancy sweep still stops the leaf closing onto Jordan.
+        const allowed=mode==='foot'&&shop&&(insideChesterShop(shop,player)||
+          (cityHour!=null&&chesterShopInfo(shop,{hour:cityHour,day:cityDay})?.open&&elapsed<(door.walkInUntil??-Infinity)));
+        door.open=advancePassageLeaf({...door,autoRadius:allowed?2.5:-1},player,delta,PLAYER_RADIUS);
+      } else if (door.auto !== false && door.solidLeaf) {
         door.open=advancePassageLeaf(door,mode==='vehicle'?vanState:player,delta,PLAYER_RADIUS);
       } else if (door.auto !== false) {
         const open = Number(door.open) || 0;
@@ -2321,7 +2421,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
     } else if(sceneId===CHESTER_ARCH_RECORDS||sceneId===CHESTER_ARCH_STUDIO){
-      sceneInfo=buildChesterArchitectureInterior(sceneId,engine.settings);
+      sceneInfo=buildChesterArchitectureInterior(sceneId,engine.settings,{tracks:readMusic(save).tracks});
+      syncChesterRehearsalPlaque();
     } else if (sceneId === CHESTER_STATE_PARK_SCENE_ID) {
       sceneInfo=buildChesterStatePark({settings:engine.settings});
       const forest=buildChesterParkForestArchitecture({trail:sceneInfo.trail,keepClear:sceneInfo.colliders,settings:engine.settings});
@@ -2386,8 +2487,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildAirport({ settings: engine.settings });
     }
     dressRoadLinks(sceneId, sceneInfo);
-    const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
-    if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
+    for(const spot of sceneCypherSpots())buildAct2CypherMarker(sceneInfo.root,spot);
     const meetSpot=crewMeetLocation(sceneId,sceneInfo);
     if(meetSpot)sceneInfo.crewMeet=mountCrewMeet(sceneInfo,meetSpot,{mobile:engine.settings.mobile===true||engine.profile==='mobile-low',reduced:reducedMotion,initialHour:cityHour});
     radioSpeakers=mountWorldRadioProps(sceneInfo.root,{sceneId,familyZ:sceneInfo.familyPlotOffsetZ||0,courts:sceneInfo.streetballVenues||[]});
@@ -2629,6 +2729,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    actionOpeningScene=null;
+    hideLiveEvent();
+    liveEventDirector.reset();
+    hideChesterRoute({clear:true});
     releaseChesterRace();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
@@ -4248,6 +4352,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function offerHomeAnchor(near) {
     const studioPrompt = currentSceneId === 'scene-apartments' && near.id === 'studio' ? apartmentStudioPrompt(save) : null;
+    const returningPlate = near.id === 'breakfast' && onChesterLot() &&
+      save.world?.entry?.stage !== 'family-home';
+    if(returningPlate){
+      setPrompt('Press E to sit down for a family meal');
+      if(interactPressed){
+        interactPressed=false;
+        if(!approachFamilyBreakfast('supper'))hud.showToast('Clear a dining chair and its walkway first.',3.5);
+      }
+      return;
+    }
     const wardrobe = near.id === 'dress' &&
       (save.world?.entry?.stage !== 'family-home' || save.world.entry.movingDay?.done?.includes('dress'));
     setPrompt(wardrobe ? 'Press E to open Wardrobe / Outfits' : `Press E to ${studioPrompt || near.prompt.toLowerCase()}`);
@@ -4390,7 +4504,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           seat,serving,drink:true,label:'Eating your home-cooked meal'})){stopKitchenCooking('The meal rig is not ready.');return;}
       }
     }
-    const reached=movement?.arrived===true, eaten=kitchenPaintedMeal&&familyMeal.snapshot()?.cleared===true;
+    const reached=movement?.arrived===true, eaten=kitchenPaintedMeal&&familyMeal.snapshot()?.finished===true;
     kitchenRun=tickKitchenSequence(kitchenRun,dt,{arrived:reached,seated,eaten});
     if(phase!==kitchenRun.phase){
       if(kitchenRun.phase==='fridge-open')foley.interaction('fridge-open',{id:'fridge-open'+currentSceneId});
@@ -4468,6 +4582,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     const pendingBreakfast = breakfastReach && movingDayBreakfastPending() && !movingDayFamilyPending();
+    const supperReach = breakfastReach && !furnitureApproach && familySupperStatus(save,{day:cityDay}).ok;
     if(canOfferKitchenCooking(familyInterior)){
       const gate=chesterCookStatus(save,{day:cityDay});
       setPrompt(gate.ok?'Press E to cook a meal':gate.reason);
@@ -4496,7 +4611,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const seat = !currentMissionId && footState.grounded
       ? sleep||availableFurnitureSeat(bed ? [...seats, bed] : seats, player, colliders)
       : null;
-    if (pendingBreakfast && /^home-dining-/.test(seat?.id ?? '')) {
+    if ((pendingBreakfast || supperReach) && isChesterDiningChair(seat)) {
       const breakfast = sceneInfo.homeAnchors.find(anchor => anchor.id === 'breakfast');
       if (breakfast) {
         offerHomeAnchor(breakfast);
@@ -4590,7 +4705,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     for (const anchor of openingAnchors) {
       if (anchor.id === 'drive' && !vanMesh) continue;
       if (anchor.id === 'family' && breakfastReach && !movingDayFamilyPending()) continue;
-      if (anchor.id === 'breakfast' && (!breakfastReach || movingDayFamilyPending())) continue;
+      if (anchor.id === 'breakfast' && (!breakfastReach || movingDayFamilyPending() ||
+          (save.world?.entry?.stage!=='family-home' && !supperReach))) continue;
       const gap = anchor.id === 'breakfast' ? 0 : Math.hypot(player.x - anchor.x, player.z - anchor.z);
       if (anchor.id === 'first-night-close' &&
           (gap > anchor.radius || currentMissionId || Math.abs(player.y || 0) >= 0.55 || firstNightClosureStatus(save) !== 'ready')) continue;
@@ -4664,6 +4780,57 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     offerHomeAnchor(near);
+  }
+
+  let chesterFuelPromptOpen=false;
+
+  function chesterFuelContext(){
+    const bay=sceneInfo?.chesterFuelBay, config=currentVehicleConfig();
+    const unsafe=!!bay && trafficObstacleBoxes().some(row=>row.maxX>bay.minX&&row.minX<bay.maxX&&row.maxZ>bay.minZ&&row.minZ<bay.maxZ);
+    return {bay,sceneId:currentSceneId,vehicleId:activeVehicleType,hour:cityHour,unsafe,
+      x:vanState.x,z:vanState.z,heading:vanState.heading,speed:vanState.speed,
+      halfWidth:config?.collision?.halfWidth??config?.collision?.radius,halfLength:config?.collision?.halfLength,
+      onDriverSeat:mode==='vehicle'&&playerSeatId==='driver'&&!seatEntry&&!seatExit,
+      freeRoam:!currentMissionId&&!pendingWorldMission&&!awaitingStarterGarageDeparture(save)&&
+        !readRide(save).active&&!save?.world?.sideHustles?.active&&darkDaysDrive?.status!=='running'};
+  }
+
+  function chesterOutdoorFuelObjectives(){
+    const bay=sceneInfo?.chesterFuelBay;
+    if(!bay||mode!=='vehicle'||!nearChesterFuelBay(vanState,bay)||currentMissionId)return false;
+    const context=chesterFuelContext(),quote=chesterFuelQuote(save,context);
+    if(!context.freeRoam||!context.onDriverSeat)return false;
+    setPrompt(quote.ok?'E / ACT · Outdoor fuel · $'+quote.cost:quote.reason+
+      (Math.abs(vanState.speed)<.4?' · E to get out':''));
+    if(!interactPressed)return true;
+    if(!quote.ok)return false;
+    interactPressed=false;
+    if(chesterFuelPromptOpen)return true;
+    chesterFuelPromptOpen=true;
+    const boundScene=sceneInfo;
+    void (async()=>{
+      try{
+        const choice=await hud.choose({speaker:'Main Street Garage · Outdoor Fuel',
+          line:'Fill the '+quote.name+' for $'+quote.cost+' in game cash?',
+          detail:'Keep the car stopped and aligned. Cancel does not charge.',
+          checkout:{cash:save.profile.cash},
+          options:[{id:'cancel',label:'Cancel',kind:'cancel'},{id:'pay',label:'Fill tank · $'+quote.cost,kind:'buy'}]});
+        if(choice!=='pay'||destroyed||sceneInfo!==boundScene)return;
+        const updated=callbacks.onChesterFuel?.(quote);
+        if(updated?.ok){
+          save=updated.save;
+          hud.setSave(save);
+          syncPhone();
+        }
+        hud.showToast(updated?.line||updated?.reason||'Fuel could not be saved. You were not charged.',3.8);
+      }catch{
+        if(!destroyed)hud.showToast('Fuel checkout closed.',3);
+      }finally{
+        chesterFuelPromptOpen=false;
+        interactPressed=false;
+      }
+    })();
+    return true;
   }
 
   /**
@@ -4860,6 +5027,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       vehicle: { ...familyHomeToStreet(driveway), id: activeVehicleType }, seatId: null,
     }) : null;
     callbacks.onHomeAction?.(position ? 'porch-departure' : 'leave', { save, sceneId: currentSceneId, position });
+    if (!position && currentSceneId==='scene-family-home') activateActionOpening();
     if (position && awaitingStarterGarageDeparture(save)) return { left: false };
     loadScene(exit?.to || 'scene-neighborhood', null, {
       freeRoam: true,
@@ -5709,7 +5877,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       crewHangout:crewHangoutView(save,!currentMissionId&&!readRide(save).active,cityDay),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
-      cityCalls: proceduralStoryBoard(save,{day:cityDay}),
+      cityCalls: {...proceduralStoryBoard(save,freeCityCallContext()),offerLocalScope:!!sceneInfo?.connectedChester},
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -5723,6 +5891,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       darkDays:darkDaysBoard(save),
+      chesterCareerRoute:readChesterRoute(),
       nextAlbums:nextAlbumsBoard(save),
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
@@ -5863,6 +6032,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       vehicleName: currentVehicleConfig().shortName || 'Your vehicle',
       roadLinks: currentMissionId ? [] : roadLinksFor(currentSceneId).map(roadLinkPoint),
       driving: mode === 'vehicle' });
+    if(!currentMissionId&&!pendingWorldMission){
+      for(const spot of sceneCypherSpots())result.points.push({...spot,id:'cypher:'+(spot.markerId||spot.id),kind:'location'});
+      const meetup=readCrewHangout(save);
+      const patio=chesterCrewHangoutSpec(meetup?.kind)&&sceneInfo?.chesterSocial?.hangoutSite?.(meetup.kind);
+      if(patio)result.points.push({id:'crew:'+meetup.kind,label:patio.label,kind:'location',
+        x:patio.seat.approachX,z:patio.seat.approachZ,radius:2});
+    }
     if(!currentMissionId && !pendingWorldMission) result.points.push(...sideHustleMarkers(save,currentSceneId)
       .map(point=>({...point,id:'side-hustle:'+point.id,detail:'Stop in the marked bay and interact from the driver seat.'})));
     const sites=valetSitesForScene(currentSceneId,sceneInfo).filter(site=>!garageSiteAccess(save,site.id));
@@ -6517,7 +6693,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       spot,availableRep:save?.profile?.reputation,rating:career.rating,serialFloor:career.lastSerial,profileId:save?.profile?.id,
       onFrame:view=>cypherCrowd?.react(view),
       onFinish:battle=>{
-        const result=callbacks.onCypherDuelFinish?.(battle,{...freeCityCallContext(),site:spot.id});
+        const result=callbacks.onCypherDuelFinish?.(battle,{...freeCityCallContext(),site:spot.markerId||spot.id});
         if(result?.ok){save=result.save;hud.setSave(save);}
         return result;
       },
@@ -6565,7 +6741,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         catalogPlayer,
         catalogTracks: catalogTracksFor(app === 'stream' ? 'stream' : 'station'),
         onSave: state => writeCulture('act2Radio', state),
-        onDuel: app==='cypher'&&spot?()=>enterPlazaDuel(spot):null,
+        introCurb: spot?.curbOpening===true,
+        onDuel: app==='cypher'&&spot&&!spot.curbOpening?()=>enterPlazaDuel(spot):null,
         onClose: () => { act2Radio = null; clearCultureInput(); },
       });
       return true;
@@ -6744,6 +6921,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(!hold || currentMissionId) return false;
     if(hold.kind==='diner' && currentSceneId==='scene-venue-meridian-diner') {
       hud.togglePhone(false);hud.showToast('Find your guest by the table.',3);return true;
+    }
+    if(chesterCrewHangoutSpec(hold.kind)){
+      if(!sceneInfo?.connectedChester)return navigateTo('journey:chester');
+      return navigateTo('crew:'+hold.kind);
     }
     if(hold.kind==='pickup') {
       if(currentSceneId!=='scene-district')return navigateTo('journey:meridian');
@@ -6945,7 +7126,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function freeCityCallContext(){
-    return {day:cityDay,hour:cityHour,free:!currentMissionId&&!pendingWorldMission&&!awaitingStarterGarageDeparture(save)};
+    return {day:cityDay,hour:cityHour,scope:localCityCalls&&sceneInfo?.connectedChester?'chester':'all',free:!currentMissionId&&!pendingWorldMission&&!awaitingStarterGarageDeparture(save)};
   }
 
   function routeCityCall(id){
@@ -6981,8 +7162,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return at(NORTHSIDE_LABEL.point);
     }
     if(job.family==='cypher'){
-      const spot=ACT2_CYPHER_SPOTS.find(row=>row.id===job.site);
-      if(currentSceneId!==spot?.sceneId)return region(job.site==='chester'?'chester':'meridian');
+      const spot=sceneCypherSpots().find(row=>(row.markerId||row.id)===job.site);
+      if(!spot)return region(job.site==='chester'||job.site==='chester-courthouse'?'chester':'meridian');
       return at(spot);
     }
     if(job.family==='court'){
@@ -7008,6 +7189,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if(action==='routeChesterCareer')return pinChesterCareerRoute();
     if(action==='lifetimeAspiration'){
       const result=callbacks.onLifetimeAspiration?.(payload.id);
       if(!result?.ok){hud.showToast('Could not save the aspiration. Try again.',3);return false;}
@@ -7017,6 +7199,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     }
     if(action==='cityCall'){
+      if(payload.kind==='scope'){
+        if(!sceneInfo?.connectedChester||!['all','chester'].includes(payload.scope))
+          return {ok:false,reason:'Browse Chester calls while in the Chester area.'};
+        localCityCalls=payload.scope==='chester';
+        syncPhone();
+        return {ok:true};
+      }
       if(payload.kind==='route')return routeCityCall(payload.id);
       const result=callbacks.onCityCall?.(payload.kind,payload,freeCityCallContext());
       if(result?.ok){
@@ -7975,24 +8164,38 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  function approachFamilyBreakfast() {
-    if (!footState.grounded || furnitureSeat || furnitureApproach || !onChesterLot()) return;
+  function approachFamilyBreakfast(kind='breakfast') {
+    if (!footState.grounded || furnitureSeat || furnitureApproach || !onChesterLot()) return false;
+    if(kind==='supper'&&!familySupperStatus(save,{day:cityDay}).ok)return false;
     const dining = sceneInfo.furnitureSeats.filter(seat=>isChesterDiningChair(seat)&&freePlayerSeat(seat));
     const colliders = solidColliders();
     const immediate = availableFurnitureSeat(dining,player,colliders);
     if(immediate&&startFurnitureSeat(immediate)) {
-      pendingFamilyMeal=true;
-      return;
+      pendingFamilyMeal=kind==='breakfast';
+      if(kind==='supper')familySupper={scene:sceneInfo,seat:immediate.id,day:cityDay,stage:'sitting'};
+      return true;
     }
     const seat=nearestFurnitureApproach(dining,player,colliders,{radius:1.55});
-    // Use the regular foot solver and seat reservation instead of moving the
-    // capsule through furniture. No animation is promised if all chairs are
-    // occupied/blocked; the ordinary story action still remains playable.
-    if(seat)furnitureApproach={scene:sceneInfo,seat,remaining:2.8,meal:true};
+    // The same walking and collision solver arbitrates the selected chair.
+    if(!seat)return false;
+    furnitureApproach={scene:sceneInfo,seat,remaining:2.8,meal:kind,day:cityDay};
+    return true;
+  }
+
+  function finishSeatedFamilySupper(method) {
+    const supper=familySupper;
+    familySupper=null; // failed storage can be retried as a fresh seated meal
+    if(!supper||supper.scene!==sceneInfo||supper.day!==cityDay||
+        furnitureSeat?.phase!=='seated'||furnitureSeat.seat.id!==supper.seat)return;
+    const result=callbacks.onFinishFamilySupper?.({day:cityDay,completed:true,seated:true,method});
+    if(result?.ok&&result.save)save=result.save;
+    hud.showToast(result?.ok?(result.homecoming?'Homecoming supper · good to be home.':'Family meal finished.')
+      :result?.reason||'The family meal was not saved.',3.8);
   }
 
   function clearFurnitureSeat() {
     familyMeal.stop();
+    familySupper=null;
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
     if (!furnitureSeat) return;
@@ -8021,6 +8224,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Read reach from Jordan's seated body, not the standing capsule.
     // Objective completion is independent of the once-per-day meal reward.
     const seat = furnitureSeat.seat;
+    const plan=readCrewHangout(save);
+    const local=chesterCrewHangoutSpec(plan?.kind);
+    if(local&&seat.id===local.seatId){
+      const gap=crewGuest&&crewGuest.localArrived ? distance(seat,crewGuest.mesh.position):Infinity;
+      if(plan.stage==='met'&&!currentMissionId&&gap<=3.6)
+        return {kind:'crew-chester',id:plan.id,label:'Catch up with '+crewGuest.data.name,gap};
+      return null;
+    }
     const spot=sceneInfo?.diningSpot;
     if(spot?.seat.id===seat.id){
       const plan=readCrewHangout(save);
@@ -8034,6 +8245,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         canReachFamilyBreakfast(seat.x, familyLocalZ(seat.z))) {
       return {kind:'eat', label:'Eat something'};
     }
+    if (onChesterLot() && !familySupper && isChesterDiningChair(seat) &&
+        familySupperStatus(save,{day:cityDay}).ok)
+      return {kind:'family-supper',label:'Eat the family meal'};
     // Only a real owned chair/table pair with an existing consumable makes
     // an affordance. Never route Apartment 2B through Chester's free meal.
     if(!seatedChoices.done.has('apartment-meal')&&decorateHomeUnit(true)==='2b'){
@@ -8056,7 +8270,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         authored:shift?sceneInfo.seatedFixtures.map(row=>({...row,z:row.z-shift})):sceneInfo?.seatedFixtures,
         people:npcs.map(npc=>({id:npc.data.id,name:npc.data.name,visible:npc.mesh.visible,
           x:npc.mesh.position.x,z:npc.mesh.position.z-shift})),
-        permissions:{familyMeal:home&&!movingDayFamilyPending()&&readFamilyVisits(save).mealDay!==cityDay,
+        permissions:{familyMeal:home&&save.world?.entry?.stage==='family-home'&&!movingDayFamilyPending()&&readFamilyVisits(save).mealDay!==cityDay,
           notebook:save.world?.entry?.chapterOneKit===true,drink:true,gear:true,
           talk:home||apartment},
       });
@@ -8074,6 +8288,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function performSeatedAction(choice){
+    if(choice.kind==='crew-chester'){
+      applyCrewAction('chesterDone',{id:choice.id},{gap:choice.gap,onFoot:mode==='foot',
+        diningSeat:furnitureSeat?.phase==='seated',seatId:furnitureSeat?.seat.id});
+      return;
+    }
+    if(choice.kind==='family-supper'){
+      familySupper={scene:sceneInfo,seat:furnitureSeat.seat.id,day:cityDay,stage:'sitting'};
+      return;
+    }
     if(choice.kind==='crew-diner'){
       const guest=crewGuest?.data;
       if(applyCrewAction('dinerDone',{id:choice.id},{gap:choice.gap,diningSeat:true})&&guest&&guest.id!=='dante-story')
@@ -8115,8 +8338,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function applyHomeBodyCare(kind,place){
-    const result=callbacks.onHomeBodyCare?.({kind,place,day:cityDay,completed:true});
-    if(result?.ok&&result.save){save=result.save;if(result.message)hud.showToast(result.message,3);}
+    const result=callbacks.onHomeBodyCare?.({kind,place,day:cityDay,hour:cityHour,completed:true});
+    if(!result?.ok||!result.save){
+      if(result?.reason)hud.showToast(result.reason,3);
+      return;
+    }
+    save=result.save;
+    const nap=result.napClock;
+    if(kind==='sleep'&&place==='chester-family-home'&&nap?.day===cityDay&&nap.hour>cityHour&&nap.hour<24){
+      cityHour=nap.hour;
+      lightingAccumulator=0;
+      engine.applyHour?.(cityHour);
+      syncStreetLife();
+      syncChartCover();
+      refreshWeather({announce:true});
+    }
+    if(result.message)hud.showToast(result.message,3);
   }
 
   function updateFurnitureSeat(delta, input, mealDelta=delta) {
@@ -8124,7 +8361,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
     const moving=Math.hypot(input.x,input.y)>.20;
     familyMeal.restorePose();
-    if(moving){familyMeal.stop();pendingFamilyMeal=false;pendingRestaurantMeal=null;}
+    if(moving){familyMeal.stop();familySupper=null;pendingFamilyMeal=false;pendingRestaurantMeal=null;}
     if(furnitureSeat.phase!=='standing-up'&&(moving||interactPressed&&!familyMeal.active)){
       const choice=interactPressed&&!moving?nextSeatedAction():null;
       if(choice)performSeatedAction(choice);
@@ -8153,6 +8390,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(pendingFamilyMeal&&next.phase==='seated'){
       pendingFamilyMeal=false;
       familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo?.root,seat:next.seat,reduced:reduceItemMotion()});
+    }
+    if(familySupper?.stage==='sitting'&&next.phase==='seated'){
+      const allowed=familySupper.scene===sceneInfo&&familySupper.seat===next.seat.id&&familySupper.day===cityDay;
+      if(!allowed)familySupper=null;
+      else if(reduceItemMotion())finishSeatedFamilySupper('reduced-motion');
+      else if(familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo?.root,seat:next.seat,
+        drink:true,label:'Eating at the family table'}))familySupper.stage='eating';
+      else {familySupper=null;hud.showToast('The meal could not start. Try the chair again.',3.1);}
     }
     if (next.seat.kind === 'sleep' && sleepingRig?.mesh === playerMesh) {
       homeDetails.fitDuvet(sceneInfo?.root,next.seat.id,next.amount,{standing:next.phase==='standing-up',reduced:reduceItemMotion()});
@@ -8201,6 +8446,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
     }
     familyMeal.update(mealDelta,playerMesh,reduceItemMotion());
+    if(familySupper?.stage==='eating'&&!familyMeal.active){
+      if(familyMeal.snapshot()?.finished)finishSeatedFamilySupper('table');
+      else familySupper=null;
+    }
     player.speed = 0;
     return true;
   }
@@ -8270,7 +8519,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(gap<=.13){
         furnitureApproach=null;
         const checked=freePlayerSeat(seat)&&availableFurnitureSeat([seat],player,solidColliders());
-        if(checked&&startFurnitureSeat(checked)){pendingFamilyMeal=travel.meal===true;pendingRestaurantMeal=travel.restaurantOrder??null;return;}
+        if(checked&&startFurnitureSeat(checked)){
+          pendingFamilyMeal=travel.meal==='breakfast';
+          if(travel.meal==='supper')familySupper={scene:sceneInfo,seat:checked.id,day:travel.day,stage:'sitting'};
+          pendingRestaurantMeal=travel.restaurantOrder??null;
+          return;
+        }
       }else if(travel.remaining<=0)furnitureApproach=null;
       else{
         // Drive the same capsule/surfaces/collision solver as keyboard input.
@@ -8352,12 +8606,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footLastTick = tick;
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
-    if(onChesterLot()&&familyLocalZ(gaitStart.z)<7.2&&familyLocalZ(player.z)>=7.2&&Math.abs(player.x)<.85){
+    if(onChesterLot() && crossedActionOpening({x:gaitStart.x,z:familyLocalZ(gaitStart.z)},{x:player.x,z:familyLocalZ(player.z)})){
       if(save.world?.entry?.stage==='family-home'&&!awaitingStarterGarageDeparture(save)) {
         callbacks.onHomeAction?.('leave',{save,sceneId:'scene-family-home'});
       }
       const position=worldPosition();
       if(position)callbacks.onHomeAction?.('porch-walk-checkpoint',{save,sceneId:'scene-family-home',position});
+      if (!currentMissionId) activateActionOpening(position);
     }
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
@@ -9680,7 +9935,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ------------------------------------------------------------- triggers ---
 
   function nearestNpc(radius = 3.2) {
-    return npcs.find((npc) => distance(player, npc.mesh.position) <= radius) || null;
+    return npcs.find((npc) => npc.mesh!==crewGuest?.hiddenOriginal&&distance(player, npc.mesh.position) <= radius) || null;
   }
 
   function onCitizenGreeting(greeting) {
@@ -10209,6 +10464,183 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function updateActionOpening(kind,payload={}) {
+    const result=callbacks.onActionOpening?.(kind,payload);
+    if(result?.ok) { save=result.save; hud.setSave(save); }
+    return result;
+  }
+
+  function activateActionOpening(position) {
+    if (readActionOpening(save)?.state!=='armed' || currentMissionId || mode!=='foot') return;
+    const result=updateActionOpening('porch-exit',{position});
+    if(result?.ok) actionOpeningArrival=true;
+  }
+
+  function actionOpeningObjective(delta) {
+    const scene=sceneInfo;
+    const offsetZ=scene?.familyPlotOffsetZ??0;
+    const point={ ...CHESTER_ACTION_POINT,z:CHESTER_ACTION_POINT.z+offsetZ };
+    const show=onChesterLot() && readActionOpening(save)?.state==='pending' &&
+      !currentMissionId && distance(player,point)<34;
+    if(actionOpeningScene && (actionOpeningScene.parent!==scene.root || !show)) {
+      actionOpeningScene.visual.group.removeFromParent();
+      engine.disposeScene(actionOpeningScene.visual.group);
+      actionOpeningScene=null;
+    }
+    if(!show) return false;
+    if(!actionOpeningScene){
+      const arrival=actionOpeningArrival;
+      actionOpeningScene={parent:scene.root,visual:buildChesterActionScene(scene.root,{
+        offsetZ,arriving:arrival,reduced:reduceItemMotion(),
+      }),announced:!arrival};
+      actionOpeningArrival=false;
+    }
+    const event=actionOpeningScene;
+    event.visual.update(delta);
+    if(event.visual.ready()&&!event.announced){
+      event.announced=true;
+      audio.blip?.(112,.21,'triangle',.045);
+      hud.showSubtitle('Static Order runner','Mic, court, or course? Pick one.',3.5);
+    }
+    if(!event.visual.ready()||mode!=='foot'||distance(player,point)>point.radius||
+        furnitureSeat||seatEntry||seatExit||hud.phoneOpen||hud.dialogueOpen||hud.paused||cultureOpen()||
+        cinematicPlayer?.active||furnitureBuild||streetballPanel||studioConsoleOpen||sequencerOpen) return false;
+    setPrompt('A / ACT / E · Static Order curb challenge');
+    if(!interactPressed||actionOpeningBusy)return true;
+    interactPressed=false;
+    clearCultureInput();
+    actionOpeningBusy=true;
+    const boundScene=scene.root;
+    void hud.choose({
+      speaker:'Static Order runner',
+      line:'You outside now. Mic, court, or course?',
+      detail:'Optional. No wager in this conversation, and you can keep packing.',
+      options:[...ACTION_OPENING_CHOICES.map(choice=>({id:choice.id,label:choice.label,detail:choice.line})),
+        {id:'later',label:'Not now · keep Moving Day going'}],
+    }).then(choice=>{
+      if(destroyed||sceneInfo?.root!==boundScene||!ACTION_OPENING_CHOICES.some(row=>row.id===choice))return;
+      const result=updateActionOpening('choose',{choice});
+      if(!result?.ok){ hud.showToast(result?.reason||'Your choice wasn’t saved. The invitation is still here.',4); return; }
+      if(choice==='cypher'){
+        showCulture('cypher',{...point,id:'chester',sceneId:currentSceneId,curbOpening:true});
+      }else if(choice==='pickup'){
+        const court=sceneInfo.streetballVenues?.find(row=>row.id==='chester-court');
+        if(court){
+          navTarget={...court,label:'Chester Park Pickup · optional 1v1'};
+          drawMap();
+          syncPhone();
+        }
+        hud.showToast('Chester Park Pickup · walk to the marked court. Stakes are optional game credits.',6);
+      }else{
+        hud.togglePhone(true,'garage');
+        callbacks.onPhone?.('exit78Trial');
+      }
+    }).finally(()=>{ actionOpeningBusy=false; });
+    return true;
+  }
+
+  function nearbyChesterShopDoor(){
+    if(mode!=='foot'||!onChesterLot()||currentMissionId||hud.phoneOpen||
+        hud.paused||hud.dialogueOpen||furnitureSeat||cinematicPlayer?.active||cultureOpen())return null;
+    return sceneInfo.chesterShops?.find(site=>distance(player,site.door)<=site.door.radius)??null;
+  }
+
+  function chesterShopCheckout(site,stillAtCounter){
+    const info=chesterShopInfo(site,{hour:cityHour,day:cityDay});
+    if(!info?.open){setPrompt('Service closed · '+site.title+' · '+info?.hours);return true;}
+    setPrompt('Press E / A · '+site.action+' · $'+info.cost+' game cash');
+    if(interactPressed&&!chesterShopPurchaseOpen){
+      interactPressed=false;clearCultureInput();chesterShopPurchaseOpen=true;
+      void hud.choose({speaker:site.title,line:info.detail,
+        detail:'Use $'+info.cost+' game cash for this '+info.minutes+' minute activity?',
+        options:[{id:'order',label:'Confirm · $'+info.cost},{id:'cancel',label:'Cancel · pay nothing'}],
+      }).then(answer=>{
+        if(answer!=='order'||destroyed||!stillAtCounter())return;
+        const result=callbacks.onChesterShopOrder?.(site.activity,{day:cityDay,hour:cityHour});
+        if(result?.ok){save=result.save;hud.setSave(save);syncPhone();}
+        if(result?.line||result?.reason)hud.showToast(result.line||result.reason,4);
+      }).finally(()=>{chesterShopPurchaseOpen=false;});
+    }
+    return true;
+  }
+
+  function syncChesterRehearsalPlaque(){
+    const plaque=sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned');
+    if(plaque)plaque.visible=readChesterRehearsal(save).first!=null;
+  }
+
+  function openChesterRehearsal(site,point){
+    if(sequencerOpen||chesterRehearsalPanel||!callbacks.onChesterRehearsal)return;
+    const atScene=sceneInfo;
+    const activeRun=run;
+    const activeScene=currentSceneId;
+    const practice=readChesterRehearsal(save);
+    sequencerOpen=true;
+    chesterRehearsalPanel=mountSequencer({
+      root:hud.overlayRoot||container,audio,initial:practice.last,venue:'SECOND SPIN RECORDS · CHESTER, SC',
+      heading:'Second Spin Practice Desk',defaultTitle:'Second Spin — Practice',
+      saveLabel:'Keep practice take',practice:{mixes:CHESTER_PRACTICE_MIXES},
+      onSave:payload=>{
+        if(destroyed||atScene!==sceneInfo||!stillLive(activeRun,activeScene)||mode!=='foot'||currentSceneId!==CHESTER_ARCH_RECORDS||
+            distance(player,point)>point.radius||!chesterShopInfo(site,{hour:cityHour,day:cityDay})?.open)
+          return {ok:false,reason:'Return to Second Spin’s practice desk during shop hours.'};
+        const result=callbacks.onChesterRehearsal(payload);
+        if(result?.ok){
+          save=result.save;
+          hud.setSave(save);syncPhone();syncChesterRehearsalPlaque();
+          if(result.line)hud.showToast(result.line,4);
+        }
+        return result;
+      },
+      onClose:()=>{
+        chesterRehearsalPanel=null;sequencerOpen=false;
+        engine.renderer.domElement.focus?.();
+      },
+    });
+
+  }
+
+  function chesterWalkInShopObjective(){
+    if(mode!=='foot'||!onChesterLot()||currentMissionId||hud.phoneOpen||hud.dialogueOpen||
+        hud.paused||cultureOpen()||furnitureSeat||furnitureBuild||streetballPanel||studioConsoleOpen||
+        cinematicPlayer?.active)return false;
+    const scene=sceneInfo;
+    const inside=scene.chesterShops?.find(site=>insideChesterShop(site,player)&&distance(player,site.service)<=site.service.radius);
+    if(inside)return chesterShopCheckout(inside,()=>scene===sceneInfo&&insideChesterShop(inside,player)&&
+      distance(player,inside.service)<=inside.service.radius);
+    const site=nearbyChesterShopDoor();
+    if(!site)return false;
+    const door=interiorDoors.find(row=>row.id===site.doorId);
+    if(!door)return false;
+    const info=chesterShopInfo(site,{hour:cityHour,day:cityDay});
+    const leaving=insideChesterShop(site,player);
+    if(!leaving&&!info?.open){
+      setPrompt('Closed · '+site.title+' · '+info?.hours);
+      return true;
+    }
+    if(!leaving&&(door.open<.78||elapsed>=(door.walkInUntil??-Infinity))) {
+      setPrompt('Press E / X · Open '+site.title+' door');
+    }else {
+      setPrompt('Walk through · '+(leaving?'Exit '+site.title:'Enter '+site.title));
+    }
+    if(interactPressed){interactPressed=false;door.walkInUntil=elapsed+5;}
+    return true;
+  }
+
+  function sceneCypherSpots(){
+    const base=ACT2_CYPHER_SPOTS.filter(spot=>spot.sceneId===currentSceneId);
+    const flash=chesterCourthouseCypher(currentSceneId,sceneInfo);
+    return flash?[...base,flash]:base;
+  }
+
+  function nearbyChesterFlashCypher(){
+    if(mode!=='foot'||!footState.grounded||currentMissionId||pendingWorldMission||furnitureSeat||
+       hud.paused||hud.phoneOpen||hud.dialogueOpen||cinematicPlayer?.active||furnitureBuild||
+       studioConsoleOpen||sequencerOpen||streetballPanel||awaitingStarterGarageDeparture(save)||cultureOpen())return null;
+    const spot=chesterCourthouseCypher(currentSceneId,sceneInfo);
+    return spot&&distance(player,spot)<=spot.radius?spot:null;
+  }
+
   function chesterStreetOffset() { return sceneInfo?.street?.root?.position.z || 0; }
 
   function releaseChesterRace() {
@@ -10319,16 +10751,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function cultureObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel || cultureOpen()) return false;
-    const spot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === currentSceneId && distance(player, spot) <= spot.radius);
+    const spot = sceneCypherSpots().find(spot=>distance(player,spot)<=spot.radius);
     if (!spot) return false;
-    setPrompt(`Press E · ${spot.label}`);
-    if (interactPressed) showCulture('cypher', spot);
+    if(spot.flash&&!nearbyChesterFlashCypher())return false;
+    setPrompt(spot.flash ? `X / ACT / E · ${spot.label}` : `Press E · ${spot.label}`);
+    if(interactPressed){
+      if(spot.flash){interactPressed=false;clearCultureInput();enterPlazaDuel(spot);}
+      else showCulture('cypher',spot);
+    }
     return true;
+  }
+
+  function openChesterAnnexBeatPads() {
+    if(sequencerOpen||currentSceneId!==CHESTER_ARCH_STUDIO)return;
+    sequencerOpen=true;
+    const activeScene=sceneInfo;
+    mountSequencer({
+      root:hud.overlayRoot||container,audio,
+      venue:'STUDIO 808 CHESTER ANNEX · PRACTICE ONLY',heading:'Annex Beat Pads',
+      defaultTitle:'Chester — Practice',reviewLabel:'Audition the beat',saveLabel:'Finish practice',
+      onSave(){if(sceneInfo===activeScene)hud.showToast('Practice complete. No release or career charge.',3);},
+      onClose(){sequencerOpen=false;engine.renderer.domElement.focus?.();},
+    });
   }
 
   function chesterArchitectureObjectives(){
     if(currentMissionId||mode!=='foot'||hud.dialogueOpen||hud.phoneOpen||cultureOpen()||cinematicPlayer?.active||
-       furnitureSeat||studioConsoleOpen||recordingOpen)return false;
+       furnitureSeat||studioConsoleOpen||recordingOpen||sequencerOpen)return false;
     const interior=sceneInfo?.chesterArchitectureInterior;
     if(interior){
       if(distance(player,interior.door)<=interior.door.radius){
@@ -10340,6 +10789,31 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if(!checkpoint||!restoreWorldPosition(checkpoint)?.ok)enterScene('scene-neighborhood');
           audio.door();
         }
+        return true;
+      }
+      if(interior.id==='records'&&interior.practice&&distance(player,interior.practice)<=interior.practice.radius) {
+        const shop=chesterShopSite('second-spin');
+        const info=chesterShopInfo(shop,{hour:cityHour,day:cityDay});
+        if(!info?.open){setPrompt('Service closed · Second Spin Practice Desk · '+(info?.hours||'shop hours'));return true;}
+        setPrompt('Press E / X / A · Second Spin Practice Desk'+(readChesterRehearsal(save).first?' · First Local Practice':''));
+        if(interactPressed&&callbacks.onChesterRehearsal){
+          interactPressed=false;clearCultureInput();openChesterRehearsal(shop,interior.practice);
+        }
+        return true;
+      }
+      if(interior.id==='records'&&interior.service&&distance(player,interior.service)<=interior.service.radius){
+        const scene=sceneInfo;
+        return chesterShopCheckout({...chesterShopSite('second-spin'),action:'Check out a record at the counter'},
+          ()=>scene===sceneInfo&&distance(player,interior.service)<=interior.service.radius);
+      }
+      if (interior.id==='studio' && interior.booth && distance(player,interior.booth)<=interior.booth.radius) {
+        setPrompt('Press E · Open the vocal booth recorder');
+        if(interactPressed){interactPressed=false;void openStudioConsole();}
+        return true;
+      }
+      if (interior.id==='studio' && interior.beats && distance(player,interior.beats)<=interior.beats.radius) {
+        setPrompt('Press E · Play the Chester Annex beat pads');
+        if(interactPressed){interactPressed=false;openChesterAnnexBeatPads();}
         return true;
       }
       if(distance(player,interior.activity)<=interior.activity.radius){
@@ -10486,6 +10960,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function clearCrewGuest() {
     if(crewGuest){
       if(liveDialogue?.npc===crewGuest)endLiveDialogue();
+      if(crewGuest.hiddenOriginal)crewGuest.hiddenOriginal.visible=crewGuest.originalVisible;
       const index=npcs.indexOf(crewGuest);
       if(index>=0)npcs.splice(index,1);
       disposeNpc(crewGuest);
@@ -10499,6 +10974,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function crewGuestLocation(plan) {
+    if(chesterCrewHangoutSpec(plan.kind)&&sceneInfo?.connectedChester)return sceneInfo.chesterSocial?.hangoutSite?.(plan.kind)?.guestStart||null;
     if(plan.kind==='diner'&&currentSceneId==='scene-venue-meridian-diner')return crewDinerPoint();
     if(plan.kind==='pickup'&&currentSceneId==='scene-district'&&!streetballPanel){
       const court=sceneInfo?.streetballVenues?.find(x=>x.id==='west-end-court');
@@ -10513,16 +10989,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function syncCrewGuest(delta) {
     const plan=readCrewHangout(save);
+    const local=chesterCrewHangoutSpec(plan?.kind);
     const place=plan&&!currentMissionId&&!readRide(save).active?crewGuestLocation(plan):null;
     const inside=plan?.kind==='studio'&&plan.stage==='riding'&&currentSceneId==='scene-district'&&
       !currentMissionId&&!readRide(save).active&&vanMesh&&activeVehicleType===plan.vehicleId;
     const seat=inside?seatFor(plan.seatId):null;
-    const key=(place||seat)?currentSceneId+'/'+plan.id+'/'+plan.stage:null;
+    const key=(place||seat)?currentSceneId+'/'+plan.id+'/'+(local?plan.kind:plan.stage):null;
     if(key!==crewGuestKey){
       clearCrewGuest();
       if(!key)return;
       const contact=CREW_HANGOUT_CONTACTS[plan.contactId];
-      const data={id:plan.contactId,castId:contact.castId,character:contact.character,name:contact.name,position:place||player,barks:[]};
+      const original=local?npcs.find(npc=>npc.data.id===plan.contactId)?.mesh:null;
+      const data={id:original?'chester-crew:'+plan.contactId:plan.contactId,householdId:original?plan.contactId:null,castId:contact.castId||plan.contactId,character:contact.character,
+        name:contact.name,position:place||player,barks:[]};
       if(plan.contactId==='dante-story'){
         // The Story Bible supplies a name, but not a final visual model or voice.
         // A temporary meetup marker avoids repurposing the unrelated racer rig.
@@ -10533,6 +11012,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         mesh.add(dot);mesh.position.set(data.position.x,0,data.position.z);engine.scene.add(mesh);
         crewGuest={data,mesh,visual:null};
       } else crewGuest=makeNpc(data);
+      if(local){
+        crewGuest.localSite=sceneInfo.chesterSocial.hangoutSite(plan.kind);
+        crewGuest.localArrived=false;
+        if(original){
+          crewGuest.hiddenOriginal=original;
+          crewGuest.originalVisible=original.visible;
+          original.visible=false;
+        }
+      }
       crewGuestKey=key;
       if(seat){
         vanMesh.add(crewGuest.mesh);
@@ -10542,11 +11030,65 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       } else npcs.push(crewGuest);
     }
     if(seat&&crewGuest)animateAvatar(crewGuest.mesh,{speed:0,time:elapsed+delta,pose:'sit',poseWeight:1});
+    if(crewGuest?.localSite){
+      const guest=crewGuest, site=guest.localSite, target=site.guestApproach;
+      if(guest.hiddenOriginal)guest.hiddenOriginal.visible=false;
+      const p=guest.mesh.position, dx=target.x-p.x,dz=target.z-p.z,gap=Math.hypot(dx,dz);
+      if(!guest.localArrived){
+        const step=Math.min(gap,Math.max(0,delta)*1.25),scale=gap>0?step/gap:0;
+        const x=p.x+dx*scale,z=p.z+dz*scale;
+        if(mode!=='foot'||Math.hypot(player.x-x,player.z-z)>.65||gap<.05){
+          p.x=x;p.z=z;
+          p.y=groundAt(footSurfaces,x,z,{feetY:p.y||0})?.top??0;
+          if(gap>.015)guest.mesh.rotation.y=Math.atan2(dx,dz);
+          if(plan.contactId!=='dante-story')animateAvatar(guest.visual?.fallback||guest.mesh,{speed:gap>.04?1.25:0,time:elapsed,delta});
+          if(gap<=step+.02)guest.localArrived=true;
+        }
+      }
+    }
   }
 
   function crewHangoutObjectives() {
     const plan=readCrewHangout(save);
     if(!plan || currentMissionId || readRide(save).active || furnitureApproach || familyMeal.active || hud.dialogueOpen)return false;
+    if(chesterCrewHangoutSpec(plan.kind)&&mode==='foot'&&footState.grounded&&crewGuest?.localSite){
+      const site=crewGuest.localSite, gap=distance(player,crewGuest.mesh.position);
+      const shortLabel=plan.kind==='chester'?'the patio':'the Chester Counter booth';
+      if(plan.stage==='planned'&&!furnitureSeat&&gap<=2.0){
+        if(!crewGuest.localArrived){setPrompt(crewGuest.data.name+' is walking over to '+shortLabel);return true;}
+        setPrompt('Press E · Meet '+crewGuest.data.name+' at '+shortLabel);
+        if(interactPressed){
+          interactPressed=false;
+          if(applyCrewAction('meet',{id:plan.id},{gap,onFoot:true,arrived:true})){
+            const line=CHESTER_CREW_LINES[plan.contactId];
+            if(line)presentConversation({npcId:crewGuest.data.id,speaker:crewGuest.data.name,line,duration:3.4});
+          }
+        }
+        return true;
+      }
+      if(plan.stage==='met'&&!furnitureSeat&&!furnitureApproach){
+        if(liveDialogue?.npc===crewGuest){
+          setPrompt('Listen to '+crewGuest.data.name+' · E to skip');
+          return true;
+        }
+        if(playerIdentityStatus==='loading')return false;
+        if(!sceneInfo.chesterSocial.hangoutSeatClear(plan.kind)){
+          if(distance(player,{x:site.seat.approachX,z:site.seat.approachZ})<=1.45){
+            setPrompt('Give the seated guest space to stand');
+            return true;
+          }
+          return false;
+        }
+        const seat=availableFurnitureSeat([site.seat],player,solidColliders());
+        if(seat){
+          setPrompt('Press E to sit in the '+site.seatLabel);
+          if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+          return true;
+        }
+        return offerFurnitureApproach([site.seat]);
+      }
+      return false;
+    }
     if(plan.kind==='diner'&&currentSceneId==='scene-venue-meridian-diner'&&mode==='foot'&&crewGuest){
       const gap=distance(player,crewGuest.mesh.position);
       if(plan.stage==='planned'&&!furnitureSeat&&gap<=1.65){
@@ -11367,6 +11909,142 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speed: inScope ? player.speed ?? 0 : 0, onFoot: Boolean(inScope) };
   }
 
+  function liveEventSurface(point,y=0.7) {
+    return groundAt(footSurfaces,point.x,point.z,{feetY:y});
+  }
+
+  function clearLiveEventPoint(point) {
+    const ground=liveEventSurface(point);
+    if(!ground||ground.top>0.6)return false;
+    return !solidColliders().some(box=>
+      point.x>=box.minX-.35&&point.x<=box.maxX+.35&&point.z>=box.minZ-.35&&point.z<=box.maxZ+.35&&
+      (box.minY??0)<ground.top+2.3&&(box.maxY??3)>ground.top+.05);
+  }
+
+  function liveEventContext() {
+    const onFoot=mode==='foot';
+    const driving=mode==='vehicle'&&playerSeatId==='driver'&&!!vanState;
+    const eligible=Boolean(!destroyed&&player&&!chesterRouteSceneView?.active&&!actionOpeningScene&&!actionOpeningBusy&&!sceneInfo?.chesterShops?.some(site=>insideChesterShop(site,player))&&liveCityEventSite(currentSceneId)&&(onFoot||driving)&&
+      !currentMissionId&&!pendingWorldMission&&!completed&&!seatEntry&&!seatExit&&!furnitureSeat&&!furnitureApproach&&
+      !hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&!hud.state.completeOpen&&!cinematicPlayer?.active&&
+      !photoMode&&!furnitureBuild&&!wardrobePanel&&!streetballPanel&&!cultureOpen()&&!radioDialog&&!kitchenActive()&&
+      !familyMeal.active&&!liveDialogue&&!nextAlbumsOverlay&&!darkDaysOverlay&&!sequencerOpen&&!studioConsoleOpen&&
+      !recordingOpen&&!stadiumDirector&&!crownShow&&!circuitShow&&!uptownSet&&!readRide(save).active&&
+      !save.world?.nextAlbums?.active&&!save.world?.darkDays?.active&&
+      !rolloutDirector?.isOpen()&&!act2Director?.isOpen()&&!document.hidden);
+    if(!eligible)return {eligible:false,sceneId:currentSceneId,profileId:save?.profile?.id};
+    liveEventScreen.set(player.x,(player.y||0)+1.05,player.z).project(engine.camera);
+    const inFrame=Math.abs(liveEventScreen.x)<=.98&&Math.abs(liveEventScreen.y)<=.98&&Math.abs(liveEventScreen.z)<=1;
+    return {eligible:true,sceneId:currentSceneId,profileId:save.profile.id,position:driving?vanState:player,
+      onFoot,driving,walked:onFoot&&player.speed>.35,grounded:onFoot&&footState.grounded,
+      jumping:onFoot&&!footState.grounded&&footState.vy>0,inFrame:onFoot&&inFrame,
+      canPlace:clearLiveEventPoint,earned:Object.keys(save.world?.liveCityEvents?.receipts??{})};
+  }
+
+  function tickLiveCityEvent(delta,engineElapsed) {
+    const context=liveEventContext();
+    liveEventDirector.tick(delta,context);
+    liveEventView=liveEventDirector.view(context);
+    const back=padBack();
+    if(back&&!liveEventPadBack&&liveEventView?.local) {
+      liveEventDirector.act(liveEventView.phase==='offer'?'decline':'cancel',context);
+      liveEventView=liveEventDirector.view(context);
+    }
+    liveEventPadBack=back;
+    liveEventPanel.update(liveEventView);
+    liveEventBeacon.draw({root:sceneInfo?.root,view:liveEventView,reduce:reducedMotion,
+      elapsed:engineElapsed,surface:liveEventView&&liveEventSurface(liveEventView.target),player:playerMesh});
+  }
+
+  function liveCityEventObjectives() {
+    const pop=liveEventView;
+    if(!pop?.primary||!pop.ready)return false;
+    const label=pop.phase==='offer'?'Accept '+pop.label : pop.id==='park-cypher'?'Hit beat' : pop.id==='camera-pop'?'Jump for the take' : pop.progress===0?'Collect stage kit':'Hand off stage kit';
+    setPrompt('E / ACT / A · '+label+' · B: back');
+    if(interactPressed) {
+      interactPressed=false;
+      liveEventDirector.act(pop.primary,liveEventContext());
+    }
+    return true;
+  }
+
+  function readChesterRoute() {
+    const trail=sceneInfo?.stateParkTrail;
+    if(chesterRouteCache.save!==save||chesterRouteCache.sceneId!==currentSceneId||chesterRouteCache.trail!==trail) {
+      chesterRouteCache={save,sceneId:currentSceneId,trail,view:chesterCareerView(save,{sceneId:currentSceneId,stateParkTrail:trail})};
+    }
+    return chesterRouteCache.view;
+  }
+
+  function chesterRouteContext() {
+    const route=readChesterRoute();
+    const eligible=Boolean(!destroyed&&liveEventView?.phase!=='playing'&&route?.current&&route.isChester&&player&&
+      sceneInfo?.connectedChester&&!inFamilyInterior()&&mode==='foot'&&!currentMissionId&&!pendingWorldMission&&
+      !completed&&!seatEntry&&!seatExit&&!furnitureSeat&&!furnitureApproach&&!hud.paused&&!hud.phoneOpen&&
+      !hud.dialogueOpen&&!hud.state.completeOpen&&!cinematicPlayer?.active&&!photoMode&&!furnitureBuild&&!wardrobePanel&&
+      !streetballPanel&&!cultureOpen()&&!radioDialog&&!kitchenActive()&&!familyMeal.active&&!liveDialogue&&
+      !nextAlbumsOverlay&&!darkDaysOverlay&&!sequencerOpen&&!studioConsoleOpen&&!recordingOpen&&!stadiumDirector&&
+      !readRide(save).active&&!rolloutDirector?.isOpen()&&!act2Director?.isOpen()&&!document.hidden);
+    return {eligible,row:route?.current,profileId:save?.profile?.id,sceneId:currentSceneId,
+      position:player,grounded:footState.grounded,carrying:route?.carrying};
+  }
+
+  function setChesterRoutePin(id,point) {
+    navTarget={id:'chester-career:'+id,x:point.x,z:point.z,label:point.label||readChesterRoute().current?.site?.label,
+      radius:point.radius||1.35};
+  }
+
+  function pinChesterCareerRoute() {
+    const route=readChesterRoute();
+    if(!route?.unlocked) {hud.showToast('Collect your opening gear and step out of the home first.',4);return false;}
+    if(!route.isChester) {
+      if(route.completed>=route.total&&route.trailComplete)return false;
+      return navigateTo('journey:chester');
+    }
+    const row=route.current;
+    if(!row?.point)return false;
+    const active=chesterRoutePlayer.view(chesterRouteContext());
+    setChesterRoutePin(row.id,active?.point||row.point);
+    hud.togglePhone(false);
+    hud.showToast(`GPS set · ${row.site.label}`,3);
+    drawMap();syncPhone();
+    engine.renderer.domElement.focus?.();
+    return true;
+  }
+
+  function tickChesterRoute(delta,engineElapsed) {
+    const context=chesterRouteContext();
+    const previous=chesterRouteLastFoot;
+    chesterRouteLastFoot=context.eligible?{x:player.x,z:player.z,sceneId:currentSceneId}:null;
+    const stride=previous?.sceneId===currentSceneId?Math.hypot(player.x-previous.x,player.z-previous.z):0;
+    context.moved=context.eligible&&!footLastTick?.depenetrated&&stride>.0015&&
+      stride<Math.max(.22,(player.speed+.5)*Math.min(.1,Math.max(0,delta))*1.4);
+    chesterRoutePlayer.step(delta,context);
+    const refreshed=context.row?.id!==readChesterRoute().current?.id?chesterRouteContext():context;
+    chesterRouteSceneView=chesterRoutePlayer.view(refreshed);
+    const target=chesterRouteSceneView?.point;
+    const surface=target&&groundAt(footSurfaces,target.x,target.z,{feetY:1});
+    chesterRouteVisual.render({view:chesterRouteSceneView,scene:sceneInfo?.root,actor:playerMesh,
+      height:surface?.top,elapsed:engineElapsed,reduced:reducedMotion});
+    chesterRoutePanel.render(chesterRouteSceneView);
+    if(target&&navTarget?.id===`chester-career:${chesterRouteSceneView.id}`&&
+      (navTarget.x!==target.x||navTarget.z!==target.z)) {
+      setChesterRoutePin(chesterRouteSceneView.id,target);
+      drawMap();
+    }
+  }
+
+  function chesterCareerObjectives() {
+    const route=chesterRouteSceneView;
+    if(!route?.action||!route.ready)return false;
+    setPrompt('E / ACT / A · '+route.action);
+    if(interactPressed){
+      interactPressed=false;
+      chesterRoutePlayer.use(chesterRouteContext());
+    }
+    return true;
+  }
+
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     const mealDelta=mealPresentationDelta(delta,synthetic?null:frameMs);
     // `debugTick` advances the simulation on demand; those deltas are test input,
@@ -11443,7 +12121,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       padInteractLatch = !!padFrame?.act;
       arcadeWasPadX=Boolean(connectedPad?.buttons?.[PAD.X]?.pressed);
     }
-    if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
+    if (blocked||photoMode||cinematicPlayer?.active) hideChesterRoute();
+    if(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'){
+      if(kitchenActive())stopKitchenCooking('Another activity took over');
+      if(furnitureApproach?.meal==='supper')furnitureApproach=null;
+      if(familySupper){
+        familyMeal.stop();
+        familySupper=null;
+        if(furnitureSeat?.phase==='sitting-down')furnitureSeat=requestFurnitureStand(furnitureSeat);
+      }
+    }
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
@@ -11483,6 +12170,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     });
     if (cinematicPlayer?.active) {
+      hideLiveEvent();
       advanceCinematicTravel();
       cinematicPlayer.update(delta);
       cinematicExpressions.forEach((value, actor) => {
@@ -11493,6 +12181,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (photoMode) {
+      hideLiveEvent();
       updateCamera(delta);
       return;
     }
@@ -11516,6 +12205,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      hideLiveEvent();
       // The Chester match sim runs its own clock inside the open court panel;
       // continue rendering its actors/ball while free-roam input is blocked.
       chesterCourtFrame?.life.update(delta);
@@ -11646,14 +12336,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     chesterHornPending=false;
     sceneInfo?.streetballCourtLife?.update(delta,mode==='vehicle'?vanState:player);
+    sceneInfo?.chesterSocial?.reserveHangout?.(!currentMissionId&&!readRide(save).active ? readCrewHangout(save)?.kind : null);
     sceneInfo?.chesterSocial?.update(delta,{focus:mode==='vehicle'?vanState:player,
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
-    const atAttraction = chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
-      chesterArchitectureObjectives() || chesterCityObjectives() || crewHangoutObjectives() || sideHustleObjectives() ||
-      motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
+    const atCurbOpening = actionOpeningObjective(delta);
+    tickChesterRoute(delta,engineElapsed);
+    tickLiveCityEvent(delta,engineElapsed);
+    const atAttraction = atCurbOpening || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
+      chesterArchitectureObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
+      motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -11725,6 +12419,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
     else if (roadsideFoodObjectives()) { /* local counter or pickup lane owns this interaction */ }
+    else if (chesterOutdoorFuelObjectives()) { /* separate, marked Chester outdoor fuel bay */ }
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (darkDaysWorldObjective()) { /* chapter interaction owns only its marked spot */ }
     else if (sceneInfo?.venue) {
@@ -11842,7 +12537,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       syncPhone();
     }
-    if (navTarget && !['custom-music:', 'side-hustle:'].some(prefix=>navTarget.id?.startsWith(prefix)) && distance(player, navTarget) <= (navTarget.radius || 6)) {
+    if (navTarget && !['custom-music:', 'side-hustle:', 'chester-career:'].some(prefix=>navTarget.id?.startsWith(prefix)) && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
       drawMap();
@@ -12043,6 +12738,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
+    chesterRehearsalPanel?.close();
+    hideLiveEvent();
+    liveEventDirector.reset();
+    liveEventPanel.destroy();
+    liveEventBeacon.dispose();
+    hideChesterRoute({clear:true});
+    chesterRoutePanel.dispose();chesterRouteVisual.dispose();
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
@@ -12111,6 +12813,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     vehicleMotion: vehicleMotionSnapshot,
     characterPath: characterSnapshot,
     loading: () => loadingScreen.state,
+    chesterFuelContext,
     phoneAction,
     suspendForRace(value) {
       keys.clear();
@@ -12144,6 +12847,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       houseOffsetZ:sceneInfo.familyPlotOffsetZ??0,
     }:null,
     debugRoomMixer:()=>sceneInfo?.roomMixer?.snapshot()??null,
+    debugActionOpening:()=>({state:readActionOpening(save),curb:actionOpeningScene?.visual.snapshot()??null}),
+    debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),
+    debugChesterWalkInShops:()=>sceneInfo?.chesterShops?.map(site=>({
+      ...site,open:interiorDoors.find(door=>door.id===site.doorId)?.open??0
+    }))??[],
     debugLiveDialogue:()=>liveDialogue?{npcId:liveDialogue.npc.data.id,kind:liveDialogue.kind,age:liveDialogue.age}:null,
     // The Studio's Preview goes through this session's own player, so a preview
     // is the shot the player would show — not a second overlay engine.
@@ -12938,7 +13646,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugSeating() {
       return {player:furnitureSeat?{phase:furnitureSeat.phase,seat:furnitureSeat.seat.id,
         body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null}:null,
-        meal:familyMeal.snapshot(),
+        meal:familyMeal.snapshot(),supper:familySupper?{day:familySupper.day,seat:familySupper.seat,stage:familySupper.stage}:null,
         approach:furnitureApproach?.seat.id||null,indoor:indoorSeating.snapshot()};
     },
     debugItemMotion() {

@@ -24,24 +24,29 @@ concurrency:
 
 jobs:
   scorecard:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 does not support Chromium installation on Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: world/package-lock.json
       - name: Install the existing World dependencies and Chromium
+        id: install
         working-directory: world
         run: |
           npm ci
           npx playwright install --with-deps chromium
       - name: Test report and matrix contracts
+        id: contracts
         run: |
           node --test tgg-cloud/beta/reports.test.mjs tgg-cloud/beta/portal.test.mjs world/test/playtest-matrix.test.js world/test/playtest-recorder.test.js
       - name: Build a disposable World QA bundle
+        id: build
         working-directory: world
         env:
           VITE_TGG_FAMILY_HOUSE_QA: '1'
@@ -54,6 +59,7 @@ jobs:
             rollupOptions:{...config.build.rollupOptions,input:{world:'world.html'}}}});
           JS
       - name: Run serial Chromium profiles against loopback only
+        id: matrix
         working-directory: world
         env:
           TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
@@ -68,13 +74,45 @@ jobs:
           done
           args=()
           if [[ "$TGG_MATRIX_EXTENDED" == true ]]; then args+=(--all); fi
-          npm run playtest:matrix -- --base http://127.0.0.1:4173/world.html --save-scope family-house --out .proof/playtest-matrix "${args[@]}"
+          npm run playtest:matrix -- --base http://127.0.0.1:4173/world.html --save-scope family-house --timeout 90000 --out .proof/playtest-matrix "${args[@]}"
+      - name: Ensure JSON and Markdown scorecards exist
+        if: always()
+        env:
+          TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
+          NODE_OUTCOME: ${{ steps.node.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          CONTRACT_OUTCOME: ${{ steps.contracts.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          MATRIX_OUTCOME: ${{ steps.matrix.outcome }}
+        run: |
+          mkdir -p world/.proof/playtest-matrix
+          out=world/.proof/playtest-matrix
+          case "$MATRIX_OUTCOME" in
+            failure|cancelled) reason='The browser matrix stopped before completing all selected checks.' ;;
+            *)
+              if [[ "$NODE_OUTCOME" != success ]]; then reason='Node setup did not complete.'
+              elif [[ "$INSTALL_OUTCOME" != success ]]; then reason='World dependencies or Chromium installation did not complete.'
+              elif [[ "$CONTRACT_OUTCOME" != success ]]; then reason='Report contract tests did not complete.'
+              elif [[ "$BUILD_OUTCOME" != success ]]; then reason='The disposable World build did not complete.'
+              else reason='The selected browser checks did not start.'
+              fi
+              ;;
+          esac
+          result=0
+          node world/scripts/finalize-playtest-matrix.mjs "$out" "$MATRIX_OUTCOME" "$reason" || result=$?
+          if [[ ! -s "$out/scorecard.json" || ! -s "$out/scorecard.md" ]]; then
+            # Also leave a receipt if checkout or Node itself was unavailable.
+            printf '%s\n' '{"version":1,"inProgress":false,"setupError":"Scorecard finalizer unavailable; no browser result is asserted.","physicalDevicesTested":false,"summary":{"passed":0,"failed":0,"untested":0},"rows":[]}' > "$out/scorecard.json"
+            printf '%s\n' '# TGG Playtest device scorecard' '' 'Scorecard finalizer unavailable. No browser result is asserted.' > "$out/scorecard.md"
+            exit 1
+          fi
+          exit "$result"
       - name: Publish synthetic QA scorecard and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tgg-playtest-matrix-${{ github.sha }}
           path: world/.proof/playtest-matrix/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 5
           include-hidden-files: true

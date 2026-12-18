@@ -40,10 +40,10 @@ export function openCypherBattlePanel({
   const city=RADIO_CITIES[spot?.id]||RADIO_CITIES.chester;
   const root=node('section','', 'act2-radio-overlay act2-cypher-duel');
   root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');
-  root.setAttribute('aria-label','Cypher Street Plaza 1v1');
+  root.setAttribute('aria-label',spot?.flash?'Courthouse Flash Cypher 1v1':'Cypher Street Plaza 1v1');
   const panel=node('article','','act2-radio-panel');
   const head=node('header','','act2-radio-head');
-  const tag=node('div','CYPHER STREET PLAZA · LOCAL AI');
+  const tag=node('div',spot?.flash?'COURTHOUSE SQUARE · FLASH CYPHER · LOCAL AI':'CYPHER STREET PLAZA · LOCAL AI');
   tag.className='cypher-mast';
   const title=node('h2',`Jordan vs. ${CYPHER_OPPONENT.name}`);
   const closeButton=button('Leave 1v1',()=>requestClose());

@@ -5,6 +5,7 @@ import { buildChesterThresholdView, buildNeighbourhood } from '../src/world/game
 import { buildConnectedChester } from '../src/world/game/connected-chester.js';
 import { CHESTER_COURT, streetballCourtPerimeter } from '../src/world/game/streetball-venues.js';
 import { NEIGHBORHOOD_ANCHORS, STORES } from '../src/world/life/neighborhood.js';
+import { blockedByCapsule } from '../src/world/game/foot-physics.js';
 import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
 
 const opts={settings:{quality:'low',dynamicLights:0}};
@@ -52,7 +53,14 @@ test('the neighboring record shop and its real collision footprint no longer int
   assert.equal(door.x,shop.door.x);
   assert.ok(shop.x+shop.w/2+.30<exclusion.minX,'the eave clears the 3 m margin');
   const scene=buildNeighbourhood(opts);
-  const c=scene.colliders.find(box=>box.tag==='records');
-  assert.ok(c.maxX<exclusion.minX);
-  assert.ok(door.x>c.minX&&door.x<c.maxX&&door.z<c.minZ,'the linked prompt stays on the sidewalk');
+  const facade=scene.colliders.find(box=>box.tag===shop.kind &&
+    Math.abs(box.minX-(shop.x-shop.w/2))<1e-8 &&
+    Math.abs(box.minZ-(shop.z-shop.d/2))<1e-8);
+  assert.ok(facade,'the actual exterior shop footprint still has real collision');
+  assert.ok(facade.maxX<exclusion.minX,'no physical shop piece enters the apron');
+  assert.equal(scene.chesterShops.some(site=>site.id==='second-spin'),false,'only one Records entrance');
+  const entry=scene.chesterArchitecture.recordsDoor;
+  assert.equal(entry.x,door.x);
+  assert.equal(blockedByCapsule(scene.colliders,entry.x,entry.z,.06),null,
+    'the canonical Records doorway is a clear exterior approach');
 });

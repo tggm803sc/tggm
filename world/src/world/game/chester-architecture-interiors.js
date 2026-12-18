@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { CHESTER_PRACTICE_BADGE } from '../life/chester-rehearsal.js';
+import { installStudioRoomMixer } from './studio.js';
 import { box, material, mergeGroupByMaterial, objectiveRing, signBoard } from './meshes.js';
 
 export const CHESTER_ARCH_RECORDS='scene-chester-second-spin';
@@ -9,6 +11,35 @@ export const CHESTER_RECORD_CRATES=Object.freeze([
   {id:'heat',label:'Cochran After Hours · drum breaks',note:'The quiet break is halfway through, just before the bass comes back.'},
   {id:'carolina',label:'Carolina Night Shift · regional hip-hop',note:'A hand-labeled pressing catalogued by the clerk behind the counter.'},
 ]);
+// Match the TGG chart draft’s fictional career-stream milestones; this display
+// never creates a certification receipt, payout, or changes a track.
+export function chesterAnnexEarnedPlaques(tracks=[]) {
+  return tracks.filter(row=>row?.status==='released'&&Number.isSafeInteger(row.revenue?.streams)&&row.revenue.streams>=100_000)
+    .map(row=>({id:row.id,title:String(row.title||'Career release').slice(0,28),streams:row.revenue.streams,
+      tier:row.revenue.streams>=1_000_000?'Platinum':'Gold'}))
+    .sort((a,b)=>b.streams-a.streams||a.title.localeCompare(b.title)).slice(0,3);
+}
+
+function mountAnnexPlaques(root,tracks){
+  const wall=new THREE.Group();wall.name='chester-annex-career-plaques';
+  wall.position.set(-5.22,2.06,-1.18);wall.rotation.y=Math.PI/2;
+  const qualified=chesterAnnexEarnedPlaques(tracks);
+  if(!qualified.length){
+    wall.add(signBoard('CAREER RECORDS','Gold 100K · Platinum 1M streams',{width:2.4,height:.50,color:'#d5b88a'}));
+  }
+  qualified.forEach(({title,tier},i)=>{
+    const x=(i-(qualified.length-1)*.5)*1.19;
+    const color=tier==='Platinum'?'#d9e4ee':'#f3c762';
+    wall.add(box(.98,.75,.053,material('#362b2a',{roughness:.64}),[x,0,.012]));
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(.20,24),material(color,{metalness:.55,roughness:.31}));
+    disc.position.set(x,.103,.046);disc.name='chester-annex-plaque-'+tier.toLowerCase();wall.add(disc);
+    const label=signBoard(tier.toUpperCase(),title,{width:.89,height:.27,color});
+    label.position.set(x,-.225,.052);wall.add(label);
+  });
+  root.add(wall);
+  return qualified;
+}
+
 function marker(root,at){
   const ring=objectiveRing(.43);
   ring.position.set(at.x,.025,at.z);root.add(ring);
@@ -54,18 +85,26 @@ function recordsRoom(){
     piece(.08,.34,.08,trim,x,3.21,-1.6);
     piece(.83,.11,.54,light,x,3.006,-1.6);
   }
+  piece(.64,.9,1.28,wood,4.22,.45,1.61,'records-practice-desk');
+  piece(.72,.08,1.35,trim,4.22,.94,1.61);
+  for(let i=0;i<8;i++)piece(.09,.043,.10,colors[i%colors.length],4.08+Math.floor(i/4)*.15,1.005,1.27+i%4*.17);
   mergeGroupByMaterial(structure);
+  const earned=signBoard(CHESTER_PRACTICE_BADGE.toUpperCase(),'Second Spin Records',{width:1.33,height:.42,color:'#e0b377',background:'#3b2036'});
+  earned.position.set(5.23,1.94,1.61);earned.rotation.y=-Math.PI/2;
+  earned.name='chester-sign-second-spin-practice-earned';earned.visible=false;root.add(earned);
   const sign=signBoard('SECOND SPIN RECORDS','Chester · used vinyl and local pressings',{width:6.8,height:1.10,color:'#765165'});
   sign.position.set(0,2.63,-5.54);root.add(sign);
   const door={x:0,z:5.04,radius:1.1};
   const activity={x:0,z:-2.5,radius:1.28};
-  marker(root,door);marker(root,activity);
+  const service={x:-3.6,z:2.66,radius:1.12};
+  const practice={x:3.12,z:1.65,radius:.79};
+  for(const point of [door,activity,service,practice])marker(root,point);
   return {root,bounds,colliders,grounds:[roomSurface(bounds)],indoor:true,ceiling:3.4,npcs:[],
-    chesterArchitectureInterior:{door,activity,id:'records',label:'Second Spin Records'},
+    chesterArchitectureInterior:{door,activity,service,practice,id:'records',label:'Second Spin Records'},
     spawn:{x:0,z:3.38,heading:Math.PI},freeRoamSpawn:{x:0,z:3.38,heading:Math.PI}};
 }
 
-export function buildChesterArchitectureInterior(scene,settings){
+export function buildChesterArchitectureInterior(scene,settings,{tracks=[]}={}){
   if(scene===CHESTER_ARCH_RECORDS)return recordsRoom();
   if(scene!==CHESTER_ARCH_STUDIO)return null;
   const root=new THREE.Group(),props=new THREE.Group(),colliders=[];
@@ -96,7 +135,9 @@ export function buildChesterArchitectureInterior(scene,settings){
   block(1.06,.57,.10,trim,0,1.3,3.62);
   block(.95,.48,.02,light,0,1.3,3.557);
   block(.12,2.62,2.82,glass,2.9,1.53,-3.3,'annex-booth-glass');
-  block(2.97,2.84,.16,wood,4.42,1.42,-1.89,'annex-booth-wall');
+  // The booth has an actual standing-width entry between its acoustic panels.
+  for (const x of [3.33,5.49]) block(.84,2.84,.16,wood,x,1.42,-1.89,'annex-booth-wall');
+  block(1.32,.24,.16,wood,4.41,2.72,-1.89);
   block(.05,1.20,.05,trim,4.51,.64,-3.54);
   block(.23,.18,.13,trim,4.51,1.25,-3.54);
   for(const x of [-4.7,-3.7,-2.7,-1.7,1.7,2.7,3.7,4.7])
@@ -105,11 +146,18 @@ export function buildChesterArchitectureInterior(scene,settings){
   mergeGroupByMaterial(props);
   const result={root,colliders,indoor:true,ceiling:3.4};
   const door={x:0,z:4.62,radius:.80},activity={x:0,z:1.95,radius:1.12};
+  const booth={x:4.42,z:-2.94,radius:.72}, beats={x:-2.72,z:1.92,radius:.82};
+  const roomMixer = installStudioRoomMixer(root,{deskY:.995,deskZ:3.34,screenY:2.04,screenZ:3.73,facing:Math.PI});
+  const sampler=box(.72,.13,.51,trim,[-2.72,.98,3.22]);sampler.name='chester-annex-beat-pad';root.add(sampler);
+  for(let i=0;i<8;i++)root.add(box(.10,.035,.105,light,[-2.93+i%4*.14,1.065,3.11+Math.floor(i/4)*.14]));
+  colliders.push({minX:-3.17,maxX:-2.27,minZ:2.88,maxZ:3.57,minY:0,maxY:1.04,tag:'annex-practice-desk'});
+  root.add(box(.84,.94,.62,wood,[-2.72,.47,3.23]));
   const sign=signBoard('STUDIO 808','Chester annex · recording room',{width:5.35,height:1.02,color:'#4b8280'});
   sign.position.set(0,2.81,-4.82);result.root.add(sign);
   result.root.name=CHESTER_ARCH_STUDIO;
-  marker(result.root,door);marker(result.root,activity);
-  return {...result,bounds,grounds:[roomSurface(bounds)],npcs:[],
-    chesterArchitectureInterior:{door,activity,id:'studio',label:'Studio 808 Chester'},
+  for (const point of [door,activity,booth,beats]) marker(result.root,point);
+  const earnedPlaques=mountAnnexPlaques(root,tracks);
+  return {...result,bounds,grounds:[roomSurface(bounds)],npcs:[], roomMixer, console:activity,
+    chesterArchitectureInterior:{door,activity,booth,beats,earnedPlaques,id:'studio',label:'Studio 808 Chester'},
     spawn:{x:2.55,z:3.95,heading:Math.PI},freeRoamSpawn:{x:2.55,z:3.95,heading:Math.PI}};
 }

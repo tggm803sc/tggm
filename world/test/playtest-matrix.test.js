@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { POSITION_SCENES } from '../src/world/world-position.js';
 import { VENUES } from '../src/world/venues.js';
 import { CHECKS, SCENE_BANK, availableChecks, frameStats, loopbackPage, overlap, scorecardMarkdown } from '../scripts/lib/playtest-matrix.mjs';
@@ -32,4 +37,48 @@ test('scorecard never silently promotes skipped coverage or a browser measuremen
   assert.match(out,/not a physical device benchmark/);
   assert.match(out,/scene bank requires --all/);
   assert.match(out,/profile not selected/);
+});
+
+const finalizer = fileURLToPath(new URL('../scripts/finalize-playtest-matrix.mjs', import.meta.url));
+const fixture = t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tgg-finalize-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  return dir;
+};
+const read = dir => JSON.parse(readFileSync(join(dir, 'scorecard.json'), 'utf8'));
+
+test('skipped browser step creates both scorecards even if the output directory did not exist',t=>{
+  const dir=join(fixture(t),'world','.proof','playtest-matrix');
+  execFileSync(process.execPath,[finalizer,dir,'skipped','Chromium installation did not complete.']);
+  const report=read(dir);
+  assert.deepEqual(report.summary,{passed:0,failed:0,untested:12});
+  assert.equal(report.inProgress,false);
+  assert.match(report.setupError,/Chromium installation/);
+  assert.ok(report.rows.every(row=>row.status==='untested'));
+  assert.match(readFileSync(join(dir,'scorecard.md'),'utf8'),/12 untested/);
+});
+
+test('failed matrix preserves completed checks and classifies unfinished rows without claiming success',t=>{
+  const dir=fixture(t), rows=availableChecks(['xbox'],false).slice(-1);
+  rows[0]={...rows[0],status:'passed',reason:'',frames:{meanObservedFps:23}};
+  rows.push({profile:'xbox',scene:'scene-family-home',id:'house',status:'untested',reason:'setup not completed'});
+  writeFileSync(join(dir,'scorecard.json'),JSON.stringify({version:1,mode:'smoke',inProgress:true,rows}));
+  execFileSync(process.execPath,[finalizer,dir,'failure','Interrupted browser check.']);
+  const report=read(dir);
+  assert.deepEqual(report.summary,{passed:1,failed:0,untested:1});
+  assert.equal(report.rows[0].frames.meanObservedFps,23);
+  assert.equal(report.rows[1].reason,'Interrupted browser check.');
+  assert.match(readFileSync(join(dir,'scorecard.md'),'utf8'),/Interrupted browser check/);
+});
+
+test('success preserves the real scorecard, but success without one is a failing exit',t=>{
+  const good=fixture(t), missing=fixture(t);
+  const expected={version:1,mode:'smoke',inProgress:false,summary:{passed:0,failed:1,untested:0},
+    rows:[{id:'house',profile:'xbox',status:'failed',reason:'Frame did not render.'}]};
+  writeFileSync(join(good,'scorecard.json'),JSON.stringify(expected));
+  execFileSync(process.execPath,[finalizer,good,'failure']);
+  assert.deepEqual(read(good),expected);
+  assert.match(readFileSync(join(good,'scorecard.md'),'utf8'),/Frame did not render/);
+  assert.equal(spawnSync(process.execPath,[finalizer,missing,'success']).status,1);
+  assert.equal(read(missing).summary.passed,0);
 });
