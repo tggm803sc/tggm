@@ -139,6 +139,7 @@ import { finishBodyCare } from './life/body-care.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { buyUptownPlaza } from './life/uptown-plaza.js';
 import { buyRoadsideFood } from './life/roadside-food.js';
 import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
@@ -2701,6 +2702,17 @@ function startGame(missionId, options = {}) {
           RUNTIME.save=before;
           return {ok:false,reason:'The meal finished but its save was not written.'};
         }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onUptownPlazaPurchase: (id,context) => {
+        if(RUNTIME.session?.sceneName!=='district')
+          return {ok:false,reason:'Visit the Uptown Arena plaza to buy this.'};
+        const before=RUNTIME.save;
+        const result=buyUptownPlaza(before,id,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=before;return {ok:false,reason:'Purchase canceled: the game could not save it.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },

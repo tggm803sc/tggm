@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
+import { buildUptownArenaInterior } from './uptown-arena.js';
 import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
@@ -67,6 +68,7 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
 
 export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
+  if (venue.id === 'uptown-arena') return buildUptownArenaInterior(venue, { settings });
   const club=uptownClub(venue.id);
   const basePalette=PALETTES[venue.kind] || PALETTES.club;
   const palette=club ? {...basePalette,trim:club.color,light:club.wash,accent:club.accent} : basePalette;
