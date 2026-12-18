@@ -20,8 +20,17 @@ test('live session mounts clear train platforms without blocking a passenger app
         if(id==='rock-hill'){
           const platform=engine.scene.getObjectByName('passenger-platform-rock-hill');
           const overpass=engine.scene.getObjectByName('i77-overpass-640-embankments');
-          assert.ok(!new Box3().setFromObject(platform).intersectsBox(new Box3().setFromObject(overpass)),
+          const eastMain=engine.scene.getObjectByName('old-town-east-main-pavement');
+          assert.ok(overpass&&eastMain,'actual Exit 82 embankment and Old Town approach are mounted');
+          const coordinates=new Box3().setFromObject(platform);
+          const mainRoad=new Box3().setFromObject(eastMain);
+          assert.ok(!mainRoad.isEmpty(),'inspect real East Main pavement rather than a static placeholder');
+          assert.ok(!coordinates.intersectsBox(new Box3().setFromObject(overpass)),
             'rail coach and foot aprons remain outside the visibly sloped Exit 82 embankment');
+          assert.ok(!coordinates.intersectsBox(mainRoad),'rail platform does not block Old Town motorists');
+          assert.ok(coordinates.min.x>=-69,'platform/aprons stay inside the shared stable geo clearing');
+          const oldPlacement=new Box3().setFromObject(platform).translate({x:-67+61.6,y:0,z:622.5-588});
+          assert.ok(oldPlacement.intersectsBox(mainRoad),'previous placement across East Main is reproduced');
         }
         assert.equal(session.debugPointBlocked(pad.x,pad.z),null,id+' exit point');
         session.debugTeleport(pad.x,pad.z,0);
