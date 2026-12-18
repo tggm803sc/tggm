@@ -35,7 +35,7 @@ function translatedTraffic(traffic,dz){
       traffic.update(delta,{...context,
         player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),pedestrians:pointRows(context.pedestrians,-dz),
         previousVehicle:point(context.previousVehicle,-dz),previousPlayer:point(context.previousPlayer,-dz),
-        raceRival:rect(context.raceRival,-dz),
+        raceRival:rect(context.raceRival,-dz),localBus:rect(context.localBus,-dz),
         onHorn:context.onHorn?event=>context.onHorn(point(event,dz)):undefined,
       });
     },

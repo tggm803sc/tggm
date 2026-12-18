@@ -215,7 +215,7 @@ export function createChesterTrafficState() {
     phase:spec.phase??'main',heading:spec.heading??spec.dir*Math.PI/2}));
 }
 
-export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousVehicle,previousPlayer,raceRival,night=false,horn=false,onHorn,signalState,pedestrians=[],crossing=false}={}) {
+export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousVehicle,previousPlayer,raceRival,localBus,night=false,horn=false,onHorn,signalState,pedestrians=[],crossing=false}={}) {
   const dt=Math.min(.1,Math.max(0,seconds||0));
   if(!dt)return;
   const clock=getTrafficClock(actors);
@@ -227,7 +227,7 @@ export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousV
     clock.signal={main:'red',side:'red'};
   }
   const blockers=[];
-  if(raceRival && Number.isFinite(raceRival.minX) && Number.isFinite(raceRival.minZ))blockers.push(raceRival);
+  for (const box of [raceRival, localBus]) if (box && Number.isFinite(box.minX) && Number.isFinite(box.minZ)) blockers.push(box);
   if(validPosition(vehicle))blockers.push(swept(vehicle,previousVehicle,vehicleVolume));
   // Preview only a genuine moving pullout. This gently slows traffic before
   // the nose reaches its lane; only the real swept body can cap travel.

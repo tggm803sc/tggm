@@ -1,3 +1,5 @@
+import './game/chester-bus.css';
+import { settleChesterBus } from './game/chester-bus-service.js';
 import { applyProAmGame, startNextProAmSeason } from './pro-am-league.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
 import { applyActionOpening } from './action-opening.js';
@@ -2255,6 +2257,19 @@ function startGame(missionId, options = {}) {
           return { ok:false, message: receipt.message || 'Gear wasn’t saved.' };
         }
         return { ...result, save:RUNTIME.save };
+      },
+      onChesterBusSettlement: (ride) => {
+        const previous = RUNTIME.save;
+        if (ride?.role === 'passenger-arrival') return { ok:!!persistSave()?.ok, save:RUNTIME.save };
+        const fare = settleChesterBus(previous, ride);
+        if (!fare.ok || !fare.amount) return fare;
+        RUNTIME.save = fare.save;
+        const receipt = persistSave();
+        if (!receipt?.ok) {
+          RUNTIME.save = previous;
+          return { ok:false };
+        }
+        return { ...fare, save:RUNTIME.save };
       },
       onWorldClock: ({ hour, day, activeMinutes, seatedMinutes }) => {
         RUNTIME.save = advanceNeeds(RUNTIME.save, { activeMinutes, seatedMinutes, hour, day });
