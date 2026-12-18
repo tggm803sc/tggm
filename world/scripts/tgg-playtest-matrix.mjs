@@ -101,12 +101,15 @@ async function openContext(browser,spec,driving) {
   }
 }
 
-const stepFrames=(page,count=3)=>page.evaluate(n=>new Promise(resolve=>{
+// The browser can legitimately take several seconds to produce its first
+// frames on CPU-only 1080p. Readiness is not the separately reported FPS.
+const frameDeadline=Math.min(timeout,20_000);
+const stepFrames=(page,count=3)=>page.evaluate(({n,deadline})=>new Promise(resolve=>{
   let remaining=n;
-  const timer=setTimeout(()=>resolve(false),5000);
+  const timer=setTimeout(()=>resolve(false),deadline);
   const tick=()=>{if(--remaining>0)requestAnimationFrame(tick);else{clearTimeout(timer);resolve(true);}};
   requestAnimationFrame(tick);
-}),count);
+}),{n:count,deadline:frameDeadline});
 const driveState=page=>page.evaluate(()=>window.__TGG_WORLD__.session.debugDriveState());
 const footState=page=>page.evaluate(()=>window.__TGG_WORLD__.session.debugState.player);
 const gamepad=(page,button,value)=>page.evaluate(([button,value])=>{
@@ -252,7 +255,7 @@ async function run(row,world,action,{shot=true}={}) {
   if (shot === true || (shot === 'failure' && (failure || errors.length>start))) {
     try {
       row.screenshot=row.profile+'-'+row.id+'.png';
-      await page.screenshot({path:join(out,row.screenshot),animations:'disabled',timeout:8000});
+      await page.screenshot({path:join(out,row.screenshot),animations:'disabled',timeout:Math.min(timeout,20000)});
     } catch (error) {
       row.screenshot=null;
       failure ||= 'Cannot capture evidence: '+String(error.message).slice(0,320);
@@ -265,7 +268,7 @@ async function run(row,world,action,{shot=true}={}) {
   console.log(`${row.profile} ${row.id} ${row.status}${failure?': '+failure:''}`);
 }
 async function assertScene(page,id) {
-  assert.ok(await stepFrames(page),'Scene did not render browser frames');
+  assert.ok(await stepFrames(page),'Scene did not render three browser frames within '+frameDeadline+' ms');
   const info=await page.evaluate(()=>window.__TGG_WORLD__.session.debugState);
   assert.equal(info.sceneId,id,'wrong active scene');
   assert.ok(Number.isFinite(info.player.x)&&Number.isFinite(info.player.z),'invalid player spawn');
