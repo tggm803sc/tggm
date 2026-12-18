@@ -285,7 +285,7 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false, positionOverride } = {}) {
+function persistSave({ force = false, positionOverride, storageOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
@@ -298,7 +298,7 @@ function persistSave({ force = false, positionOverride } = {}) {
     const position = positionOverride === undefined ? RUNTIME.session.worldPosition?.() : positionOverride;
     if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
-  const result = writeSave(RUNTIME.save, undefined, { force });
+  const result = writeSave(RUNTIME.save, storageOverride, { force });
   if (result.ok) {
     // Adopt the slot's revision in place so this tab's next write is not stale
     // and the save object every open panel holds stays current.
@@ -1937,12 +1937,18 @@ function startGame(missionId, options = {}) {
       },
       onGarageValet: (next, position) => {
         const prior=RUNTIME.save;
-        RUNTIME.save=next;
-        if (!persistSave({positionOverride:position}).ok) {
-          RUNTIME.save=prior;
-          return null;
+        try {
+          // Valet is a durable handoff. Reject a blocked browser store instead
+          // of letting the general save adapter fall back to throwaway memory.
+          const storageOverride=globalThis.localStorage;
+          if (!storageOverride) return null;
+          RUNTIME.save=next;
+          if (persistSave({positionOverride:position,storageOverride}).ok) return RUNTIME.save;
+        } catch {
+          // Access to localStorage itself can throw before the adapter runs.
         }
-        return RUNTIME.save;
+        RUNTIME.save=prior;
+        return null;
       },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;

@@ -96,9 +96,12 @@ test('live world can store and deliver all four bays, with no shift on storage o
       return withWorldPosition(next,position);
     },
   }});
-  function stage(site,id=null,y=0) {
+  function stage(site,id=null,y=0,centre=false) {
+    const district=site.sceneId==='scene-district';
+    const dx=centre?0:district?3.85:2.65*Math.cos(site.bay.heading);
+    const dz=centre||district?0:-2.65*Math.sin(site.bay.heading);
     const pos={version:1,sceneId:site.sceneId,mode:'foot',seatId:null,
-      player:{x:site.bay.x+(site.sceneId==='scene-district'?3.85:2.65)*Math.cos(site.sceneId==='scene-district'?0:site.bay.heading),z:site.bay.z-(site.sceneId==='scene-district'?0:2.65)*Math.sin(site.bay.heading),heading:Math.PI,y},
+      player:{x:site.bay.x+dx,z:site.bay.z+dz,heading:Math.PI,y},
       vehicle:id?{...site.bay,id}:null};
     assert.equal(session.restoreWorldPosition(pos).restored,true,site.id);
   }
@@ -112,6 +115,10 @@ test('live world can store and deliver all four bays, with no shift on storage o
     assert.equal(action('store',HORIZON,'chester-driveway').ok,true);
     assert.equal(session.worldPosition().vehicle,null);
     assert.equal(readValet(live()).stored[HORIZON],'chester-driveway');
+    stage(VALET_SITES[1],null,0,true);
+    assert.match(action('summon',COUPE,'2b-garage').line,/Pickup bay blocked/);
+    assert.equal(session.worldPosition().vehicle,null);
+    assert.equal(writes,1);
     stage(VALET_SITES[1]);
     assert.equal(action('summon',COUPE,'2b-garage').ok,true);
     assert.equal(action('summon',HORIZON,'2b-garage').ok,false);
@@ -128,6 +135,12 @@ test('live world can store and deliver all four bays, with no shift on storage o
     assert.equal(session.worldPosition().vehicle.id,COUPE);
     assert.equal(writes,6);
     assert.equal(live().profile.cash,initial.profile.cash);
+    const last=readValet(live());
+    session.start('m1-01-deadline-gate-9',{bypassAvailability:true});
+    assert.equal(session.missionId,'m1-01-deadline-gate-9');
+    assert.match(action('store',COUPE,'motors-yard').line,/Finish the current trip or mission/);
+    assert.deepEqual(readValet(live()),last);
+    assert.equal(writes,6);
   } finally {
     session.destroy();
     restore();
