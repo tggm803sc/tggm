@@ -178,3 +178,41 @@ test('connected Xbox input drives the actual session from walking and phone to t
     dom.restore();
   }
 });
+
+test('keyboard H and Xbox X both alert nearby Charlotte walkers through the live traffic session', async () => {
+  const { installDom } = await import('./fixtures/headless-dom.js');
+  const { createHeadlessSession } = await import('./fixtures/world-session.js');
+  const { createCareerSave } = await import('../src/world/save.js');
+  const { createPlayerProfile, defaultAvatarConfig } = await import('../src/world/avatar-config.js');
+  const dom=installDom(), listeners=new Map();
+  window.addEventListener=(type,fn)=>listeners.set(type,fn);
+  let pad=hardware();
+  navigator.getGamepads=()=>[pad];
+  const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'Street Horn QA'}),
+    backgroundId:'graft',careerId:'dj'}).profile;
+  const { session,audio }=createHeadlessSession({dom,save:createCareerSave({profile}).save});
+  const cues=[];
+  audio.cue=kind=>cues.push(kind);
+  const tick=(n=1)=>{for(let i=0;i<n;i++)session.debugTick(1/60);};
+  const alerted=()=>session.debugState.pedestrians.some(walker=>walker.driverReaction==='horn');
+  try {
+    session.enterScene('scene-district');
+    session.debugSetVan(10.5,29,0);
+    session.debugEnterVehicle('driver');
+    tick(85);
+    assert.equal(session.debugDriveState().canDrive,true);
+    assert.equal(alerted(),false);
+    listeners.get('keydown')({key:'h',repeat:false,preventDefault(){}});
+    tick();
+    assert.equal(cues.filter(cue=>cue==='horn').length,1);
+    assert.equal(alerted(),true,'keyboard H reaches Charlotte traffic, not just the audio bus');
+    tick(95);
+    assert.equal(alerted(),false);
+    pad=hardware({pressed:[PAD.X]});
+    tick();
+    assert.equal(cues.filter(cue=>cue==='horn').length,2);
+    assert.equal(alerted(),true,'Xbox X forwards the same pulse to the surrounding walkers');
+    tick(110);
+    assert.equal(cues.filter(cue=>cue==='horn').length,2,'held X never spams the horn');
+  }finally{session.destroy();dom.restore();}
+});

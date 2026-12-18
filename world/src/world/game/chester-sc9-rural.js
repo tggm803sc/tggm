@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildPalmettoMarket } from './roadside-food.js';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chesterFinish } from './chester-residential-materials.js';
@@ -54,7 +55,7 @@ export function buildChesterRuralApproach(roadMat){
   const white=[band(-half+.28,-half+.41,.075),band(half-.41,half-.28,.075)];
   groupMesh(root,'sc9-rural-road-edges',edge,white);
   groupMesh(root,'sc9-rural-centre-line',stripe,[band(-.19,-.09,.075),band(.09,.19,.075)]);
-  const colliders=[], grounds=[], buildings=[], milestones=[];
+  const colliders=[], grounds=[], buildings=[], milestones=[], roadsideFood=[];
   const parts=new Map();
   function prop(m,w,h,d,x,y,z,yaw=0){
     const geo=new THREE.BoxGeometry(w,h,d).rotateY(yaw).translate(x,y,z);
@@ -78,14 +79,26 @@ export function buildChesterRuralApproach(roadMat){
     const storefront=name.startsWith('TGG');
     const fuel=name==='PALMETTO FUEL & GO';
     const h=3.7,w=15,d=8;
-    prop(storefront?brick:siding,w,h,d,x,h*.5,z);
+    if(!fuel) prop(storefront?brick:siding,w,h,d,x,h*.5,z);
     prop(roof,w+.55,.28,d+.55,x,h+.13,z);
     prop(gravel,24,.075,10,x,.022,z-side*6.8);
     const front=z-side*(d*.5+.065),yaw=side>0?Math.PI:0;
     prop(frame,w*.72,.9,.17,x,2.92,front);
     for(const k of [-1,1])prop(glass,3.0,1.22,.094,x+k*4,1.86,front-side*.12);
     plaque(root,'sc9-frontage-sign-'+offset,name,x,2.91,front-side*.102,10,.72,yaw,storefront?'#263d61':'#3d4b3b');
-    colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,minY:0,maxY:h,tag:'sc9-rural-store'});
+    if(!fuel) colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,minY:0,maxY:h,tag:'sc9-rural-store'});
+    else {
+      const market=buildPalmettoMarket(root,{x,z,side});
+      colliders.push(...market.colliders); grounds.push(...market.grounds);
+      roadsideFood.push(...market.points);
+      // Give the car a paved turnoff onto both ends of the existing forecourt.
+      for(const dx of [-9.1,9.1]){
+        const laneZ=p.z+side*8.1;
+        prop(gravel,4.4,.082,9.7,x+dx,.043,laneZ);
+        grounds.push({minX:x+dx-2.2,maxX:x+dx+2.2,minZ:laneZ-4.85,maxZ:laneZ+4.85,top:.084,y:.084,tag:'palmetto-entry'});
+      }
+      grounds.push({minX:x-11.5,maxX:x+11.5,minZ:z-side*9-6,maxZ:z-side*9+6,top:.057,y:.057,tag:'palmetto-forecourt'});
+    }
     buildings.push({x,z,w,d,label:name});
     if(fuel){
       // Keep the pumps and all four canopy pillars on the forecourt,
@@ -135,5 +148,5 @@ export function buildChesterRuralApproach(roadMat){
     }
     trees(root,oaks,'oak');trees(root,pines,'pine');
   }
-  return {root,grounds,colliders,buildings,milestones};
+  return {root,grounds,colliders,buildings,milestones,roadsideFood};
 }
