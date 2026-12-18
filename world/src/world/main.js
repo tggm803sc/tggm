@@ -4096,6 +4096,7 @@ function boot() {
       else RUNTIME.hud?.showToast?.('Start a life before opening the map.', 3);
     },
     onInteract: () => RUNTIME.session?.tapInteract?.(),
+    ownsButtons: () => Boolean(RUNTIME.session?.sparringActive),
     onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
   });
   showMenu();

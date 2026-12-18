@@ -155,6 +155,7 @@ export function installController({
   onPhoto = null,
   onMap = null,
   onConnect = null,
+  ownsButtons = null,
   onInteract = null,
   doc = typeof document !== 'undefined' ? document : null,
   win = typeof window !== 'undefined' ? window : null,
@@ -247,8 +248,12 @@ export function installController({
     const menuOpen = isMenuSurfaceOpen(doc);
     const inPlaytest = Boolean(doc.querySelector(playtestDialog));
     [PAD.A, PAD.B, PAD.X, PAD.Y].forEach(index => menuGamepadButtonHeld(current, index));
-    const ownsGamepad=Boolean(doc.querySelector(ownedGamepadDialog));
-    if(ownsGamepad||previousOwnedDialog){
+    const matchOwnsButtons=Boolean(ownsButtons?.());
+    const ownsGamepad=matchOwnsButtons||Boolean(doc.querySelector(ownedGamepadDialog));
+    if(!inPlaytest && (ownsGamepad||previousOwnedDialog)){
+      // Leave the match’s gameplay buttons to its simulation but retain
+      // menu edge ownership on the frame the match closes.
+      if (matchOwnsButtons && edge(PAD.START)) { edges.start += 1; fireEscape(); }
       const owned=worldXState(current);
       owned.sampled=pressed(current,PAD.X);
       owned.pending=false;
@@ -258,6 +263,7 @@ export function installController({
       lastDirection=null;
       return;
     }
+    if (inPlaytest) previousOwnedDialog = false;
     const scopedModal = activeScopedModal();
     // Never let the world A press that opens a panel carry into a choice.
     const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
