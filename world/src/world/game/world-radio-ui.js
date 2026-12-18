@@ -1,8 +1,9 @@
 import { h } from '../../ui/dom.js';
-import { WORLD_RADIO_STATIONS } from './world-radio-program.js';
+import { WORLD_RADIO_STATIONS, DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
+import { makeCustomMusicControls } from './custom-music-playback.js';
 
 /** The panel is a remote control; closing it never closes the receiver. */
-export function openWorldRadio({ radio, onClose, container = document.body } = {}) {
+export function openWorldRadio({ radio, onClose, catalogPlayer, catalogTracks = [], container = document.body } = {}) {
   if (!radio?.snapshot || !container) return null;
   const dial = h('div',{class:'w-world-radio-dial','aria-label':'Select a station'});
   const format = h('p',{class:'w-world-radio-format'});
@@ -10,7 +11,16 @@ export function openWorldRadio({ radio, onClose, container = document.body } = {
   const caption = h('p',{class:'w-world-radio-caption','aria-live':'polite'});
   const state = h('p',{class:'w-world-radio-status',role:'status'});
   const progress = h('progress',{'aria-label':'Current program progress',max:1,value:0});
-  const play = h('button',{type:'button',class:'w-btn primary',onclick:()=>radio.toggle()});
+  const play = h('button',{type:'button',class:'w-btn primary',onclick:()=>{
+    if (radio.snapshot().catalogActive) {
+      catalogPlayer?.stop();
+      return radio.toggle(true);
+    }
+    return radio.toggle();
+  }});
+  const catalog = catalogPlayer && catalogTracks.length
+    ? makeCustomMusicControls({player:catalogPlayer, onPlay:()=>radio.snapshot().id===DEFAULT_WORLD_RADIO_STATION})
+    : null;
   const voice = h('button',{type:'button',class:'w-btn',onclick:()=>radio.setVoiceWanted(!radio.snapshot().voiceWanted)});
   const closeButton = h('button',{type:'button',class:'w-btn',text:'Close World Radio',onclick:close});
   const heading = h('div',{class:'w-world-radio-brand'},
@@ -21,7 +31,7 @@ export function openWorldRadio({ radio, onClose, container = document.body } = {
     dial,
     h('section',{class:'w-world-radio-now','aria-label':'Now playing'},format,track,caption,progress),
     h('div',{class:'w-world-radio-controls'},play,voice),
-    state,
+    catalog?.root ?? null, state,
     h('p',{class:'w-world-radio-help',text:'The same station follows you in the car, at home and at a pickup court. Cordell’s voice uses your device’s local English voice when available.'}),
   );
   const buttons = WORLD_RADIO_STATIONS.map(spec => h('button',{
@@ -45,13 +55,15 @@ export function openWorldRadio({ radio, onClose, container = document.body } = {
     write(track,view.title);
     write(caption,view.commentary);
     progress.max = view.duration; progress.value = view.elapsed;
-    write(play,view.listening?'Mute radio':'Listen live');
+    catalog?.setSource(view.id===DEFAULT_WORLD_RADIO_STATION ? 'station' : null, catalogTracks);
+    write(play,view.catalogActive?'Switch to live station':view.listening?'Mute radio':'Listen live');
     play.setAttribute('aria-pressed',String(view.listening));
     voice.hidden = view.id!=='cordell-talk';
     write(voice,view.voiceWanted?'Turn off narration':'Enable local narration');
     voice.setAttribute('aria-pressed',String(view.voiceWanted));
-    write(state,view.error || (!view.listening ? 'ON AIR · muted' :
-      view.muted ? 'GAME AUDIO MUTED' :
+    write(state,view.error || (view.muted ? 'GAME AUDIO MUTED' :
+      view.catalogActive ? 'LIVE STATION HELD · catalog track active' :
+      !view.listening ? 'ON AIR · muted' :
       view.paused ? 'PAUSED' :
       view.zone==='outside' ? 'TUNED · receiver out of earshot' :
       `ON AIR · ${{car:'car speakers',house:'home speakers',court:'courtside speaker'}[view.zone] || 'listening'}`));
@@ -62,6 +74,7 @@ export function openWorldRadio({ radio, onClose, container = document.body } = {
     closed = true;
     if (timer !== null) clearInterval(timer);
     off();
+    catalog?.destroy();
     dialog.remove();
     onClose?.();
   }

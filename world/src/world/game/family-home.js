@@ -14,6 +14,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
+import { FAMILY_BOOMBOX } from './custom-music-playback.js';
 import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
@@ -545,6 +546,21 @@ function living(root, colliders, withLight) {
   root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [-5.75, 0.48, 5.6]));
   colliders.push({ minX: -6.8, maxX: -5.2, minZ: 6.425, maxZ: 6.775, tag: 'tv-unit' });
   roundedProp(root, 'living-media-console', [1.6, 0.69, 0.35], 0.025, walnut, [-6, 0.52, 6.6]);
+  // Sits on the TV console; the existing console collider already protects it.
+  const boombox = new THREE.Group();
+  boombox.name = 'chester-family-boombox';
+  boombox.position.set(FAMILY_BOOMBOX.x, 0.946, FAMILY_BOOMBOX.z);
+  boombox.add(box(0.31, 0.16, 0.14, metal));
+  // Reuse the console's existing batch materials to keep the mobile mesh budget.
+  for (const dx of [-0.105, 0.105]) {
+    boombox.add(box(0.082, 0.097, 0.013, walnut, [dx, 0, -0.075]));
+    for (const y of [-0.025, 0, 0.025]) boombox.add(box(0.061, 0.008, 0.008, metal, [dx, y, -0.084]));
+  }
+  boombox.add(box(0.058, 0.026, 0.008, walnut, [0, 0.03, -0.075]));
+  boombox.add(box(0.152, 0.015, 0.024, metal, [0, 0.108, 0.012]),
+    box(0.015, 0.035, 0.024, metal, [-0.069, 0.086, 0.012]),
+    box(0.015, 0.035, 0.024, metal, [0.069, 0.086, 0.012]));
+  root.add(boombox);
   for (const x of [-6.70, -5.30]) {
     for (const z of [6.47, 6.73]) root.add(box(0.055, 0.19, 0.055, metal, [x, 0.095, z]));
     roundedProp(root, 'living-media-door', [0.39, 0.58, 0.028], 0.008, walnut, [x < -6 ? -6.55 : -5.45, 0.52, 6.415]);
