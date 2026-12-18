@@ -1,4 +1,5 @@
 import { CHESTER_HANGOUT_SCENES, CHESTER_HANGOUT_SEAT, chesterCrewEligible } from './chester-crew.js';
+import { ADULT_PEER_ID, applyCrewChemistry, crewChemistryView, recordCrewMeeting } from './crew-chemistry.js';
 /** Career-local invitations. No real calls, payments, mission advancement or external service. */
 export const CREW_HANGOUT_CONTACTS = Object.freeze({
   'tariq-vaughn': { name:'Tariq', castId:'tariq-vaughn' },
@@ -6,6 +7,13 @@ export const CREW_HANGOUT_CONTACTS = Object.freeze({
   'dante-story': { name:'Dante', castId:null, contact:{ name:'Dante', role:'Crew', number:'10' } },
   'ray-stackhouse': { name:'Ray', castId:null, contact:{ name:'Ray Stackhouse', role:'Family', number:'11' } },
   'denise-stackhouse': { name:'Mom', castId:null, contact:{ name:'Mom (Denise Stackhouse)', role:'Family', number:'12' } },
+  [ADULT_PEER_ID]: {
+    name:'Rowan',castId:null,
+    contact:{name:'Rowan Park',role:'Charlotte sound collector · adult',number:'42',
+      bio:'An adult neighbor from Charlotte who collects field sounds and edits radio IDs. A friend outside the label and family.'},
+    character:{ id:ADULT_PEER_ID, name:'Rowan Park', lifeStage:'adult', pronouns:'they/them',
+      look:{skin:'umber',hair:'twist-out',hairColor:'dark-brown',outfit:'studio'}, traits:['curious','independent'] },
+  },
 });
 export const CREW_HANGOUTS = Object.freeze({
   diner: { title:'Meridian Diner', nav:'venue:meridian-diner', label:'Hang out at Meridian Diner' },
@@ -23,23 +31,25 @@ export function readCrewHangout(save) {
      !stages[raw.kind].includes(raw.stage) || typeof raw.id!=='string') return null;
   return raw;
 }
-export function crewHangoutView(save, free=true) {
+export function crewHangoutView(save, free=true, day) {
   const current=readCrewHangout(save);
   const last=save?.world?.phone?.calls?.at?.(-1);
   const connected=last && Object.hasOwn(CREW_HANGOUT_CONTACTS,last.contactId) ? last.contactId : null;
   const options=Object.fromEntries(Object.entries(CREW_HANGOUTS).filter(([id])=>id!=='chester'||current?.kind==='chester'||chesterCrewEligible(save,connected)));
-  return { current, connected, free, options };
+  return { current, connected, free, options, chemistry:crewChemistryView(save,free,day) };
 }
 
 export function applyCrewHangout(save, action, payload={}, ctx={}) {
   if(!save?.world) return end('Start a career first.');
+  if(action==='chemistry') return applyCrewChemistry(save,payload,ctx);
   const current=readCrewHangout(save);
   const withState=(state,line)=>{
     const world={...save.world,crewHangout:state};
     // Only one receipt: bounded storage, and consuming a meet never grants a second payout.
     if(!state && action!=='cancel')world.lastCrewHangout={id:current.id,contactId:current.contactId,kind:current.kind};
     if(save.world.lastCrewHangout?.contactId==='dante-story'||(!state&&action!=='cancel'&&current?.contactId==='dante-story'))world.chesterCrewKnownDante=true;
-    return {ok:true,save:{...save,world},line};
+    const next={...save,world};
+    return {ok:true,save:!state && action!=='cancel' ? recordCrewMeeting(next,world.lastCrewHangout,ctx) : next,line};
   };
   if(action==='cancel'){
     if(!current) return end('No meetup is booked.');

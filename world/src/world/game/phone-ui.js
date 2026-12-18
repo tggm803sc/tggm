@@ -1,3 +1,4 @@
+import { renderProceduralStoryPanel } from './procedural-story-panel.js';
 /**
  * TGG World — phone UI.
  *
@@ -10,6 +11,7 @@
 import releaseIndex from '../story/dark-days-release-index.json' with { type: 'json' };
 import { mountDarkDaysLocalAudio } from './dark-days-local-audio.js';
 import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
+import { renderCrewChemistry } from './crew-chemistry-panel.js';
 import { CREW_HANGOUT_CONTACTS } from '../crew-hangouts.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
@@ -37,6 +39,7 @@ const ICONS = {
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
+  cityCalls: '◈',
   profile: '◍',
   mogul: '♫',
   culture: '✺',
@@ -57,6 +60,7 @@ export const PHONE_TABS = [
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
+  { id: 'cityCalls', label: 'City Calls' },
   { id: 'mogul', label: 'Label' },
   { id: 'culture', label: 'Culture' },
   { id: 'storefronts', label: 'Storefronts' },
@@ -86,6 +90,7 @@ export const PHONE_HOME_APPS = [
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
+  { id: 'cityCalls', label: 'City Calls', icon: '◈', tone: 'gold', group: 'Work' },
   { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
   { id: 'storefronts', label: 'Storefronts', icon: '▤', tone: 'mint', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
@@ -199,6 +204,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
+  } else if (section === 'cityCalls') {
+    body.appendChild(renderProceduralStoryPanel({view:data.cityCalls,act}));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
@@ -787,6 +794,8 @@ function renderContactDetail({ data, contactId, act, nav }) {
   );
   const crew=crewHangoutCard({data,contactId,act});
   if(crew)wrap.append(crew);
+  const chemistry=renderCrewChemistry(data.crewHangout?.chemistry?.[contactId],contactId,act);
+  if(chemistry)wrap.append(chemistry);
   const thread = data.phone.threads.find((entry) => entry.contactId === contact.id);
   if (thread?.messages?.length) {
     wrap.append(
@@ -1966,6 +1975,24 @@ function identityHead(identity, { bar = true } = {}) {
   );
 }
 
+function renderLifetimeMastery(record,act){
+  if(!record)return null;
+  return h('section',{class:'w-phone-card','aria-label':'Skills and Lifetime Aspirations'},
+    h('h4',{text:'Skills & Lifetime Aspirations'}),
+    h('p',{class:'w-phone-sub',text:'Earn ranks from finished gameplay. Ranks and awards stay with this career.'}),
+    h('ul',{class:'w-phone-list'},...record.skills.map(skill=>h('li',{},
+      h('span',{},h('strong',{text:skill.label}),h('span',{class:'w-phone-sub',text:skill.practice+' '+skill.perk+'.'})),
+      h('em',{text:'Rank '+skill.level+'/'+skill.max})))),
+    ...record.aspirations.map(choice=>h('details',{class:'w-phone-card',open:choice.selected},
+      h('summary',{text:choice.label+' · '+choice.earned+'/'+choice.total}),
+      h('ol',{class:'w-phone-list'},...choice.steps.map(step=>h('li',{},
+        h('span',{text:step.label+' · '+step.requirement}),h('strong',{text:step.earned?'Earned':'Not yet'})))),
+      choice.earned===choice.total?h('p',{class:'w-phone-sub',text:'Career badge earned: '+choice.badge}):null,
+      !choice.selected?h('button',{class:'w-btn',type:'button',text:'Pursue '+choice.label,
+        onclick:()=>act('lifetimeAspiration',{id:choice.id})}):h('p',{class:'w-phone-sub',text:'Current aspiration'}),
+    )));
+}
+
 function renderProfile({ data, act }) {
   const profile = data.profile;
   const avatar = profile.avatar || {};
@@ -1982,6 +2009,7 @@ function renderProfile({ data, act }) {
       h('div', {}, h('h3', { text: profile.name }), h('p', { class: 'w-phone-sub', text: `${profile.career} · ${profile.district}` })),
     ),
     identityHead(profile.identity),
+    renderLifetimeMastery(data.lifetimeMastery,act),
     h(
       'div',
       { class: 'w-phone-stats' },

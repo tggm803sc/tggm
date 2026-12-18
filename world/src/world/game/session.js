@@ -7,6 +7,8 @@ import { chesterCareerView, createChesterCareerRoutePlayer } from '../chester-ca
 import { makeChesterRoutePanel, makeChesterRouteVisual } from './chester-career-route-visual.js';
 import { chesterCourthouseCypher, CHESTER_CREW_LINES, CHESTER_HANGOUT_SEAT } from '../chester-crew.js';
 import { chesterFuelQuote, nearChesterFuelBay } from '../life/chester-fuel-bay.js';
+import { masteryBrakeForce, masteryPerk, masteryPlan } from '../life/mastery.js';
+import { proceduralStoryBoard } from '../procedural-stories.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -1450,7 +1452,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function makeNpc(data) {
     // Keep dialogue identity separate from the visual model source.
     const displayId=data.householdId||data.id;
-    const character = characterById(displayId) || characterById(data.castId) || CHARACTERS[(displayId?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
+    const character = data.character || characterById(displayId) || characterById(data.castId) || CHARACTERS[(displayId?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
     const config = castAvatarConfig(character);
     const formal = config.outfit === 'suit';
     const castOutfit = character.pronouns === 'she/her'
@@ -2781,6 +2783,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             save: recorded.save,
             title: `Master cut · ${recorded.track.title}`,
             body: `${recorded.track.gradeLabel} · ${recorded.track.percent}% · ${recorded.track.beatLabel} · ${recorded.track.mixLabel}`,
+            cityCallEvent:{family:'feature',site:'studio-808',key:'feature:'+recorded.track.id,
+              score:recorded.track.percent,success:success===true,hour:cityHour},
+            cityCallContext:freeCityCallContext(),
             section: 'jobs',
           }) || recorded.save;
         hud.setSave(save);
@@ -3229,6 +3234,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         save: released.save,
         title: `Released · ${released.track.title}`,
         body: released.line,
+        cityCallEvent:{family:'release',site:'northside',key:'release:'+released.track.id,success:true},
+        cityCallContext:freeCityCallContext(),
         section: 'jobs',
       }) || released.save;
     hud.setSave(save);
@@ -3605,7 +3612,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast('The Crown could not close the night. Nothing was paid.', 3.4);
       return;
     }
-    const persisted = callbacks.onCrownShow?.({ save: settled.save, result: settled.result });
+    const persisted = callbacks.onCrownShow?.({ save: settled.save, result: settled.result, cityCallContext:freeCityCallContext() });
     save = persisted || settled.save;
     hud.setSave(save);
     const booking = callbacks.onBookingComplete?.({
@@ -3726,7 +3733,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.setMission(mission, run);
       return null;
     }
-    save = callbacks.onCircuitShow?.({ save: settled.save, result: settled.result, booking: settled.booking }) || settled.save;
+    save = callbacks.onCircuitShow?.({ save: settled.save, result: settled.result, booking: settled.booking, cityCallContext:freeCityCallContext() }) || settled.save;
     hud.setSave(save);
     const result = settled.result;
     resetCircuitShow();
@@ -5684,9 +5691,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // is not a saved contact still resolves to a name, so Northside's first
       // note never shows up as “Contact”.
       contacts: withThreadSenders(contactRecords(save), phone),
-      crewHangout:crewHangoutView(save,!currentMissionId&&!readRide(save).active),
+      crewHangout:crewHangoutView(save,!currentMissionId&&!readRide(save).active,cityDay),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
+      cityCalls: proceduralStoryBoard(save,{day:cityDay}),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -5714,6 +5722,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
       profile: { ...profileRows(save), identity: careerIdentity(save) },
+      lifetimeMastery:masteryPlan(save),
       customMusic: CUSTOM_MUSIC_TRACKS.length ? customMusicView(save) : [],
       settings: save.settings || {},
       unread: { messages, alerts, total: messages + alerts },
@@ -5937,7 +5946,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
         sessions: {
           list: deskSessions,
-          onSave: (record) => callbacks.onStudioSession?.(record) || { ok: false, reason: 'No session book is open.' },
+          onSave: (record) => {
+            const result=callbacks.onStudioSession?.(record,{day:cityDay});
+            if (result?.ok && result.save) save=result.save;
+            return result || { ok:false,reason:'No session book is open.' };
+          },
         },
       });
       if (deskResult?.videoTrack && !destroyed && mogulContext().atStudioDesk) await playStudioMusicVideo(deskResult.videoTrack);
@@ -6419,10 +6432,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       dispose:group=>engine.disposeScene(group),
     });
     act2Radio=openCypherBattlePanel({
+      masteryGrace:masteryPerk(save,'lyricism')*6,
       spot,availableRep:save?.profile?.reputation,rating:career.rating,serialFloor:career.lastSerial,profileId:save?.profile?.id,
       onFrame:view=>cypherCrowd?.react(view),
       onFinish:battle=>{
-        const result=callbacks.onCypherDuelFinish?.(battle);
+        const result=callbacks.onCypherDuelFinish?.(battle,{...freeCityCallContext(),site:spot.id});
         if(result?.ok){save=result.save;hud.setSave(save);}
         return result;
       },
@@ -6637,7 +6651,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function applyCrewAction(action,payload={},context={}) {
-    const result=callbacks.onCrewHangout?.(action,payload,{free:!currentMissionId&&!readRide(save).active,scene:currentSceneId,...context});
+    const result=callbacks.onCrewHangout?.(action,payload,{free:!currentMissionId&&!readRide(save).active,scene:currentSceneId,day:cityDay,...context});
     if(result?.ok && result.save) { save=result.save;hud.setSave(save);syncPhone(); }
     if(result?.line || result?.reason)hud.showToast(result.line||result.reason,4);
     return result?.ok===true;
@@ -6852,14 +6866,83 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function freeCityCallContext(){
+    return {day:cityDay,hour:cityHour,free:!currentMissionId&&!pendingWorldMission&&!awaitingStarterGarageDeparture(save)};
+  }
+
+  function routeCityCall(id){
+    const context=freeCityCallContext();
+    const job=proceduralStoryBoard(save,context).active;
+    const reject=reason=>{hud.showToast(reason,4);return {ok:false,reason};};
+    if(!context.free||!job||job.id!==id)return reject('Accept a current City Call in free roam first.');
+    const at=(point,label)=>{
+      if(!point)return reject('Step outside to set a route.');
+      pinnedJourney=null;
+      pinnedOpeningVenue=null;
+      pinnedMapVenue=null;
+      navTarget={x:point.x,z:point.z,radius:point.radius||3,label:label||point.label,id:'city-call:'+job.id};
+      hud.togglePhone(false);
+      drawMap();
+      syncPhone();
+      return {ok:true};
+    };
+    const region=id=>({ok:navigateTo('journey:'+id)});
+    if(job.family==='feature'||job.family==='concert'){
+      if(sceneInfo?.venue?.id===job.site)return reject('You are at the right room. Start the existing stage or console activity.');
+      return {ok:navigateTo('venue:'+job.site)};
+    }
+    if(job.family==='escort'){
+      const active=activeSideHustle(save);
+      if(active?.id===job.site){ syncSideHustleRoute();hud.togglePhone(false);return {ok:true}; }
+      if(active)return reject('Finish or return your current road job before picking up the VIP.');
+      if(currentSceneId==='scene-neighborhood')return {ok:navigateTo('side-hustle:vip-chauffeur:pickup')};
+      return region('chester');
+    }
+    if(job.family==='release'){
+      if(currentSceneId!=='scene-district')return region('meridian');
+      return at(NORTHSIDE_LABEL.point);
+    }
+    if(job.family==='cypher'){
+      const spot=ACT2_CYPHER_SPOTS.find(row=>row.id===job.site);
+      if(currentSceneId!==spot?.sceneId)return region(job.site==='chester'?'chester':'meridian');
+      return at(spot);
+    }
+    if(job.family==='court'){
+      const court=sceneInfo?.streetballVenues?.find(row=>row.id===job.site+'-court');
+      if(court)return at(court);
+      return region(job.site==='chester'?'chester':'meridian');
+    }
+    return reject('No route to this City Call.');
+  }
+
   function phoneAction(action, payload = {}) {
     if(action==='routeChesterCareer')return pinChesterCareerRoute();
+    if(action==='lifetimeAspiration'){
+      const result=callbacks.onLifetimeAspiration?.(payload.id);
+      if(!result?.ok){hud.showToast('Could not save the aspiration. Try again.',3);return false;}
+      save=result.save;
+      hud.setSave(save);
+      syncPhone();
+      return true;
+    }
+    if(action==='cityCall'){
+      if(payload.kind==='route')return routeCityCall(payload.id);
+      const result=callbacks.onCityCall?.(payload.kind,payload,freeCityCallContext());
+      if(result?.ok){
+        save=result.save;
+        if(payload.kind==='abandon'&&navTarget?.id?.startsWith('city-call:'))navTarget=null;
+        hud.setSave(save);syncPhone();
+      }
+      if(result?.line||result?.reason)hud.showToast(result.line||result.reason,4);
+      return result;
+    }
     if(action==='nextAlbums'){
       if(payload.kind==='route')return guideNextAlbums();
       if(payload.kind!=='track')return false;
       if(writeNextAlbums('track',{id:payload.id})?.ok){guideNextAlbums();return true;}
       return false;
     }
+    if(action==='crewChemistry')return applyCrewAction('chemistry',payload);
     if(action==='planCrewHangout')return applyCrewAction('plan',payload);
     if(action==='cancelCrewHangout')return applyCrewAction('cancel');
     if(action==='routeCrewHangout')return routeCrewHangout();
@@ -8094,7 +8177,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const sprint = keys.has('shift') || input.pad?.sprint ? 1.65 : 1;
     const courtFitness = currentMissionId ? null : streetballCarryover(save);
     const maxSpeed = 3.5 * sprint * (courtFitness?.agilityMultiplier ?? 1) *
-      (sprint > 1 ? courtFitness?.staminaMultiplier ?? 1 : 1);
+      (sprint > 1 ? (courtFitness?.staminaMultiplier ?? 1) *
+        (!currentMissionId?1+masteryPerk(save,'fitness')*.008:1) : 1);
     const moving = length > 0.05;
     // Analog sticks can approach furniture and doorways at a walking crawl.
     // Keyboard forward/back retains full speed, including while turning.
@@ -8267,8 +8351,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
     let resolved = vanState;
     let impact = 0;
+    const brakeForce=masteryBrakeForce(save,wornSpec.brakeForce,{
+      driving:canDrive,free:!currentMissionId&&darkDaysDrive?.status!=='running',handbrake,
+      hasJob:!!save?.world?.sideHustles?.active||!!save?.world?.tggRide?.active,
+      brake:driveInput.brake,throttle:driveInput.throttle,speed:vanState.speed,
+    });
+    const driveSpec=brakeForce!==wornSpec.brakeForce?{...wornSpec,brakeForce}:wornSpec;
     for (let i = 0; i < substeps; i += 1) {
-      const next = stepVehicle(resolved, driveInput, delta / substeps, wornSpec);
+      const next = stepVehicle(resolved, driveInput, delta / substeps, driveSpec);
       resolved = resolveVehicleFootprint(next, solids, footprint);
       impact = Math.max(impact, resolved.impact);
     }
@@ -10111,7 +10201,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(!key)return;
       const contact=CREW_HANGOUT_CONTACTS[plan.contactId];
       const original=plan.kind==='chester'?npcs.find(npc=>npc.data.id===plan.contactId)?.mesh:null;
-      const data={id:original?'chester-crew:'+plan.contactId:plan.contactId,householdId:original?plan.contactId:null,castId:contact.castId||plan.contactId,
+      const data={id:original?'chester-crew:'+plan.contactId:plan.contactId,householdId:original?plan.contactId:null,castId:contact.castId||plan.contactId,character:contact.character,
         name:contact.name,position:place||player,barks:[]};
       if(plan.contactId==='dante-story'){
         // The Story Bible supplies a name, but not a final visual model or voice.
@@ -10274,7 +10364,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         },
         onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),
         onFinish: (game) => {
-          const result = callbacks.onStreetballFinish?.(game);
+          const result = callbacks.onStreetballFinish?.(game,freeCityCallContext());
           if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
           return result;
         },
@@ -10346,6 +10436,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       vehicleId:activeVehicleType, onDriverSeat:mode==='vehicle' && playerSeatId==='driver' && !seatEntry && !seatExit,
       freeRoam:!currentMissionId && !pendingWorldMission && !awaitingStarterGarageDeparture(save),
       otherFare:Boolean(readRide(save).active),
+      day:cityDay,
     };
   }
 

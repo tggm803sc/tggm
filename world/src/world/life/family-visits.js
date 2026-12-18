@@ -1,3 +1,5 @@
+import { masteryPerk } from './mastery.js';
+import { recordFamilyHomecoming } from '../crew-chemistry.js';
 import { readLife, readSlice, writeLife, writeSlice } from './life-save.js';
 import { grantMoodlet } from './moodlets.js';
 import { needEffects } from './needs.js';
@@ -60,7 +62,9 @@ function settleVisit(save, family, day, at, action, effects, allowVisit, result)
   const visitCompleted = allowVisit && family.mealDay === day &&
     (family.checkIn?.day ?? -1) < day &&
     Object.keys(FAMILY).every(id => family.conversations[id] === day);
-  const benefited = visitCompleted ? { ...effects, mood: 5, stress: -4 } : effects;
+  const aided=action.startsWith('family-talk:')&&Number.isFinite(effects.social)&&effects.social>0
+    ?{...effects,social:effects.social*(1+masteryPerk(save,'charisma')*.01)}:effects;
+  const benefited = visitCompleted ? { ...aided, mood: 5, stress: -4 } : aided;
   const nextFamily = visitCompleted
     ? { ...family, checkIn: { day, count: Math.min(Number.MAX_SAFE_INTEGER, (family.checkIn?.count || 0) + 1) } }
     : family;
@@ -74,8 +78,11 @@ function settleVisit(save, family, day, at, action, effects, allowVisit, result)
     activities: { ...activities, stats: needEffects(activities.stats, benefited) },
     lastAction: { action },
   }, at);
-  return { ...result, save: next, visitCompleted,
-    line: visitCompleted ? result.line + ' Good to be home.' : result.line };
+  const celebrated=visitCompleted ? recordFamilyHomecoming(next,day) : next;
+  const homecoming=celebrated!==next;
+  return { ...result,save:celebrated,visitCompleted,homecoming,
+    line: homecoming ? result.line + ' Homecoming supper · glad we could spend part of the day together.'
+      : visitCompleted ? result.line + ' Good to be home.' : result.line };
 }
 
 /** Return visits use the existing daily need meters and never award cash or gate Moving Day. */
