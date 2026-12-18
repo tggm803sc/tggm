@@ -50,6 +50,7 @@ test('Horizon has a single clear pane per hinged door and untinted cabin sightli
   const car = buildVehicle('family-sedan');
   car.updateMatrixWorld(true);
   for (const [id, {group}] of Object.entries(car.userData.doors)) {
+    if (!/^(front|rear)-/.test(id)) continue; // service panels have no side glass
     const pane = group.getObjectByName('horizon-side-glass-' + id);
     assert.equal(pane.material.side, THREE.DoubleSide);
     assert.equal(pane.material.forceSinglePass, true);

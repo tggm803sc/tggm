@@ -21,7 +21,7 @@ test('Horizon gains a distinctive two-screen cabin without changing shared drive
   assert.equal(seatCushions.length, 4);
   assert.notEqual(seatCushions[0].material.color.getHexString(), gt.userData.seatCushions[0].material.color.getHexString());
   assert.equal(car.userData.seats.length, 4);
-  assert.equal(Object.keys(doors).length, 4);
+  assert.equal(Object.keys(doors).filter(id => /^(front|rear)-/.test(id)).length, 4);
   assert.equal(wheelGrips.left.parent, controls.steeringWheel);
   assert.equal(pedalContacts.brake.parent, controls.brakePedal);
   assert.equal(pedalContacts.accelerator.parent, controls.accelerator);

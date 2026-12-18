@@ -68,14 +68,15 @@ test('Door, paint, glazing, lighting, named mount and rotating wheels stay indep
   const reference = makeSedan(horizon, { batchHorizon: false });
   const vehicle = makeSedan(horizon);
   const rig = vehicle.userData.motionRig;
-  assert.equal(vehicle.userData.body.parent, rig.body);
+  assert.ok(vehicle.userData.body.parent === vehicle.userData.doors.hood.group);
+  assert.ok(vehicle.userData.doors.hood.group.parent === rig.body);
   assert.equal(vehicle.userData.body.material, vehicle.userData.paint);
   assert.deepEqual(vehicle.userData.body.position.toArray(), reference.userData.body.position.toArray());
   assert.equal(vehicle.getObjectByName('horizon-rear-quarter').material, vehicle.userData.paint);
   for (const [id,{group}] of Object.entries(vehicle.userData.doors)) {
-    assert.equal(group.parent,rig.body);
+    assert.ok(group.parent === rig.body, id);
     assert.equal(group.children.length,reference.userData.doors[id].group.children.length);
-    assert.ok(group.children.some(m=>m.material?.transparent));
+    if (/^(front|rear)-/.test(id)) assert.ok(group.children.some(m=>m.material?.transparent));
   }
   rig.wheels.forEach(({spin,steer},i)=>{
     assert.ok(spin.children.some(m=>m.name==='horizon-fixed-surface-batch'));

@@ -38,20 +38,69 @@ export function horizonBonnet(material) {
   }, material, 'horizon-sculpted-bonnet');
 }
 
-/** The outside windshield face has a subtle lateral bow, with a wet-looking
- * edge highlight under the existing environment light; the interior can see
- * through the same surface. */
+// Sections are shared by the stamped roof, glass and painted side frames.
+const cowl = [1.12, 0.957, 0.89];
+const roofFront = [0.49, 1.399, 0.795];
+const roofRear = [-0.79, 1.404, 0.775];
+const trunkBase = [-1.76, 0.993, 0.895];
+const lerp = THREE.MathUtils.lerp;
+
+function greenhouse(u, t, from, to, crown, sweep) {
+  const bow = 1 - u * u;
+  return [
+    u * lerp(from[2], to[2], t),
+    lerp(from[1], to[1], t) + crown * bow + 0.027 * Math.sin(Math.PI * t) * bow,
+    lerp(from[0], to[0], t) + sweep * Math.sin(Math.PI * t) * bow,
+  ];
+}
+
+/** A long, shallow backlight meets the short trunk, not a vertical rear
+ * window followed by a pickup-length slab. Positive Z points toward the nose. */
 export function horizonWindshield(material, rear = false) {
-  return panel(16, 5, (u, t) => {
-    const rise = rear ? t : 1 - t;
+  if (rear) return panel(20, 10, (u, t) =>
+    greenhouse(u, t, trunkBase, roofRear, 0.021, -0.037), material, 'horizon-backlight-glass');
+  return panel(20, 10, (u, t) =>
+    greenhouse(u, t, roofFront, cowl, 0.021, 0.047), material, 'horizon-windscreen-glass');
+}
+
+export function horizonRoof(material) {
+  return panel(22, 14, (u, t) =>
+    greenhouse(u, t, roofRear, roofFront, 0.021, 0), material, 'horizon-crowned-roof');
+}
+
+export const HORIZON_TRUNK_HINGE_Z = trunkBase[0];
+
+export function horizonTrunkLid(material, tailZ) {
+  return panel(22, 10, (u, t) => {
+    const y = lerp(0.926, trunkBase[1], t) + 0.021 * (1 - u * u);
+    const lip = 0.022 * Math.exp(-((t - 0.12) ** 2) / 0.013) * (1 - 0.25 * u ** 4);
+    return [u * lerp(0.854, trunkBase[2], t), y + lip, lerp(tailZ, trunkBase[0], t)];
+  }, material, 'sedan-boot-lid');
+}
+
+// Paint around the rear windscreen rolls into the shoulder and covers the
+// shortened rear side window. A broad C-pillar is part of the silhouette.
+export function horizonSail(material, side) {
+  return panel(14, 9, (u, t) => {
+    const along = (1 + side * u) * 0.5;
+    const z = lerp(trunkBase[0], roofRear[0], along);
+    const roofLine = lerp(trunkBase[1], roofRear[1], along);
     return [
-      u * (0.89 - 0.025 * rise),
-      0.957 + rise * 0.431,
-      rear
-        ? -1.16 + 0.25 * rise - 0.027 * (1 - u * u)
-        : 1.12 - 0.52 * rise + 0.044 * (1 - u * u),
+      side * lerp(0.911, lerp(trunkBase[2], roofRear[2], along), t),
+      lerp(0.977, roofLine, t),
+      lerp(z, z + 0.227 * along, 1 - t),
     ];
-  }, material, rear ? 'horizon-backlight-glass' : 'horizon-windscreen-glass');
+  }, material, 'horizon-fastback-sail-' + side);
+}
+
+export function horizonRoofRail(material, side) {
+  const points = [cowl, roofFront, [-0.17, 1.424, 0.787], roofRear, trunkBase]
+    .map(([z, y, x]) => new THREE.Vector3(side * x, y - 0.005, z));
+  // Piecewise linear cross sections share the exact glass edges; no gaps
+  // caused by overshooting Catmull-Rom control points at the joints.
+  const path = new THREE.CurvePath();
+  for (let i = 1; i < points.length; ++i) path.add(new THREE.LineCurve3(points[i - 1], points[i]));
+  return new THREE.Mesh(new THREE.TubeGeometry(path, 36, 0.021, 5, false), material);
 }
 
 /** Single-surface automotive glass. A rounded box presents two transparent
@@ -63,9 +112,11 @@ export function horizonDoorGlass(material, side, spec) {
     const edge = side * u;
     const taper = id.startsWith('front') ? 0.053 : 0.033;
     return [
-      side * (-0.001 - 0.048 * t + 0.012 * (1 - u * u) * Math.sin(t * Math.PI)),
-      glassY + (t - 0.5) * glassHeight,
-      glassZ - hingeZ + edge * glassDepth * 0.5 - taper * t * (edge + 1) * 0.5,
+      side * (-0.001 - 0.119 * t + 0.012 * (1 - u * u) * Math.sin(t * Math.PI)),
+      lerp(glassY - glassHeight * 0.5, 1.405, t),
+      glassZ - hingeZ + edge * glassDepth * 0.5
+        + (id.startsWith('front') ? -0.34 : taper * -0.55) * t * (edge + 1) * 0.5
+        + (id.startsWith('front') ? 0 : 0.22 * t * (1 - edge) * 0.5),
     ];
   }, material, `horizon-side-glass-${id}`);
 }
@@ -151,8 +202,8 @@ export function horizonFender(material, side, front) {
  * cockpit-side card and the original outer hinge as they are. */
 export function horizonDoorSkin(material, side, depth, centerZ) {
   return panel(12, 7, (u, t) => {
-    const shoulder = 0.015 * Math.exp(-((t - 0.81) ** 2) / 0.010);
-    const lowerRoll = 0.036 * (1 - t) ** 5;
+    const shoulder = (0.022 + 0.007 * side * u) * Math.exp(-((t - 0.81) ** 2) / 0.014);
+    const lowerRoll = 0.065 * (1 - t) ** 3;
     const shutLine = 0.010 * u ** 8;
     return [side * (0.027 + shoulder - lowerRoll - shutLine), 0.469 + 0.501 * t, centerZ + side * u * depth / 2];
   }, material, 'horizon-sculpted-door-skin');

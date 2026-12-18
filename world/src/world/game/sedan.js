@@ -1,5 +1,5 @@
 /**
- * The Meridian GT — a four-door performance sedan.
+ * Shared four-door sedan builder for Meridian GT and Horizon.
  *
  * The exterior is a distinct low fastback body: separate sills, cowl, roof,
  * raked A/C pillars, four door skins with shut lines and handles, 19-inch
@@ -23,7 +23,7 @@ import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-f
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
 import { buildHorizonFront } from './horizon-front.js';
-import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonMirrorCap, horizonCrown, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
+import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonMirrorCap, horizonRoof, horizonRoofRail, horizonSail, horizonTrunkLid, HORIZON_TRUNK_HINGE_Z, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -83,6 +83,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   const batch = horizon && batchHorizon;
   const group = new THREE.Group();
   group.name = config.meshName;
+  const trunkHingeZ = horizon ? HORIZON_TRUNK_HINGE_Z : BOOT_FRONT_Z;
 
   // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
   // flanks carry a moving highlight instead of a flat metallic sheen.
@@ -127,7 +128,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   if (horizon) {
     const nose = new THREE.Mesh(new RoundedBoxGeometry(1.86, 0.31, 1.39, 3, 0.10), paint);
     nose.position.set(0, 0.44, 1.70);
-    nose.name = 'horizon-rounded-front-quarters';
+    if (legacyHorizonFront) nose.name = 'horizon-rounded-front-quarters';
     group.add(nose);
   } else group.add(box(1.86, 0.31, 1.32, paint, [0, 0.44, 1.72]));
   // The rear volume is a closed body under a deck, not a tray with sides: it
@@ -150,7 +151,8 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   // Render the front and rear as real bays, not intersecting closed blocks.
   for(const side of [-1,1]){
     group.add(box(.13,.28,1.31,paint,[side*.855,.67,1.68]));
-    group.add(box(.14,DECK_Y-.51,rearLength-.04,paint,[side*.855,(DECK_Y+.51)/2,rearPosition[2]]));
+    const quarterTop = horizon ? 0.922 : DECK_Y;
+    group.add(box(.14,quarterTop-.51,rearLength-.04,paint,[side*.855,(quarterTop+.51)/2,rearPosition[2]]));
   }
   group.add(box(1.77,.30,.08,paint,[0,.693,BOOT_BACK_Z]));
   group.add(box(1.74,.14,.073,paint,[0,.668,2.29]));
@@ -169,26 +171,15 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   const engineBay=buildVehicleEngineBay(group,{z:1.66,y:.594,width:1.38,depth:1.11});
 
   // ---------------------------------------------------------------- greenhouse
-  const roofShape = new RoundedBoxGeometry(horizon ? 1.78 : 1.84, horizon ? 0.085 : 0.06, 1.56, horizon ? 7 : 3, horizon ? 0.039 : 0.045);
-  if (horizon) horizonCrown(roofShape, 0.89, 0.78, 0.050, 0.017);
-  const roof = new THREE.Mesh(roofShape, paint);
-  if (horizon) roof.name = 'horizon-crowned-roof';
-  roof.position.set(0, 1.4, -0.18);
-  group.add(roof);
-  // Roof rails close the gap between the side glass and the roof. Without
-  // them the greenhouse reads as a roll cage rather than a four-door cabin.
-  [-0.905, 0.905].forEach((x) => {
-    if (horizon) {
-      const rail = new THREE.Mesh(new RoundedBoxGeometry(0.054, 0.058, 1.61, 2, 0.024), paint);
-      rail.position.set(x * 0.958, 1.354, -0.16);
-      group.add(rail);
-    } else group.add(box(0.05, 0.1, 1.6, paint, [x, 1.335, -0.16]));
-  });
-  if (!horizon) group.add(box(1.84, 0.03, 0.12, paint, [0, 1.36, 0.54]));
-
   if (horizon) {
-    group.add(horizonWindshield(windshieldGlass), horizonWindshield(hatchGlass, true));
+    group.add(horizonRoof(paint), horizonWindshield(windshieldGlass), horizonWindshield(hatchGlass, true));
+    for (const side of [-1, 1]) group.add(horizonRoofRail(paint, side), horizonSail(paint, side));
   } else {
+    const roof = new THREE.Mesh(new RoundedBoxGeometry(1.84, 0.06, 1.56, 3, 0.045), paint);
+    roof.position.set(0, 1.4, -0.18);
+    group.add(roof);
+    for (const x of [-0.905, 0.905]) group.add(box(0.05, 0.1, 1.6, paint, [x, 1.335, -0.16]));
+    group.add(box(1.84, 0.03, 0.12, paint, [0, 1.36, 0.54]));
     const windshield = box(1.74, 0.58, 0.03, windshieldGlass, [0, 1.16, 0.99]);
     windshield.rotation.x = -0.55;
     group.add(windshield);
@@ -201,12 +192,12 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     const sideSign = x < 0 ? -1 : 1;
     const side = sideSign < 0 ? 'left' : 'right';
     // The body keeps the fixed quarter glass, shut lines, trim and skirt.
-    group.add(box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
+    if (!horizon) group.add(box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
     group.add(box(0.012, 0.48, 0.018, dark, [x * 1.043, 0.72, 0.045]));
     group.add(box(0.012, 0.46, 0.018, dark, [x * 1.043, 0.71, -0.98]));
     // Window dividers continue the door shut lines through the glass.
-    group.add(box(0.012, 0.34, 0.018, dark, [x * 1.043, 1.14, 0.045]));
-    group.add(box(0.012, 0.32, 0.018, dark, [x * 1.043, 1.13, -0.98]));
+    if (!horizon) group.add(box(0.012, 0.34, 0.018, dark, [x * 1.043, 1.14, 0.045]));
+    if (!horizon) group.add(box(0.012, 0.32, 0.018, dark, [x * 1.043, 1.13, -0.98]));
     group.add(box(0.012, 0.5, 0.02, dark, [x * 1.043, 0.72, 0.98]));
     group.add(box(0.03, 0.035, 1.94, trim, [x * 1.035, 0.965, 0.16]));
     // Mirror mounts sit outside the glass, ahead of the A-pillar.
@@ -306,9 +297,9 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
       group.add(root);
     };
     for (const sign of [-1, 1]) {
-      pillar([0.893 * sign, 0.962, 1.12], [0.865 * sign, 1.38, 0.60]);
-      pillar([0.905 * sign, 0.96, 0.02], [0.870 * sign, 1.35, 0.02]);
-      pillar([0.892 * sign, 0.965, -1.16], [0.865 * sign, 1.38, -0.91]);
+      pillar([0.889 * sign, 0.962, 1.12], [0.795 * sign, 1.399, 0.49]);
+      pillar([0.905 * sign, 0.96, 0.03], [0.785 * sign, 1.402, 0.03]);
+
     }
   } else {
     // A, B and C pillars. The roof is carried by these, not by a solid cabin.
@@ -399,32 +390,31 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   // Rear diffuser.
   if (!horizon) group.add(box(1.3, 0.08, 0.1, dark, [0, 0.34, -2.4]));
 
-  // Boot lid: one full-width panel from the base of the backlight to the tail
-  // lamp bar, closed at the beltline and raked a fraction down to the rear. A
-  // sedan reads as a sedan because this panel is unbroken: the old shape put a
-  // sunken lid between two 20 cm shoulders, and that is the shallow tray the
-  // rear quarter showed from a chase camera.
-  const bootLength = Math.abs(BOOT_FRONT_Z - BOOT_BACK_Z);
-  const deckShape = new RoundedBoxGeometry(1.82, 0.06, bootLength - 0.04, horizon ? 5 : 3, horizon ? 0.028 : 0.022);
-  if (horizon) horizonCrown(deckShape, 0.91, (bootLength - 0.04) * 0.5, 0.026, 0.012);
-  const bootLid = new THREE.Mesh(deckShape, paint);
-  bootLid.name = 'sedan-boot-lid';
-  bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
-  bootLid.rotation.x = 0.014;
-  const trunkParts=[bootLid];
-  // Shut line down both flanks of the lid and the chrome strip across the deck
-  // edge, so the panel is a lid with a gap, not a paint seam.
-  [-0.906, 0.906].forEach((x) => {
-    group.add(box(0.012, 0.02, bootLength - 0.06, dark, [x, DECK_Y + 0.012, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2]));
-  });
-  group.add(box(1.62, 0.014, 0.02, trim, [0, DECK_Y + 0.03, BOOT_FRONT_Z - 0.01]));
-  if (!horizon) {
+  // On the Horizon the painted lid starts where the long rear glass ends.
+  // Keep only the lid on the moving pivot; the backlight and sail stay fixed.
+  const trunkParts = [];
+  if (horizon) {
+    trunkParts.push(horizonTrunkLid(paint, BOOT_BACK_Z - 0.024));
+    const parcelShelf = box(1.69, 0.044, 0.62, interior, [0, 0.956, -1.452]);
+    parcelShelf.name = 'horizon-parcel-shelf';
+    group.add(parcelShelf);
+  } else {
+    const bootLength = Math.abs(BOOT_FRONT_Z - BOOT_BACK_Z);
+    const bootLid = new THREE.Mesh(new RoundedBoxGeometry(1.82, 0.06, bootLength - 0.04, 3, 0.022), paint);
+    bootLid.name = 'sedan-boot-lid';
+    bootLid.position.set(0, DECK_Y, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2);
+    bootLid.rotation.x = 0.014;
+    trunkParts.push(bootLid);
+    for (const x of [-0.906, 0.906]) {
+      group.add(box(0.012, 0.02, bootLength - 0.06, dark, [x, DECK_Y + 0.012, (BOOT_FRONT_Z + BOOT_BACK_Z) / 2]));
+    }
+    group.add(box(1.62, 0.014, 0.02, trim, [0, DECK_Y + 0.03, BOOT_FRONT_Z - 0.01]));
     const spoiler = new THREE.Mesh(new RoundedBoxGeometry(1.4, 0.025, 0.12, 2, 0.01), roofPaint);
     spoiler.position.set(0, DECK_Y + 0.045, BOOT_BACK_Z + 0.06);
     trunkParts.push(spoiler);
   }
 
-  doors.trunk=hingePanel(group,trunkParts,{id:'trunk',y:DECK_Y,z:BOOT_FRONT_Z,sign:1,openAngle:.99});
+  doors.trunk=hingePanel(group,trunkParts,{id:'trunk',y:DECK_Y,z:trunkHingeZ,sign:1,openAngle:.99});
   const subwoofer=buildVehicleSubwooferBay(group,{z:rearPosition[2]-.06,y:.71,width:1.22,radius:.151,depth:.34,towardUp:true});
   installVehicleShowcase(group,engineBay,subwoofer);
 

@@ -18,7 +18,7 @@ test('Horizon rear has rounded quarters and two lens clusters, without changing 
   assert.equal(family.userData.lights.brakeLights.length, 2);
   assert.equal(family.userData.lights.reverseLamps.length, 2);
   assert.equal(family.userData.vehicleConfig, vehicleConfig('family-sedan'));
-  assert.equal(Object.keys(family.userData.doors).length, 4);
+  assert.equal(Object.keys(family.userData.doors).filter(id => /^(front|rear)-/.test(id)).length, 4);
   for (const id of ['performance-sedan', 'compact-sedan', 'luxury-sedan']) {
     const other = buildVehicle(id);
     assert.equal(other.getObjectByName('horizon-rear-fascia'), undefined);

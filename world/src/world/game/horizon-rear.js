@@ -26,14 +26,18 @@ export function buildHorizonRear(group, { paint, dark, trim, tailMat, reverseMat
     mesh.name = name;
     flank.add(mesh);
   };
-  // Rounded production bumper, with separate graphite lower valance, bezels
-  // and plate backing; the visible horizontal band is no longer the slab.
-  part('horizon-bumper', paint, [1.85, 0.22, 0.24, 0.073, 0, 0.443, -2.335]);
+  // Round off both bumper corners and tuck the lower center under the tail.
+  const bumper = part('horizon-bumper', paint, [1.85, 0.22, 0.24, 0.073, 0, 0.443, -2.335]);
+  const vertices = bumper.geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const edge = vertices.getX(i) / 0.925;
+    const low = (0.11 - vertices.getY(i)) / 0.22;
+    vertices.setZ(i, Math.min(-2.204 - bumper.position.z, vertices.getZ(i) + 0.086 * edge ** 4 + 0.025 * low ** 2));
+  }
+  bumper.geometry.computeVertexNormals();
   staticRow('horizon-rear-insets', dark, [
     [1.52, 0.065, 0.073, 0.018, 0, 0.348, -2.421],
     [0.43, 0.162, 0.038, 0.019, 0, 0.655, -2.394],
-    [0.51, 0.19, 0.056, 0.021, -0.625, 0.824, -2.387],
-    [0.51, 0.19, 0.056, 0.021, 0.625, 0.824, -2.387],
   ]);
   staticRow('horizon-rear-brightwork', trim, [
     [0.344, 0.112, 0.01, 0.004, 0, 0.651, -2.418],
@@ -41,11 +45,32 @@ export function buildHorizonRear(group, { paint, dark, trim, tailMat, reverseMat
   ]);
   const brakeLights = [];
   const reverseLamps = [];
+  function rearLens(name, mat, side, z, outlines) {
+    const shapes = outlines.map(outline => {
+      const shape = new THREE.Shape();
+      for (const [i, [x, y]] of outline.entries()) {
+        if (i === 0) shape.moveTo(-x * side, y);
+        else shape.lineTo(-x * side, y);
+      }
+      shape.closePath();
+      return shape;
+    });
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shapes), mat);
+    mesh.name = name;
+    mesh.position.set(side * 0.625, 0.82, z);
+    mesh.rotation.y = Math.PI + side * 0.10;
+    flank.add(mesh);
+    return mesh;
+  }
   for (const side of [-1, 1]) {
-    brakeLights.push(part('horizon-brake-' + side, tailMat,
-      [0.424, 0.079, 0.04, 0.018, side * 0.628, 0.853, -2.422]));
-    reverseLamps.push(part('horizon-reverse-' + side, reverseMat,
-      [0.185, 0.045, 0.024, 0.01, side * 0.552, 0.782, -2.42]));
+    const housing = [[-.27,-.03],[-.24,.026],[.15,.062],[.259,.08],[.239,-.032],[.102,-.06],[-.226,-.052]];
+    const beam = [[-.239,-.009],[-.217,.016],[.16,.052],[.232,.062],[.212,.023],[-.175,-.02]];
+    const reverse = [[-.18,-.036],[.087,-.025],[.11,-.037],[-.15,-.048]];
+    const brake = rearLens('horizon-brake-' + side, tailMat, side, -2.427, [beam]);
+    const base = rearLens('horizon-tail-pocket-' + side, dark, side, -2.425, [housing]);
+    brake.attach(base);
+    brakeLights.push(brake);
+    reverseLamps.push(rearLens('horizon-reverse-' + side, reverseMat, side, -2.429, [reverse]));
   }
   return { brakeLights, reverseLamps };
 }
