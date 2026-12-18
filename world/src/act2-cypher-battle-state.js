@@ -117,9 +117,9 @@ function summarizeTurn(records){
   return Object.freeze({...result,score:cypherWeightedScore(result)});
 }
 
-function scoreLine(line,index,offset,seen,counterTopic){
+function scoreLine(line,index,offset,seen,counterTopic,rebuttalGrace=0){
   const repeat=seen.includes(line.id), pocket=meter(100-Math.abs(offset)/22);
-  const correct=!repeat&&index<4&&Math.abs(offset)<=330&&counterTopic!==null&&line.rebuttal===counterTopic;
+  const correct=!repeat&&index<4&&Math.abs(offset)<=330+rebuttalGrace&&counterTopic!==null&&line.rebuttal===counterTopic;
   const timingDrag=Math.abs(offset)/70;
   return Object.freeze({id:line.id,line:line.text,topic:line.topic,index,offsetMs:offset,pocket,
     delivery:meter(line.delivery-timingDrag-(repeat?32:0)+(correct?9:0)),
@@ -134,9 +134,10 @@ function matchVerdict(rounds){
     wins,losses,draws:rounds.length-wins-losses});
 }
 
-export function createCypherBattle({id,now=0,stake=0,availableRep=0,rating=CYPHER_ELO_BASE,profileId=null}={}){
+export function createCypherBattle({id,now=0,stake=0,availableRep=0,rating=CYPHER_ELO_BASE,profileId=null,masteryGrace=0}={}){
   if(!serialOf(id)||!validDate(now)||!CYPHER_REP_STAKES.includes(stake)||stake>count(availableRep))return null;
   return freezeBuilt({id,serial:serialOf(id),stake,rating:asRating(rating),
+    ...(stake===0&&count(masteryGrace,30)?{masteryGrace:count(masteryGrace,30)}:{}),
     profileId:typeof profileId==='string'&&profileId.length<=80?profileId:null,stage:'opponent',round:1,
     turnStartedAt:now,lastNow:now,used:EMPTY,playerBars:EMPTY,opponentBars:EMPTY,rounds:EMPTY,
     lastEvent:null,result:null,connectUntil:null});
@@ -199,7 +200,7 @@ export function submitCypherBar(state,barId,now){
   if(!selected)return state;
   const index=clockedBar(age);
   if(state.playerBars.some(b=>b.index===index))return state;
-  const result=scoreLine(selected,index,age-(index*CYPHER_BAR_MS+CYPHER_BEAT_OFFSET_MS),state.used,state.opponentBars[0]?.topic??null);
+  const result=scoreLine(selected,index,age-(index*CYPHER_BAR_MS+CYPHER_BEAT_OFFSET_MS),state.used,state.opponentBars[0]?.topic??null,state.stake===0?count(state.masteryGrace,30):0);
   const kind=result.repeated?'repeat':result.rebuttal?'rebuttal':Math.abs(result.offsetMs)<=330?'on-beat':'off-beat';
   const notice={repeat:'Repeated bar · delivery and crowd penalty',rebuttal:'Clean early rebuttal · bonus',
     'on-beat':'In the pocket','off-beat':'Off the pocket'};

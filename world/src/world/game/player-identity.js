@@ -314,7 +314,8 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
   const drip = resolveDrip(avatar.drip);
   const wearables = mountPlayerDrip(model, drip);
   const wardrobeMaterials = applyStarterWardrobe(model, palette.outfit, gear, drip);
-  const openingMaterials = wardrobeMaterials.map(material => bindOpeningSurface(material, 'bespoke', false));
+  const openingMaterials = resource.entry?.file === PLAYER_IDENTITY_MOBILE.file ? []
+    : wardrobeMaterials.map(material => bindOpeningSurface(material, 'bespoke', false));
   const openingMeshes = [];
   model.traverse(mesh => {
     if (mesh.isSkinnedMesh && resource.id === PLAYER_IDENTITY.id) openingMeshes.push([mesh, mesh.geometry]);
@@ -356,10 +357,11 @@ export function createPlayerIdentityFigure({ resource, role = 'idle', avatar = {
     wearables: wearables.meshes.map(mesh => mesh.name),
     role,
     action,
-    setOpeningDetail(enabled) {
+    setOpeningDetail(enabled, sculpt = enabled) {
+      if (resource.entry?.file === PLAYER_IDENTITY_MOBILE.file) return;
       openingMaterials.forEach(look => look?.setEnabled(enabled));
       openingMeshes.forEach(([mesh, source]) => {
-        mesh.geometry = enabled ? sculptOpeningPlayer(source) : source;
+        mesh.geometry = sculpt ? sculptOpeningPlayer(source) : source;
       });
     },
     setRole(nextRole, { fade = 0.28 } = {}) {

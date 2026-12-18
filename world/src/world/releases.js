@@ -1,3 +1,4 @@
+import { masteryPerk } from './life/mastery.js';
 /**
  * TGG World — the music portfolio and the first release.
  *
@@ -150,6 +151,7 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
   const count = music.count + 1;
   const takePercent=Number(take.percent)||0;
   const inspirationLift=takePercent>=55?studioInspiration(save):0;
+  const masteryLift=takePercent>=55?Math.min(3,masteryPerk(save,'beat')):0;
   const track = {
     id: `master-${String(count).padStart(3, '0')}`,
     sessionId,
@@ -162,7 +164,8 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
     mixLabel: take.mixLabel,
     grade: take.grade,
     gradeLabel: take.gradeLabel || record.qualityLabel || 'Take',
-    percent: Math.min(100,takePercent+inspirationLift),
+    percent: Math.min(100,takePercent+inspirationLift+masteryLift),
+    ...(masteryLift?{masteryLift}:{}),
     ...(inspirationLift?{inspirationLift}:{}),
     accuracy: Number(take.accuracy) || 0,
     quality: Number(take.quality) || Number(record.quality) || 1,
