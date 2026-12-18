@@ -1,3 +1,4 @@
+import { skyHour, skyPreview } from '../world-clock.js';
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
 import { controllerPlaytestActions } from './playtest-recorder.js';
 import { CHESTER_PRACTICE_MIXES, readChesterRehearsal } from '../life/chester-rehearsal.js';
@@ -959,6 +960,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let violations = 0;
   let lastViolation = -Infinity;
   let junctionInside = new Set();
+  let skyPreviewId = skyPreview(save?.settings?.skyPreview).id;
   // The clock is seeded from the save once, here, and then only moves forward.
   // Reseeding it on every scene load used to rewind the hour to the last save
   // point whenever the player walked through a door, and the opportunity board
@@ -1690,7 +1692,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function updateNextgenScene() {
     const enabled = nextgenDesktop(engine.settings);
     const wetness = weatherFxEnabled ? weather?.wetness || 0 : 0;
-    sceneInfo?.nextgenDressing?.setState({ enabled, wetness, hour:cityHour, camera:engine.camera });
+    sceneInfo?.nextgenDressing?.setState({ enabled, wetness, hour:skyHour(cityHour, skyPreviewId), camera:engine.camera });
     const source = sceneInfo?.nextgenReflectors;
     const reflectors = !enabled ? [] : typeof source === 'function' ? source(engine.camera) : source;
     const studio = ['scene-studio','scene-venue-studio-808'].includes(currentSceneId);
@@ -1698,6 +1700,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const stage = ['the-crown','neon-room','afterline','violet-switch'].includes(venue) || currentSceneId === HUB_SCENE;
     const hint = studio ? 'studio' : stage ? 'stage' : mode === 'vehicle' || currentSceneId === 'scene-corridor' ? 'vehicle' : 'default';
     engine.setNextgenScene?.({ reflectors, wetness, indoor:studio, hint });
+  }
+
+  /** Pin the renderer to an authored hour without altering career time. */
+  function setSkyPreview(value) {
+    skyPreviewId = skyPreview(value).id;
+    lightingAccumulator = 0;
+    const hour = skyHour(cityHour, skyPreviewId);
+    engine.applyHour?.(hour);
+    updateNextgenScene();
+    return skyPreviewId;
   }
 
   /** Wet asphalt is darker, smoother and more reflective. */
@@ -1778,7 +1790,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Weather follows the same saved clock. Resolve it before the sky is drawn
     // so the first frame already agrees with the forecast.
     refreshWeather();
-    engine.applyHour?.(cityHour);
+    engine.applyHour?.(skyHour(cityHour, skyPreviewId));
+    hud.setCityClock?.(cityHour, cityDay);
     syncStreetLife();
     const framing = defaultFraming(sceneId);
     orbitYaw = framing.yaw;
@@ -7711,8 +7724,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = updated;
       hud.setSave(save);
       if (action === 'setting') {
-        engine.setNextgenPreferences?.(save.settings);
-        updateNextgenScene();
+        if (payload.key === 'skyPreview') {
+          setSkyPreview(save.settings?.skyPreview);
+        } else {
+          engine.setNextgenPreferences?.(save.settings);
+          updateNextgenScene();
+        }
       }
     }
     // A "call Maya" objective advances when the player actually calls her.
@@ -8694,7 +8711,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(kind==='sleep'&&place==='chester-family-home'&&nap?.day===cityDay&&nap.hour>cityHour&&nap.hour<24){
       cityHour=nap.hour;
       lightingAccumulator=0;
-      engine.applyHour?.(cityHour);
+      engine.applyHour?.(skyHour(cityHour, skyPreviewId));
+      hud.setCityClock?.(cityHour, cityDay);
       syncStreetLife();
       syncChartCover();
       refreshWeather({announce:true});
@@ -12732,7 +12750,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
     }
     // Presentation-only life: shop glow, sign electricity and road steam.
-    sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
+    sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: skyHour(cityHour, skyPreviewId) });
     tickUptownBusker();
     const lowItemMotion=reduceItemMotion();
     furnitureMotion?.tick(delta,lowItemMotion);
@@ -12806,6 +12824,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         needsSeatedMinutes = 0;
       }
     }
+    hud.setCityClock?.(cityHour, cityDay);
     if (midnight) syncPhone();
     else if (Math.floor(cityHour) !== Math.floor(previousHour)) syncChartCover();
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
@@ -12813,7 +12832,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     lightingAccumulator += delta;
     if (lightingAccumulator >= 0.5) {
       lightingAccumulator = 0;
-      engine.applyHour?.(cityHour);
+      engine.applyHour?.(skyHour(cityHour, skyPreviewId));
       syncStreetLife();
       refreshWeather({ announce: true });
     }
@@ -13487,15 +13506,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
     },
+    setSkyPreview,
     setTimeOfDay(mode) {
-      // The clock is the single source of truth: choosing a time jumps the
-      // city clock, so the sky and the NPC schedules cannot disagree.
+      // Retained for authored/QA callers. Player controls use setSkyPreview.
       const hour = mode === 'day' ? 12 : mode === 'dusk' ? 18.5 : 22;
       cityHour = hour;
       lightingAccumulator = 0;
-      const applied = engine.applyHour?.(hour) || engine.applyTimeOfDay?.(mode);
+      const applied = engine.applyHour?.(skyHour(hour, skyPreviewId)) || engine.applyTimeOfDay?.(mode);
       syncStreetLife();
       refreshWeather();
+      hud.setCityClock?.(cityHour, cityDay);
       hud.showToast(`City clock ${String(Math.floor(hour)).padStart(2, '0')}:${hour % 1 ? '30' : '00'} · ${applied?.label || 'Night'}.`, 2.6);
     },
     setWeatherFx(enabled) {
@@ -14549,7 +14569,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cityHour = ((Number(hour) % 24) + 24) % 24;
       syncChartCover();
       lightingAccumulator = 0;
-      engine.applyHour?.(cityHour);
+      engine.applyHour?.(skyHour(cityHour, skyPreviewId));
+      hud.setCityClock?.(cityHour, cityDay);
       syncStreetLife();
       refreshWeather({ announce: true });
       return cityHour;
@@ -15446,6 +15467,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hour: Number(cityHour.toFixed(2)),
         day: cityDay,
         timeOfDay: engine.timeOfDay,
+        skyPreview: skyPreviewId,
+        visualHour: skyHour(cityHour, skyPreviewId),
         sky: `#${engine.scene.background.getHexString()}`,
         weather: {
           id: weather.id,

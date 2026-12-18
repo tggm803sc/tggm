@@ -10,6 +10,7 @@ import { renderProceduralStoryPanel } from './procedural-story-panel.js';
 
 import releaseIndex from '../story/dark-days-release-index.json' with { type: 'json' };
 import { mountDarkDaysLocalAudio } from './dark-days-local-audio.js';
+import { SKY_PREVIEWS, skyPreview, worldClock } from '../world-clock.js';
 import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
 import { renderCrewChemistry } from './crew-chemistry-panel.js';
 import { CREW_HANGOUT_CONTACTS } from '../crew-hangouts.js';
@@ -47,6 +48,7 @@ const ICONS = {
   storefronts: '▤',
   garage: '⛭',
   settings: '⚙',
+  clock: '◷',
   alerts: '!',
 };
 
@@ -67,6 +69,7 @@ export const PHONE_TABS = [
   { id: 'storefronts', label: 'Storefronts' },
   { id: 'profile', label: 'Profile' },
   { id: 'garage', label: 'Garage' },
+  { id: 'clock', label: 'Clock' },
   { id: 'settings', label: 'Settings' },
   { id: 'alerts', label: 'Alerts' },
 ];
@@ -96,6 +99,7 @@ export const PHONE_HOME_APPS = [
   { id: 'storefronts', label: 'Storefronts', icon: '▤', tone: 'mint', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
   { id: 'garage', label: 'Garage', icon: '⛭', tone: 'mint', group: 'Life' },
+  { id: 'clock', label: 'Clock', icon: '◷', tone: 'blue', group: 'Life' },
   { id: 'settings', label: 'Settings', icon: '⚙', tone: 'muted', group: 'Life' },
 ];
 
@@ -126,12 +130,7 @@ function money(value) {
 }
 
 function clockLabel(hour) {
-  const raw = ((Number(hour) || 0) % 24 + 24) % 24;
-  const hh = Math.floor(raw);
-  const minutes = Math.floor((raw - hh) * 60);
-  const suffix = hh >= 12 ? 'PM' : 'AM';
-  const display = hh % 12 === 0 ? 12 : hh % 12;
-  return `${display}:${String(minutes).padStart(2, '0')} ${suffix}`;
+  return worldClock(hour).time;
 }
 
 function shortTime(at) {
@@ -213,6 +212,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
     body.appendChild(renderGarage({ data, act, nav, state }));
+  } else if (section === 'clock') {
+    body.appendChild(renderClock({ data, act }));
   } else if (section === 'settings') {
     body.appendChild(renderSettings({ data, act }));
   } else if (section === 'alerts') {
@@ -2572,6 +2573,23 @@ function renderRide({ data, act, nav }) {
 
 // ------------------------------------------------------------ settings ---
 
+function skyPreviewSelect(settings, act) {
+  return h('select', { class: 'w-select', 'aria-label': 'Sky preview', onchange: (event) =>
+    act('setting', { key: 'skyPreview', value: event.target.value }) },
+  SKY_PREVIEWS.map(({ id, label }) =>
+    h('option', { value: id, selected: skyPreview(settings?.skyPreview).id === id }, label)));
+}
+
+function renderClock({ data, act }) {
+  const clock = worldClock(data.hour);
+  return h('section', { class: 'w-phone-section', 'aria-label': 'World clock' },
+    sectionHead('Clock', 'Live city time'),
+    h('div', { class: 'w-home-now' },
+      h('time', { class: 'w-home-now-title w-clock-local', datetime: clock.stamp, text: clock.label }),
+      h('p', { class: 'w-phone-sub', text: 'Sky preview changes lighting only. Career time and schedules keep their own clock.' }),
+      h('label', {}, 'Sky preview ', skyPreviewSelect(data.settings, act))));
+}
+
 function renderSettings({ data, act }) {
   const settings = data.settings || {};
   const wrap = h('div', {});
@@ -2636,16 +2654,7 @@ function renderSettings({ data, act }) {
         h('option', { value: 'pc-ultra', selected: settings.profile === 'pc-ultra' }, 'PC · Ultra'),
       ),
     ),
-    row(
-      'Time of day',
-      h(
-        'select',
-        { class: 'w-select', onchange: (event) => act('setting', { key: 'timeOfDay', value: event.target.value }) },
-        h('option', { value: 'night', selected: (settings.timeOfDay || 'night') === 'night' }, 'Night'),
-        h('option', { value: 'dusk', selected: settings.timeOfDay === 'dusk' }, 'Dusk'),
-        h('option', { value: 'day', selected: settings.timeOfDay === 'day' }, 'Day'),
-      ),
-    ),
+    row('Sky preview', skyPreviewSelect(settings, act)),
     row('Weather effects', toggle(settings.weatherFx !== false, (value) => act('setting', { key: 'weatherFx', value }))),
     h('h4', { text: 'Controls' }),
     row('Look sensitivity', h('input', {

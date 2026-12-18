@@ -413,3 +413,27 @@
   .w-hud .w-portrait-horizon small { font-size: .59rem; color: #cae1d5; }
   .w-hud .w-portrait-horizon-gear[data-reverse="true"] { color: #ffc478; }
 }
+
+/* In-flow with the top-left objective group, including when it moves into
+   the driving HUD. No independently positioned chip to collide with stats. */
+.w-city-clock:not([hidden]) {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  gap: .34rem;
+  margin-top: .32rem;
+  padding: .22rem .48rem;
+  border: 1px solid #c7d8ec66;
+  border-radius: 999px;
+  background: #101b2bf0;
+  color: #edf5ff;
+  font: 650 clamp(10px, 1.35vw, 13px)/1.24 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.w-city-clock-icon { color: #bccdf6; line-height: 1; }
+.w-city-clock[data-phase="day"] .w-city-clock-icon { color: #ffe693; }
+.w-city-clock[data-phase="dawn"] .w-city-clock-icon { color: #ffcb92; }
+.w-city-clock[data-phase="dusk"] .w-city-clock-icon { color: #ffac91; }
