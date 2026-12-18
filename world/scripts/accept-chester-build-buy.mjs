@@ -41,6 +41,7 @@ async function apply(name,catalogId,coords,swatch,rotation){
   await d.getByRole('button',{name:'Electronics & Studio 808',exact:true}).tap();
   await d.locator('[data-catalog-id="flat-screen-tv"]').waitFor({state:'visible'});
  }
+ await d.getByRole('button',{name:'2D Floor Plan',exact:true}).tap();
  await d.getByLabel('Furniture catalog',{exact:true}).selectOption(catalogId);
  await d.getByRole('button',{name:swatch,exact:true}).tap();
  if(rotation)await d.getByRole('button',{name:'Rotate 90°',exact:true}).tap();

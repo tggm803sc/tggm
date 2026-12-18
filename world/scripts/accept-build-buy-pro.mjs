@@ -19,7 +19,8 @@ export async function exerciseBuildBuy({page,resume}) {
  });
  const open=async name=>{
   await act(name.startsWith('Studio') ? /build \/ buy.*furnish Studio 808/ : /build \/ buy.*furnish your apartment/);
-  const dialog=page.getByRole('dialog',{name});await dialog.waitFor();return dialog;
+  const dialog=page.getByRole('dialog',{name});await dialog.waitFor();
+  await press('2D Floor Plan',dialog);return dialog;
  };
  await stage('scene-apartments',5.2,-9.9);
  await act(/speak to the leasing office/);

@@ -75,11 +75,12 @@ try {
  const dialog=page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
  await dialog.waitFor();
  assert.equal(await button('Apply layout').isEnabled(),false);
+ await dialog.getByRole('button',{name:'2D Floor Plan',exact:true}).tap();
  await tap('Browse prebuilt furniture');
  const catalog=dialog.getByRole('region',{name:'Expandable furniture catalog'});
  await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('side-table');
  const card=catalog.getByRole('button',{name:'Side table · $65',exact:true});
- assert.equal(await card.locator('svg[data-furniture-form="table"]').count(),1);
+ assert.equal(await card.locator('img.w-build-catalog-thumb[loading="lazy"][src^="data:image/svg+xml"]').count(),1);
  await card.tap();
  assert.equal(await dialog.getByRole('heading',{name:'2B floor plan'}).evaluate(n=>document.activeElement===n),true);
  await dialog.getByRole('button',{name:'Grid 12.25, 7',exact:true}).tap();
@@ -88,7 +89,7 @@ try {
  assert.equal((await state()).cash,before.cash);
  assert.equal((await state()).room?.items?.length||0,0);
  await screenshot('2b-catalog-placement');
- await tap('Cancel');await dialog.waitFor({state:'hidden'});
+ await tap('Discard draft');await dialog.waitFor({state:'hidden'});
  await act(/build \/ buy/);
  await tap('Preview Recording corner');
  await dialog.getByText(/Layout cost \$120/).waitFor();
@@ -97,7 +98,7 @@ try {
  const smart=dialog.getByRole('region',{name:'Smart furniture previews'});
  await smart.getByText(/Studio stool.*Sit.*Clear approach/i).waitFor();
  await screenshot('2b-touch-checkout');
- await tap('Cancel');await dialog.waitFor({state:'hidden'});
+ await tap('Discard draft');await dialog.waitFor({state:'hidden'});
  assert.equal((await state()).cash,before.cash);
  assert.equal((await state()).room?.items?.length||0,0);
  await act(/build \/ buy/);
@@ -129,6 +130,7 @@ try {
  // Keep the just-restored room and add one real fridge through the touch UI.
  await stage(12.5,5.2);
  await act(/build \/ buy/);
+ await dialog.getByRole('button',{name:'2D Floor Plan',exact:true}).tap();
  await tap('Browse prebuilt furniture');
  await catalog.getByRole('searchbox',{name:'Search furniture'}).fill('tgg-compact-fridge');
  await catalog.getByRole('button',{name:'TGG compact fridge · $145',exact:true}).tap();
