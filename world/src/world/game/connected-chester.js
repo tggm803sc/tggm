@@ -33,7 +33,7 @@ function translatedTraffic(traffic,dz){
     snapshot:()=>pointRows(traffic.snapshot(),dz),
     update(delta,context={}){
       traffic.update(delta,{...context,
-        player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),
+        player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),pedestrians:pointRows(context.pedestrians,-dz),
         previousVehicle:point(context.previousVehicle,-dz),previousPlayer:point(context.previousPlayer,-dz),
         onHorn:context.onHorn?event=>context.onHorn(point(event,dz)):undefined,
       });
@@ -43,9 +43,17 @@ function translatedTraffic(traffic,dz){
 function translatedSidewalk(life,dz){
   if(!life||!dz)return life;
   return {...life,parkedCars:pointRows(life.parkedCars,dz),
+    update(delta,context={}) {
+      return life.update(delta,{...context,vehicle:point(context.vehicle,-dz),
+        trafficBoxes:rectRows(context.trafficBoxes,-dz)});
+    },
+    crossingTraffic(){
+      const state=life.crossingTraffic();
+      return {...state,pedestrians:pointRows(state.pedestrians,dz)};
+    },
     snapshot(){
       const sample=life.snapshot();
-      return {...sample,walkers:pointRows(sample.walkers,dz),dogs:pointRows(sample.dogs,dz),
+      return {...sample,crossing:point(sample.crossing,dz),walkers:pointRows(sample.walkers,dz),dogs:pointRows(sample.dogs,dz),
         yardPlay:(sample.yardPlay||[]).map(row=>({...row,ball:point(row.ball,dz),kids:pointRows(row.kids,dz)}))};
     },
   };

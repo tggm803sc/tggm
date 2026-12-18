@@ -139,6 +139,7 @@ import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import { buyUptownPlaza } from './life/uptown-plaza.js';
+import { buyRoadsideFood } from './life/roadside-food.js';
 import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
   defaultWildRun,
@@ -2699,6 +2700,18 @@ function startGame(missionId, options = {}) {
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         if(!persistSave()?.ok){RUNTIME.save=before;return {ok:false,reason:'Purchase canceled: the game could not save it.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onPurchaseRoadsideFood: offerId => {
+        const before=RUNTIME.save;
+        const result=buyRoadsideFood(before,offerId,RUNTIME.session?.roadsideFoodContext?.());
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,message:'Your order was canceled because the game could not save it.'};
+        }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },

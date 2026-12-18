@@ -1,3 +1,4 @@
+import { districtCornerCrossing } from './street-right-of-way.js';
 /**
  * Midtown Meridian geometry.
  *
@@ -7,6 +8,7 @@
  */
 import { createMogulSignLayer } from './mogul-signs.js';
 import * as THREE from 'three';
+import { buildMeridianDriveThru } from './roadside-food.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { WEST_END_COURT, TGG_BOUTIQUE, buildStreetballCourt, buildStreetballBoutique } from './streetball-venues.js';
@@ -2362,6 +2364,7 @@ export function buildDistrict({
   // through it, and each junction gets a clean unmarked pad, crosswalk stripes
   // on both approaches and a stop line for the approach half.
   const lanePaint = [];
+  const pedestrianCrossings = [];
   const junctionGapsZ = ROADS_X.map((road) => [road.z - road.d / 2 - 1.5, road.z + road.d / 2 + 1.5]);
   const junctionGapsX = ROADS_Z.map((road) => [road.x - road.w / 2 - 1.5, road.x + road.w / 2 + 1.5]);
   const inGap = (from, to, gaps) => gaps.some(([a, b]) => to > a && from < b);
@@ -2392,9 +2395,12 @@ export function buildDistrict({
       lanePaint.push(roadDecal(zRoad.w / 2 - 1.2, 0.36, zRoad.x + side * (zRoad.w / 4), overZ + side * 1.15, { color: '#e6e2d6', opacity: 0.72 }));
       // Crossing over the cross street, on the same junction edge.
       const overX = intersection.x + side * (zRoad.w / 2);
+      const crossing=districtCornerCrossing(intersection,xRoad,zRoad,side);
+      // One visible signalized walker per sampled district, including Mobile Low.
+      if(intersection.id==='eighth-meridian'&&side===1)pedestrianCrossings.push(crossing);
       const stripesX = xRoad.d / 2 - 1.1;
       for (let offset = -stripesX + 0.55; offset <= stripesX; offset += 1.3) {
-        lanePaint.push(roadDecal(3.2, 0.55, overX + side * 3.2, xRoad.z + offset, { color: '#e6e2d6', opacity: 0.8 }));
+        lanePaint.push(roadDecal(3.2, 0.55, crossing.x, xRoad.z + offset, { color: '#e6e2d6', opacity: 0.8 }));
       }
       lanePaint.push(roadDecal(0.36, xRoad.d / 2 - 1.2, overX + side * 1.15, xRoad.z + side * (xRoad.d / 4), { color: '#e6e2d6', opacity: 0.72 }));
     });
@@ -2445,6 +2451,8 @@ export function buildDistrict({
     }
     root.add(buildingMesh(building, { withPracticals, signs, units: plan.retail[building.id] || [], signage: plan.features.signage }));
   });
+
+  const driveThru = landmarks.some(row=>row.id==='meridian-diner') ? buildMeridianDriveThru(root) : null;
 
   // Street furniture and lighting.
   plan.lighting.streetlights.forEach((lamp, index) => {
@@ -2968,9 +2976,10 @@ export function buildDistrict({
     nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,
     uptownPlaza,
-    grounds: [...grounds, ...(streetballCourt?.grounds ?? [])],
+    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? [])],
+    roadsideFood: driveThru?.points ?? [],
     streetballVenues,
-    colliders: [...plan.colliders, ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || [])],
+    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || [])],
     street2026: studioStreet,
     studioRow,
     sky,
@@ -2999,6 +3008,7 @@ export function buildDistrict({
       routes: PED_ROUTES,
       signals: signalHeads,
       intersections: INTERSECTIONS,
+      pedestrianCrossings,
       density: Math.max(0.4, Math.min(1, density)),
     },
     map: plan.map,
