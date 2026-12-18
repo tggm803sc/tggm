@@ -121,18 +121,20 @@ function beginShot(g, shooter, meter) {
   const timing = 1 - clamp(Math.abs(meter - g.shot.sweetSpot) / 0.33, 0, 1);
   const stretch = clamp((distanceToRim - 3) / 13, 0, 1);
   const green = Math.abs(meter - g.shot.sweetSpot) <= 0.07;
+  // A controlled rim finish uses the normal shot meter. CPU and perimeter shots keep their existing odds.
+  const dunk = shooter.id === g.playerId && distanceToRim <= 1.6 && green && pressure < 0.28 && g.stamina >= 0.24;
   const chance = clamp(0.15 + timing * 0.76 - stretch * 0.38 - pressure * 0.46, 0.025, 0.97);
-  const made = (green && distanceToRim < 8 && pressure < 0.28) || roll(g) < chance;
+  const made = dunk || (green && distanceToRim < 8 && pressure < 0.28) || roll(g) < chance;
   const points = corner || distanceToRim >= 6.75 ? 2 : 1;
   const from = point(shooter.x, shooter.z);
   g.flight = {
-    kind: 'shot', shooterId: shooter.id, team: shooter.team, from, to: target,
+    kind: 'shot', ...(dunk ? { style: 'dunk' } : {}), shooterId: shooter.id, team: shooter.team, from, to: target,
     remaining: 0.65, duration: 0.65, made, points, corner,
   };
   g.ball = { ownerId: null, ...from, height: 1.2 };
   g.shot = makeShot();
   if (shooter.id === g.playerId) g.stats.shots += 1;
-  event(g, 'shot', shooter.id === g.playerId && green ? 'Green release!' : pressure >= 0.55 ? 'Contested shot.' : 'Shot up.');
+  event(g, 'shot', dunk ? 'Jordan rises for the dunk!' : shooter.id === g.playerId && green ? 'Green release!' : pressure >= 0.55 ? 'Contested shot.' : 'Shot up.');
 }
 
 function finish(g) {
@@ -170,7 +172,8 @@ function resolveShot(g, shot) {
     if (shot.team === 'home' && g.assist?.toId === shot.shooterId && g.assist.until >= g.elapsedPossession) {
       g.stats.assists += 1;
     }
-    event(g, 'basket', `${shot.team === 'away' ? 'Away hits' : 'Bucket'} · +${shot.points}`);
+    event(g, 'basket', `${shot.style === 'dunk' ? 'Jordan throws it down' : shot.team === 'away' ? 'Away hits' : 'Bucket'} · +${shot.points}`);
+    if (shot.style === 'dunk') g.lastEvent = { ...g.lastEvent, shotStyle: 'dunk' };
   } else {
     if (shot.team === 'away') g.stats.defensiveStops += 1;
     event(g, 'miss', shot.team === 'away' ? 'Defensive rebound · your ball.' : 'Miss · away rebound.');

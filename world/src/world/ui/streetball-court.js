@@ -138,7 +138,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
       pending = {};
       if(onMadeShot){
         const basket=pickupMadeShot(scoreBefore,game.score,courtId);
-        if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
+        if(basket)try{onMadeShot(game.lastEvent?.shotStyle === 'dunk' ? { ...basket, shotStyle: 'dunk' } : basket);}catch{ /* Audio is optional; the match never waits for it. */ }
       }
       draw();
       if (game.result) { controls.hidden = true; submit(); return; }

@@ -92,3 +92,6 @@
 @media (max-height:520px) and (orientation:landscape) {
   #world-root .w-hud--touch .w-drive-telemetry { bottom:max(112px,calc(env(safe-area-inset-bottom) + 106px)); }
 }
+
+.w-district-heat{color:#ffcc85;font:700 .65rem/1.25 system-ui,sans-serif;text-align:center;letter-spacing:.035em;padding:.15rem .3rem}
+.w-district-heat[hidden]{display:none}

@@ -196,12 +196,27 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
       legs[0].rotation.x=step*.50;legs[1].rotation.x=-step*.50;
       arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
       arms[1].rotation.x=-.22-step*.49;
+      if (game?.flight?.style === 'dunk' && actor?.id === game.flight.shooterId) {
+        const t = Math.max(0,Math.min(1,1-game.flight.remaining/game.flight.duration));
+        const [rx,rz]=project(game.flight.to.x,game.flight.to.z);
+        g.position.x += (rx-pose.x)*t*.7;
+        g.position.z += (rz-pose.z)*t*.7;
+        g.position.y += Math.sin(Math.PI*t)*1.28;
+        arms[0].rotation.x=-2.75;arms[1].rotation.x=-2.56;
+        legs[0].rotation.x=.38;legs[1].rotation.x=-.24;
+      }
     }
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
       const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
       ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):1.6),z+.23);
     }else ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
+    if(game?.flight?.style==='dunk'){
+      const flight=game.flight;
+      const t=Math.max(0,Math.min(1,1-flight.remaining/flight.duration));
+      const [bx,bz]=project(game.ball.x,game.ball.z);
+      ball.position.set(bx,y+1.9+1.48*Math.sin(Math.PI*t*.79),bz);
+    }
     ball.rotation.x=time*5.4;
   }
   board(courtScoreboard(null));update(0);

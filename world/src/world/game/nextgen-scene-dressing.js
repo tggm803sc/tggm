@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { nightFactor } from '../lighting.js';
+import { nightFactor, wrapHour } from '../lighting.js';
 
 const clamp01 = value => Number.isFinite(value) ? Math.max(0,Math.min(1,value)) : 0;
 const near = (camera,point,range) => !Number.isFinite(camera?.x) || !Number.isFinite(camera?.z) ||
@@ -121,6 +121,53 @@ function sheenBatch(rows,y) {
   return mesh;
 }
 
+/** Soft, world-space shafts. A crossed pair of tapered cards per zone is
+ * composited in one batch; no depth pyramid, render target or screen pass. */
+function shaftBatch(zones,groundY) {
+  const pos=[],uv=[];
+  const tri=[[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]];
+  for(const {x,z} of zones) for(const [wx,wz] of [[1,0],[0,1]]) {
+    for(const [u,v] of tri) {
+      const spread=(u-.5)*(1.0+5.4*v);
+      pos.push(x+wx*spread-15*(1-v),groundY+1.2+8.2*(1-v),
+        z+wz*spread-5.2*(1-v));
+      uv.push(u,v);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const size=24,data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const across=Math.abs((x+.5)/size*2-1);
+    const length=(y+.5)/size;
+    const at=4*(y*size+x);
+    data[at]=data[at+1]=data[at+2]=255;
+    data[at+3]=Math.round(255*(1-across)**2.2*Math.sin(Math.PI*length)**1.5);
+  }
+  const map=new THREE.DataTexture(data,size,size);
+  map.needsUpdate=true;
+  map.magFilter=map.minFilter=THREE.LinearFilter;
+  const mat=new THREE.MeshBasicMaterial({map,color:'#ffae66',side:THREE.DoubleSide,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0,toneMapped:false});
+  const mesh=new THREE.Mesh(g,mat);mesh.name='nextgen-golden-hour-sunbeams';
+  mesh.visible=false;
+  return mesh;
+}
+function goldenHour(hour) {
+  const h=wrapHour(hour);
+  return Math.max(clamp01(1-Math.abs(h-7.05)/1.52),clamp01(1-Math.abs(h-18.15)/1.69));
+}
+/** Wet streaks are strongest while looking along the asphalt. Overhead
+ * views get less specular color; existing reflectors still own real detail. */
+function grazingAt(camera,zones,groundY) {
+  if(!Number.isFinite(camera?.y)||!Number.isFinite(camera?.x)||!Number.isFinite(camera?.z))return 1;
+  const distance=Math.sqrt(zones.reduce((min,p)=>Math.min(min,(camera.x-p.x)**2+(camera.z-p.z)**2),Infinity));
+  const rise=Math.max(0,camera.y-groundY);
+  const incidence=rise/Math.hypot(Math.max(3,distance),rise);
+  return .37+.63*(1-incidence)**2;
+}
+
 /** Geometry and GPU resources exist only while the opt-in profile requests
  * them: switching back to Mobile Low detaches and disposes every owned buffer.
  * The existing scene disposes currently mounted resources on normal exit. */
@@ -140,20 +187,25 @@ export function mountNextgenSceneDressing(root, config, reflectors=[]) {
       group.add(lamp);
       return lamp;
     });
+    const shafts=!config.indoor && config.zones.length ? shaftBatch(config.zones,config.roadY) : null;
     group.add(strips,sheen);
+    if(shafts)group.add(shafts);
     root.add(group);
     if(config.indoor) for(const m of new Set(materials)) {
       originals.push({m,roughness:m.roughness,metalness:m.metalness});
       m.roughness=Math.min(m.roughness,.36);
       m.metalness=Math.max(m.metalness,.11);
     }
-    return {group,strips,sheen,lights};
+    return {group,strips,sheen,lights,shafts};
   }
   function dispose() {
     if(!rig) return;
     root.remove(rig.group);
     rig.strips.geometry.dispose();rig.strips.material.dispose();rig.strips.dispose?.();
     rig.sheen.geometry.dispose();rig.sheen.material.map.dispose();rig.sheen.material.dispose();
+    if(rig.shafts){
+      rig.shafts.geometry.dispose();rig.shafts.material.map.dispose();rig.shafts.material.dispose();
+    }
     for(const {m,roughness,metalness} of originals) { m.roughness=roughness;m.metalness=metalness; }
     originals.length=0;
     rig=null;
@@ -167,8 +219,14 @@ export function mountNextgenSceneDressing(root, config, reflectors=[]) {
     const local=isNear(lastCamera);
     rig.group.visible=local;
     rig.strips.material.color.setScalar(.36+1.25*darkness);
-    rig.sheen.material.opacity=config.indoor ? .14 : clamp01((wetness-.10)/.90)*(.12+.62*darkness);
+    rig.sheen.material.opacity=config.indoor ? .14 : clamp01((wetness-.10)/.90)*(.12+.72*darkness)*grazingAt(lastCamera,config.zones,config.roadY);
     rig.sheen.visible=rig.sheen.material.opacity>.015;
+    if(rig.shafts){
+      const h=wrapHour(hour);
+      rig.shafts.material.color.set(h<12?'#ffd19b':'#ffad68');
+      rig.shafts.material.opacity=goldenHour(h)*(.28-.14*wetness);
+      rig.shafts.visible=local && rig.shafts.material.opacity>.025;
+    }
     const sorted=config.practicals.length>1 && !config.indoor && Number.isFinite(lastCamera?.x) && Number.isFinite(lastCamera?.z)
       ? config.practicals.reduce((best,next)=>
         ((next.x-lastCamera.x)**2+(next.z-lastCamera.z)**2 < (best.x-lastCamera.x)**2+(best.z-lastCamera.z)**2)?next:best)
@@ -184,5 +242,9 @@ export function mountNextgenSceneDressing(root, config, reflectors=[]) {
     return enabledState() && isNear(camera?.position ?? camera) && (config.indoor || wetness>=.16)
       ? reflectors : [];
   }
-  return {setState,getReflectors,dispose,isMounted:enabledState};
+  return {setState,getReflectors,dispose,isMounted:enabledState,
+    getPresentation:()=>({
+      beams:rig?.group.visible&&rig?.shafts?.visible?rig.shafts.material.opacity:0,
+      sheen:rig?.group.visible&&rig?.sheen.visible?rig.sheen.material.opacity:0,
+    })};
 }

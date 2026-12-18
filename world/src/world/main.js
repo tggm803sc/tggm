@@ -2820,6 +2820,12 @@ function startGame(missionId, options = {}) {
         hud.setSave(next);
         return next;
       },
+      onDistrictHeat: districtHeat => {
+        const previous=RUNTIME.save;
+        RUNTIME.save={...previous,world:{...previous.world,districtHeat}};
+        if(!persistSave().ok){RUNTIME.save=previous;return null;}
+        return RUNTIME.save;
+      },
       onImpact: ({ vehicleId, impact }) => {
         // A hard collision dents the body. Severity scales with the speed lost.
         const damage = impactWear(impact);
