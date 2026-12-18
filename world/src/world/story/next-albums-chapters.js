@@ -1,5 +1,6 @@
 import playable from './next-albums-playable.json' with { type: 'json' };
 import { applyCareerRewards } from '../careers.js';
+import { applyGulf,gulfBoardRow,gulfScene,GULF_ID,suspendGulf } from '../chester-gulf-station.js';
 
 // The supplied titles are real project references. These gameplay beats are
 // placeholders authored for the game, not lyrics, audio, or an album manifest.
@@ -52,7 +53,7 @@ function settledCount(save) {
  * Point radius availability is resolved by the game, never by phone or this
  * reducer. 'chester-home' uses the existing family breakfast/table anchor.
  */
-export function nextAlbumsScene(save) {
+function ordinaryNextAlbumsScene(save) {
   if (!nextAlbumsUnlocked(save)) return null;
   const state = stateFor(save), count = settledCount(save), mission = missions[count];
   if (!mission || state.active !== mission.id) return null;
@@ -77,23 +78,27 @@ export function nextAlbumsScene(save) {
   };
 }
 
+export function nextAlbumsScene(save) {
+  return gulfScene(save) ?? ordinaryNextAlbumsScene(save);
+}
+
 export function nextAlbumsBoard(save) {
   const state = stateFor(save), unlocked = nextAlbumsUnlocked(save), count = unlocked ? settledCount(save) : 0;
-  const beat = nextAlbumsScene(save);
+  const beat = nextAlbumsScene(save), gulf = gulfBoardRow(save);
   return {
-    title: playable.title, completed: count, total: missions.length, unlocked,
+    title: playable.title, completed: count, total: missions.length, unlocked: unlocked || !!gulf,
     source: Object.keys(sourceCopy).length===missions.length ? 'authorized-manifest-copy' : playable.source,
-    lockedReason: unlocked ? null : 'Finish all six Dark Days song missions in this career.',
+    lockedReason: unlocked || gulf ? null : 'Finish all six Dark Days song missions in this career.',
     chapters: playable.chapters.map(chapter => ({ id: chapter.id, title: chapter.title })),
     scene: beat && {
       label: beat.line, place: beat.target.name, stage: beat.step,
       affordable: beat.affordable ?? true,
     },
-    rows: missions.map((mission, i) => ({
+    rows: [...missions.map((mission, i) => ({
       id: mission.id, title: mission.title, chapter: mission.chapter, chapterTitle: mission.chapterTitle,
-      state: i < count ? 'complete' : !unlocked || i > count ? 'locked' : state.active === mission.id ? 'active' : 'available',
+      state: i < count ? 'complete' : !unlocked || i > count ? 'locked' : state.active === mission.id && gulf?.state !== 'active' ? 'active' : 'available',
       receipt: i < count ? value(state.receipts, mission.id) : null,
-    })),
+    })), ...(gulf ? [gulf] : [])],
   };
 }
 
@@ -108,12 +113,15 @@ export function nextAlbumsCanInteract(scene, ctx) {
 
 export function applyNextAlbums(save, action, payload = {}, ctx = {}, at = Date.now()) {
   if (!save?.profile?.id || ctx.inMission !== false) return fail('Finish the active story objective first.');
+  if (action === 'track' && payload.id === GULF_ID) return applyGulf(save, action, payload, ctx, at);
+  if (action !== 'track' && gulfScene(save)) return applyGulf(save, action, payload, ctx, at);
   if (!nextAlbumsUnlocked(save)) return fail('Finish all six Dark Days song missions in this career.');
   const state = stateFor(save), current = missions[settledCount(save)];
   if (action === 'track') {
     if (!current || payload.id !== current.id) return fail('Only the next song mission can be tracked.');
-    if (nextAlbumsScene(save)) return ok(save, 'Already tracking this song mission.');
-    return ok(write(save, { receipts: state.receipts ?? {}, active: current.id, step: 'verse' }, at), 'Song mission tracked.');
+    const resumed = suspendGulf(save, at);
+    if (ordinaryNextAlbumsScene(save)) return ok(resumed, 'Song mission tracked.');
+    return ok(write(resumed, { receipts: state.receipts ?? {}, active: current.id, step: 'verse' }, at), 'Song mission tracked.');
   }
   const scene = nextAlbumsScene(save);
   if (!nextAlbumsCanInteract(scene, ctx)) return fail('Reach the marked place on foot first.');
