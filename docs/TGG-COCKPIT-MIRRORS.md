@@ -1,0 +1,6 @@
+# Cockpit mirrors and instruments
+- Xbox **Y** switches between cockpit and chase when seated in a vehicle. In free-roam on foot it still invokes Photo Mode. **C** and the touch camera button still cycle through the existing camera list. Menus do not switch the hidden driving camera.
+- Enclosed vehicles have three live views of the actual game scene at their physical mirror faces. Desktop refreshes one low-resolution texture per turn in a three-view rotation. Mobile Low and the adaptive fallback use only a 128×40 rear texture at up to four refreshes a second; the wing mirrors keep their normal environment glass.
+- The narrow Horizon cockpit is intentionally mounted ahead of its normal mirror. It reuses the rear texture in one small, text-free inset near the lower console. Normal gameplay does not read textures back to the CPU or render a second scene for that inset.
+- Existing dashboard canvases display the shared radio's tuned station and live segment, or the locally playing car catalog track. This does not download or start audio. Reverse retains its dedicated instrument display. Needle glow is part of the cluster art and doesn't add a light or bloom pass.
+- The hosted check uses a standard emulated Xbox input edge and checks actual WebGL texture pixels. This is not a physical Xbox, Android, or graphics-performance certification.

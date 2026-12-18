@@ -12,6 +12,8 @@
  * the same static environment cube approach as the van; they are not live
  * reflections.
  */
+import { cockpitRadioKey, cockpitTach, paintCockpitRadio, paintNeedle } from './cockpit-readout.js';
+import { identifyCockpitMirror } from './cockpit-mirrors.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { drawHorizonCluster, drawHorizonConsole } from './horizon-instruments.js';
@@ -104,7 +106,7 @@ function makeScreen(width, height, planeWidth, planeHeight, name) {
   return { canvas, ctx, texture, mesh };
 }
 
-function drawCluster(screen, { speed, fuel, direction, engine, brake }) {
+function drawCluster(screen, { speed, fuel, direction, engine, brake, rpm }) {
   const { ctx, canvas, texture } = screen;
   const width = canvas.width;
   const height = canvas.height;
@@ -122,17 +124,19 @@ function drawCluster(screen, { speed, fuel, direction, engine, brake }) {
   ctx.stroke();
   ctx.strokeStyle = '#c8a96a';
   ctx.lineWidth = 5;
-  const rev = Math.min(1, speed / 160);
+  const rev = rpm / 8000;
   ctx.beginPath();
   ctx.arc(74, 86, 52, Math.PI * 0.86, Math.PI * 0.86 + Math.PI * 1.28 * rev);
   ctx.stroke();
+  paintNeedle(ctx,74,86,41,Math.PI*(.86+1.28*rev),{powered:engine==='running'});
+  paintNeedle(ctx,244,112,23,Math.PI*(.86+1.28*speed/160),{powered:engine==='running',acc:'#b6f7ff'});
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#d8e4ea';
   ctx.font = '700 18px "Helvetica Neue", Arial, sans-serif';
   ctx.fillText('RPM', 74, 80);
   ctx.font = '700 26px "Helvetica Neue", Arial, sans-serif';
-  ctx.fillText(String(600 + Math.round(rev * 52)).padStart(4, ' '), 74, 104);
+  ctx.fillText(String(rpm).padStart(4, ' '), 74, 104);
   ctx.fillStyle = '#e8f2f6';
   ctx.font = '700 64px "Helvetica Neue", Arial, sans-serif';
   ctx.fillText(String(speed).padStart(3, '0'), 196, 82);
@@ -209,7 +213,7 @@ function drawReverseView(ctx, width, height, speed) {
   ctx.fillText(`${speed} KM/H`, width - 22, height - 12);
 }
 
-function drawCentre(screen, { speed, fuel, direction, engine, brake }) {
+function drawCentre(screen, { speed, fuel, direction, engine, brake, radio }) {
   const { ctx, canvas, texture } = screen;
   const width = canvas.width;
   const height = canvas.height;
@@ -233,6 +237,7 @@ function drawCentre(screen, { speed, fuel, direction, engine, brake }) {
     ctx.fillStyle = '#7e98a4';
     ctx.font = '600 12px "Helvetica Neue", Arial, sans-serif';
     ctx.fillText('KM/H', 24, 112);
+    paintCockpitRadio(ctx,radio,{x:112,y:62,width:128});
   }
   ctx.strokeStyle = '#24323c';
   ctx.beginPath();
@@ -263,7 +268,7 @@ function drawCentre(screen, { speed, fuel, direction, engine, brake }) {
 }
 
 /** Write the live simulation state into the sedan's two screens. */
-export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off' } = {}) {
+export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off', radio, rpm } = {}) {
   const instruments = sedan?.userData?.instruments;
   if (!instruments) return false;
   const kmh = Math.min(160, Math.max(0, Math.round(Math.abs(Number(speed) || 0) * 3.6)));
@@ -272,10 +277,11 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, 
   const engineState = engine === 'running' ? 'running' : engine === 'stalled' ? 'stalled' : 'off';
   const brakeOn = Number(brake) > 0.05;
   const mph = instruments.horizon ? Math.min(999, Math.round(Math.abs(Number(speed) || 0) * 2.236936)) : null;
-  const key = `${kmh}|${mph}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
+  const tach=cockpitTach(speed,engineState,rpm);
+  const key = `${kmh}|${mph}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}|${tach}|${cockpitRadioKey(radio)}`;
   if (key !== instruments.key) {
     instruments.key = key;
-    const state = { speed: kmh, fuel: fuelAmount, direction: drive, engine: engineState, brake: brakeOn };
+    const state = { speed: kmh, fuel: fuelAmount, direction: drive, engine: engineState, brake: brakeOn, rpm:tach, radio };
     if (instruments.horizon) {
       const horizonState = { ...state, mph, fuel: Math.round(fuelAmount) };
       drawHorizonCluster(instruments.screen, horizonState);
@@ -290,6 +296,8 @@ export function updateSedanInstruments(sedan, { speed = 0, fuel = 0, brake = 0, 
     engineState === 'running' ? '#5fe0a0' : engineState === 'stalled' ? '#ffb36b' : '#3a2a18',
   );
   instruments.speedKmh = kmh;
+  instruments.rpm=tach;
+  instruments.radio=radio;
   if (instruments.horizon) instruments.speedMph = mph;
   instruments.fuel = Math.round(fuelAmount);
   instruments.direction = drive;
@@ -665,7 +673,7 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   rearview.add(housing);
   const face = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.075, 0.006), mirrorMaterial);
   face.position.set(0, 1.31, 0.457);
-  rearview.add(face);
+  rearview.add(identifyCockpitMirror(face,'rear'));
   head.add(rearview);
   [-1, 1].forEach((side) => {
     const visor = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.02, 0.18, 2, 0.008), headliner);
@@ -684,7 +692,7 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
     group.add(housing);
     const glass = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.008), mirrorMaterial);
     glass.position.set(side * 1.01, 0.99, 0.772);
-    group.add(glass);
+    group.add(identifyCockpitMirror(glass,side<0?'left':'right'));
   });
 
   // ------------------------------------------------------------- floor mats
