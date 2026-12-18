@@ -42,7 +42,15 @@ test('Chester has textured-board backing and shows the genuine pickup clocks and
   venue.life.update(.08,{x:54,z:30});
   assert.equal(screen.userData.scoreboard.status,'PICKUP READY');
   assert.equal(view.getObjectByName('chester-court-baller-6').visible,false);
-  assert.equal(buildStreetballCourt(scene,WEST_END_COURT).life,null);
+  const west=buildStreetballCourt(scene,WEST_END_COURT);
+  assert.equal(west.life.cameraView(),null);
+  west.life.setGame(createStreetballGame({courtId:'west-end',mode:'3v3',seed:65,live:true}));
+  west.life.update(.08,{x:-69.5,z:23});
+  const camera=west.life.cameraView();
+  assert.ok(camera && camera.hero.x===-69.5 && camera.hero.z===23);
+  assert.ok(camera.hoop.z>camera.hero.z && camera.position.z<camera.hero.z);
+  assert.ok(camera.position.y-camera.hero.y<3);
+
 });
 
 test('Chester 3D pickup wears the saved kit only on the controlled actor', () => {

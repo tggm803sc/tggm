@@ -1,6 +1,8 @@
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
+import { connectedGamepad } from '../game/controller.js';
+import { courtPadInput } from '../game/on-court-camera.js';
 import { withStreetballGearAppearance } from '../streetball-merch.js';
 
 const node = (tag, text, attrs = {}) => {
@@ -24,7 +26,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const meter = node('progress', '', { max: '1', value: '0', 'aria-label': 'Shot meter' });
   const meterLabel = node('span', 'SHOT METER');
   const readout = node('p', '', { class: 's4-readout' });
-  const board = svg('svg', { viewBox: '0 0 600 368', role: 'img', tabindex: '0', 'aria-label': 'Overhead pickup court', 'data-streetball-board': '' });
+  const shotClock=node('span','14s Shot Clock',{class:'s4-live-clock'});
+  const feedback=node('span','',{class:'s4-shot-feedback','role':'status'});
+  const liveMeter=node('div','',{class:'s4-hand-meter',hidden:''});
+  const meterArc=svg('svg',{viewBox:'0 0 36 62','aria-hidden':'true'});
+  const arc='M8 54C28 47 31 21 12 7';
+  meterArc.append(svg('path',{d:arc,class:'s4-meter-rail'}));
+  const sweetArc=svg('path',{d:arc,pathLength:100,class:'s4-meter-sweet'});
+  const chargeArc=svg('path',{d:arc,pathLength:100,class:'s4-meter-charge'});
+  meterArc.append(sweetArc,chargeArc);liveMeter.append(meterArc);
+  const legend=node('div','WASD Move · Space Shoot · J Combo · K Pass · U Lob/Rebound',{class:'s4-live-legend',hidden:''});
+  const board = svg('svg', { viewBox: '0 0 600 368', role: 'img', tabindex: '-1', 'aria-label': 'Overhead pickup court', 'data-streetball-board': '' });
   board.append(svg('rect', { x:0,y:0,width:600,height:368,rx:14,fill:'#232b31' }),
     svg('path',{ d:'M27 28H573V340H27Z M300 28V340 M27 124H128V244H27 M573 124H472V244H573 M27 63C254 63 254 305 27 305 M573 63C346 63 346 305 573 305',fill:'none',stroke:'#e3c488','stroke-width':3 }),
     svg('circle',{ cx:300,cy:184,r:49,fill:'none',stroke:'#e3c488','stroke-width':3 }),
@@ -38,8 +50,11 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   controls.hidden = true;
   const keys = new Set();
   const pointers = new Map();
-  const bindings = { arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'up',w:'up',arrowdown:'down',s:'down',j:'dribble',k:'pass',i:'steal',' ':'shoot',l:'shoot' };
-  let pending = {};
+  const bindings = { arrowleft:'legacy-left',a:'left',arrowright:'legacy-right',d:'right',arrowup:'legacy-up',w:'up',arrowdown:'legacy-down',s:'down',
+    j:'dribble',k:'pass',i:'steal',u:'special',' ':'shoot',l:'shoot' };
+  const oneshots=['pass','dribble','steal','special'];
+  let pending = {},wasFlick=false,wasExit=false,waitForShotUp=false;
+  let lastLegendPad=null, meterAnchor=null;
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
   const saved = readStreetball(save);
   const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
@@ -53,22 +68,28 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const achievements = node('p', 'Court rep ' + (saved.rep || 0) + ' · Badges: ' +
     (saved.badges?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id).join(', ') || 'none yet'));
   const rules = node('p', 'First to 7 · 100 seconds regulation · 14-second shot clock.');
-  const intro = node('p', 'WASD / arrows to move · J to dribble · K to pass · I to steal · hold and release Space to shoot. On touch, hold the arrows and use the action buttons.');
+  const intro = node('p', 'WASD or left stick to move. Hold and release Space / X to shoot. Choose Pickup or solo Shootaround.');
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
   function start(mode, paid = false) {
-    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest });
+    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest, live:live3d });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);
       if (!entry?.ok) { message(entry?.reason || 'Could not save your game-cash entry.'); return; }
     }
     game = candidate;
-    if(live3d)dialog.classList.add('s4-live-3d');
+    if(live3d){
+      dialog.classList.add('s4-live-3d');
+      dialog.dataset.courtPhase='playing';
+      document.body.classList.add('w-on-court');
+      legend.hidden=false;
+      waitForShotUp=!!connectedGamepad()?.buttons?.[2]?.pressed;
+    }
     setup.hidden = true;
     controls.hidden = false;
-    message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
+    message((mode==='practice'?'Solo shootaround':'Pickup '+mode) + ' started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
     board.focus({ preventScroll:true });
     draw();
     last = null;
@@ -79,15 +100,25 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
-    score.textContent = 'HOME ' + game.score.home + ' · ' + game.score.away + ' AWAY';
+    const practice=game.mode==='practice';
+    score.textContent=practice ? 'SHOOTAROUND  '+game.stats.makes+'/'+game.stats.shots :
+      'HOME ' + game.score.home + '  –  ' + game.score.away + ' AWAY';
+    shotClock.textContent=practice?'Practice':game.result?'Final':Math.ceil(game.possessionClock)+'s Shot Clock';
     const toSvg = (x, z) => {
       const dims = STREETBALL_BOUNDS;
       return [27 + 546 * bound((z - dims.minZ) / (dims.maxZ - dims.minZ), 0, 1), 28 + 312 * bound((x - dims.minX) / (dims.maxX - dims.minX), 0, 1)];
     };
-    const dots = game.actors.map(a => {
+    const currentDots=live3d&&actors.children.length===game.actors.length+1;
+    const dots = game.actors.map((a,i) => {
       const [cx,cy] = toSvg(a.x,a.z);
       const player = a.id === game.playerId;
       const pos = { 'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) };
+      if(currentDots) {
+        const dot=actors.children[i];
+        const attrs=player ? {...pos,transform:'translate('+cx+' '+cy+')'} : {...pos,cx,cy};
+        for(const [key,value] of Object.entries(attrs))if(dot.getAttribute(key)!==String(value))dot.setAttribute(key,value);
+        return dot;
+      }
       if (!player) {
         const invited=a.id===game.crewGuest?.contactId;
         const dot=svg('circle',{cx,cy,r:invited?11:9,fill:invited?'#efe18a':a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,...pos});
@@ -106,15 +137,40 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     });
     const owner = game.actors.find(a => a.id === game.ball.ownerId);
     const [x,y] = toSvg(owner?.x ?? game.ball.x, owner?.z ?? game.ball.z);
-    dots.push(svg('circle',{ cx:x+7,cy:y-7,r:5,fill:'#ff994b',stroke:'#101620','stroke-width':1.5 }));
-    actors.replaceChildren(...dots);
+    if(currentDots) {
+      const dot=actors.lastElementChild;
+      dot.setAttribute('cx',x+7);dot.setAttribute('cy',y-7);
+    } else {
+      dots.push(svg('circle',{ cx:x+7,cy:y-7,r:5,fill:'#ff994b',stroke:'#101620','stroke-width':1.5 }));
+      actors.replaceChildren(...dots);
+    }
     meter.value = bound(game.shot?.meter || 0, 0, 1);
+    if(live3d) {
+      const meter100=Math.round(meter.value*100);
+      const sweetPct=Math.round((game.shot?.sweetSpot||.66)*100);
+      chargeArc.style.strokeDasharray=meter100+' 100';
+      sweetArc.style.strokeDasharray='12 100';
+      sweetArc.style.strokeDashoffset=6-sweetPct;
+      meterArc.classList.toggle('s4-meter-in-window',Math.abs(meter100-sweetPct)<=7);
+      const shot=game.shotFeedback?.time>0?game.shotFeedback:null;
+      const line=shot?.message||'';
+      if(feedback.textContent!==line)feedback.textContent=line;
+      feedback.classList.toggle('s4-green',!!shot?.green);
+      showMeterAnchor();
+    }
     const sweet = game.shot?.sweetSpot;
     const target = typeof sweet === 'number' ? Math.round(sweet*100) : null;
     readout.textContent = Math.ceil(game.clock) + 's · Shot clock ' + Math.ceil(game.possessionClock) + 's · Stamina ' + Math.round(game.stamina * 100) + '%' +
       (target === null ? '' : ' · Release near ' + target + '%') + ' · ' +
       (game.possession === 'home' ? 'Offense' : 'Defense');
   }
+  function showMeterAnchor(){
+    liveMeter.hidden=!(meterAnchor&&game?.shot?.active);
+    if(liveMeter.hidden)return;
+    liveMeter.style.left=meterAnchor.x+'px';
+    liveMeter.style.top=meterAnchor.y+'px';
+  }
+  function setMeterAnchor(value){meterAnchor=value;showMeterAnchor();}
   function pressed(action) { return keys.has(action) || [...pointers.values()].includes(action); }
   function submit() {
     if (settled || !game?.result) return;
@@ -130,10 +186,23 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const dt = last == null ? 0 : Math.min(.08, (ts-last)/1000); last = ts;
     if (dt > 0) {
       const scoreBefore=game.score;
+      const rawPad=connectedGamepad();
+      const pad=courtPadInput(rawPad,wasFlick);
+      wasFlick=pad.flickHeld;
+      if(pad.exit&&!wasExit){close();return;}
+      wasExit=pad.exit;
+      if(!pad.shoot)waitForShotUp=false;
+      if(lastLegendPad!==!!rawPad){
+        lastLegendPad=!!rawPad;
+        legend.textContent=rawPad?'Stick Move · X Shoot · A Pass · B Combo · Y Lob/Rebound · Menu Leave':
+          'WASD Move · Space Shoot · J Combo · K Pass · U Lob/Rebound · Esc Leave';
+      }
       game = stepStreetballGame(game, {
-        moveX: Number(pressed('down'))-Number(pressed('up')),
-        moveZ: Number(pressed('right'))-Number(pressed('left')),
-        shoot: pressed('shoot'), steal: pressed('steal') || pending.steal, pass: pressed('pass') || pending.pass, dribble: pressed('dribble') || pending.dribble,
+        moveX: pad.moveX+Number(pressed('right')||pressed('legacy-down'))-Number(pressed('left')||pressed('legacy-up')),
+        moveZ: pad.moveZ+Number(pressed('down')||pressed('legacy-right'))-Number(pressed('up')||pressed('legacy-left')),
+        shoot: pressed('shoot') || pad.shoot&&!waitForShotUp,
+        steal: pressed('steal') || pending.steal || pad.steal, pass: pressed('pass') || pending.pass || pad.pass,
+        dribble: pressed('dribble') || pending.dribble || pad.dribble, special: pressed('special') || pending.special || pad.special,
       }, dt);
       pending = {};
       if(onMadeShot){
@@ -141,27 +210,31 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
         if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
       }
       draw();
-      if (game.result) { controls.hidden = true; submit(); return; }
+      if (game.result) { dialog.dataset.courtPhase='final'; controls.hidden = true; exit.focus({preventScroll:true}); submit(); return; }
       if (game.lastEvent) message(typeof game.lastEvent === 'string' ? game.lastEvent : game.lastEvent.label || game.lastEvent.message || game.lastEvent.type);
     }
     frame = requestAnimationFrame(tick);
   }
   function key(event) {
+    if(event.type==='keydown'&&event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
     const action = bindings[event.key.toLowerCase()];
     if (!action || !game || game.result || (event.key === ' ' && event.target === exit)) return;
     event.preventDefault(); event.stopPropagation();
     if (event.type === 'keydown') {
-      keys.add(action); if (!event.repeat && (['pass','dribble','steal'].includes(action))) pending[action] = true;
+      keys.add(action); if (!event.repeat && oneshots.includes(action)) pending[action] = true;
     } else keys.delete(action);
   }
   function close() {
     if (closed) return;
-    closed = true; cancelAnimationFrame(frame); dialog.remove(); onMatch?.(null); onClose?.();
+    closed = true; cancelAnimationFrame(frame); dialog.remove();
+    document.body.classList.remove('w-on-court');onMatch?.(null); onClose?.();
   }
-  const exit = node('button', 'Leave court', { type:'button' });
+  const exit = node('button', 'Leave court', { type:'button',class:'s4-court-exit' });
   exit.addEventListener('click', close);
   const retry = node('button', 'Save result', { type:'button' });
   retry.hidden = true; retry.addEventListener('click', submit);
+  const practice=node('button','Shootaround / Practice',{type:'button','data-match-mode':'practice'});
+  practice.addEventListener('click',()=>start('practice'));setup.append(practice);
   for (const mode of crewGuest ? ['3v3'] : ['1v1','3v3']) {
     const b = node('button', crewGuest ? 'Play 3v3 with '+crewGuest.name : 'Play ' + mode, { type:'button', 'data-match-mode':mode });
     b.addEventListener('click',()=>start(mode)); setup.append(b);
@@ -173,11 +246,12 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     setup.append(b, node('small', 'Game cash only. Win $' + (2*STREETBALL_ENTRY_CASH) +
       ' total, draw returns the entry. Leaving forfeits your entry.'));
   }
-  for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['shoot','Hold to shoot']]) {
-    const b=node('button',label,{type:'button','data-court-control':action});
+  for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['special','Lob'],['shoot','Shoot']]) {
+    const b=node('button',label,{type:'button','data-court-control':action,
+      'aria-label': action==='shoot'?'Hold to shoot':label});
     b.addEventListener('pointerdown',event=>{
       event.preventDefault(); b.setPointerCapture(event.pointerId); pointers.set(event.pointerId,action);
-      if (['pass','dribble','steal'].includes(action)) pending[action]=true;
+      if(oneshots.includes(action)) pending[action]=true;
     });
     for(const type of ['pointerup','pointercancel','lostpointercapture']) b.addEventListener(type,event=>pointers.delete(event.pointerId));
     b.addEventListener('keydown', event=>{
@@ -191,7 +265,11 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   dialog.addEventListener('keyup',key);
   dialog.addEventListener('cancel',event=>{ event.preventDefault(); close(); });
   dialog.addEventListener('close',close,{once:true});
-  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
+  const scoreStrip=node('div','',{class:'s4-score-strip','data-court-scoreboard':''});
+  scoreStrip.append(score,shotClock);
+  meterLabel.className='s4-meter-label';
+  dialog.append(achievements,outfit,rules,intro,setup,scoreStrip,board,meterLabel,meter,
+    readout,controls,status,retry,exit,liveMeter,legend,feedback);
   document.body.append(dialog); dialog.showModal();
-  return { close };
+  return { close, setMeterAnchor };
 }

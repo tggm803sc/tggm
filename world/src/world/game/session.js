@@ -225,7 +225,7 @@ import {
 import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
-import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createDrivingAnimator, boneFor, AUTHORED_GROUPS, solveTwoBoneReach } from './driving-animation.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, furniturePathClear, SEAT_DURATION } from './furniture-seating.js';
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
 import { seatedFurnitureActions } from './furniture-seat-context.js';
@@ -468,6 +468,47 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let wardrobePanel = null;
   let openingDressHeld = false;
   let streetballLiveCourt = null;
+  let courtHeroLast = null;
+  let courtHeroVisibility = null;
+  let courtArmOwner=null,courtArms=[],courtArmRest=[];
+  const courtHandTarget=new THREE.Vector3(),courtElbowPole=new THREE.Vector3();
+  function restoreCourtArms() {
+    for(const [node,rotation] of courtArmRest)node.quaternion.copy(rotation);
+    courtArmRest.length=0;
+  }
+  function poseCourtArms(view) {
+    if(courtArmOwner!==playerMesh){
+      courtArmOwner=playerMesh;
+      const rig=playerMesh?.userData?.rig;
+      courtArms=[0,1].map(i=>playerFigure ? {
+        upper:boneFor(playerFigure.model,AUTHORED_GROUPS.upperArm[i]),
+        lower:boneFor(playerFigure.model,AUTHORED_GROUPS.lowerArm[i]),
+        effector:boneFor(playerFigure.model,AUTHORED_GROUPS.hand[i]),
+      } : {upper:rig?.arms?.[i],lower:rig?.elbows?.[i],effector:rig?.palms?.[i]||rig?.wrists?.[i]});
+    }
+    const follow=view.release>0&&view.release<.62;
+    if(!view.grip&&!follow)return;
+    const sin=Math.sin(view.heading),cos=Math.cos(view.heading);
+    const charge=Boolean(view.meterView)||follow;
+    for(const i of charge?[0,1]:[1]){
+      const arm=courtArms[i];
+      if(!arm?.upper||!arm.lower||!arm.effector) continue;
+      const sign=i===0?-1:1;
+      courtHandTarget.set(view.hero.x+sin*.34+cos*sign*.10,view.hero.y+view.leap+1.89,
+        view.hero.z+cos*.34-sin*sign*.10);
+      if(view.grip){
+        courtHandTarget.copy(view.grip);
+        courtHandTarget.x+=cos*sign*.095;
+        courtHandTarget.z-=sin*sign*.095;
+      }
+      const weight=charge?(follow?Math.min(1,(.62-view.release)*3.5):.95):
+        Math.max(0,Math.min(.77,(courtHandTarget.y-view.hero.y-.54)*2));
+      if(weight<=0)continue;
+      courtElbowPole.set(cos*sign,-.44,-sin*sign);
+      courtArmRest.push([arm.upper,arm.upper.quaternion.clone()],[arm.lower,arm.lower.quaternion.clone()]);
+      solveTwoBoneReach({...arm,target:courtHandTarget,weight,pole:courtElbowPole});
+    }
+  }
   let act2Director;
   let rolloutDirector = null;
   let musicRouteKey = '';
@@ -8962,11 +9003,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (applyLiveDialogueCamera(delta)) return;
     }
     if (streetballLiveCourt && mode==='foot') {
-      const {x,z}=streetballLiveCourt;
-      const portrait=engine.camera.aspect<.8;
-      engine.camera.position.set(x+(portrait?1.5:5),portrait?24:17,z-(portrait?20:16));
-      engine.camera.lookAt(x,.55,z);
-      if(engine.camera.fov!==58){engine.camera.fov=58;engine.camera.updateProjectionMatrix();}
+      const life=streetballLiveCourt;
+      const view=life.cameraView(engine.camera.aspect<.8);
+      if(!view)return;
+      const settle=immediate||reducedMotion;
+      const factor=settle?1:1-Math.exp(-delta*7);
+      cameraPosition.lerp(view.position,factor);
+      cameraTarget.lerp(view.target,settle?1:1-Math.exp(-delta*9));
+      applyCameraFov(view.fov);
+      easeCameraFov(delta,settle);
+      applyCameraNear();
+      engine.camera.position.copy(cameraPosition);
+      engine.camera.lookAt(cameraTarget);
+      engine.camera.updateMatrixWorld();
+      if(playerMesh){
+        restoreCourtArms();
+        // Pose the existing Jordan (outfit and authored figure included), not
+        // a second copy on the sidewalk. The saved world pose stays untouched.
+        if(courtHeroVisibility===null)courtHeroVisibility=playerMesh.visible;
+        const speed=courtHeroLast&&delta>0?Math.min(6,Math.hypot(view.hero.x-courtHeroLast.x,view.hero.z-courtHeroLast.z)/delta):0;
+        courtHeroLast=view.hero;
+        playerMesh.visible=true;
+        playerMesh.position.set(view.hero.x,view.hero.y+view.leap,view.hero.z);
+        playerMesh.rotation.set(0,view.heading,0);
+        if(playerFigure){
+          const role=speed>.32?'run':'idle';
+          if(role!==playerFigure.role) playerFigure.setRole(role,{fade:.15});
+          playerFigure.action?.setEffectiveTimeScale(role==='run'?Math.max(.64,speed/4):1);
+          playerFigure.mixer.update(delta);
+        } else animateAvatar(playerMesh,{speed,time:breathing,delta,talking:false});
+        poseCourtArms(view);
+      }
+      const ndc=view.meterView?.project(engine.camera);
+      if(ndc&&Math.abs(ndc.x)<1&&Math.abs(ndc.y)<1&&Math.abs(ndc.z)<1){
+        const rect=engine.renderer.domElement.getBoundingClientRect();
+        streetballPanel?.setMeterAnchor({
+          x:Math.min(rect.right-48,rect.left+(1+ndc.x)*rect.width/2),y:rect.top+(1-ndc.y)*rect.height/2,
+        });
+      } else streetballPanel?.setMeterAnchor(null);
+      updateNextgenFocus();
       return;
     }
     if (furnitureBuild && furnitureView && mode==='foot') {
@@ -9843,9 +9918,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     setPrompt('Press E · ' + (spot.kind === 'court' ? 'Play ' : 'Enter ') + spot.label);
     if (!interactPressed) return true;
     interactPressed = false; keys.clear(); keyInteractHeld = false; interactHeld = false;
+    setPrompt(null);
     const close = () => {
       streetballPanel = null; keys.clear(); keyInteractHeld = false; interactHeld = false;
       interactPressed = false;
+      if(playerMesh&&courtHeroVisibility!==null){
+        playerMesh.position.set(player.x,player.y,player.z);
+        playerMesh.rotation.set(0,player.heading,0);
+        playerMesh.visible=courtHeroVisibility;
+        if(playerFigure){
+          playerFigure.setRole('idle',{fade:.14});playerFigure.action?.setEffectiveTimeScale(1);
+        }
+      }
+      restoreCourtArms();courtArmOwner=null;courtArms=[];courtHeroVisibility=null;courtHeroLast=null;
       if (!destroyed) engine.renderer.domElement.focus?.();
     };
     if (spot.kind === 'court') {
@@ -9866,7 +9951,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         live3d: Boolean(courtLife),
         onMatch: game => {
           courtLife?.setGame(game);
-          streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
+          streetballLiveCourt=game&&courtLife ? courtLife : null;
+          if(!game)courtLife?.update(0,player);
         },
         onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),
         onFinish: (game) => {
@@ -10718,6 +10804,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (blocked) {
       hud.consumeTouchAction?.();
       padInteractLatch = gameplayPad(connectedGamepad()).interact;
+      if(streetballLiveCourt){
+        streetballLiveCourt.setExternalHero(Boolean(playerMesh));
+        streetballLiveCourt.update(delta);
+      }
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
@@ -12114,6 +12204,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         name:node.name,position:node.position.toArray(),meshes:node.getObjectsByProperty('isMesh',true).length,
         collider:sceneInfo.colliders.some(box=>box.tag===node.name),
       }));
+    },
+    debugCourtView() {
+      const view=streetballLiveCourt?.cameraView(engine.camera.aspect<.8);
+      if(!view)return null;
+      return {hero:view.hero,hoop:view.hoop,playing:view.playing,courtId:streetballLiveCourt.courtId,
+        mesh:playerMesh?.position.toArray(),position:engine.camera.position.toArray(),target:cameraTarget.toArray(),
+        fov:engine.camera.fov};
     },
     debugPose() {
       return {
