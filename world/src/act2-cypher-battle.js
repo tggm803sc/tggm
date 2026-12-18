@@ -35,7 +35,7 @@ export function selectDuelCards(cards,{used=new Set(),round=1,bar=1,topic}={}){
 
 /** The new rules match lives beside, not on top of, the old rhythm rehearsal. */
 export function openCypherBattlePanel({
-  spot,availableRep=0,rating=1000,serialFloor=0,profileId,onFinish,onClose,onFrame,container=document.body,
+  spot,availableRep=0,rating=1000,serialFloor=0,profileId,masteryGrace=0,onFinish,onClose,onFrame,container=document.body,
 }={}){
   const city=RADIO_CITIES[spot?.id]||RADIO_CITIES.chester;
   const root=node('section','', 'act2-radio-overlay act2-cypher-duel');
@@ -132,7 +132,7 @@ export function openCypherBattlePanel({
       stakeButtons.push({amount,control});choices.append(control);
     }
     const start=button('Lock REP and start',()=>{
-      const next=createCypherBattle({id:idFor(),now:performance.now(),stake,availableRep:rep,rating,profileId});
+      const next=createCypherBattle({id:idFor(),now:performance.now(),stake,availableRep:rep,rating,profileId,masteryGrace});
       if(!next){assign(rank,'That stake is not available in this career.');return;}
       state=next; acceptedBar=''; used.clear(); settled=null; refresh(performance.now());
       frame=requestAnimationFrame(tick);

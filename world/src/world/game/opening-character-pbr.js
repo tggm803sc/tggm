@@ -7,6 +7,7 @@ export const OPENING_DETAIL = Object.freeze({ skin: 1, hair: 2, fabric: 3, bespo
 
 const fragment = /* glsl */ `
   uniform float tggOpeningDetail;
+  uniform float tggOpeningScale;
   varying vec3 tggOpeningBind;
   vec3 tggOpeningWeights() {
     vec3 p = tggOpeningBind;
@@ -30,7 +31,7 @@ const fragment = /* glsl */ `
     // normalized part coordinates. Scale into comparable thread lengths.
     float scale = tggOpeningDetail == 4. ? 1. :
       tggOpeningDetail == 3. ? .46 : tggOpeningDetail == 6. ? .26 : .16;
-    return tggOpeningBind * scale;
+    return tggOpeningBind * (tggOpeningScale > 0. ? tggOpeningScale : scale);
   }
   float tggOpeningShoe(vec3 p) {
     if (tggOpeningDetail == 6.) return 1.;
@@ -75,15 +76,17 @@ const fragment = /* glsl */ `
 `;
 
 /** Apply only to a figure-owned material; never mutate the shared glTF. */
-export function bindOpeningSurface(material, kind, enabled = true) {
+export function bindOpeningSurface(material, kind, enabled = true, metres = 0) {
   if (!material?.isMeshStandardMaterial || !OPENING_DETAIL[kind]) return null;
   const signal = { value: enabled ? OPENING_DETAIL[kind] : 0 };
+  const scale = { value: metres };
   const parentCompile = material.onBeforeCompile;
   const parentKey = material.customProgramCacheKey();
   material.customProgramCacheKey = () => parentKey + '#chester-opening-pbr-2';
   material.onBeforeCompile = (shader, renderer) => {
     parentCompile.call(material, shader, renderer);
     shader.uniforms.tggOpeningDetail = signal;
+    shader.uniforms.tggOpeningScale = scale;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 tggOpeningBind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntggOpeningBind = position;');

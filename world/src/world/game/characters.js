@@ -147,10 +147,17 @@ function prepareScene(scene) {
     materials.forEach((material) => {
       if (!material) return;
       if (material.map) material.map.anisotropy = 4;
-      // The modular outfits ship as flat palette colours; keep them matte so
-      // the neon street reads on cloth rather than as plastic.
-      if (typeof material.roughness === 'number') material.roughness = Math.max(material.roughness, 0.72);
-      if (typeof material.metalness === 'number') material.metalness = Math.min(material.metalness, 0.08);
+      // Authored palette slots share PBR materials. Let the face take a soft
+      // highlight, distinguish hair and leather from fabric, and preserve the
+      // underlying skin/wardrobe colour and any licensed textures.
+      const skin = /^(skin|body skin)$/i.test(material.name || '');
+      const fibre = /hair|brow/i.test(material.name || '');
+      if (material.isMeshStandardMaterial) {
+        const authored = Number.isFinite(material.roughness) ? material.roughness : .76;
+        material.roughness = skin ? .68 : fibre ? .66 : Math.max(authored, .75);
+        material.metalness = skin || fibre ? 0 : Math.min(material.metalness, .08);
+        if (skin) material.envMapIntensity = .52;
+      }
     });
   });
   scene.updateMatrixWorld(true);

@@ -11,6 +11,7 @@
  */
 import { readProducer, writeProducer } from './life/producer.js';
 import { claimConsoleMoodletBonus } from './life/moodlets.js';
+import { consumeCrewDuo } from './crew-chemistry.js';
 import { tuningById } from './studio-console.js';
 
 export const SESSION_LIMIT = 8;
@@ -47,11 +48,12 @@ export function readStudioSessions(save) {
  * it instead of filling the book with copies. The newest session wins the shelf
  * when the limit is reached.
  */
-export function saveStudioSession(save, record, { at = Date.now() } = {}) {
+export function saveStudioSession(save, record, { at = Date.now(), day } = {}) {
   const session = normalizeSession(record);
   if (!save) return { ok: false, reason: 'No save to write to.' };
   if (!session) return { ok: false, reason: 'That is not a session.' };
-  const sessions = [session, ...readStudioSessions(save).filter((entry) => entry.id !== session.id)].slice(0, SESSION_LIMIT);
+  const previous = readStudioSessions(save);
+  const sessions = [session, ...previous.filter((entry) => entry.id !== session.id)].slice(0, SESSION_LIMIT);
   const next = {
     ...save,
     world: { ...(save.world || {}), studio: { ...(save.world?.studio || {}), sessions } },
@@ -59,11 +61,11 @@ export function saveStudioSession(save, record, { at = Date.now() } = {}) {
   };
   const reward = session.recorded && session.durationSeconds > 0
     ? claimConsoleMoodletBonus(next, { at }) : { save: next, xp: 0 };
+  const duo = consumeCrewDuo(reward.save,{...session,takeCapturedAt:record.takeCapturedAt},{day,previous});
+  const xp = reward.xp + duo.xp;
   return {
-    ok: true, session, sessions, moodletXp: reward.xp,
-    save: reward.xp
-      ? writeProducer(reward.save, { xp: readProducer(reward.save).xp + reward.xp }, 'studio-moodlet-bonus')
-      : reward.save,
+    ok:true,session,sessions,moodletXp:reward.xp,duoXp:duo.xp,
+    save:xp ? writeProducer(duo.save,{xp:readProducer(duo.save).xp+xp},duo.xp?'studio-duo-bonus':'studio-moodlet-bonus') : duo.save,
   };
 }
 
