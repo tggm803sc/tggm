@@ -1,3 +1,4 @@
+import { applyVehicleLivery, vehicleLiveryState } from './vehicle-livery.js';
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
 import { controllerPlaytestActions } from './playtest-recorder.js';
 import { CHESTER_PRACTICE_MIXES, readChesterRehearsal } from '../life/chester-rehearsal.js';
@@ -1106,6 +1107,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // dispose the van itself or the old vehicle survives every scene swap.
     if (!keepWalkingRig) releasePlayerMesh();
     if (vanMesh) {
+      applyVehicleLivery(vanMesh,null);
       vanMesh.parent?.remove(vanMesh);
       engine.disposeScene(vanMesh);
     }
@@ -2624,6 +2626,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function applyVehiclePaint() {
     if (!vanMesh?.userData?.paint) return;
+    applyVehicleLivery(vanMesh,null);
     const config = currentVehicleConfig();
     const vehicles = save?.world?.garage?.vehicles || [];
     // Only a garage entry for this exact vehicle may repaint it: the van's
@@ -2635,6 +2638,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyVehicleRim(vanMesh,vehicle?.rim);
     if(vehicle?.proTune || vanMesh.userData.proFx || vanMesh.userData.proStockPaint || vanMesh.userData.motionRig?.proFitment)
       applyProFitmentVisual(vanMesh,vehicle?.proTune ? normalizeProTune(config.id,vehicle.proTune) : null,config);
+    if(vehicle?.livery && activeVehicleId(save)===config.id && !currentMissionId && !pendingWorldMission)
+      applyVehicleLivery(vanMesh,vehicle.livery,config);
   }
 
   /**
@@ -2721,6 +2726,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerMesh) playerMesh.visible = true;
     }
     const oldPaint = vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null;
+    applyVehicleLivery(vanMesh,null);
     disposeVehicle(engine, vanMesh);
     vanMesh = null;
     spawnVan(position, id);
@@ -2773,6 +2779,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // spawned a second van on top of it (four duplicate tyres in the QC report).
     releasePlayerMesh();
     if (vanMesh) {
+      applyVehicleLivery(vanMesh,null);
       vanMesh.parent?.remove(vanMesh);
       engine.disposeScene(vanMesh);
     }
@@ -5912,7 +5919,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
-      proDyno:proDynoContext(),
+      proDyno:proDynoContext(), livery:{available:canEditVehicleLivery()},
       garageValet: garageValetView(),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
@@ -7213,6 +7220,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       : 'Finish the current trip or mission before changing fitment.'};
   }
 
+  function canEditVehicleLivery() {
+    return mode==='foot' && !seatEntry && !seatExit && proDriveIsFree();
+  }
   function phoneAction(action, payload = {}) {
     if(action==='routeChesterCareer')return pinChesterCareerRoute();
     if(action==='lifetimeAspiration'){
@@ -7250,6 +7260,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.togglePhone(false);drawMap();syncPhone();
       hud.showToast('Drive to the '+start.label+' start and stop to enter.',4);
       return true;
+    }
+    if(action==='vehicleLivery'){
+      const result=canEditVehicleLivery()
+        ? callbacks.onVehicleLivery?.(payload)
+        : {ok:false,reason:'Park and finish the active mission before fitting a wrap.'};
+      const line=result?.ok ? (result.livery?'Wrap applied':'Wrap removed')
+        : result?.reason || 'Could not save the wrap. Nothing was changed.';
+      if(result?.ok){
+        save=result.save;hud.setSave(save);
+        if(payload.id===activeVehicleType)applyVehiclePaint();
+        syncPhone();
+      }
+      hud.state.phoneNote={liveryNote:{id:payload.id,line}};
+      hud.showToast(line,3);
+      hud.refreshPhone?.();
+      return {ok:!!result?.ok,line};
     }
     if(action==='proFitment'){
       const context=proDynoContext();
@@ -13531,6 +13557,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const pull=arcadeRace.view(currentSceneId),chase=arcadePursuit.snapshot();
       return {pull,stunts:arcadeStunts.view(),chase,notice:elapsed<arcadeNoticeUntil?arcadeNotice:null};
     },
+    debugVehicleLivery() { return vehicleLiveryState(vanMesh); },
     debugDriveState() {
       return {
         mode,

@@ -18,6 +18,7 @@ import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned, GARAGE_RIMS } from '../garage.js';
 import { renderProDyno } from './pro-dyno-panel.js';
+import { renderLiveryPanel } from './livery-panel.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
@@ -2157,6 +2158,9 @@ function renderGarage({ data, act, nav, state }) {
             }),
           ),
         ),
+        renderLiveryPanel(vehicle,{available:data.livery?.available,
+          notice:state?.liveryNote?.id===vehicle.id?state.liveryNote.line:''},
+          livery=>act('vehicleLivery',{id:vehicle.id,livery})),
         garageTunePanel(vehicle, data.profile?.cash || 0, act),
         data.proDyno?.races?.length ? renderProDyno(vehicle,{...data.proDyno,note:state?.proDynoNote?.id===vehicle.id?state.proDynoNote.line:''},
           fitment=>act('proFitment',{id:vehicle.id,fitment})) : null,
