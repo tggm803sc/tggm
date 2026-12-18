@@ -4,11 +4,13 @@ const stop = (id, name, x, laneZ, curbZ) => Object.freeze({ id, name, x, z: lane
 export const CHESTER_BUS_FARE = 2;
 export const CHESTER_BUS_DRIVER_PAY = 12;
 export const CHESTER_BUS_STOPS = Object.freeze([
-  stop('main-seventh', 'Main & 7th', 8.8, 14.7, 17.6),
+  // Board west of Seventh instead of dwelling across the family garage
+  // throat. Leave space behind this stop for the separate ambient 77X coach.
+  stop('main-seventh', 'Main & 7th', -6.8, 14.7, 17.6),
   stop('chester-counter', 'Chester Counter', -26, 14.7, 18),
   stop('west-main', 'West Main', -70, 14.7, 18),
   stop('north-main', 'North Main', -48, 9.3, 5.6),
-  stop('family-block', 'Family Block', 9, 9.3, 5.6),
+  stop('family-block', 'Family Block', -13, 9.3, 5.6),
 ]);
 const DWELL = 9;
 const CRUISE = 8;
@@ -17,7 +19,9 @@ const BRAKE = 4;
 const LANE_CENTER = 12;
 const TURN_RADIUS = 2.7;
 const LEFT = -83;
-const RIGHT = 31;
+// Keep the eastern turn west of the private drive, even while the bus is
+// sweeping both lanes. The 77X still has a separate east-side berth.
+const RIGHT = -5.6;
 
 function line(from, to) {
   return { length: Math.abs(to.x - from.x), at: (p) => ({
