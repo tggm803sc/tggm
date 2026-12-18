@@ -33,7 +33,7 @@ test('Yard session gates owned fitment, persists it and reads it back into live 
   hud.updateDrivingData=payload=>{road=payload;};
   hud.setProNitrous=active=>{touchBoost=active;};
   const step=(count=90)=>{for(let i=0;i<count;i++)session.debugTick(1/60);};
-  const fitment={ boostPsi:10, gears:'close', spring:'track', rideDrop:14, camber:1, nitrous:'violet', finish:'signal-neon' };
+  const fitment={ boostPsi:10, gears:'close', spring:'track', rideDrop:14, camber:1, nitrous:'violet', finish:'signal-neon', engineSwap:'tgg-track-i6' };
   const submit=id=>session.phoneAction('proFitment',{id,fitment});
   const location=(spot,mode='foot')=>session.restoreWorldPosition({
     version:1,sceneId:'scene-neighborhood',mode,player:{x:spot.x,z:spot.z,y:.06,heading:0},

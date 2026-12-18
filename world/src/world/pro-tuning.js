@@ -16,7 +16,7 @@ export const PRO_NITROUS=freeze({
   violet:freeze({name:'Violet Shot',color:'#b481ff',seconds:3.0,gain:.23}),
   amber:freeze({name:'Amber Shot',color:'#ff9b4d',seconds:3.5,gain:.32}),
 });
-export const STOCK_PRO_TUNE=freeze({boostPsi:0, gears:'stock',spring:'stock',rideDrop:0,camber:0,nitrous:'off',finish:'stock'});
+export const STOCK_PRO_TUNE=freeze({boostPsi:0, gears:'stock',spring:'stock',rideDrop:0,camber:0,nitrous:'off',finish:'stock',engineSwap:'stock'});
 const ENGINES=freeze({
   'cargo-van':[332,5400,10,3.91], 'performance-sedan':[361,6650,16,3.73],
   'compact-sedan':[193,6300,12,4.10], 'family-sedan':[286,6000,12,3.73],
@@ -25,12 +25,48 @@ const ENGINES=freeze({
   motorcycle:[112,11000,8,3.13],
   'electric-sedan':[445,10000,0,8.60],
 });
+// Original in-game engine packages, not real-world fitment advice. Keep the
+// stock engine's curve/gear behavior exact, including existing saved tunes.
+const STOCK_ENGINE=freeze({id:'stock',label:'Factory engine',description:'Original power band and redline.'});
+const SWAPS=freeze({
+  'tgg-forged-i4':freeze({id:'tgg-forged-i4',label:'808 Forge I4',
+    description:'Lighter turbo package with later spool and a higher redline.',
+    engine:freeze([276,7900,21,4.20]), torquePeak:.72, torqueWidth:.21, spool:.73}),
+  'tgg-track-i6':freeze({id:'tgg-track-i6',label:'Meridian Track I6',
+    description:'Broad midrange, high redline and a balanced final drive.',
+    engine:freeze([455,7600,18,3.90]), torquePeak:.64, torqueWidth:.25, spool:.64}),
+  'tgg-torque-v8':freeze({id:'tgg-torque-v8',label:'Carolina Torque V8',
+    description:'Earlier torque for strong launches, with a lower redline.',
+    engine:freeze([590,6050,10,3.54]), torquePeak:.49, torqueWidth:.26, spool:.56}),
+});
+const COMPATIBLE=freeze({
+  'compact-sedan':freeze(['tgg-forged-i4']),
+  'family-sedan':freeze(['tgg-forged-i4','tgg-track-i6']),
+  'performance-sedan':freeze(['tgg-track-i6','tgg-torque-v8']),
+  'luxury-sedan':freeze(['tgg-track-i6','tgg-torque-v8']),
+  'sports-coupe':freeze(['tgg-forged-i4','tgg-track-i6']),
+  'muscle-car':freeze(['tgg-track-i6','tgg-torque-v8']),
+  'cargo-van':freeze(['tgg-torque-v8']),
+  suv:freeze(['tgg-track-i6','tgg-torque-v8']),
+  pickup:freeze(['tgg-torque-v8']),
+});
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const own=(object,key)=>typeof key==='string'&&Object.hasOwn(object,key);
-export const proEngine=id=>typeof id==='string'&&Object.hasOwn(ENGINES,id)?ENGINES[id]:null;
-export const maxTurboPSI=id=>proEngine(id)?.[2] || 0;
+function engineSwapFor(id,fitment) {
+  const choice=fitment?.engineSwap;
+  return own(COMPATIBLE,id) && own(SWAPS,choice) && COMPATIBLE[id].includes(choice) ? SWAPS[choice] : null;
+}
+export function engineSwapOptions(id) {
+  if(!own(ENGINES,id))return [];
+  return [STOCK_ENGINE,...(own(COMPATIBLE,id)?COMPATIBLE[id]:[]).map(key=>{
+    const {id,label,description}=SWAPS[key];
+    return {id,label,description};
+  })];
+}
+export const proEngine=(id,fitment)=>own(ENGINES,id)?engineSwapFor(id,fitment)?.engine || ENGINES[id]:null;
+export const maxTurboPSI=(id,fitment)=>proEngine(id,fitment)?.[2] || 0;
 export function normalizeProTune(id,value) {
-  const engine=proEngine(id);
+  const engine=proEngine(id,value);
   if(!engine || !value || typeof value!=='object') return STOCK_PRO_TUNE;
   const allowed=(map,key,fallback)=>own(map,key)?key:fallback;
   const number=(field,max)=>clamp(Number.isFinite(value[field])?Math.round(value[field]*2)/2:0,0,max);
@@ -39,21 +75,24 @@ export function normalizeProTune(id,value) {
     spring:allowed(PRO_SPRINGS,value.spring,'stock'), rideDrop:number('rideDrop',35), camber:number('camber',3),
     nitrous:engine[2]?allowed(PRO_NITROUS,value.nitrous,'off'):'off',
     finish:allowed(PRO_FINISHES,value.finish,'stock'),
+    engineSwap:engineSwapFor(id,value)?.id || 'stock',
   };
 }
-export const stockProTune = value => Object.keys(STOCK_PRO_TUNE).every(key=>value?.[key]===STOCK_PRO_TUNE[key]);
+export const stockProTune = value => Object.keys(STOCK_PRO_TUNE).every(key=>
+  (key==='engineSwap' ? value?.engineSwap ?? 'stock' : value?.[key])===STOCK_PRO_TUNE[key]);
 const bell = (f,peak,width)=>Math.exp(-((f-peak)*(f-peak))/(2*width*width));
 
 /** Full-throttle modeled torque curve, capped by each engine's pressure limit. */
 export function proDynoPoint(id, fitment, rpm, nitrousOn=false) {
-  const engine=proEngine(id);
+  const engine=proEngine(id,fitment);
   if(!engine)return null;
   const [peak,redline,maxPsi]=engine;
   const tune=normalizeProTune(id,fitment);
+  const swap=engineSwapFor(id,tune);
   const at=clamp(Number.isFinite(rpm)?rpm:900,0,redline);
   const f=at/redline;
-  const pressure=tune.boostPsi*smoothstep(.25,.68,f)*(1-.13*smoothstep(.86,1,f));
-  const shape=maxPsi ? (.48+.52*bell(f,id==='muscle-car'?.55:.65,.225))*(1-.16*smoothstep(.85,1,f))
+  const pressure=tune.boostPsi*smoothstep(.25,swap?.spool ?? .68,f)*(1-.13*smoothstep(.86,1,f));
+  const shape=maxPsi ? (.48+.52*bell(f,swap?.torquePeak ?? (id==='muscle-car'?.55:.65),swap?.torqueWidth ?? .225))*(1-.16*smoothstep(.85,1,f))
     : 1-.61*smoothstep(.38,1,f);
   const nitrous=nitrousOn?PRO_NITROUS[tune.nitrous]?.gain || 0:0;
   const nm=peak*shape*(1+pressure*.027+nitrous);
@@ -61,8 +100,9 @@ export function proDynoPoint(id, fitment, rpm, nitrousOn=false) {
 }
 function smoothstep(a,b,x){const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);}
 export function proDynoSweep(id,fitment,{nitrous=false}={}) {
-  if(!proEngine(id))return null;
-  const redline=proEngine(id)[1];
+  const engine=proEngine(id,fitment);
+  if(!engine)return null;
+  const redline=engine[1];
   const points=Array.from({length:23},(_,i)=>proDynoPoint(id,fitment,800+i*(redline-800)/22,nitrous));
   return {points,redline,peakHp:Math.round(Math.max(...points.map(p=>p.hp))),
     peakNm:Math.round(Math.max(...points.map(p=>p.nm))),peakPsi:Math.max(...points.map(p=>p.psi))};
@@ -70,7 +110,7 @@ export function proDynoSweep(id,fitment,{nitrous=false}={}) {
 
 /** Crank RPM from wheel speed, final drive and the closest usable auto gear. */
 export function gearboxTelemetry(id,fitment,speed,roadCap=vehicleConfig(id).tuning.maxSpeed) {
-  const engine=proEngine(id);
+  const engine=proEngine(id,fitment);
   if(!engine)return null;
   const tune=normalizeProTune(id,fitment),[,redline,maxPsi,finalDrive]=engine;
   const gears=maxPsi?[3.32,2.14,1.52,1.16,.91,.72]:[1];
@@ -121,6 +161,8 @@ export function applyProFitment(save,id,request,{at=Date.now()}={}) {
   const cars=save?.world?.garage?.vehicles;
   if(!Array.isArray(cars)||!cars.some(vehicle=>vehicle.id===id)||!isVehicleType(id)||!proEngine(id))
     return {ok:false,reason:'Only an owned showroom car can use the dyno.',save};
+  if(request && Object.hasOwn(request,'engineSwap') && request.engineSwap!=='stock' && !engineSwapFor(id,request))
+    return {ok:false,reason:'That engine package does not fit this vehicle.',save};
   const tune=normalizeProTune(id,request);
   return {ok:true,tune,save:{ ...save,modified:at, world:{ ...save.world,garage:{ ...save.world.garage, vehicles:
     cars.map(vehicle=>{

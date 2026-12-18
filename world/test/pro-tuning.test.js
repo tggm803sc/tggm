@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PRO_NITROUS, STOCK_PRO_TUNE, applyProDrive, applyProFitment, gearboxTelemetry,
-  maxTurboPSI, normalizeProTune, proDynoSweep, stepProNitrous } from '../src/world/pro-tuning.js';
+import { PRO_NITROUS, STOCK_PRO_TUNE, applyProDrive, applyProFitment, engineSwapOptions, gearboxTelemetry,
+  maxTurboPSI, normalizeProTune, proDynoSweep, proEngine, stepProNitrous } from '../src/world/pro-tuning.js';
 import { applyProFitmentVisual, showProNitrousFx } from '../src/world/game/pro-fitment-visuals.js';
 import { vehicleConfig, VEHICLE_TYPES } from '../src/world/game/vehicle-config.js';
 import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
@@ -10,7 +10,7 @@ import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 const horizon='family-sedan';
 const spec=vehicleConfig(horizon).tuning;
 const tune={boostPsi:11.8,gears:'close',spring:'track',rideDrop:14,camber:1.5,
-  nitrous:'violet',finish:'signal-neon'};
+  nitrous:'violet',finish:'signal-neon',engineSwap:'stock'};
 
 test('fitment validates every option, omits combustion choices on EVs and rejects inherited keys',()=>{
   assert.equal(maxTurboPSI('__proto__'),0);
@@ -96,4 +96,52 @@ test('fitment swaps live materials and bounded effect meshes; factory restore re
   assert.equal(car.userData.proFx,null);
   assert.equal(fx.root.parent,null);
   assert.equal(body.material.clearcoat,0);
+});
+
+test('only compatible chassis receive engine packages; stock legacy and EV behavior remain unchanged',()=>{
+  const stock=engineSwapOptions(horizon)[0];
+  assert.equal(stock.id,'stock');
+  assert.deepEqual(engineSwapOptions(horizon).map(option=>option.id),['stock','tgg-forged-i4','tgg-track-i6']);
+  for(const id of ['motorcycle','electric-sedan'])assert.deepEqual(engineSwapOptions(id),[stock]);
+  assert.deepEqual(engineSwapOptions('__proto__'),[]);
+  for(const engineSwap of ['constructor','tgg-torque-v8',undefined]) {
+    assert.equal(normalizeProTune(horizon,{engineSwap,boostPsi:50}).engineSwap,'stock');
+    assert.equal(maxTurboPSI(horizon,{engineSwap}),12);
+  }
+  const {engineSwap:unused,...legacy}=STOCK_PRO_TUNE;
+  assert.equal(applyProDrive(spec,horizon,legacy,18),spec);
+  assert.deepEqual(proDynoSweep(horizon,legacy),proDynoSweep(horizon,STOCK_PRO_TUNE));
+});
+
+test('engine choice changes the real crank curve, rev limit and live driving response',()=>{
+  const i4={...STOCK_PRO_TUNE,engineSwap:'tgg-forged-i4',boostPsi:999};
+  const i6={...STOCK_PRO_TUNE,engineSwap:'tgg-track-i6'};
+  const stock=proDynoSweep(horizon,STOCK_PRO_TUNE);
+  const hybrid=proDynoSweep(horizon,i4);
+  const track=proDynoSweep(horizon,i6);
+  assert.equal(normalizeProTune(horizon,i4).boostPsi,maxTurboPSI(horizon,i4));
+  assert.equal(hybrid.redline,proEngine(horizon,i4)[1]);
+  assert.ok(hybrid.peakPsi<=maxTurboPSI(horizon,i4));
+  assert.ok(hybrid.redline>track.redline&&track.redline>stock.redline);
+  assert.ok(track.peakHp>stock.peakHp&&track.peakNm>stock.peakNm);
+  assert.ok(applyProDrive(spec,horizon,i6,15).acceleration>spec.acceleration);
+  assert.notDeepEqual(gearboxTelemetry(horizon,i6,20),gearboxTelemetry(horizon,STOCK_PRO_TUNE,20));
+});
+
+test('an installed engine survives a real save round trip, an incompatible request does not erase it, and factory restore removes it',()=>{
+  const input=createCareerSave({profile:{id:'swaps',name:'Jordan',careerId:'artist',cash:42}}).save;
+  const applied=applyProFitment(input,horizon,{...STOCK_PRO_TUNE,engineSwap:'tgg-track-i6'});
+  assert.ok(applied.ok);
+  const map=new Map();
+  const storage={getItem:key=>map.get(key)??null,setItem:(key,value)=>map.set(key,value)};
+  assert.ok(writeSave(applied.save,storage).ok);
+  const saved=loadSave('slot-1',storage).save;
+  assert.equal(saved.world.garage.vehicles[0].proTune.engineSwap,'tgg-track-i6');
+  assert.equal(saved.profile.cash,42);
+  const invalid=applyProFitment(saved,horizon,{engineSwap:'tgg-torque-v8'});
+  assert.equal(invalid.ok,false);
+  assert.equal(invalid.save,saved);
+  const reset=applyProFitment(saved,horizon,STOCK_PRO_TUNE);
+  assert.ok(reset.ok);
+  assert.equal(Object.hasOwn(reset.save.world.garage.vehicles[0],'proTune'),false);
 });
