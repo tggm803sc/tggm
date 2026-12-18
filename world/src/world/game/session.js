@@ -11419,10 +11419,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return false;
   }
 
-  function chesterHeritageObjectives() {
+  function publicPlaceObjectives() {
     if (currentMissionId || mode!=='foot' || hud.dialogueOpen || hud.phoneOpen ||
         cinematicPlayer?.active || cultureOpen() || furnitureSeat) return false;
-    for (const place of sceneInfo?.chesterHeritage?.places || []) {
+    for (const place of sceneInfo?.civicPlaces || sceneInfo?.chesterHeritage?.places || []) {
       if (distance(player,place)>place.radius) continue;
       setPrompt('Press E / X · '+place.action);
       if (interactPressed) {
@@ -13275,7 +13275,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const atAttraction = activeCabin || updateCabinRide(delta,cabinBackPressed) || atCurbOpening ||
       localBusStopObjective(busDriveEdge) || chesterRaceObjectives(delta) || chesterValetObjectives() ||
       passengerRailObjective(connectedPad) || crewMeetObjective() ||
-      chesterArchitectureObjectives() || chesterHeritageObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
+      chesterArchitectureObjectives() || publicPlaceObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     localBusOperatorPressed = false;
     // Gate handoff: driving through the edge of a built place continues the
