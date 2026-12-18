@@ -2283,6 +2283,19 @@ function renderRide({ data, act, nav }) {
   const career = app.career;
   const driver = app.driver;
   wrap.append(sectionHead('TGG RIDE', `${career.rankName} · level ${career.level} · ${career.ratingLabel}`));
+  wrap.appendChild(h('section',{class:'w-phone-card','aria-label':'Passenger mode'},
+    h('strong',{text:'Passenger mode · Book a ride'}),
+    h('p',{class:'w-phone-sub',text:app.cabinStatus?'Your ride is active':app.cabinAvailability||
+      (app.trips.length?'Walk to the pinned curb. Pay only when you step out.':'No clear curb route here. Move closer to a paved local street.')}),
+    ['dispatch','waiting'].includes(app.cabinStatus)?h('button',{class:'w-btn',type:'button',
+      text:'Cancel pickup · no charge',onclick:()=>act('rideshareCancel',{})}):null,
+    app.trips.map(trip=>h('div',{class:'w-phone-card'},
+      h('strong',{text:trip.label}),
+      h('p',{class:'w-phone-sub',text:trip.metres+' m · local curb drop-off'}),
+      h('div',{class:'w-phone-actions'},
+        ...[['sedan','Sedan'],['suv','XL SUV']].map(([kind,label])=>h('button',{class:'w-btn',type:'button',
+          text:label+' · '+money(trip[kind]),onclick:()=>act('rideshareSummon',{id:trip.id,label:trip.label,kind})})))))));
+  wrap.appendChild(h('strong',{text:'Driver mode · NPC fares & ratings'}));
   wrap.appendChild(
     h(
       'div',
@@ -2424,31 +2437,6 @@ function renderRide({ data, act, nav }) {
         rush.active
           ? h('button', { class: 'w-btn', type: 'button', text: 'End run', onclick: () => act('rushEnd', {}) })
           : h('button', { class: 'w-btn primary', type: 'button', text: 'Start City Rush', onclick: () => act('rushStart', {}) }),
-      ),
-    ),
-  );
-
-  // ------------------------------------------------------------- passenger
-  wrap.appendChild(
-    h(
-      'div',
-      { class: 'w-phone-card' },
-      h('strong', { text: 'Book a ride' }),
-      h('p', {
-        class: 'w-phone-sub',
-        text: app.here ? `Collecting from ${app.here.name} · ${app.here.metres} m` : 'No licensed stop nearby.',
-      }),
-      app.trips.map((trip) =>
-        h(
-          'div',
-          { class: 'w-phone-actions' },
-          h('button', {
-            class: 'w-btn',
-            type: 'button',
-            text: `${trip.name} · ${money(trip.quote.fare)} · ${Number(trip.quote.minutes).toFixed(1)} min`,
-            onclick: () => act('rideBook', { fromId: app.here.id, toId: trip.id, classId: 'city-taxi' }),
-          }),
-        ),
       ),
     ),
   );
