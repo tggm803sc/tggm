@@ -956,7 +956,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
       [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2,.071,TOWN_EXIT.from.z + side*.145]));
   }
   const bypassClearings=[CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING];
-  const rural=buildChesterRuralApproach(roadMat,{clearings:bypassClearings});
+  const rural=buildChesterRuralApproach(roadMat,{clearings:[...bypassClearings,...eastChester.clearings]});
   const bypass=buildChesterBypass(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
   root.add(bypass.root);
   colliders.push(...bypass.colliders);
@@ -1126,7 +1126,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
         ...downtown.roads,
         MARKET.access,
-        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,
+        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,...eastChester.roads,
         { from:STREETS[0].from, via:[STREETS[0].to,...CHESTER_SC9_POINTS.slice(0,-1)],
           to:CHESTER_SC9_POINTS.at(-1),width:SC9_WIDTH,label:'Main Street → SC‑9 East / Lancaster Highway' },
       ],
