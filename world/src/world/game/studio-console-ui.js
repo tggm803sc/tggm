@@ -802,6 +802,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     function applyTake(take) {
       stopTransport();
       state.vocal = take;
+      state.takeCapturedAt = Date.now();
       vocalLine.textContent = `Vocal take · ${formatClock(take.buffer.duration)} · ${state.presetId} chain`;
       paintPosition(0);
       bounceBtn.disabled = false;
@@ -921,7 +922,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     }
 
     function saveSession() {
-      const record = deskRecord();
+      const record = { ...deskRecord(), takeCapturedAt:state.vocal ? state.takeCapturedAt : null };
       if (!record.title) record.title = 'Studio 808 — Session';
       const result = sessions?.onSave?.(record);
       if (!result || result.ok === false) {
