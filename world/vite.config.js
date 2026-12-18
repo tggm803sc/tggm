@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
+import { selectPlayableMusicCatalog } from './src/world/story/custom-music-catalog.js';
 import { createCoopMiddleware } from './server/lib/coop-rooms.mjs';
 
 /**
@@ -56,6 +57,19 @@ function cinematicSequencesSource() {
   };
 }
 
+function packagedMusicMetadata() {
+  const read = (filename) => {
+    try {
+      const file = new URL('./src/world/story/' + filename, import.meta.url);
+      if(statSync(file).size > 12 * 1024 * 1024) return null;
+      return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    } catch { return null; }
+  };
+  return { name:'tgg-packaged-music-metadata', config:()=>({ define: {
+    __TGG_PLAYABLE_MUSIC__: JSON.stringify(selectPlayableMusicCatalog(read('custom-music-missions.json'),read('dark-days-chapter.json'))),
+  } }) };
+}
+
 function privateCoop() {
   const enabled = process.env.TGG_COOP === '1';
   function register(server) {
@@ -76,7 +90,7 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
 
 export default defineConfig({
   base: './',
-  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), privateCoop()],
+  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), packagedMusicMetadata(), privateCoop()],
   server: {
     host: '0.0.0.0',
     port: 5173,
