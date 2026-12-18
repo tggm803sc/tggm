@@ -143,11 +143,17 @@ export function installController({
     return next;
   }
 
-  function move(direction) {
-    const controls = visibleControls(doc);
+  function move(direction, surface = doc, studio = false) {
+    const controls = visibleControls(surface);
     if (!controls.length) return;
     const current = controls.indexOf(doc.activeElement);
-    focusIndex = moveFocusIndex(controls.length, current, direction);
+    const nextAction = studio ? surface.querySelector('[data-pad-studio-next]:not([disabled])') : null;
+    const active = controls[current];
+    const toFooter = nextAction && active !== nextAction && (
+      (direction === 'down' && (active?.matches?.('[data-pad-studio-last]') || active?.matches?.('[data-pad-studio-back]')))
+      || (direction === 'right' && !active?.closest?.('.w-choice-grid'))
+    );
+    focusIndex = toFooter ? controls.indexOf(nextAction) : moveFocusIndex(controls.length, current, direction);
     controls.forEach((element) => element.classList?.remove?.('w-pad-focus'));
     const next = controls[focusIndex];
     next?.focus?.({ preventScroll: true });
@@ -155,9 +161,9 @@ export function installController({
     next?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 
-  function activate() {
+  function activate(surface = doc) {
     const active = doc.activeElement;
-    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(doc).includes(active)) {
+    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(surface).includes(active)) {
       active.click();
       return true;
     }
@@ -186,42 +192,53 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    const creator = doc.querySelector('.w-create-2027[data-step]');
+    const advanced = creator && doc.querySelector('.w-avatar-studio');
+    const protectedSurface = advanced || creator;
 
-    // Start / Back are always available: they are the console's pause and map.
-    if (edge(PAD.START)) {
+    // Start / Back stay as pause and map outside Character Studio.
+    if (!protectedSurface && edge(PAD.START)) {
       edges.start += 1;
       rumble(current, 0.25);
       fireEscape();
     }
-    if (edge(PAD.BACK) && onMap) {
+    if (!protectedSurface && edge(PAD.BACK) && onMap) {
       rumble(current, 0.2);
       onMap();
     }
-    if (edge(PAD.Y) && onPhoto) {
+    if (!protectedSurface && edge(PAD.Y) && onPhoto) {
       rumble(current, 0.3);
       onPhoto();
     }
 
-    if (menuOpen) {
+    if (menuOpen || protectedSurface) {
       const direction = stickDirection(current.axes) || (pressed(current, PAD.UP) ? 'up' : pressed(current, PAD.DOWN) ? 'down' : pressed(current, PAD.LEFT) ? 'left' : pressed(current, PAD.RIGHT) ? 'right' : null);
       if (direction) {
         if (direction !== lastDirection || now >= repeatAt) {
-          move(direction);
+          move(direction, protectedSurface || doc, Boolean(creator && !advanced));
           repeatAt = now + (direction === lastDirection ? 170 : 340);
         }
       }
       lastDirection = direction;
-      if (edge(PAD.A)) {
+      if (creator && !advanced && (edge(PAD.START) || edge(PAD.RB))) {
+        if (edge(PAD.START)) edges.start += 1;
+        const next = creator.querySelector('[data-pad-studio-next]');
+        if (next?.disabled) creator.querySelector('.w-card-choice')?.focus?.();
+        else next?.click?.();
+      } else if (creator && !advanced && (edge(PAD.LB) || edge(PAD.B))) {
+        if (edge(PAD.B)) edges.b += 1;
+        creator.querySelector('[data-pad-studio-back]')?.click?.();
+      } else if (edge(PAD.A)) {
         edges.a += 1;
         rumble(current, 0.25);
-        activate();
+        activate(protectedSurface || doc);
       }
-      if (edge(PAD.B)) {
+      if ((!creator || advanced) && edge(PAD.B)) {
         edges.b += 1;
         rumble(current, 0.2);
         fireEscape();
       }
-      if (edge(PAD.X)) fireKey('Enter', 'Enter');
+      if (!protectedSurface && edge(PAD.X)) fireKey('Enter', 'Enter');
     } else if (menuOpen === false && onInteract && edge(PAD.X)) {
       onInteract();
     }

@@ -1192,3 +1192,24 @@
   .w-creation.w-create-2027[data-step] .w-create-actions { width: 100%; }
   .w-creation.w-create-2027[data-step] .w-create-actions .w-btn { flex: 1; min-width: 0; }
 }
+
+/* The primary action owns its whole hitbox and stays above the live stage.
+   Validation feedback lives beside it, not above a scrolled editor panel. */
+.w-creation.w-create-2027[data-step] > .w-create-foot,
+.w-creation.w-create-2027[data-step] .w-create-actions .w-btn.primary {
+  pointer-events: auto;
+  position: relative;
+  z-index: 60;
+}
+.w-create-2027 .w-create-actions .w-btn.primary { clip-path: none; }
+.w-create-2027 .w-create-action-feedback {
+  color: #ffe3a1;
+  font: 600 14px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.w-create-2027 .w-create-actions :is(:focus-visible, .w-pad-focus) {
+  box-shadow: inset 0 0 0 2px #0a0e16, inset 0 0 0 4px #fff0aa;
+}
+@media (max-width: 560px), (max-height: 520px) {
+  .w-create-2027 .w-create-foot:has(.w-create-action-feedback) { flex-wrap: wrap; gap: 6px; }
+}
