@@ -28,3 +28,5 @@ studio-cloud/.env
 
 # Private localhost-only recordings, never a deploy or Git input.
 /public/audio/tgg-catalog/
+
+/public/face-scan-kit/

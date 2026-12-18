@@ -1,3 +1,4 @@
+import { activeFitCityLabel } from '../ui/active-fit.js';
 /**
  * TGG World — phone UI.
  *
@@ -7,6 +8,7 @@
  * retrieved and settings are written to the save.
  */
 
+import { buildUniverseModeList } from '../ui/universe-mode-list.js';
 import releaseIndex from '../story/dark-days-release-index.json' with { type: 'json' };
 import { mountDarkDaysLocalAudio } from './dark-days-local-audio.js';
 import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
@@ -441,6 +443,17 @@ function renderHome({ data, act, nav, state }) {
   );
 
   wrap.append(renderPhoneHub(act, state?.hubNote));
+  if (data.universeModes?.length) {
+    const launcher=buildUniverseModeList(data.universeModes,{
+      compact:true, onLaunch:id=>act('universeMode',{ id }),
+      onExport:data.canExportUniverseProfile ? ()=>act('universeProfileExport') : null,
+    });
+    // Phone updates replace the home panel. Keep this one disclosure open
+    // across normal data refreshes without persisting a game-mode choice.
+    launcher.open=Boolean(state?.universeModesOpen);
+    launcher.addEventListener('toggle',()=>{ if(state&&launcher.isConnected)state.universeModesOpen=launcher.open; });
+    wrap.append(launcher);
+  }
 
   wrap.appendChild(
     h(
@@ -2003,6 +2016,16 @@ function renderProfile({ data, act }) {
   );
   const music = renderCustomMusic(data, act);
   if (music) wrap.append(music);
+  if(data.activeFit){
+    const fit=data.activeFit;
+    wrap.append(h('section',{class:'w-phone-card','aria-label':'TGG Active Fit'},
+      h('h4',{text:'TGG Active Fit'}),
+      h('p',{class:'w-phone-sub',text:activeFitCityLabel(fit)}),
+      h('p',{class:'w-phone-sub',text:fit.workouts+' workouts recorded · camera off by default'}),
+      h('div',{class:'w-phone-actions'},
+        h('button',{class:'w-btn',type:'button',text:'Open Active Fit workout',onclick:()=>act('activeFitOpen')}),
+        !fit.city&&fit.canStart?h('button',{class:'w-btn primary',type:'button',text:'Start City 100 m',onclick:()=>act('activeFitCity')}):null)));
+  }
   return wrap;
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SCENE_PMREM_SIGMA } from '../../core/environment-lighting.js';
+import { buildStudioCharacter } from '../game/character-2026.js';
 import { loadPlayableFigure } from '../game/identity-library.js';
 import { applyCreationLighting, CREATION_LIGHTING_OPTIONS, paintCreationLightingBackdrop } from './creation-lighting.js';
 
@@ -102,12 +103,24 @@ export function createCreationPreview(host, announce) {
   canvas.addEventListener('lostpointercapture', endDrag);
 
   return {
-    async update(avatar) {
+    async update(avatar, { sculptedFace = false } = {}) {
       const request = ++revision;
       announce('Loading 3D avatar…');
       let figure;
       try {
-        figure = await loadPlayableFigure({ avatar, mobile: !!window.matchMedia?.('(pointer: coarse)').matches });
+        const mobile = !!window.matchMedia?.('(pointer: coarse)').matches;
+        if (sculptedFace) {
+          const model = buildStudioCharacter(avatar,{ detail:mobile ? 'mobile' : 'hero' });
+          figure = { model, dispose() {
+            const geometries = new Set(), materials = new Set();
+            model.traverse(node => {
+              if (node.geometry) geometries.add(node.geometry);
+              if (node.material) [node.material].flat().forEach(material => materials.add(material));
+            });
+            geometries.forEach(geometry => geometry.dispose());
+            materials.forEach(material => material.dispose());
+          } };
+        } else figure = await loadPlayableFigure({ avatar, mobile });
       } catch {
         if (request === revision && !disposed) {
           announce('The approved 3D model could not load. You can still finish your profile.');
@@ -126,7 +139,8 @@ export function createCreationPreview(host, announce) {
       const measuredHeight = new THREE.Box3().setFromObject(figure.model).getSize(new THREE.Vector3()).y;
       heightMeters = THREE.MathUtils.clamp(measuredHeight || 1.8, 1.35, 2.25);
       releaseFigure = () => figure.dispose();
-      announce('');
+      announce(sculptedFace ? 'Sculpted face preview · the licensed gameplay body is unchanged.' : '');
+      host.dataset.facePreview = sculptedFace ? 'sculpted' : 'playable';
       draw();
     },
     frame(value) {

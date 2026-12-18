@@ -1,0 +1,25 @@
+.lh-screen{width:100%;min-height:100%;max-height:100dvh;overflow:auto;box-sizing:border-box;background:#111528;color:#fcf4de;padding:clamp(1rem,4vw,3.2rem) max(4vw,calc((100vw - 1050px)/2));font-family:system-ui,sans-serif;line-height:1.52}
+.lh-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+.lh-screen h1,.lh-screen h2{font-family:Georgia,serif;line-height:1.12;color:#fff1d2}
+.lh-screen h1{font-size:clamp(1.9rem,6vw,4rem);margin:.5em 0 .22em}.lh-screen h2{font-size:clamp(1.45rem,4vw,2.45rem);margin:.2em 0}.lh-screen h3{font-size:1.1rem;margin:.5em 0}
+.lh-kicker{font-size:.79rem;letter-spacing:.13em;text-transform:uppercase;color:#e6c88e;margin:.35em 0}
+.lh-description,.lh-status{color:#ddd5dc}.lh-status{min-height:1.7em;margin:.6rem 0 0}.lh-outcome{font-family:Georgia,serif;color:#ffe3ab;font-size:1.12rem}
+.lh-story>p{margin:.4em 0}.lh-picture{aspect-ratio:20/9;position:relative;overflow:hidden;background:#252537}
+.lh-picture svg{display:block;width:100%;height:100%;object-fit:cover}
+.lh-stage{position:relative;isolation:isolate;margin:.8rem 0}.lh-stage,.lh-entry .lh-picture{border:1px solid #766344;border-radius:10px;overflow:hidden}
+.lh-entry button{margin-top:.7rem}.lh-screen button{min-height:44px;border-radius:6px;padding:.48em .85em;color:#fff4da;background:#272842;border:1px solid #ad9365;font:inherit;cursor:pointer;text-align:center}
+.lh-screen button:focus-visible{outline:3px solid #bde6ff;outline-offset:2px}.lh-screen button:hover{background:#423650}
+.lh-screen button.lh-primary{background:#e8c88a;color:#1d1525;font-weight:700}.lh-screen button.lh-primary:hover{background:#ffe2aa}
+.lh-choices{display:flex;gap:.65em;flex-wrap:wrap}
+.lh-screen button.lh-hotspot{position:absolute;left:var(--lh-x);top:var(--lh-y);max-width:42%;transform:translate(-50%,-50%);background:#251e39;z-index:2;font-size:clamp(.76rem,2vw,.95rem);font-weight:650;min-width:10ch}
+.lh-screen button.lh-hotspot[aria-pressed="true"]{background:#353e44;border-color:#b9ddbf}
+.lh-token{width:13px;height:13px;position:absolute;pointer-events:none;background:#ffe190;box-shadow:0 0 14px #ffe190;border-radius:50%;left:var(--lh-x);top:calc(var(--lh-y) - 29px);transform:translateX(-50%);z-index:1}
+@media(max-width:560px){.lh-picture{aspect-ratio:5/4}.lh-screen button.lh-hotspot{max-width:45%;padding:.35em .5em}.lh-screen{padding-inline:4vw}.lh-description{font-size:.9rem}}
+
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item[aria-label="The Lost Heir Bonus Episode"]{grid-column:1/-1}
+.lh-playing{padding-top:clamp(.7rem,2vw,1.4rem)}
+.lh-playing h1{font-size:clamp(1.12rem,3vw,2rem);margin:.65em 0;color:#eadbbf}
+.lh-playing .lh-stage .lh-picture{max-height:49dvh}
+@media(max-width:560px){.lh-playing .lh-stage .lh-picture{max-height:41dvh}}
+
+.lh-career-overlay{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#111528;color:#fcf4de}.lh-career-overlay>div{min-height:100%}

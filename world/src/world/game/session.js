@@ -1,3 +1,5 @@
+import { universeMode, universeModeRows } from '../universe-modes.js';
+import { ACTIVE_FIT_SAVE_METERS, ACTIVE_FIT_SCENE, activeFitGroundedMeters, readActiveFit } from '../life/active-fit.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -595,6 +597,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
   let pinnedOpeningVenue = null; // transient first-gig marker beyond the Meridian road leg
   let pinnedMapVenue = null; // explicit venue selected on the world map
+  let pinnedUniverseMode = null; // transient GPS goal across physical scene boundaries
   let familyWelcomeShown = false;
   let guidance = null;
   const regionalPreloader = createRegionalPreloader();
@@ -2610,6 +2613,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!uptownClub(venue.id)) cityHour = back.cityHour;
     audio.door();
     hud.showToast(`Left ${venue.name}.`, 2.4);
+    if (pinnedUniverseMode) launchUniverseMode(pinnedUniverseMode);
   }
 
   function commitVenueOutcome(venueId, result, action = null, success = true, take = null) {
@@ -4730,7 +4734,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
     updateCamera(1 / 60, true);
-    if (link.to === 'scene-district' && pinnedMapVenue) {
+    if (link.to === 'scene-district' && pinnedUniverseMode) {
+      launchUniverseMode(pinnedUniverseMode);
+    } else if (link.to === 'scene-district' && pinnedMapVenue) {
       const target = pinnedMapVenue;
       navigateTo('venue:' + target);
     } else if (link.to === 'scene-district' && pinnedOpeningVenue) {
@@ -5523,6 +5529,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hour: cityHour,
       day: cityDay,
       phone,
+      universeModes:universeModeRows(universeModeContext()),
+      canExportUniverseProfile:typeof callbacks.onUniverseProfileExport === 'function',
       // A label writes before it is in the phone book. Any thread whose sender
       // is not a saved contact still resolves to a name, so Northside's first
       // note never shows up as “Contact”.
@@ -5556,6 +5564,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The proof rows above stay untouched; identity is the one record that
       // joins the player's look to the career they are actually working.
       profile: { ...profileRows(save), identity: careerIdentity(save) },
+      activeFit:{...readActiveFit(save),canStart:currentSceneId===ACTIVE_FIT_SCENE&&mode==='foot'&&!currentMissionId},
       customMusic: CUSTOM_MUSIC_TRACKS.length ? customMusicView(save) : [],
       settings: save.settings || {},
       unread: { messages, alerts, total: messages + alerts },
@@ -5618,7 +5627,86 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
+  function universeModeContext() {
+    return { hasCareer:Boolean(save?.profile?.id),
+      busy:Boolean((currentMissionId && !completed) || pendingWorldMission || readRide(save).active ||
+        kitchenActive() || familyMeal.active || hud.dialogueOpen || crownShow || circuitShow || uptownSet ||
+        photoMode || furnitureBuild || streetballPanel || studioConsoleOpen || recordingOpen || radioDialog),
+      capabilities:{
+        ...callbacks.universeCapabilities,
+        'active-fit':typeof callbacks.onActiveFit === 'function' || callbacks.universeCapabilities?.['active-fit'] === true,
+      },
+    };
+  }
+
+  function pinUniversePoint(id, point, label) {
+    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) return false;
+    navTarget = { id:'universe:'+id, x:point.x, z:point.z, label, radius:point.radius || 2 };
+    hud.togglePhone(false);
+    hud.showToast(`GPS set · ${label}`, 4);
+    drawMap();
+    syncPhone();
+    engine.renderer.domElement.focus?.();
+    return true;
+  }
+
+  function launchUniverseMode(id) {
+    const modeEntry = universeMode(id,universeModeContext());
+    if (!modeEntry?.available) {
+      if (modeEntry?.reason) hud.showToast(modeEntry.reason,4);
+      return false;
+    }
+    if (id === 'world') {
+      hud.togglePhone(false);
+      engine.renderer.domElement.focus?.();
+      return true;
+    }
+    if (id === 'lost-heir' || id === 'active-fit') {
+      if (id === 'active-fit' && typeof callbacks.onActiveFit === 'function')
+        return callbacks.onActiveFit('open') !== false;
+      return callbacks.onUniverseAdapter?.(id,{sceneId:currentSceneId,inMission:Boolean(currentMissionId)}) === true;
+    }
+    if (id === 'goldline') {
+      // The existing closed-course panel owns controls, stakes and settlement.
+      // Opening it cannot stage a wager or change a save by itself.
+      hud.togglePhone(true,'garage');
+      callbacks.onPhone?.('exit78Trial',{});
+      return true;
+    }
+
+    const venue = sceneInfo?.venue;
+    const district = currentSceneId === 'scene-district';
+    pinnedUniverseMode = null;
+    if (id === 'studio-808' && venue?.id === 'studio-808') {
+      return pinUniversePoint(id,venue.activity,'Studio 808 · Control room');
+    }
+    if (venue) {
+      // Finish at the physical street door. leaveVenue continues the selected
+      // route only after the player actually steps out.
+      const pinned=pinUniversePoint('exit',venue.exit,'Step outside · '+modeEntry.label);
+      if (pinned) pinnedUniverseMode=id;
+      return pinned;
+    }
+    if (id === 'studio-808') return navigateTo('venue:studio-808');
+    if (!district) {
+      const hasRoad = onChesterLot() || regionalRoadRoute(currentSceneId,'scene-district')?.length;
+      if (!hasRoad) { hud.showToast('Step outside to reach the Meridian road route.',4); return false; }
+      const routed = navigateTo('journey:meridian');
+      if (routed) {
+        pinnedUniverseMode=id;
+        hud.showToast(`GPS set · ${modeEntry.label} via Meridian`,4);
+      }
+      return routed;
+    }
+    const target = id === 'motors' ? sceneInfo?.motorsYard
+      : sceneInfo?.streetballVenues?.find(point=>point.id==='west-end-court');
+    if (!target) { hud.showToast('This destination is not available in the current scene.',4); return false; }
+    pinnedMapVenue = null; pinnedOpeningVenue = null; pinnedJourney = null;
+    return pinUniversePoint(id,target,target.label);
+  }
+
   function navigateTo(pointId) {
+    pinnedUniverseMode = null;
     const jobPoint=sideHustleMarkers(save,currentSceneId).find(point=>'side-hustle:'+point.id===pointId);
     if(jobPoint){
       navTarget={...jobPoint,id:pointId};
@@ -6682,7 +6770,48 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  let activeFitPendingMeters=0;
+
+  function activeFitContext(){
+    return {sceneId:currentSceneId,onFoot:mode==='foot'&&footState.grounded,free:!currentMissionId,day:cityDay};
+  }
+
+  function startActiveFitCity(){
+    const result=callbacks.onActiveFit?.('city-start',{},activeFitContext());
+    if(!result?.ok){
+      hud.showToast(result?.reason||'Start on foot in Meridian.',3.5);
+      return false;
+    }
+    activeFitPendingMeters=0;
+    save=result.save;
+    hud.setSave(save);
+    hud.togglePhone(false);
+    hud.showToast('City 100 m started · actual on-foot distance in Meridian.',4.5);
+    return true;
+  }
+
+  function advanceActiveFitCity(before,details){
+    const record=save?.world?.activeFit?.city;
+    if(record?.stage!=='walking')return;
+    const context=activeFitContext();
+    activeFitPendingMeters+=activeFitGroundedMeters({sceneId:context.sceneId,from:before,to:player,
+      grounded:context.onFoot,inMission:!context.free,...details});
+    if(activeFitPendingMeters<ACTIVE_FIT_SAVE_METERS)return;
+    if(context.sceneId!==ACTIVE_FIT_SCENE||!context.onFoot||!context.free||details.assisted)return;
+    const result=callbacks.onActiveFit?.('city-credit',{meters:ACTIVE_FIT_SAVE_METERS},context);
+    // Avoid hammering the save system on a quota or stale-tab failure.
+    activeFitPendingMeters-=ACTIVE_FIT_SAVE_METERS;
+    if(!result?.ok){hud.showToast(result?.reason||'Active Fit checkpoint could not be saved.',3.5);return;}
+    save=result.save;
+    hud.setSave(save);
+    if(result.activeFit.city.stage==='done')hud.showToast('City 100 m complete · movement recorded in this career.',5);
+  }
+
   function phoneAction(action, payload = {}) {
+    if(action==='universeMode')return launchUniverseMode(payload.id);
+    if(action==='universeProfileExport')return save?.profile?.id ? callbacks.onUniverseProfileExport?.(save) : false;
+    if(action==='activeFitOpen')return callbacks.onActiveFit?.('open');
+    if(action==='activeFitCity')return startActiveFitCity();
     if(action==='nextAlbums'){
       if(payload.kind==='route')return guideNextAlbums();
       if(payload.kind!=='track')return false;
@@ -7973,6 +8102,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
+    if (currentSceneId===ACTIVE_FIT_SCENE) advanceActiveFitCity(gaitStart,{dt:delta,gaitSpeed,moving,
+      depenetrated:footLastTick?.depenetrated,assisted:!!kitchenMovement||!!furnitureApproach||!Math.hypot(input.x,input.y)});
     if(gaitSpeed>0&&tick.grounded){
       const room=onChesterLot()?homeRoomAt(player.x,familyLocalZ(player.z))?.id:null;
       const surface=groundAt(footSurfaces,player.x,player.z,{feetY:player.y||0})?.surface;
@@ -11320,6 +11451,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         && distance(player, sceneInfo.venue.activity) <= sceneInfo.venue.activity.radius,
     }),
     navigateTo,
+    launchUniverseMode,
     tapInteract,
     syncPhone,
     canStartAirportHustle,
@@ -12132,7 +12264,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return {
         scene: currentSceneId,
         mode,
-        navigation: { journey: pinnedJourney, pendingVenue: pinnedMapVenue, target: navTarget?.id || null },
+        navigation: { journey: pinnedJourney, pendingVenue: pinnedMapVenue, pendingMode:pinnedUniverseMode, target: navTarget?.id || null },
         player: {
           x: Number(player.x.toFixed(2)),
           y: Number((player.y || 0).toFixed(2)),
