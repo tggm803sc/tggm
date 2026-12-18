@@ -15,6 +15,7 @@ import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned, GARAGE_RIMS } from '../garage.js';
+import { renderProDyno } from './pro-dyno-panel.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
@@ -204,7 +205,7 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));
   } else if (section === 'garage') {
-    body.appendChild(renderGarage({ data, act, nav }));
+    body.appendChild(renderGarage({ data, act, nav, state }));
   } else if (section === 'settings') {
     body.appendChild(renderSettings({ data, act }));
   } else if (section === 'alerts') {
@@ -2027,7 +2028,7 @@ function garageTunePanel(vehicle, cash, act) {
   );
 }
 
-function renderGarage({ data, act, nav }) {
+function renderGarage({ data, act, nav, state }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Garage', 'Owned vehicles and retrieval'));
   wrap.append(h('div', { class: 'w-phone-card' },
@@ -2062,6 +2063,8 @@ function renderGarage({ data, act, nav }) {
           ),
         ),
         garageTunePanel(vehicle, data.profile?.cash || 0, act),
+        renderProDyno(vehicle,{...data.proDyno,note:state?.proDynoNote?.id===vehicle.id?state.proDynoNote.line:''},
+          fitment=>act('proFitment',{id:vehicle.id,fitment})) || document.createDocumentFragment(),
         h('details', { class:'w-phone-card' },
           h('summary', { text:'TGG auto service · Alloy rims' }),
           h('p', { class:'w-phone-sub', text:'Cosmetic finishes only. Owned finishes can be re-equipped for free.' }),

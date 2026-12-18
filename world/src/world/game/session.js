@@ -10,6 +10,8 @@ import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
 import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
+import { applyProDrive, gearboxTelemetry, normalizeProTune, stepProNitrous } from '../pro-tuning.js';
+import { applyProFitmentVisual, showProNitrousFx } from './pro-fitment-visuals.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -584,6 +586,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const frameSamples = [];
   // The personal car, never a freight vehicle by default: the van is a fleet
   // vehicle or a mission loan. Old saves keep whatever they had selected.
+  const proTanks=new Map();
+  let livePro=null;
   let activeVehicleType = isVehicleType(activeVehicleId(save))
     ? activeVehicleId(save)
     : VEHICLE_TYPES.FAMILY_SEDAN;
@@ -2351,6 +2355,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
     applyVehicleRim(vanMesh,vehicle?.rim);
+    if(vehicle?.proTune || vanMesh.userData.proFx || vanMesh.userData.proStockPaint || vanMesh.userData.motionRig?.proFitment)
+      applyProFitmentVisual(vanMesh,vehicle?.proTune ? normalizeProTune(config.id,vehicle.proTune) : null,config);
   }
 
   /**
@@ -5548,6 +5554,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
+      proDyno:proDynoContext(),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
       tour: worldTourView(save,tourContext()),
@@ -6682,7 +6689,36 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function proDriveIsFree() {
+    return !currentMissionId && !pendingWorldMission && !awaitingStarterGarageDeparture(save) &&
+      !readRide(save).active && !activeSideHustle(save) && readCrewHangout(save)?.stage!=='riding';
+  }
+  function proDynoContext() {
+    const bay=currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
+    const available=!!(bay && mode==='foot' && proDriveIsFree() && footState.grounded && !seatEntry &&
+      !seatExit && !furnitureSeat && Math.abs(player.y||0)<.55 && distance(player,bay)<=bay.radius+.6);
+    return available ? {available:true} : {available:false,reason:proDriveIsFree()
+      ? 'Browse the dyno here. To apply, stand at the TGG Motors Yard service counter.'
+      : 'Finish the current trip or mission before changing fitment.'};
+  }
+
   function phoneAction(action, payload = {}) {
+    if(action==='proFitment'){
+      const context=proDynoContext();
+      const result=context.available ? callbacks.onProFitment?.(payload) : {reason:context.reason};
+      const line=result?.ok ? 'Fitment saved · '+(result.tune?.boostPsi || 0)+' PSI target' :
+        result?.reason || 'Fitment could not be saved. Nothing was changed.';
+      hud.showToast(line,4);
+      hud.state.phoneNote={proDynoNote:{id:payload.id,line}};
+      if(result?.ok){
+        save=result.save;hud.setSave(save);
+        proTanks.delete(payload.id);
+        if(activeVehicleType===payload.id)applyVehiclePaint();
+        syncPhone();
+      }
+      hud.refreshPhone?.();
+      return {ok:!!result?.ok,line};
+    }
     if(action==='nextAlbums'){
       if(payload.kind==='route')return guideNextAlbums();
       if(payload.kind!=='track')return false;
@@ -8040,7 +8076,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const wrecked = condition <= 0;
     // A damaged vehicle limps; a wrecked one barely moves. An empty tank cuts
     // the engine entirely, so fuel and condition are real gameplay state.
-    const wornSpec = wrecked
+    let wornSpec = wrecked
       ? { ...config.tuning, maxSpeed: 6, acceleration: 3 }
       : condition < 30
         ? { ...config.tuning, maxSpeed: 18, acceleration: 8.5 }
@@ -8058,6 +8094,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
+    const ready = canDrive && condition>=30 && activeVehicle?.id===activeVehicleType &&
+      activeVehicleType===activeVehicleId(save) && activeVehicle?.proTune && proDriveIsFree();
+    if (ready) {
+      const tune=normalizeProTune(config.id,activeVehicle.proTune);
+      const tank=stepProNitrous(proTanks.get(config.id),tune.nitrous,{dt:delta,
+        held:!hud.phoneOpen&&!hud.paused&&(keys.has('shift')||keys.has('n')||hud.touchState.proBoost),
+        throttle:input.y,speed:vanState.speed,brake:handbrake||input.pad?.brake>.2});
+      if(tank)proTanks.set(config.id,tank);
+      wornSpec=applyProDrive(wornSpec,config.id,tune,vanState.speed,tank?.boosting===true);
+      livePro={tank,telemetry:gearboxTelemetry(config.id,tune,vanState.speed,wornSpec.maxSpeed)};
+    } else livePro=null;
+    showProNitrousFx(vanMesh,livePro?.tank,elapsed,engine.settings.reducedMotion);
+    hud.setProNitrous?.(!!livePro?.tank && !hud.phoneOpen && !hud.paused);
     const driveInput = {
       throttle: canDrive ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
@@ -8958,7 +9007,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (rolloutDirector?.isOpen() && rolloutDirector.update(delta)) return;
     if (act2Director?.isOpen() && act2Director.update(delta)) return;
     const showRoadInstruments=mode==='vehicle' && playerSeated && !photoMode && !cinematicFrame && !observePose;
-    if (!showRoadInstruments) hud.updateDrivingData?.(null);
+    if (!showRoadInstruments) {
+      hud.updateDrivingData?.(null);
+      hud.setProNitrous?.(false);
+      showProNitrousFx(vanMesh,null,elapsed,true);
+    }
     if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (cypherCrowd?.update(engine.camera,delta)) return;
     if (photoMode) {
@@ -9053,7 +9106,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
       if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
-        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
+        speed:vanState.speed,fuel:instrumentState.fuel,
+        street:livePro?.tank ? {charge:livePro.tank.tank,boosting:livePro.tank.boosting} : vanState.street,
+        pro:livePro?.telemetry,
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
@@ -9733,7 +9788,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const bay = currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
     if(!bay || mode!=='foot' || currentMissionId || furnitureSeat ||
         distance(player,bay)>bay.radius || cultureOpen()) return false;
-    setPrompt('Press E to open TGG Motors Yard · repairs and rims');
+    setPrompt('Press E to open TGG Motors Yard · repairs, rims and dyno');
     if (interactPressed) {
       interactPressed=false;
       clearCultureInput();

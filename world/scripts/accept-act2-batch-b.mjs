@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { exerciseGoldlineCircuit } from './accept-goldline-circuit.mjs';
 import { exerciseRaces } from './accept-batchb-races.mjs';
 import { exerciseConvoy } from './accept-batchb-convoy.mjs';
 import { exerciseStorefront } from './accept-batchb-storefront.mjs';
@@ -12,10 +13,10 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const receipt = [];
-const cases = [['races', 'Rival races', exerciseRaces], ['convoy', 'Tape convoy', exerciseConvoy], ['storefront', 'Storefront empire', exerciseStorefront]];
+const cases = [['races', 'Rival races', exerciseRaces], ['convoy', 'Tape convoy', exerciseConvoy], ['storefront', 'Storefront empire', exerciseStorefront], ['circuit', 'Goldline Circuit', exerciseGoldlineCircuit]];
 const pick = process.argv.slice(3);
 assert.ok(pick.every(key => cases.some(([id]) => id === key)), 'Unknown Batch B exercise.');
-const selected = pick.length ? cases.filter(([id]) => pick.includes(id)) : cases;
+const selected = pick.length ? cases.filter(([id]) => pick.includes(id)) : cases.filter(([id]) => id !== 'circuit');
 try {
   for (const [, name, exercise] of selected) {
     const context = await browser.newContext({ viewport: { width: 1120, height: 760 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
