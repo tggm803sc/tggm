@@ -1,3 +1,4 @@
+import { proAmNextFixture, readProAmLeague } from '../pro-am-league.js';
 import { courtBodyBenefits } from '../avatar/body-sculpt.js';
 import { masteryPerk } from '../life/mastery.js';
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
@@ -21,8 +22,10 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false, crewGuest=null, instantTip=false, chesterLive=false }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false, crewGuest=null, instantTip=false, chesterLive=false, onLeagueRestart }) {
   const park=chesterLive&&live3d&&courtId==='chester';
+  const leagueEnabled=Boolean(onLeagueRestart)&&!crewGuest;
+  const padEnabled=park||leagueEnabled;
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   if(park){dialog.classList.add('s4-chester-live');dialog.tabIndex=-1;}
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
@@ -49,7 +52,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   let pending = {};
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
   let currentSave=save, paidMatch=false;
-  let previousPad=chesterCourtPad(park ? connectedGamepad() : null), padCanShoot=false;
+  let previousPad=chesterCourtPad(padEnabled ? connectedGamepad() : null), padCanShoot=false;
   const ladderButton=park?node('button','Play next tournament round',{type:'button','data-match-tournament':''}):null;
   const ledger=park?node('small','',{class:'s4-ladder','data-chester-ladder':''}):null;
   const hint=park?node('span','X shoot · A pass · LB/RB moves · Menu formats',{class:'s4-park-hint'}):null;
@@ -61,6 +64,32 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     ladderButton.disabled=ladder.champion;
     ladderButton.textContent=ladder.champion?'Ladder complete':
       '3v3 tournament · '+ladder.next.name;
+  }
+  const leaguePlay=node('button','Play Pro-Am 3v3',{type:'button','data-proam-play':''});
+  const leagueReset=node('button','Start next Pro-Am season',{type:'button','data-proam-next-season':''});
+  const leagueInfo=node('small','',{'data-proam-status':'',class:'s4-ladder'});
+  const leagueToggle=node('button','League standings',{type:'button','aria-expanded':'false','aria-controls':'s4-proam-standings'});
+  const leagueTable=node('ol','',{id:'s4-proam-standings',class:'s4-proam-standings','aria-label':'Pro-Am team standings'});
+  leagueTable.hidden=true;
+  leagueToggle.addEventListener('click',()=>{
+    leagueTable.hidden=!leagueTable.hidden;
+    leagueToggle.setAttribute('aria-expanded',String(!leagueTable.hidden));
+  });
+  function updateLeague(){
+    if(!leagueEnabled)return;
+    const league=readProAmLeague(currentSave);
+    const next=proAmNextFixture(currentSave);
+    const court=next?.courtId==='chester'?'Chester Park':'West End';
+    leaguePlay.disabled=!next||next.courtId!==courtId;
+    leaguePlay.textContent=next?'Pro-Am 3v3 vs '+next.opponent:'Pro-Am season complete';
+    leaguePlay.hidden=!next;
+    leagueReset.hidden=league.phase!=='complete';
+    leagueTable.replaceChildren(...league.standings.map(team=>node('li',
+      team.name+' · '+team.wins+'W '+team.draws+'D '+team.losses+'L · '+team.points+' pts')));
+    const rank=league.standings.find(team=>team.id==='tgg-three')?.rank;
+    leagueInfo.textContent='Season '+league.season+' · '+league.wins+'–'+league.losses+' · '+
+      (next ? next.phase+' at '+court+(next.coach?' · '+next.coach:'') : (league.outcome||'complete'))+
+      (rank?' · Seed '+rank+' of '+league.standings.length:'');
   }
   const saved = readStreetball(save);
   const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
@@ -78,18 +107,20 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
-  function start(mode, paid = false, tournament=false) {
+  function start(mode, paid = false, tournament=false, fixture=null) {
     if(game?.phase==='playing'||(game?.result&&!settled))return;
     const round=tournament?chesterParkLadder(currentSave).won:null;
     if(tournament&&chesterParkLadder(currentSave).champion)return;
+    if(fixture&&(!leagueEnabled||fixture.courtId!==courtId||fixture.id!==proAmNextFixture(currentSave)?.id))return;
     // Keep competitive Chester rounds and paid games on their established
     // reach/recovery rules; appearance-driven tuning is for casual pickup.
-    const body=courtBodyBenefits(currentSave?.profile?.avatar,{paid:paid||tournament});
+    const body=courtBodyBenefits(currentSave?.profile?.avatar,{paid:paid||tournament||Boolean(fixture)});
     const candidate = createStreetballGame({ courtId, mode,
       seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(),
-      crewGuest:paid ? null : crewGuest,recoveryBoost:paid?0:masteryPerk(currentSave,'streetball')*.02,
+      crewGuest:paid||fixture ? null : crewGuest,recoveryBoost:paid||fixture?0:masteryPerk(currentSave,'streetball')*.02,
       chesterParkRound:round,bodyReach:body.reach,bodyRecovery:body.recovery });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
+    if(fixture)candidate.proAmFixtureId=fixture.id;
     if (paid) {
       const entry = onStake?.(candidate);
       if (!entry?.ok) { message(entry?.reason || 'Could not save your game-cash entry.'); return; }
@@ -102,11 +133,11 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
-    message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
+    message((fixture?'Pro-Am vs '+fixture.opponent+' started.':mode+' pickup started.') + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
     (park?dialog:board).focus({ preventScroll:true });
     draw();
     last = null;
-    if(!park)frame = requestAnimationFrame(tick);
+    if(!padEnabled)frame = requestAnimationFrame(tick);
   }
   function draw() {
     onMatch?.(game);
@@ -164,28 +195,29 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     settled = true; retry.hidden = true;
     if(result.save)currentSave=result.save;
     updateLadder();
+    updateLeague();
     const title = game.score.home > game.score.away ? 'You won.' : game.score.home < game.score.away ? 'Away takes it.' : 'Draw.';
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
     const advancement=result.ladder?.won===3?' Chester champions!':
       game.chesterParkRound!=null&&result.ladder?.won>game.chesterParkRound?' Next ladder round unlocked.':'';
-    message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + advancement + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
-    if(park)options.hidden=false;
+    message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + advancement + (game.proAmFixtureId?' Pro-Am standings updated.':'') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
+    if(park||game.proAmFixtureId)options.hidden=false;
   }
   function chooseModes() {
-    if(!park||game?.result&&!settled||(game?.phase==='playing'&&paidMatch))return;
+    if((!park&&!game?.proAmFixtureId)||game?.result&&!settled||(game?.phase==='playing'&&paidMatch))return;
     game=null;paidMatch=false;keys.clear();pointers.clear();pending={};
     controls.hidden=true;meter.hidden=true;options.hidden=true;
     setup.hidden=false;dialog.dataset.matchPhase='setup';
-    message('Choose free pickup, a virtual-cash match, or the 3v3 ladder.');
+    message(leagueEnabled?'Choose pickup or the Pro-Am League.':'Choose free pickup, a virtual-cash match, or the 3v3 ladder.');
     updateLadder();
     onMatch?.(null);
     setup.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
   }
   function tick(ts) {
     if (closed) return;
-    const hardware=park?connectedGamepad():null;
+    const hardware=padEnabled?connectedGamepad():null;
     const pad=chesterCourtPad(hardware);
-    if(park){
+    if(padEnabled){
       const edge=name=>pad[name]&&!previousPad[name];
       dialog.classList.toggle('s4-with-controller',Boolean(hardware));
       if(edge('back')){close();return;}
@@ -195,7 +227,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
         else chooseModes();
       }
       if(!game&&!setup.hidden){
-        const available=[...setup.querySelectorAll('button:not(:disabled)')];
+        const available=[...setup.querySelectorAll('button:not(:disabled):not([hidden])')];
         if(available.length){
           const index=Math.max(0,available.indexOf(document.activeElement));
           if(['up','down','left','right'].some(edge)){
@@ -216,12 +248,12 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if (dt > 0) {
       const scoreBefore=game.score;
       game = stepStreetballGame(game, {
-        moveX: park ? (pad.x||Number(pressed('right'))-Number(pressed('left'))) : Number(pressed('down'))-Number(pressed('up')),
-        moveZ: park ? (pad.z||Number(pressed('down'))-Number(pressed('up'))) : Number(pressed('right'))-Number(pressed('left')),
-        shoot: pressed('shoot') || (park&&padCanShoot&&pad.shoot),
-        steal: pressed('steal') || pending.steal || (park&&pad.steal),
-        pass: pressed('pass') || pending.pass || (park&&pad.pass),
-        dribble: pressed('dribble') || pending.dribble || (park&&pad.crossover),
+        moveX: park ? (pad.x||Number(pressed('right'))-Number(pressed('left'))) : (-pad.z||Number(pressed('down'))-Number(pressed('up'))),
+        moveZ: park ? (pad.z||Number(pressed('down'))-Number(pressed('up'))) : (pad.x||Number(pressed('right'))-Number(pressed('left'))),
+        shoot: pressed('shoot') || (padEnabled&&padCanShoot&&pad.shoot),
+        steal: pressed('steal') || pending.steal || (padEnabled&&pad.steal),
+        pass: pressed('pass') || pending.pass || (padEnabled&&pad.pass),
+        dribble: pressed('dribble') || pending.dribble || (padEnabled&&pad.crossover),
       }, dt);
       pending = {};
       if(onMadeShot){
@@ -233,7 +265,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
         controls.hidden = true;
         if(park)dialog.dataset.matchPhase='final';
         submit();
-        if(park)frame=requestAnimationFrame(tick);
+        if(padEnabled)frame=requestAnimationFrame(tick);
         return;
       }
       if(park&&!paidMatch)options.hidden=false;
@@ -276,6 +308,15 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     ladderButton.addEventListener('click',()=>start('3v3',false,true));
     setup.append(ladderButton,ledger);updateLadder();
   }
+  if(leagueEnabled){
+    leaguePlay.addEventListener('click',()=>{const next=proAmNextFixture(currentSave);if(next)start('3v3',false,false,next);});
+    leagueReset.addEventListener('click',()=>{
+      const result=onLeagueRestart();
+      if(!result?.ok){message(result?.reason||'Could not start the next season.');return;}
+      currentSave=result.save;updateLeague();message('New Pro-Am schedule ready.');
+    });
+    setup.append(leaguePlay,leagueReset,leagueToggle,leagueInfo,leagueTable);updateLeague();
+  }
   for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['shoot','Hold to shoot']]) {
     const b=node('button',label,{type:'button','data-court-control':action});
     b.addEventListener('pointerdown',event=>{
@@ -299,10 +340,10 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     dock.append(status,hint,options,retry,exit);
     dialog.append(setup,score,meter,controls,dock);
     meter.hidden=true;dialog.dataset.matchPhase='setup';
-  }else dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
+  }else dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,options,retry,exit);
   document.body.append(dialog); dialog.showModal();
-  if(park){
-    if(instantTip)start('1v1');
+  if(padEnabled){
+    if(park&&instantTip)start('1v1');
     else setup.querySelector('button')?.focus({preventScroll:true});
     frame=requestAnimationFrame(tick);
   }

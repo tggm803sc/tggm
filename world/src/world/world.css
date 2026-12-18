@@ -6960,3 +6960,25 @@ body[data-world-display="tv"] .w-hud {
   background: linear-gradient(135deg,rgba(12,16,23,.97),rgba(9,12,17,.93));
   box-shadow: 0 12px 30px rgba(0,0,0,.42);
 }
+
+
+/* Passenger fare status hugs the right edge rather than the windshield. */
+.w-cabin-ride {
+  position: absolute;
+  z-index: 2;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  right: max(1rem, env(safe-area-inset-right));
+  max-width: min(23rem, 42vw);
+  padding: .5rem .65rem;
+  border: 1px solid #4da99d;
+  border-radius: .55rem;
+  color: #e6fff8;
+  background: rgba(10, 27, 34, .92);
+  font: 600 clamp(.68rem, 1.4vw, .9rem)/1.25 system-ui, sans-serif;
+  text-align: left;
+  pointer-events: auto;
+}
+.w-cabin-ride[hidden] { display: none; }
+@media (pointer: coarse) and (max-width: 899px) {
+  .w-cabin-ride { bottom: max(6.1rem, calc(env(safe-area-inset-bottom) + 5rem)); }
+}

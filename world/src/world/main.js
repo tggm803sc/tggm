@@ -1,3 +1,4 @@
+import { applyProAmGame, startNextProAmSeason } from './pro-am-league.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
 import { applyActionOpening } from './action-opening.js';
 import { settleLiveCityEvent } from './live-city-events.js';
@@ -107,7 +108,7 @@ import {
   startAirportHustle,
   readRide,
   arrivePickup,
-  bookPassengerRide,
+  settleCabinFare,
   cancelActive as cancelActiveRide,
   completeActiveRide,
   refreshBoard as refreshRideBoard,
@@ -2215,14 +2216,26 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onProAmRestart: () => {
+        const previous=RUNTIME.save;
+        const result=startNextProAmSeason(previous);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(persistSave().ok)return {...result,save:RUNTIME.save};
+        RUNTIME.save=previous;
+        return {ok:false,reason:'The new Pro-Am season could not be saved.'};
+      },
       onStreetballFinish: (game,cityCallContext) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
+        const league=game.proAmFixtureId ? applyProAmGame(result.save,game) : null;
+        if(league&&!league.ok)return {...league,save:previous};
+        const matchSave=league?.save || result.save;
         const planId=game.crewGuest?.id;
-        const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
+        const social=planId ? applyCrewHangout(matchSave,'pickupDone',{id:planId,game},{free:true}) : null;
         const won=(Number(result.save.world.streetball?.wins)||0)>(Number(previous.world?.streetball?.wins)||0);
-        RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : result.save, game),
+        RUNTIME.save = withCityCallBonus(recordPickupWin(social?.ok ? social.save : matchSave, game),
           {family:'court',site:game.courtId,success:won,key:'court:'+game.id},cityCallContext);
         const receipt = persistSave();
         if (!receipt.ok) {
@@ -2626,20 +2639,19 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
           hud.showToast(scored?.ok ? scored.line : result.line,4.4);
           return RUNTIME.save;
-        } else if (action === 'rideBook') {
-          const result = bookPassengerRide(save, {
-            fromId: payload.fromId,
-            toId: payload.toId,
-            classId: payload.classId || 'city-taxi',
-            hour: save.world?.hour ?? 12,
-            day: save.world?.day ?? 1,
-          });
-          if (result.ok) {
-            next = result.save;
-            hud.showToast(result.line, 4);
-          } else {
-            hud.showToast(result.reason, 3.6);
+        } else if (action === 'rideCabinCheckpoint') {
+          return persistSave().ok ? save : null;
+        } else if (action === 'rideCabinSettle') {
+          const result=settleCabinFare(save,session.cabinReceipt?.(payload.id));
+          if(!result.ok){hud.showToast(result.reason+' No fare was charged.',4);return save;}
+          if(!result.charged)return save;
+          RUNTIME.save=result.save;
+          if(!persistSave().ok){
+            RUNTIME.save=save;hud.showToast('Could not save this ride. No fare was charged.',4);return save;
           }
+          hud.setSave(RUNTIME.save);hud.refreshPhone();
+          hud.showToast('TGG Ride complete · $'+result.trip.fare+' paid.',4);
+          return RUNTIME.save;
         } else if (action === 'rushStart') {
           const result = readRide(save).active?.request?.airportHustle
             ? { ok: false, reason: 'Complete the Airport Hustle fare before starting City Rush.' }
