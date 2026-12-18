@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STREETBALL_BOUNDS } from '../streetball.js';
+import { resolveDrip } from '../avatar/drip.js';
 
 const PERIOD = 16;
 const COURT_PALETTE = [0x4ebba4, 0xe1804d, 0xcfc575, 0xa779b5, 0x3b82a2, 0xd0a566];
@@ -53,19 +54,82 @@ function mesh(parent,model,mat,x,y,z) {
 }
 function player(parent,i) {
   const g=new THREE.Group();g.name='chester-court-baller-'+(i+1);parent.add(g);
-  mesh(g,geometry.body,jersey[i],0,1.20,0).scale.z=.77;
+  const shirt=mesh(g,geometry.body,jersey[i],0,1.20,0);
+  shirt.name='chester-court-shirt';
+  shirt.scale.z=.77;
   mesh(g,geometry.head,skin[i],0,1.68,0);
   mesh(g,geometry.body,shorts,0,.88,0).scale.set(.92,.40,.80);
-  const arms=[], legs=[];
+  const arms=[], legs=[], kicks=[];
   for(const s of [-1,1]){
     const leg=new THREE.Group();g.add(leg);leg.position.set(s*.113,.73,0);
     mesh(leg,geometry.leg,skin[i],0,-.37,0).scale.y=1.75;
-    mesh(leg,geometry.shoe,shoes,0,-.67,.045);
+    const shoe=mesh(leg,geometry.shoe,shoes,0,-.67,.045);
+    shoe.name='chester-court-sneaker'; kicks.push(shoe);
     const arm=new THREE.Group();g.add(arm);arm.position.set(s*.25,1.42,0);arm.rotation.z=s*.29;
     mesh(arm,geometry.arm,skin[i],0,-.218,0).scale.y=1.4;
     arms.push(arm);legs.push(leg);
   }
-  return {g,arms,legs};
+  return {g,arms,legs,shirt,kicks,originalShirt:jersey[i]};
+}
+
+function makeCourtLook(ambientRoot) {
+  const root = new THREE.Group(); root.name = 'chester-court-player-wardrobe';
+  root.visible=false; ambientRoot.add(root);
+  const cloth=standard(0xffffff), kicks=standard(0xffffff), hatPaint=standard(0xffffff);
+  const hairPaint=standard(0xffffff), chainPaint=standard(0xffffff);
+  chainPaint.roughness=.24; chainPaint.metalness=.65;
+  const topper=mesh(root,geometry.head,hatPaint,0,1.745,0);
+  topper.name='chester-court-player-hat';
+  const brim=mesh(root,geometry.shoe,hatPaint,0,1.706,.118); brim.scale.set(1.48,.26,.61);
+  const hair=new THREE.Group(); hair.name='chester-court-player-hair'; root.add(hair);
+  const puff=mesh(hair,geometry.head,hairPaint,0,1.766,0);
+  for(let i=0;i<5;i++){
+    const angle=.7+i*1.37;
+    mesh(hair,geometry.head,hairPaint,.09*Math.cos(angle),1.782,.077*Math.sin(angle)).scale.setScalar(.29);
+  }
+  const hood=mesh(root,geometry.head,cloth,0,1.407,-.129);
+  hood.scale.set(1.06,.65,.63); hood.name='chester-court-player-hood';
+  const chain=mesh(root,geometry.seam,chainPaint,0,1.379,.171);
+  chain.scale.set(.91,.72,1); chain.name='chester-court-player-chain';
+  // Retain the private shoe material under the scene owner when no match is
+  // running, so the normal scene disposer can release it after being worn.
+  mesh(root,geometry.shoe,kicks,0,0,0).visible=false;
+  let saved = null, gear = null, bound = null;
+  function wear(actor) {
+    if (bound) {
+      bound.shirt.material=bound.originalShirt;
+      bound.kicks.forEach(shoe=>{shoe.material=shoes;});
+    }
+    bound = actor;
+    if (!actor || !saved) { root.visible=false; ambientRoot.add(root); return; }
+    const top=saved.top.color||gear?.jacketColor;
+    const sneaker=saved.sneakers.color||gear?.sneakerColor;
+    if (top) {cloth.color.set(top);actor.shirt.material=cloth;}
+    if (sneaker) {kicks.color.set(sneaker);actor.kicks.forEach(shoe=>{shoe.material=kicks;});}
+    topper.visible=Boolean(saved.hat.color); brim.visible=saved.hat.id==='chester-cap';
+    if (topper.visible) {
+      hatPaint.color.set(saved.hat.color);
+      topper.scale.set(1.08,saved.hat.id==='chester-cap'?.61:.75,1.07);
+    }
+    hair.visible=!topper.visible&&(saved.hair.id!=='original'||Boolean(saved.hairColor.color));
+    if (hair.visible) {
+      hairPaint.color.set(saved.hairColor.color||'#21191a');
+      puff.scale.set(.96,saved.hair.id==='wave-fade'?.37:.60,.95);
+      hair.children.slice(1).forEach((coil,i)=>{
+        coil.visible=saved.hair.id==='textured-crop'||saved.hair.id==='short-locs';
+        coil.position.y=saved.hair.id==='short-locs' ? 1.769 - Math.abs(i-2)*.025 : 1.788;
+      });
+    }
+    hood.visible=Boolean(top)&&saved.top.id.endsWith('hoodie');
+    chain.visible=Boolean(saved.chain.color);
+    if (chain.visible) chainPaint.color.set(saved.chain.color);
+    root.visible=true; actor.g.add(root);
+  }
+  return {
+    get actor(){return bound;},
+    set(avatar){saved=resolveDrip(avatar?.drip);gear=avatar?.streetballGear;wear(bound);},
+    wear,
+  };
 }
 
 function makeBoard(parent,width,y) {
@@ -113,6 +177,7 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
   mesh(ball,geometry.ball,ballMaterial,0,0,0);
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
   const board=makeBoard(root,width,y);
+  const outfit=makeCourtLook(root);
   let time=0,game=null;
   function update(delta,focus){
     if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
@@ -140,5 +205,16 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
     ball.rotation.x=time*5.4;
   }
   board(courtScoreboard(null));update(0);
-  return { cameraFocus:{x:parent.position.x,z:parent.position.z}, update, setGame(next){ game=next;board(courtScoreboard(game)); } };
+  return {
+    cameraFocus:{x:parent.position.x,z:parent.position.z},
+    update,
+    setLook(avatar){outfit.set(avatar);},
+    setGame(next){
+      game=next;
+      const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
+      const lead=people[controller]||null;
+      if(outfit.actor!==lead)outfit.wear(lead);
+      board(courtScoreboard(game));
+    },
+  };
 }
