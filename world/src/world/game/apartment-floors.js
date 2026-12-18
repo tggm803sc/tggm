@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { markNextgenMaterial } from '../reality/nextgen-materials.js';
 
 export const WING = Object.freeze({ minX: -2, maxX: 10, minZ: 8, maxZ: 16, floor: 3.38, ceiling: 5.98 });
 export const STAIR = Object.freeze({ minX: 10.4, maxX: 12.4, bottomZ: 16.5, topZ: 9.0, rises: 14 });
@@ -27,7 +28,7 @@ export const UPPER = Object.freeze({
 });
 
 export function buildApartmentFloors({ root, colliders }) {
-  const brick = pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 });
+  const brick = markNextgenMaterial(pbrMaterial('brick', { color: new THREE.Color('#8f5a44'), roughness: 0.94 }), 'brick-facade');
   const plaster = pbrMaterial('plaster', { color: new THREE.Color('#d8d1c5') });
   const stone = pbrMaterial('concrete', { color: new THREE.Color('#c6bfb2'), roughness: 0.9 });
   const steel = pbrMaterial('steel-dark', { color: new THREE.Color('#4b5359'), metalness: 0.65, roughness: 0.42 });
