@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { STREETBALL_BOUNDS } from '../streetball.js';
+import { baselineCourtCamera, courtLocalPoint } from './on-court-camera.js';
+import { createCourtHumanCast } from './court-human-cast.js';
 import { resolveDrip } from '../avatar/drip.js';
 
 const PERIOD = 16;
@@ -10,7 +11,7 @@ export function courtScoreboard(game) {
   return {
     home: game.score.home, away: game.score.away,
     clock: Math.max(0, Math.ceil(game.clock)), shot: Math.max(0, Math.ceil(game.possessionClock)),
-    status: game.result ? 'FINAL' : game.overtime ? 'OVERTIME' : 'LIVE PICKUP',
+    status: game.mode==='practice' ? 'SHOOTAROUND' : game.result ? 'FINAL' : game.overtime ? 'OVERTIME' : 'LIVE PICKUP',
   };
 }
 export function courtMotion(time, hoopX) {
@@ -170,47 +171,85 @@ function makeBoard(parent,width,y) {
   };
 }
 
-export function mountChesterCourtLife(parent,{length,width,y}) {
+export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
+  const {length,width,y}=plan;
   const root=new THREE.Group();root.name='chester-court-ambient-pickup';parent.add(root);
   const people=COURT_PALETTE.map((_,i)=>player(root,i));
+  const cast=createCourtHumanCast(root);
   const ball=new THREE.Group();ball.name='chester-court-basketball';root.add(ball);
   mesh(ball,geometry.ball,ballMaterial,0,0,0);
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
-  const board=makeBoard(root,width,y);
+  const board=ambient ? makeBoard(root,width,y) : ()=>{};
   const outfit=makeCourtLook(root);
-  let time=0,game=null;
+  let time=0,game=null,externalHero=false,liveView=null;
   function update(delta,focus){
-    if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
+    root.visible=Boolean(ambient||game);
+    if(!root.visible||(!game&&focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95))return;
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
-    const dims=STREETBALL_BOUNDS;
-    const project=(x,z)=>[z/(dims.maxZ-dims.minZ)*(length-1.2),x/(dims.maxX-dims.minX)*(width-1.0)];
+    const offenseYaw=Math.atan2(-1,0);
+    cast.begin();
     for(const [i,{g,arms,legs}] of people.entries()){
       const actor=game?.actors[i];
-      g.visible=!!actor||(!game&&i<show.lineup.length);
+      g.visible=(!!actor&&!(externalHero&&actor.id===game.playerId))||(!game&&i<show.lineup.length);
       if(!g.visible)continue;
-      const lineup=actor?project(actor.x,actor.z):null;
-      const pose=lineup?{x:lineup[0],z:lineup[1],yaw:actor.team==='home'?-Math.PI/2:Math.PI/2,stride:.34}:show.lineup[i];
+      const point=actor?courtLocalPoint(actor.x,actor.z,plan):null;
+      const stride=point&&delta>0?Math.min(1,Math.hypot(point.x-g.position.x,point.z-g.position.z)/(delta*3.1)):.44;
+      const aim=actor ? (actor.team==='home'?offenseYaw:-offenseYaw) : show.lineup[i]?.yaw;
+      const pose=point?{...point,yaw:aim,stride}:show.lineup[i];
       const step=Math.sin(time*9+i*1.7)*pose.stride;
-      g.position.set(pose.x,y+Math.abs(step)*.055,pose.z);g.rotation.y=pose.yaw;
+      const firing=actor?.id&&game?.flight?.shooterId===actor.id?1-game.flight.remaining/game.flight.duration:0;
+      g.position.set(pose.x,y+Math.abs(step)*.055+Math.sin(firing*Math.PI)*.26,pose.z);g.rotation.y=pose.yaw;
       legs[0].rotation.x=step*.50;legs[1].rotation.x=-step*.50;
       arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
-      arms[1].rotation.x=-.22-step*.49;
+      arms[1].rotation.x=(actor&&game.ball.ownerId===actor.id?-.68-.4*Math.sin(time*8):-.22)-step*.35;
+      if(firing>0){arms[0].rotation.x-=firing*2.2;arms[1].rotation.x-=firing*2.2;}
+      if(cast.show(i,{active:!!game,controlled:actor?.id===game?.playerId,team:actor?.team,
+        x:pose.x,z:pose.z,y:y+Math.sin(firing*Math.PI)*.26,yaw:pose.yaw,stride:pose.stride,
+        firing,dribble:!!actor&&game?.ball.ownerId===actor.id,delta,time}))g.visible=false;
     }
+    cast.end();
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
-      const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
-      ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):1.6),z+.23);
-    }else ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
+      const point=courtLocalPoint(owner?.x??game.ball.x,owner?.z??game.ball.z,plan);
+      const charge=owner?.id===game.playerId&&game.shot?.active;
+      const bounce=.18+.91*Math.abs(Math.sin(time*7));
+      const handY=charge ? 1.36+game.shot.meter*.38 : bounce;
+      const handed=owner?.team==='away'?-1:1;
+      ball.position.set(point.x+(owner?-.28*handed:0),y+(owner?handY:game.ball.height),point.z-(owner? .32*handed:0));
+      liveView=game.actors.find(a=>a.id===game.playerId)||null;
+    }else {
+      liveView=null;
+      ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
+    }
     ball.rotation.x=time*5.4;
   }
   board(courtScoreboard(null));update(0);
   return {
+    courtId:ambient?'chester':'west-end',
+    dynamicRoot:root,
     cameraFocus:{x:parent.position.x,z:parent.position.z},
+    cameraView(portrait=false){
+      if(!game||!liveView)return null;
+      const view=baselineCourtCamera(liveView,plan,portrait);
+      const flight=game.flight?.shooterId===game.playerId?game.flight:null;
+      const release=flight ? 1-flight.remaining/flight.duration : 0;
+      const leap=flight ? Math.sin(Math.PI*release)*(flight.style==='Dunk'?.70:.31)
+        : liveView.courtPose?.kind==='rebound'?Math.sin(Math.PI*liveView.courtPose.remaining/.3)*.36:0;
+      const carries=game.ball.ownerId===game.playerId;
+      const grip=carries?ball.getWorldPosition(new THREE.Vector3()):null;
+      const meterView=game.shot?.active?grip:null;
+      return {...view,leap,meterView,grip,release,actor:liveView,playing:game.phase==='playing'};
+    },
+    setExternalHero(value){externalHero=value===true;},
     update,
+    setCastQuality:cast.setQuality,
+    castSnapshot:cast.snapshot,
+    disposeCast:cast.dispose,
     setLook(avatar){outfit.set(avatar);},
     setGame(next){
       game=next;
+      if(!next){liveView=null;cast.hide();}
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);

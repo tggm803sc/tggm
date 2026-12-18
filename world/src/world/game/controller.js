@@ -69,7 +69,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
+    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career, .s4-court[open]'),
   );
 }
 
@@ -144,7 +144,7 @@ export function installController({
   }
 
   function move(direction) {
-    const controls = visibleControls(doc);
+    const controls = visibleControls(doc.querySelector?.('.s4-court[open]') || doc);
     if (!controls.length) return;
     const current = controls.indexOf(doc.activeElement);
     focusIndex = moveFocusIndex(controls.length, current, direction);
@@ -186,6 +186,14 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    // The court owns the stick and its face buttons during live play. The
+    // same pad should never also open Photo Mode, a map, or a world prompt.
+    if(doc.querySelector('.s4-live-3d[data-court-phase="playing"][open]')){
+      previous={};
+      current.buttons.forEach((button,index)=>{previous[index]=button.pressed;});
+      return;
+    }
+
 
     // Start / Back are always available: they are the console's pause and map.
     if (edge(PAD.START)) {

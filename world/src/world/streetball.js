@@ -49,7 +49,7 @@ function ballAt(g, a) {
   g.ball = { ownerId: a.id, x: a.x, z: a.z, height: 0.65 };
 }
 
-function newPossession(g, team) {
+function newPossession(g, team, keepPlayer=false) {
   g.possession = team;
   g.possessionClock = SHOT_CLOCK;
   g.elapsedPossession = 0;
@@ -58,27 +58,27 @@ function newPossession(g, team) {
   g.flight = null;
   for (const a of g.actors) {
     const [x, z] = (a.team === team ? START : DEFEND)[a.slot];
-    position(a, x, z * (team === 'home' ? 1 : -1));
+    if (!keepPlayer || a.id !== g.playerId) position(a, x, z * (team === 'home' ? 1 : -1));
     a.stun = 0;
     a.actionTime = a.slot * 0.13 + 0.12;
   }
   ballAt(g, actorFor(g, g.teams[team][0]));
 }
 
-export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest } = {}) {
+export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest, live = false } = {}) {
   if (!own(STREETBALL_COURTS, courtId)) throw new RangeError('Unknown streetball court');
-  if (mode !== '1v1' && mode !== '3v3') throw new RangeError('Unknown pickup format');
+  if (mode !== '1v1' && mode !== '3v3' && mode !== 'practice') throw new RangeError('Unknown pickup format');
   const random = Math.floor(finite(seed, 1)) >>> 0;
-  const count = mode === '1v1' ? 1 : 3;
+  const count = mode === '3v3' ? 3 : 1;
   const guest=mode==='3v3' && courtId==='west-end' && typeof crewGuest?.id==='string' && /^[a-z]+-[a-z]+$/.test(crewGuest?.contactId)
     ? {...crewGuest} : null;
   const teams = {
     home: Array.from({ length: count }, (_, i) => i === 0 ? 'jordan' : i===1 && guest ? guest.contactId : `home-${i}`),
-    away: Array.from({ length: count }, (_, i) => `away-${i}`),
+    away: Array.from({ length: mode === 'practice' ? 0 : count }, (_, i) => `away-${i}`),
   };
   const g = {
     id: typeof id === 'string' && id.length > 0 ? id : `${courtId}:${mode}:${random.toString(36)}`,
-    courtId, mode, random, teams,
+    courtId, mode, random, teams, live: live || mode === 'practice',
     ...(guest ? {crewGuest:guest} : {}),
     actors: ['home', 'away'].flatMap((team) => teams[team].map((actorId, slot) => ({
       id: actorId, team, slot, x: 0, z: 0, stun: 0, actionTime: 0,
@@ -113,7 +113,7 @@ function isCorner(a) {
   return Math.abs(a.x) >= 5.15 && direction(a.team) * a.z >= 9;
 }
 
-function beginShot(g, shooter, meter) {
+function beginShot(g, shooter, meter, finishType = null) {
   const target = hoopFor(shooter.team);
   const distanceToRim = distance(shooter, target);
   const pressure = contest(g, shooter);
@@ -121,18 +121,23 @@ function beginShot(g, shooter, meter) {
   const timing = 1 - clamp(Math.abs(meter - g.shot.sweetSpot) / 0.33, 0, 1);
   const stretch = clamp((distanceToRim - 3) / 13, 0, 1);
   const green = Math.abs(meter - g.shot.sweetSpot) <= 0.07;
+  const style = finishType || (g.live && shooter.id === g.playerId && distanceToRim < 3.05
+    ? (distanceToRim < 1.45 && pressure < .48 && timing > .72 ? 'Dunk' : 'Layup') : null);
   const chance = clamp(0.15 + timing * 0.76 - stretch * 0.38 - pressure * 0.46, 0.025, 0.97);
   const made = (green && distanceToRim < 8 && pressure < 0.28) || roll(g) < chance;
   const points = corner || distanceToRim >= 6.75 ? 2 : 1;
   const from = point(shooter.x, shooter.z);
   g.flight = {
     kind: 'shot', shooterId: shooter.id, team: shooter.team, from, to: target,
-    remaining: 0.65, duration: 0.65, made, points, corner,
+    remaining: style ? .47 : .65, duration: style ? .47 : .65, made, points, corner, style,
   };
   g.ball = { ownerId: null, ...from, height: 1.2 };
   g.shot = makeShot();
   if (shooter.id === g.playerId) g.stats.shots += 1;
-  event(g, 'shot', shooter.id === g.playerId && green ? 'Green release!' : pressure >= 0.55 ? 'Contested shot.' : 'Shot up.');
+  event(g, 'shot', shooter.id === g.playerId && green ? 'Green Release!' + (style ? ' · '+style : '') :
+    pressure >= .55 ? 'Contested shot.' : style || (g.live && shooter.id === g.playerId
+      ? (meter < .66 ? 'Slightly early.' : 'Slightly late.') : 'Shot up.'));
+  if (g.live && shooter.id===g.playerId) g.shotFeedback={message:g.lastEvent.message,green,time:1.25};
 }
 
 function finish(g) {
@@ -175,22 +180,32 @@ function resolveShot(g, shot) {
     if (shot.team === 'away') g.stats.defensiveStops += 1;
     event(g, 'miss', shot.team === 'away' ? 'Defensive rebound · your ball.' : 'Miss · away rebound.');
   }
-  // One shot per possession; the other team checks the ball at midcourt.
-  newPossession(g, opposite(shot.team));
+  if (g.mode === 'practice') {
+    ballAt(g,actorFor(g,g.playerId));
+    return;
+  }
+  if (g.live && !shot.made) {
+    const at=shot.to;
+    g.flight={kind:'rebound',team:shot.team,from:at,
+      to:point(at.x+(g.random % 2 ? -.95 : .95),at.z-direction(shot.team)*1.55),remaining:.77,duration:.77};
+    return;
+  }
+  // Keep the live hero (and the following camera) planted through checks.
+  newPossession(g, opposite(shot.team), g.live);
   checkClock(g);
 }
 
-function beginPass(g, passer, receiver) {
+function beginPass(g, passer, receiver, lob = false) {
   const from = point(passer.x, passer.z);
   const duration = clamp(distance(passer, receiver) / 24, 0.17, 0.55);
   g.flight = {
-    kind: 'pass', fromId: passer.id, toId: receiver.id, team: passer.team,
+    kind: 'pass', lob, fromId: passer.id, toId: receiver.id, team: passer.team,
     from, to: point(receiver.x, receiver.z), duration, remaining: duration,
   };
   g.ball = { ownerId: null, ...from, height: 0.8 };
   g.shot = makeShot();
   if (passer.id === g.playerId) g.stats.passes += 1;
-  event(g, 'pass', passer.id === g.playerId ? 'Pass to teammate.' : 'Quick pass.');
+  event(g, 'pass', lob ? 'Alley-oop lob!' : passer.id === g.playerId ? 'Pass to teammate.' : 'Quick pass.');
 }
 
 function nearest(list, target) {
@@ -205,21 +220,30 @@ function updateFlight(g, dt) {
     ownerId: null,
     x: flight.from.x + (flight.to.x - flight.from.x) * t,
     z: flight.from.z + (flight.to.z - flight.from.z) * t,
-    height: (flight.kind === 'shot' ? 1.1 + 1.7 * t : 0.75) + Math.sin(Math.PI * t) * (flight.kind === 'shot' ? 4 : 0.55),
+    height: flight.kind === 'rebound' ? (3.05*(1-t)+.25*t+.36*Math.sin(Math.PI*t))
+      : (flight.kind === 'shot' ? 1.65 + 1.4*t : .83) + Math.sin(Math.PI*t) *
+        (flight.kind === 'shot' ? (flight.style?1.1:3) : (flight.lob?2.25:.55)),
   };
   if (flight.remaining > 0) return;
   g.flight = null;
   if (flight.kind === 'shot') return resolveShot(g, flight);
+  if (flight.kind === 'rebound') {
+    const receiver=nearest(g.actors.filter(a=>a.team===opposite(flight.team)),flight.to);
+    g.possession=receiver.team;g.possessionClock=SHOT_CLOCK;g.elapsedPossession=0;g.assist=null;
+    ballAt(g,receiver);
+    return event(g,'rebound',receiver.id===g.playerId?'Your rebound.':'Rebound · play on.');
+  }
   const receiver = actorFor(g, flight.toId);
   const interceptor = nearest(defenders(g, receiver), flight.to);
   if (interceptor && distance(interceptor, flight.to) < 0.85) {
     if (interceptor.id === g.playerId) g.stats.steals += 1;
-    newPossession(g, opposite(flight.team));
+    newPossession(g, opposite(flight.team), g.live);
     event(g, 'intercept', flight.team === 'away' ? 'Pass picked off · your ball.' : 'Away jumps the passing lane.');
   } else {
     if (flight.fromId === g.playerId) g.assist = { toId: receiver.id, until: g.elapsedPossession + 4 };
     receiver.actionTime = 0.22;
     ballAt(g, receiver);
+    if (flight.lob) return beginShot(g,receiver,.66,'Alley-oop');
     event(g, 'catch', receiver.id === g.playerId ? 'Jordan catches the pass.' : 'Clean catch.');
   }
 }
@@ -265,10 +289,31 @@ function defendAI(g, a, dt) {
   moveToward(a, point(x, z), (g.mode === '3v3' ? 3.1 : 3.2) * dt);
 }
 
+function useSpecial(g, jordan, onBall) {
+  const rebound=g.flight;
+  if(rebound?.kind==='rebound' && g.ball.height<2.6 && distance(jordan,g.ball)<1.9) {
+    g.flight=null;g.possession='home';g.possessionClock=SHOT_CLOCK;g.elapsedPossession=0;g.assist=null;
+    jordan.courtPose={kind:'rebound',remaining:.30};ballAt(g,jordan);
+    event(g,'rebound','Manual rebound · your ball.');
+    return true;
+  }
+  if(g.mode!=='3v3'||g.flight||g.possession!=='home')return false;
+  const rim=hoopFor('home');
+  const owner=actorFor(g,g.ball.ownerId);
+  const teammate=onBall ? nearest(g.actors.filter(a=>a.team==='home'&&a.id!==jordan.id),rim) : jordan;
+  if(owner && teammate && teammate!==owner && distance(teammate,rim)<4 && contest(g,teammate)<.65) {
+    beginPass(g,owner,teammate,true);
+    return true;
+  }
+  event(g,'lob-unavailable','Cut toward the rim for an alley-oop.');
+  return false;
+}
+
 function playerAction(g, keys, dt) {
   const jordan = actorFor(g, g.playerId);
   const size = Math.hypot(keys.moveX, keys.moveZ);
   const onBall = g.ball.ownerId === jordan.id;
+  if(g.live && keys.special && !g.held.special && useSpecial(g,jordan,onBall))return;
   if (size > 0.02) {
     const speed = (onBall ? 4.65 : 5.15) * (0.82 + g.stamina * 0.18) * (g.shot.active ? 0.75 : 1);
     const step = speed * dt / Math.max(1, size);
@@ -285,6 +330,11 @@ function playerAction(g, keys, dt) {
       position(jordan, jordan.x + keys.moveX * 0.52, jordan.z + keys.moveZ * 0.52);
       g.stats.breakers += 1;
       event(g, 'breaker', 'Crossover · defender lost a step!');
+    } else if (g.live) {
+      const stepBack=keys.moveZ>.16 || size<=.15;
+      position(jordan,jordan.x+(stepBack?0:Math.sign(keys.moveX||1)*.46),jordan.z+(stepBack?.68:0));
+      jordan.courtPose={kind:stepBack?'step-back':'crossover',remaining:.24};
+      event(g,'dribble',stepBack?'Step-back.':'Crossover.');
     } else {
       event(g, 'dribble', 'Change of pace.');
     }
@@ -296,7 +346,7 @@ function playerAction(g, keys, dt) {
     if (rival && distance(jordan, rival) < 1.16 && roll(g) < 0.75) {
       g.stats.steals += 1;
       g.stats.defensiveStops += 1;
-      newPossession(g, 'home');
+      newPossession(g, 'home', g.live);
       return event(g, 'steal', 'Clean steal · your ball.');
     }
     event(g, 'reach', 'Too far from the ball.');
@@ -326,14 +376,18 @@ function playerAction(g, keys, dt) {
 }
 
 function frame(g, keys, dt) {
-  g.clock = Math.max(0, g.clock - dt);
-  g.possessionClock = Math.max(0, g.possessionClock - dt);
+  if(g.mode!=='practice'){
+    g.clock = Math.max(0, g.clock - dt);
+    g.possessionClock = Math.max(0, g.possessionClock - dt);
+  }
+  if(g.shotFeedback)g.shotFeedback={...g.shotFeedback,time:Math.max(0,g.shotFeedback.time-dt)};
   g.elapsedPossession += dt;
   g.dribbleCooldown = Math.max(0, g.dribbleCooldown - dt);
   g.stealCooldown = Math.max(0, g.stealCooldown - dt);
   for (const a of g.actors) {
     a.stun = Math.max(0, a.stun - dt);
     a.actionTime = Math.max(0, a.actionTime - dt);
+    if(a.courtPose)a.courtPose={...a.courtPose,remaining: Math.max(0,a.courtPose.remaining-dt)};
   }
   playerAction(g, keys, dt);
   g.held = keys;
@@ -349,9 +403,10 @@ function frame(g, keys, dt) {
     const owner = actorFor(g, g.ball.ownerId);
     if (owner) ballAt(g, owner);
   }
+  if (g.mode==='practice')return;
   if (!g.flight && g.possessionClock <= 0 && g.phase !== 'finished') {
     if (g.possession === 'away') g.stats.defensiveStops += 1;
-    newPossession(g, opposite(g.possession));
+    newPossession(g, opposite(g.possession), g.live);
     event(g, 'violation', g.possession === 'home' ? 'Away shot-clock violation · your ball.' : 'Shot-clock violation · away ball.');
   }
   // A shot legally in the air at the horn counts; a pending pass does not.
@@ -368,7 +423,7 @@ export function stepStreetballGame(state, input = {}, deltaSeconds = 1 / 60) {
     moveX: clamp(finite(input.moveX), -1, 1),
     moveZ: clamp(finite(input.moveZ), -1, 1),
     shoot: Boolean(input.shoot), pass: Boolean(input.pass),
-    dribble: Boolean(input.dribble), steal: Boolean(input.steal),
+    dribble: Boolean(input.dribble), steal: Boolean(input.steal), special: Boolean(input.special),
   };
   const g = {
     ...state, actors: state.actors.map((a) => ({ ...a })), score: { ...state.score },
@@ -445,7 +500,7 @@ export function reserveStreetballStake(save, game) {
 }
 
 export function settleStreetballGame(save, game) {
-  if (!save?.world || game?.phase !== 'finished' || !game.result || !own(STREETBALL_COURTS, game.courtId) ||
+  if (!save?.world || game?.mode === 'practice' || game?.phase !== 'finished' || !game.result || !own(STREETBALL_COURTS, game.courtId) ||
       !validMatchId(game.id)) {
     return { ok: false, save, already: false, unlocked: [] };
   }
