@@ -1,5 +1,6 @@
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { createWorldFoley } from './world-foley.js';
+import { CREW_HANGOUT_CONTACTS, CREW_HANGOUTS, crewHangoutView, readCrewHangout } from '../crew-hangouts.js';
 import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
@@ -589,6 +590,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // The person who accepted the fare, on foot: waiting at the pick-up, walking
   // to the car, seated, then walking into the destination. The walk state is the
   // authority; the figure is only how it is drawn.
+  let crewGuest=null;
+  let crewGuestKey=null;
   let ridePassenger = null;
   let ridePassengerFigure = null;
   let driveWarningShown = false;
@@ -804,6 +807,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    clearCrewGuest();
     catalogPlayer.stop();
     catalogSource = null;
     catalogSave = null;
@@ -5424,6 +5428,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // is not a saved contact still resolves to a name, so Northside's first
       // note never shows up as “Contact”.
       contacts: withThreadSenders(contactRecords(save), phone),
+      crewHangout:crewHangoutView(save,!currentMissionId&&!readRide(save).active),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
@@ -6352,7 +6357,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return wardrobePanel;
   }
 
+  function applyCrewAction(action,payload={},context={}) {
+    const result=callbacks.onCrewHangout?.(action,payload,{free:!currentMissionId&&!readRide(save).active,scene:currentSceneId,...context});
+    if(result?.ok && result.save) { save=result.save;hud.setSave(save);syncPhone(); }
+    if(result?.line || result?.reason)hud.showToast(result.line||result.reason,4);
+    return result?.ok===true;
+  }
+
+  function routeCrewHangout() {
+    const hold=readCrewHangout(save);
+    if(!hold || currentMissionId) return false;
+    if(hold.kind==='diner' && currentSceneId==='scene-venue-meridian-diner') {
+      hud.togglePhone(false);hud.showToast('Find your guest by the table.',3);return true;
+    }
+    if(hold.kind==='pickup') {
+      if(currentSceneId!=='scene-district')return navigateTo('journey:meridian');
+      const spot=sceneInfo.streetballVenues?.find(x=>x.id==='west-end-court');
+      if(!spot)return false;
+      navTarget={id:'crew:west-end',label:spot.label,x:spot.x,z:spot.z,radius:4};
+      hud.togglePhone(false);drawMap();syncPhone();return true;
+    }
+    return navigateTo(hold.kind==='studio'&&hold.stage==='riding'?'venue:studio-808':CREW_HANGOUTS[hold.kind].nav);
+  }
+
   function phoneAction(action, payload = {}) {
+    if(action==='planCrewHangout')return applyCrewAction('plan',payload);
+    if(action==='cancelCrewHangout')return applyCrewAction('cancel');
+    if(action==='routeCrewHangout')return routeCrewHangout();
     if(action==='worldRadio')return showWorldRadio();
     if (action === 'phoneBuildBuy') {
       if (!requestRoomBuild({fromPhone:true})) {
@@ -7276,6 +7307,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const seat = furnitureSeat.seat;
     const spot=sceneInfo?.diningSpot;
     if(spot?.seat.id===seat.id){
+      const plan=readCrewHangout(save);
+      const gap=crewGuest ? distance(seat,crewGuest.mesh.position) : Infinity;
+      if(plan?.kind==='diner'&&plan.stage==='met'&&!currentMissionId&&crewGuest&&gap<=5)
+        return {kind:'crew-diner',id:plan.id,label:'Catch up with '+crewGuest.data.name,gap};
       const status=restaurantMealStatus(save,spot.offerId,restaurantMealContext());
       return status.ok?{kind:'restaurant-meal',label:`Order the ${status.menu.label} ($${status.menu.price})`,spot}:null;
     }
@@ -7323,6 +7358,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function performSeatedAction(choice){
+    if(choice.kind==='crew-diner'){
+      const guest=crewGuest?.data;
+      if(applyCrewAction('dinerDone',{id:choice.id},{gap:choice.gap,diningSeat:true})&&guest&&guest.id!=='dante-story')
+        presentConversation({npcId:guest.id,speaker:guest.name,line:'Good to catch up. Let’s do it again.'});
+      return;
+    }
     if(choice.kind==='restaurant-meal'){settleSeatedRestaurantMeal(choice.spot);return;}
     if(choice.kind==='apartment-meal'){
       const result=callbacks.onEatApartmentGrocery?.(choice.itemId);
@@ -9184,6 +9225,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // foot instead of stranding the loop in vehicle mode with nothing to drive.
     if (!playerMesh || !vanMesh) return false;
     livePickup.cancel();
+    const crew=readCrewHangout(save);
+    if(crew?.kind==='studio'&&crew.stage==='riding'&&crew.vehicleId===activeVehicleType&&crew.seatId===seatId){
+      hud.showToast(CREW_HANGOUT_CONTACTS[crew.contactId].name+' is riding in that seat.',3);
+      return false;
+    }
     const requested = seatFor(seatId) || seatFor('driver') || currentDriverSeat();
     mode = 'vehicle';
     resetVehicleOrbit();
@@ -9361,6 +9407,111 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function clearCrewGuest() {
+    if(crewGuest){
+      if(liveDialogue?.npc===crewGuest)endLiveDialogue();
+      const index=npcs.indexOf(crewGuest);
+      if(index>=0)npcs.splice(index,1);
+      disposeNpc(crewGuest);
+    }
+    crewGuest=null;crewGuestKey=null;
+  }
+
+  function crewDinerPoint() {
+    const order=sceneInfo?.diningSpot?.order;
+    return order ? {x:order.x-1.8,z:order.z-0.65} : null;
+  }
+
+  function crewGuestLocation(plan) {
+    if(plan.kind==='diner'&&currentSceneId==='scene-venue-meridian-diner')return crewDinerPoint();
+    if(plan.kind==='pickup'&&currentSceneId==='scene-district'&&!streetballPanel){
+      const court=sceneInfo?.streetballVenues?.find(x=>x.id==='west-end-court');
+      return court ? {x:court.x-1.1,z:court.z+1.45} : null;
+    }
+    if(plan.kind==='studio'&&currentSceneId==='scene-district'&&plan.stage==='planned'){
+      const diner=venueById('meridian-diner').entrance;
+      return {x:diner.x+1.1,z:diner.z+1.8};
+    }
+    return null;
+  }
+
+  function syncCrewGuest(delta) {
+    const plan=readCrewHangout(save);
+    const place=plan&&!currentMissionId&&!readRide(save).active?crewGuestLocation(plan):null;
+    const inside=plan?.kind==='studio'&&plan.stage==='riding'&&currentSceneId==='scene-district'&&
+      !currentMissionId&&!readRide(save).active&&vanMesh&&activeVehicleType===plan.vehicleId;
+    const seat=inside?seatFor(plan.seatId):null;
+    const key=(place||seat)?currentSceneId+'/'+plan.id+'/'+plan.stage:null;
+    if(key!==crewGuestKey){
+      clearCrewGuest();
+      if(!key)return;
+      const contact=CREW_HANGOUT_CONTACTS[plan.contactId];
+      const data={id:plan.contactId,castId:contact.castId,name:contact.name,position:place||player,barks:[]};
+      if(plan.contactId==='dante-story'){
+        // The Story Bible supplies a name, but not a final visual model or voice.
+        // A temporary meetup marker avoids repurposing the unrelated racer rig.
+        const mesh=new THREE.Group();
+        mesh.name='dante-meetup-marker';
+        const dot=new THREE.Mesh(new THREE.OctahedronGeometry(.19),new THREE.MeshBasicMaterial({color:0x57d9ba}));
+        dot.position.y=seat ? .7 : 1.1;
+        mesh.add(dot);mesh.position.set(data.position.x,0,data.position.z);engine.scene.add(mesh);
+        crewGuest={data,mesh,visual:null};
+      } else crewGuest=makeNpc(data);
+      crewGuestKey=key;
+      if(seat){
+        vanMesh.add(crewGuest.mesh);
+        const fit=currentVehicleConfig().seatFit;
+        crewGuest.mesh.position.set(seat.x,(Number(seat.y)||0)+(Number(fit?.proceduralBodyY??fit?.bodyY)||0),seat.z);
+        crewGuest.mesh.rotation.set(0,0,0);
+      } else npcs.push(crewGuest);
+    }
+    if(seat&&crewGuest)animateAvatar(crewGuest.mesh,{speed:0,time:elapsed+delta,pose:'sit',poseWeight:1});
+  }
+
+  function crewHangoutObjectives() {
+    const plan=readCrewHangout(save);
+    if(!plan || currentMissionId || readRide(save).active || furnitureApproach || familyMeal.active || hud.dialogueOpen)return false;
+    if(plan.kind==='diner'&&currentSceneId==='scene-venue-meridian-diner'&&mode==='foot'&&crewGuest){
+      const gap=distance(player,crewGuest.mesh.position);
+      if(plan.stage==='planned'&&!furnitureSeat&&gap<=1.65){
+        setPrompt('Press E to meet '+crewGuest.data.name);
+        if(interactPressed){
+          interactPressed=false;
+          if(applyCrewAction('meet',{id:plan.id},{gap,onFoot:true})&&crewGuest.data.id!=='dante-story')
+            presentConversation({npcId:crewGuest.data.id,speaker:crewGuest.data.name,line:'Glad you made it. Pull up a chair.'});
+        }
+        return true;
+      }
+    }
+    if(plan.kind!=='studio'||currentSceneId!=='scene-district'||mode!=='vehicle'||!playerSeated||
+       playerSeatId!=='driver'||seatEntry||seatExit||Math.abs(vanState.speed)>0.75)return false;
+    if(plan.stage==='planned'){
+      const seat=(currentVehicleConfig().seats||[]).find(s=>s.id!=='driver');
+      const gap=distance(vanState,venueById('meridian-diner').entrance);
+      if(!seat||gap>15||!crewGuest)return false;
+      setPrompt('Press E to pick up '+crewGuest.data.name+' for Studio 808');
+      if(interactPressed){
+        interactPressed=false;
+        if(applyCrewAction('board',{id:plan.id},{gap,driver:true,stopped:true,vehicleId:activeVehicleType,seatId:seat.id}))
+          routeCrewHangout();
+      }
+      return true;
+    }
+    const gap=distance(vanState,venueById('studio-808').entrance);
+    if(plan.stage==='riding'&&activeVehicleType===plan.vehicleId&&gap<=15){
+      setPrompt('Press E to drop off '+CREW_HANGOUT_CONTACTS[plan.contactId].name+' at Studio 808');
+      if(interactPressed){
+        interactPressed=false;
+        if(applyCrewAction('dropoff',{id:plan.id},{gap,driver:true,stopped:true,vehicleId:activeVehicleType})){
+          clearCrewGuest();
+          exitVehicle();
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   function streetballObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
     const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
@@ -9376,7 +9527,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (spot.kind === 'court') {
       const courtLife = sceneInfo?.streetballCourtLife;
       courtLife?.setLook?.(withStreetballGearAppearance(save.profile?.avatar, save));
+      const plan=readCrewHangout(save);
+      const crewGuest=spot.id==='west-end-court' && plan?.kind==='pickup' && !readRide(save).active
+        ? {id:plan.id,contactId:plan.contactId,name:CREW_HANGOUT_CONTACTS[plan.contactId].name} : null;
       streetballPanel = openStreetballCourt({
+        crewGuest,
         courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
         label: spot.label, save, onClose: close,
         onStake: game => {
@@ -10227,7 +10382,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nearbySoundInteraction();
+    syncCrewGuest(delta);
+    const atAttraction = crewHangoutObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }

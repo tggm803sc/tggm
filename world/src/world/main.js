@@ -2,6 +2,7 @@ import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/cust
 import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
 import { worldRadioStation } from './game/world-radio-program.js';
+import { applyCrewHangout } from './crew-hangouts.js';
 import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
@@ -2042,11 +2043,26 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onCrewHangout: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyCrewHangout(previous,action,payload,context);
+        if(!result.ok) return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt?.message || 'The meetup could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onStreetballFinish: (game) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
-        RUNTIME.save = recordPickupWin(result.save, game);
+        const planId=game.crewGuest?.id;
+        const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
+        RUNTIME.save = recordPickupWin(social?.ok ? social.save : result.save, game);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;

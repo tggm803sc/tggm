@@ -16,7 +16,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false, crewGuest=null }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -58,7 +58,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
   function start(mode, paid = false) {
-    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
+    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);
@@ -88,7 +88,12 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
       const [cx,cy] = toSvg(a.x,a.z);
       const player = a.id === game.playerId;
       const pos = { 'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) };
-      if (!player) return svg('circle', { cx,cy,r:9,fill:a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,...pos });
+      if (!player) {
+        const invited=a.id===game.crewGuest?.contactId;
+        const dot=svg('circle',{cx,cy,r:invited?11:9,fill:invited?'#efe18a':a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,...pos});
+        if(invited){const title=svg('title',{});title.textContent=game.crewGuest.name;dot.append(title);}
+        return dot;
+      }
       // Keep the overhead marker accurate on both 2D courts and Chester's
       // compact live 3D scoreboard, without touching match simulation.
       const figure = svg('g', { ...pos, transform:`translate(${cx} ${cy})` });
@@ -157,11 +162,11 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   exit.addEventListener('click', close);
   const retry = node('button', 'Save result', { type:'button' });
   retry.hidden = true; retry.addEventListener('click', submit);
-  for (const mode of ['1v1','3v3']) {
-    const b = node('button', 'Play ' + mode, { type:'button', 'data-match-mode':mode });
+  for (const mode of crewGuest ? ['3v3'] : ['1v1','3v3']) {
+    const b = node('button', crewGuest ? 'Play 3v3 with '+crewGuest.name : 'Play ' + mode, { type:'button', 'data-match-mode':mode });
     b.addEventListener('click',()=>start(mode)); setup.append(b);
   }
-  if (onStake) {
+  if (onStake && !crewGuest) {
     const b = node('button', '3v3 cash game · $' + STREETBALL_ENTRY_CASH,
       { type:'button', 'data-match-cash':'3v3' });
     b.addEventListener('click', () => start('3v3', true));

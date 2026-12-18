@@ -8,6 +8,7 @@
  */
 
 import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
+import { CREW_HANGOUT_CONTACTS } from '../crew-hangouts.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
@@ -738,6 +739,26 @@ function relationshipBlock(relationship) {
   );
 }
 
+function crewHangoutCard({data,contactId,act}) {
+  const view=data.crewHangout;
+  if(!view || !Object.hasOwn(CREW_HANGOUT_CONTACTS,contactId))return null;
+  const plan=view.current;
+  const card=h('section',{class:'w-contact-card','aria-label':'Crew hangouts'},
+    h('div',{},h('h4',{text:'Crew hangouts'}),
+      h('p',{class:'w-phone-sub',text:plan ? (view.options[plan.kind]?.title||'Meetup')+' · '+(plan.stage==='riding'?'Riding together':'Booked')
+        : !view.free ? 'Available in free roam.' : view.connected===contactId ? 'Pick a meetup.' : 'Call this contact to plan a meetup.'})));
+  if(plan?.contactId===contactId) {
+    card.append(h('button',{class:'w-btn',type:'button',text:'Route to meetup',onclick:()=>act('routeCrewHangout')}),
+      h('button',{class:'w-btn',type:'button',text:'Cancel meetup',onclick:()=>act('cancelCrewHangout')}));
+  } else if(!plan&&view.free&&view.connected===contactId) {
+    const row=h('div',{class:'w-phone-actions'});
+    Object.entries(view.options).forEach(([kind,option])=>row.append(h('button',{class:'w-btn',type:'button',
+      text:option.label,onclick:()=>act('planCrewHangout',{kind,contactId})})));
+    card.append(row);
+  }
+  return card;
+}
+
 function renderContactDetail({ data, contactId, act, nav }) {
   const contact = data.contacts.find((entry) => entry.id === contactId);
   if (!contact) return emptyNote('Contact not found.');
@@ -755,13 +776,15 @@ function renderContactDetail({ data, contactId, act, nav }) {
     h(
       'div',
       { class: 'w-phone-actions' },
-      h('button', { class: 'w-btn primary', type: 'button', text: 'Message', onclick: () => act('openThread', { contactId: contact.id }) }),
+      contact.id!=='dante-story' ? h('button', { class: 'w-btn primary', type: 'button', text: 'Message', onclick: () => act('openThread', { contactId: contact.id }) }) : null,
       h('button', { class: 'w-btn', type: 'button', text: 'Call', onclick: () => act('call', { contactId: contact.id }) }),
       contact.venueId
         ? h('button', { class: 'w-btn', type: 'button', text: 'Navigate', onclick: () => nav(`venue:${contact.venueId}`) })
         : null,
     ),
   );
+  const crew=crewHangoutCard({data,contactId,act});
+  if(crew)wrap.append(crew);
   const thread = data.phone.threads.find((entry) => entry.contactId === contact.id);
   if (thread?.messages?.length) {
     wrap.append(
