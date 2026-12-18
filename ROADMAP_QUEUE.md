@@ -28,3 +28,6 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [x] Center Street Main Library: public walk, reading room and welcome board.
 - [x] Saluda Street Chester Post Office: walk-in customer lobby and service counter.
 - [x] Palmetto grocery and fuel plaza: take-home groceries and a marked refueling bay.
+
+### Interstate and regional links (#1060)
+- [x] Rock Hill Exit 79 (SC-122 Dave Lyle Boulevard) and Fort Mill Exit 85 (SC-160), including drivable local turnaround and I-77 rejoin at each exit.

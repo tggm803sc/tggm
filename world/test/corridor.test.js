@@ -36,7 +36,7 @@ test('the corridor has divided carriageways, traffic, a fuel stop and an arrival
 test('the milestones the HUD reads are the places this scene built', () => {
   assert.deepEqual(
     corridor.milestones.map((mark) => mark.label),
-    ['Exit 82 · Rock Hill', 'NC state line', 'Fort Mill', '721 East Apartments', 'Exit 78 · Chester · SC-9'],
+    ['Exit 79 · Dave Lyle Boulevard', 'Exit 82 · Rock Hill', 'Exit 85 · Fort Mill', 'NC state line', '721 East Apartments', 'Exit 78 · Chester · SC-9'],
   );
   // The arrival milestone, the guidance arrival anchor, the map zone and the
   // home anchor are one place, not four copies of a z value that can drift.
