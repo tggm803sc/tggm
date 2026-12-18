@@ -1,6 +1,6 @@
 .w-custom-music { pointer-events: auto; min-width: 0; color: white; }
 .w-hud-buttons > .w-custom-music { position: relative; align-self: center; }
-.w-custom-music[hidden], .w-custom-music select[hidden] { display: none; }
+.w-custom-music[hidden], .w-custom-music [hidden] { display: none; }
 .w-custom-music > summary {
   list-style: none;
   border: 1px solid #777391;
