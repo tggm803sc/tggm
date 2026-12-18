@@ -1,3 +1,4 @@
+import { applyChesterSaga } from './chester-story-saga.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
 import { applyActionOpening } from './action-opening.js';
 import { settleLiveCityEvent } from './live-city-events.js';
@@ -2259,6 +2260,18 @@ function startGame(missionId, options = {}) {
         if(!written?.ok) {
           RUNTIME.save=previous;
           return {ok:false,reason:written?.message || 'Pop-up reward could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterStorySaga: (request,context) => {
+        const previous=RUNTIME.save;
+        const result=applyChesterSaga(previous,request,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const stored=persistSave();
+        if(!stored?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:stored?.message||'The story stop could not be saved; nothing changed.'};
         }
         return {...result,save:RUNTIME.save};
       },
