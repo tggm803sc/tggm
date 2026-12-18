@@ -1,3 +1,4 @@
+import { selectNextAlbumsCopy } from './scripts/next-albums-source.mjs';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
@@ -58,14 +59,15 @@ function cinematicSequencesSource() {
 }
 
 function packagedMusicMetadata() {
-  const read = (filename) => {
+  const read = (filename, maximum = 12 * 1024 * 1024) => {
     try {
       const file = new URL('./src/world/story/' + filename, import.meta.url);
-      if(statSync(file).size > 12 * 1024 * 1024) return null;
+      if(statSync(file).size > maximum) return null;
       return JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
     } catch { return null; }
   };
   return { name:'tgg-packaged-music-metadata', config:()=>({ define: {
+    __TGG_NEXT_ALBUM_COPY__: JSON.stringify(selectNextAlbumsCopy(read('next-albums-chapters.json', 96 * 1024))),
     __TGG_PLAYABLE_MUSIC__: JSON.stringify(selectPlayableMusicCatalog(read('custom-music-missions.json'),read('dark-days-chapter.json'))),
   } }) };
 }
