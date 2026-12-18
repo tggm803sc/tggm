@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { VENUES, applyVenueAction, emptyVenueState } from '../src/world/venues.js';
 import { VENUE_ACTIVITY_SCRIPTS, venueActivityScript } from '../src/world/venue-activities.js';
-import { UPTOWN_CLUBS, uptownClub } from '../src/world/uptown-club-catalog.js';
+import { UPTOWN_VENUES, uptownClub } from '../src/world/uptown-club-catalog.js';
 
 test('enterable venues have a scripted outcome or a dedicated residency', () => {
   for (const venue of VENUES) {
@@ -40,7 +40,7 @@ test('enterable venues have a scripted outcome or a dedicated residency', () => 
 });
 
 test('scripted activities and standalone residencies cover every venue exactly once', () => {
-  const activityIds = [...Object.keys(VENUE_ACTIVITY_SCRIPTS), ...UPTOWN_CLUBS.map(club => club.id)];
+  const activityIds = [...Object.keys(VENUE_ACTIVITY_SCRIPTS), ...UPTOWN_VENUES.map(club => club.id)];
   assert.deepEqual(activityIds.sort(), VENUES.map(venue => venue.id).sort());
   assert.equal(venueActivityScript('unknown-venue'), null);
 });

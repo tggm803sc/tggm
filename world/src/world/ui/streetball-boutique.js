@@ -1,9 +1,10 @@
 import { readStreetballMerch } from '../streetball-merch.js';
 
-export function openStreetballBoutique({ container = document.body, save, onEquip, onUnequip, onClose } = {}) {
+export function openStreetballBoutique({ container = document.body, save, onEquip, onUnequip, onClose, onStyle } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'streetball-boutique';
   dialog.setAttribute('aria-label', 'TGG Boutique');
+  dialog.setAttribute('aria-modal','true');
   let current = save;
   let closed = false;
   const append = (parent, tag, value, className) => {
@@ -37,7 +38,16 @@ export function openStreetballBoutique({ container = document.body, save, onEqui
     onClose?.();
   };
   exit.addEventListener('click', close);
+  dialog.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return;
+    event.preventDefault();event.stopImmediatePropagation();close();
+  });
   dialog.addEventListener('close', close);
+  if(onStyle){
+    const booth=button(dialog,'Open style booth');
+    booth.onclick=()=>{close();onStyle();};
+    append(dialog,'p','Try wardrobe, barber and jewelry layers on the same avatar. Earned merch remains separate.');
+  }
 
   function render(focusId) {
     const { rep, clout, items } = readStreetballMerch(current);

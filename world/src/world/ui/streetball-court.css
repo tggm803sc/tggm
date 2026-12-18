@@ -22,8 +22,52 @@
 .s4-live-3d .s4-controls{gap:.25rem}
 .s4-court.s4-live-3d button{padding:.25rem .5rem;min-height:36px}
 @media (pointer:coarse){.s4-court.s4-live-3d button{min-height:44px}}
-.s4-shot-track{position:relative;width:min(20rem,72%);height:1rem}
-.s4-court .s4-shot-track progress,.s4-live-3d .s4-shot-track progress{position:absolute;inset:0;width:100%;height:.7rem;margin:0}
-.s4-shot-zone{position:absolute;height:.7rem;top:0;border:2px solid #8effac;background:#32c77938;border-radius:.16rem;pointer-events:none}
-.s4-release-readout{color:#ffcd99;min-height:1em;font-size:.84em}
-.s4-release-readout.is-green{color:#8effac}
+
+/* The Chester game already renders the court, athletes and arena board.
+   Only edge instruments remain on the glass; the lane stays unobstructed. */
+.s4-court.s4-chester-live,.s4-court.s4-chester-live.s4-live-3d{
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+  box-sizing:border-box;border:0;border-radius:0;background:none;box-shadow:none;padding:0;overflow:hidden;
+}
+.s4-court.s4-chester-live::backdrop{background:transparent}
+.s4-chester-live h2,.s4-chester-live>.s4-kicker{
+  position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0
+}
+.s4-chester-live .s4-mode,.s4-park-dock,.s4-chester-live .s4-score{
+  position:absolute;max-width:min(25rem,calc(100vw - 1.5rem));
+  border:1px solid #778c7e;border-radius:12px;background:#121e23ee;color:#f9efd8;padding:.42rem .55rem
+}
+.s4-chester-live .s4-mode{left:max(.75rem,env(safe-area-inset-left));bottom:max(4rem,calc(env(safe-area-inset-bottom) + 3.5rem))}
+.s4-chester-live .s4-mode small{flex:0 0 100%;color:#d1dcce;font-size:.74rem}
+.s4-chester-live .s4-mode .s4-ladder{color:#e8c47c}
+.s4-court.s4-chester-live .s4-score{
+  top:max(.65rem,env(safe-area-inset-top));right:max(.75rem,env(safe-area-inset-right));margin:0;text-align:right;
+  font-size:clamp(.78rem,1.8vw,1rem)
+}
+.s4-chester-live[data-match-phase="setup"] .s4-score{display:none}
+.s4-park-dock{
+  display:flex;flex-wrap:wrap;align-items:center;gap:.32rem;
+  bottom:max(.55rem,env(safe-area-inset-bottom));left:max(.75rem,env(safe-area-inset-left));
+}
+.s4-chester-live .s4-park-dock [data-streetball-status]{flex:1 0 100%;margin:0;font-size:.77rem}
+.s4-park-hint{display:none;font-size:.68rem;color:#c9d8c8}
+.s4-with-controller .s4-park-hint{display:block}
+.s4-court.s4-chester-live .s4-park-dock button{font-size:.76rem;min-height:32px}
+.s4-court.s4-chester-live progress{
+  position:absolute;top:max(3rem,calc(env(safe-area-inset-top) + 2.5rem));right:max(.75rem,env(safe-area-inset-right));
+  width:min(8rem,30vw);height:.45rem;margin:0;accent-color:#7ed9ab
+}
+.s4-court.s4-chester-live progress[hidden]{display:none}
+.s4-chester-live .s4-controls{
+  position:absolute;display:none;bottom:max(.55rem,env(safe-area-inset-bottom));right:max(.75rem,env(safe-area-inset-right));
+  width:min(38vw,11.5rem);gap:.2rem;justify-content:end
+}
+@media (pointer:coarse) and (max-width:899px){
+  .s4-chester-live:not(.s4-with-controller) .s4-controls:not([hidden]){display:flex}
+  .s4-chester-live .s4-park-dock{max-width:calc(59vw - .9rem)}
+  .s4-court.s4-chester-live .s4-controls button{min-height:38px;padding:.16rem .33rem}
+}
+
+/* The court owns the glass until its dialog closes. The street's wallet and
+   radar stay alive but cannot stack underneath court scoring or controls. */
+body:has(> .s4-chester-live[open]) #world-root .w-hud{visibility:hidden}

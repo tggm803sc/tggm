@@ -6,6 +6,8 @@
  * decoration: every downstream artifact is derived from these records.
  */
 
+import { CREATOR_HAIR } from '../avatar/grooming.js';
+
 export const WORLD_TITLE = 'TGG World';
 
 export const CREATIVE_BRIEF = {
@@ -255,6 +257,7 @@ export const APPEARANCE_OPTIONS = {
     { id: 'bun', label: 'Bun', shape: 'bun' },
     { id: 'ponytail', label: 'High Ponytail', shape: 'ponytail' },
     { id: 'bald', label: 'Bald', shape: 'none' },
+    ...CREATOR_HAIR,
   ],
   hairColors: [
     { id: 'black', label: 'Black', color: '#14100d' },

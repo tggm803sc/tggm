@@ -846,11 +846,21 @@ export function animateAvatar(avatar, { speed = 0, time = 0, delta, talking = fa
     rig._gaitPhase = (rig._gaitPhase || 0) + stepDt * (5.4 + speed * 1.5);
     const pace = rig._gaitPhase;
     const swing = Math.sin(pace) * 0.55 * stride;
+    const run = Math.min(1, Math.max(0, (speed - 3.2) / 2.6));
     rig.legs[0].rotation.x = swing;
     rig.legs[1].rotation.x = -swing;
     if (rig.knees?.[0]) {
-      rig.knees[0].rotation.x = Math.max(0, -swing) * 0.9 + 0.04;
-      rig.knees[1].rotation.x = Math.max(0, swing) * 0.9 + 0.04;
+      const lift = Math.cos(pace) * stride;
+      rig.knees[0].rotation.x = Math.max(0, -lift) * (.48 + run * .32) + 0.04;
+      rig.knees[1].rotation.x = Math.max(0, lift) * (.48 + run * .32) + 0.04;
+      rig.ankles?.forEach((ankle, i) => {
+        const hip = rig.legs[i].rotation.x;
+        const knee = rig.knees[i].rotation.x;
+        const passing = Math.max(0, i ? lift : -lift);
+        // Counter flex keeps the shoe near horizontal in stance; toe-off
+        // relaxes into the lifted leg rather than sliding a stiff foot.
+        ankle.rotation.x = Math.max(-.72, Math.min(.48, -hip - knee + passing * .29));
+      });
     }
     if (performing) {
       const beat = time * 3.1;
@@ -865,7 +875,7 @@ export function animateAvatar(avatar, { speed = 0, time = 0, delta, talking = fa
     } else {
       // Running is not a faster walk: past a jog the elbows stay bent and pump
       // close to the chest, and the whole figure leans into the stride.
-      const runBlend = Math.min(1, Math.max(0, (speed - 3.2) / 2.6));
+      const runBlend = run;
       const pump = runBlend * (0.55 + Math.abs(swing) * 0.35);
       rig.arms[0].rotation.x = -swing * 0.78 - pump * 0.45;
       rig.arms[1].rotation.x = swing * 0.78 - pump * 0.45;
@@ -877,6 +887,14 @@ export function animateAvatar(avatar, { speed = 0, time = 0, delta, talking = fa
       }
       rig.root.rotation.x = runBlend * 0.15;
       rig.root.position.y = Math.abs(Math.sin(pace)) * 0.035 * stride + (talking ? Math.sin(time * 2.4) * 0.004 : 0);
+    }
+    const rest = Math.max(0, 1 - stride * 2) * (1 - poseBlend);
+    rig.root.rotation.z = Math.sin(time * .84) * .018 * rest;
+    if (talking && !performing && rest > 0) {
+      const phrase = Math.pow(.5 + .5 * Math.sin(time * 2.8), 2) * rest;
+      rig.arms[1].rotation.x -= .32 * phrase;
+      rig.arms[1].rotation.z += .22 * phrase;
+      if (rig.elbows?.[1]) rig.elbows[1].rotation.x += .68 * phrase;
     }
     // Breathing: the ribcage expands, it does not scale the whole body.
     if (rig.torso) {
@@ -914,6 +932,7 @@ export function animateAvatar(avatar, { speed = 0, time = 0, delta, talking = fa
       const elbowX = pose === 'drive' ? 0.85 : 0.55;
       rig.legs?.forEach((leg) => { leg.rotation.x += (hipX - leg.rotation.x) * w; });
       rig.knees?.forEach((knee) => { knee.rotation.x += (kneeX - knee.rotation.x) * w; });
+      rig.ankles?.forEach((ankle) => { ankle.rotation.x *= 1 - w; });
       rig.arms?.forEach((arm) => { arm.rotation.x += (armX - arm.rotation.x) * w; });
       rig.elbows?.forEach((elbow) => { elbow.rotation.x += (elbowX - elbow.rotation.x) * w; });
       rig.root.rotation.x = (rig.root.rotation.x || 0) * (1 - w) + (pose === 'drive' ? 0.06 : 0.02) * w;

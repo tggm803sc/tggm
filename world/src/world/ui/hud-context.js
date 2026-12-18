@@ -3,8 +3,27 @@ export function promptKind(text, progress = null) {
   const copy = String(text ?? '').trim();
   if (progress != null || /^hold e\b/i.test(copy)) return 'hold';
   if (/^press e\b|(?:^|\s)e (?:to|for) (?!interact\b)/i.test(copy)) return 'action';
-  if (/^WASD\b|\b\d+(?:\.\d+)?\s*(?:m|km)\b|\b(?:straight ahead|off route)\b|^(?:find|go to|park at|reach|stop|walk to)\b/i.test(copy)) return 'guide';
+  if (/^(?:Closed|Service closed|Walk through)\b|^WASD\b|\b\d+(?:\.\d+)?\s*(?:m|km)\b|\b(?:straight ahead|off route)\b|^(?:find|go to|park at|reach|stop|walk to)\b/i.test(copy)) return 'guide';
   return 'action';
+}
+
+/** Preserve guide/hold classification from the underlying E/ACT objective.
+ * Xbox exit text already names its buttons; do not stamp an E chip on it.
+ */
+export function promptInputPresentation(text, progress, { controller = null, touch = false } = {}) {
+  const kind = promptKind(text, progress);
+  const raw = String(text ?? '');
+  const keyboardHint = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+  if (!controller) return { kind, label: raw, hint: keyboardHint };
+  const button = controller === 'vehicle' ? 'A' : 'X';
+  const label = raw.replace(/\b(Press|Hold) E\b|\bE(?=\s+(?:to|for)\b|\s*·)|\[E\]/gi, match =>
+    match.replace(/\bE\b/i, `[${button}]`));
+  // Driving exit/RS are already named in the cue. A is only the HUD chip
+  // when the current objective still supports the old seated ACT path.
+  const actualAction = label !== raw;
+  const hint = kind === 'guide' || (controller === 'vehicle' && !actualAction) ? ''
+    : kind === 'hold' ? `HOLD ${button}` : button;
+  return { kind, label, hint };
 }
 
 export const hudIsFreeRoam = (mission) => !mission || mission.id === 'free-roam';

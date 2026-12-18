@@ -259,6 +259,12 @@ export function createVehicleMotion(options = {}) {
     if (!rig) return false;
     if (Array.isArray(rig.wheels)) {
       rig.wheels.forEach((wheel, index) => {
+        const mount=wheel?.steer || wheel?.spin;
+        if(mount && rig.proFitment){
+          mount.userData.proRestCamber ??= mount.rotation.z;
+          const side=Math.sign(mount.position.x) || (index%2===0 ? -1 : 1);
+          mount.rotation.z=mount.userData.proRestCamber+side*rig.proFitment.camber/DEGREES;
+        }
         if (wheel?.spin) wheel.spin.rotation.x = state.spin;
         if (wheel?.steer) wheel.steer.rotation.y = state.steer;
         // The offset is always published on the wheel record; the node only
@@ -276,12 +282,13 @@ export function createVehicleMotion(options = {}) {
       });
     }
     if (rig.body) {
-      rig.body.rotation.x = state.pitch;
+      const stiffness=rig.proFitment?.rate || 1;
+      rig.body.rotation.x = state.pitch / stiffness;
       // On a leaning body the shell must not also roll: the whole group is
       // already tilted, so a second roll would double the angle and lift the
       // inside wheel off the road.
-      rig.body.rotation.z = state.lean !== 0 ? 0 : state.roll;
-      rig.body.position.y = state.heave;
+      rig.body.rotation.z = state.lean !== 0 ? 0 : state.roll / stiffness;
+      rig.body.position.y = state.heave - (rig.proFitment?.rideDrop || 0);
     }
     if (rig.lean?.object) {
       // Written on the vehicle group, whose origin is the tyre contact line, so

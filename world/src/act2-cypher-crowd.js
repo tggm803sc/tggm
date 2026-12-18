@@ -19,7 +19,7 @@ export function mountCypherCrowd({root,spot,mobile=false,reduced=false,ground,di
   if(!root?.isObject3D||![spot?.x,spot?.z].every(Number.isFinite))return null;
   // Leave the ring in place but get its close-up radio sign out of the
   // crowd shot. The original affordance is restored on every exit.
-  const sign=root.getObjectByName('act2-cypher-'+spot.id)?.getObjectByName('act2-cypher-sign');
+  const sign=root.getObjectByName('act2-cypher-'+(spot.markerId||spot.id))?.getObjectByName('act2-cypher-sign');
   const signWasVisible=sign?.visible;
   if(sign)sign.visible=false;
   const group=new Group();
@@ -31,12 +31,13 @@ export function mountCypherCrowd({root,spot,mobile=false,reduced=false,ground,di
   root.add(group);
   crowd.setVisible(count);
   const east=spot.id==='charlotte';
-  const F=east?{x:1,z:0}:{x:0,z:1};
-  const R=east?{x:0,z:1}:{x:1,z:0};
+  const custom=Number.isFinite(spot.azimuth);
+  const F=custom?{x:Math.sin(spot.azimuth),z:Math.cos(spot.azimuth)}:east?{x:1,z:0}:{x:0,z:1};
+  const R=custom?{x:F.z,z:-F.x}:east?{x:0,z:1}:{x:1,z:0};
   const points=(mobile?[[.35,1.35],[-.98,2.19],[0,2.57],[1.05,2.18]]
     :[[.35,1.35],[-1.78,2.05],[-.98,2.55],[-.14,2.78],[.71,2.65],[1.51,2.27],[2.02,1.7]])
     .map(([side,ahead])=>({x:spot.x+R.x*side+F.x*ahead,z:spot.z+R.z*side+F.z*ahead}));
-  const groundY=(x,z)=>ground?.(x,z)??(east ? .03 : .08);
+  const groundY=(x,z)=>ground?.(x,z)??(spot.groundY??(east ? .03 : .08));
   const floor=groundY(spot.x,spot.z);
   const floors=points.map(p=>groundY(p.x,p.z));
   let time=0, level=0, target=0, playing=false, open=true, lastBounce=0;

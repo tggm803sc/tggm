@@ -167,15 +167,11 @@ export function mayaInvitation() {
     lines: [
       {
         speakerId: 'maya-osei',
-        line: 'You drove the crate across the city and it is standing on my floor. That buys you one answer, not a favour.',
+        line: 'Crate’s here. Pull up a chair.',
       },
       {
         speakerId: 'maya-osei',
-        line: 'The session is running. Nobody is playing it. Before you touch the desk I need to know whose record this is.',
-      },
-      {
-        speakerId: 'maya-osei',
-        line: 'Artist or producer. Say it now and I will hold you to it.',
+        line: 'Artist or producer? Decide before you touch my desk.',
       },
     ],
     branch: {

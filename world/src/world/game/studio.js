@@ -6,6 +6,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { box, material, signBoard } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { dressInterior } from './interior-dressing.js';
+import { roomMixState } from './concert-staging.js';
 import { buildStudio808Signature } from './signature-furniture.js';
 import { musicRoomDressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 
@@ -13,6 +14,78 @@ function acousticPanel(x, y, z, rotationY = 0) {
   const panel = box(1.2, 1.2, 0.14, material('#2a2228', { roughness: 0.95 }), [x, y, z]);
   panel.rotation.y = rotationY;
   return panel;
+}
+
+/** The mission and walk-in versions use the same 3D desk. */
+export function installStudioRoomMixer(root, {deskY=1.164,deskZ=3.41,screenY=2.5,screenZ=4,facing=Math.PI}={}) {
+  // Physical desk strips: visible travel on three controls, not decorative rails.
+  const caps = [];
+  const rack = material('#252731', { metalness: .32 });
+  for (let i = 0; i < 3; i++) {
+    const x = -1.18 + 1.18 * i;
+    root.add(box(.087,.014,.62,rack,[x,deskY,deskZ]));
+    const cap = box(.23,.073,.145,material(['#e8d6b0','#8ce5b8','#81c7e8'][i],{metalness:.32}),[x,deskY+.037,deskZ]);
+    cap.name = 'studio-808-' + ['trim-fader','low-eq','high-eq'][i];
+    root.add(cap);
+    caps.push(cap);
+  }
+  // Screen with a waveform.
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 512;
+  screenCanvas.height = 256;
+  const ctx = screenCanvas.getContext('2d');
+  const screenTexture = new THREE.CanvasTexture(screenCanvas);
+  screenTexture.colorSpace = THREE.SRGBColorSpace;
+  let currentMix = roomMixState(), lastPaint = -Infinity, livePeak = 0;
+  function paintMixer(samples = null) {
+    if (!ctx) return;
+    ctx.fillStyle = '#0b1214';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.font = 'bold 23px sans-serif';
+    ctx.fillStyle = '#8ae8c7';
+    ctx.fillText(samples ? 'STUDIO 808 · SIGNAL' : 'STUDIO 808 · READY',22,35);
+    ctx.font = '17px monospace';
+    ctx.fillText('TRIM  '+currentMix.gainDb+'   LOW  '+currentMix.lowDb+'   HIGH  '+currentMix.highDb+' dB',22,65);
+    ctx.strokeStyle = '#36595b';
+    ctx.beginPath();ctx.moveTo(20,148);ctx.lineTo(492,148);ctx.stroke();
+    let peak = 0;
+    if (samples?.length) {
+      ctx.strokeStyle = '#86ebc4';ctx.lineWidth = 2;ctx.beginPath();
+      for (let i=0;i<samples.length;i++) {
+        const level=(samples[i]-128)/128;
+        peak=Math.max(peak,Math.abs(level));
+        const x=20+472*i/(samples.length-1), y=148-level*62;
+        if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    livePeak = peak;
+    ctx.fillStyle='#23333c';ctx.fillRect(20,217,472,13);
+    ctx.fillStyle=peak>.9?'#ffc18b':'#6fe2b8';ctx.fillRect(20,217,472*peak,13);
+    screenTexture.needsUpdate = true;
+  }
+  const roomMixer = {
+    chain:()=>({...currentMix}),
+    snapshot:()=>({ ...currentMix, livePeak, travel:caps.map(cap=>cap.position.z) }),
+    adjust(key,step){ this.update({...currentMix,[key]:currentMix[key]+step}); },
+    update(chain,samples=null) {
+      currentMix=roomMixState(chain);
+      ['gainDb','lowDb','highDb'].forEach((key,i)=>{caps[i].position.z=deskZ+currentMix[key]/(i===0?24:18)*.24;});
+      const at=performance.now();
+      if (!samples || at-lastPaint>=75){lastPaint=samples?at:-Infinity;paintMixer(samples);}
+    },
+  };
+  root.userData.roomMixer = roomMixer;
+  paintMixer();
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.6),
+    new THREE.MeshBasicMaterial({ map: screenTexture }),
+  );
+  screen.position.set(0, screenY, screenZ);
+  screen.rotation.y = facing;
+  screen.name='studio-808-booth-waveform';
+  root.add(screen);
+  return roomMixer;
 }
 
 export function buildStudio({ settings = {} } = {}) {
@@ -73,11 +146,7 @@ export function buildStudio({ settings = {} } = {}) {
     const led = box(0.06, 0.05, 0.05, ledMat, [-1.7 + i * 0.22, 1.16, 2.8]);
     root.add(led);
   }
-  // Faders.
-  for (let i = 0; i < 8; i += 1) {
-    const fader = box(0.05, 0.02, 0.3, material('#8a9099', { metalness: 0.7 }), [-1.5 + i * 0.42, 1.17, 3.4]);
-    root.add(fader);
-  }
+  const roomMixer = installStudioRoomMixer(root);
   // Monitors.
   [-1.6, 1.6].forEach((x) => {
     const monitor = box(0.6, 0.9, 0.6, material('#14161a', { roughness: 0.6 }), [x, 1.75, 1.8]);
@@ -87,37 +156,6 @@ export function buildStudio({ settings = {} } = {}) {
     cone.position.set(x, 1.7, 2.12);
     root.add(cone);
   });
-  // Screen with a waveform.
-  const screenCanvas = document.createElement('canvas');
-  screenCanvas.width = 512;
-  screenCanvas.height = 256;
-  const ctx = screenCanvas.getContext('2d');
-  ctx.fillStyle = '#0b1214';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#7cf6c9';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  for (let x = 0; x < 512; x += 4) {
-    const y = 128 + Math.sin(x * 0.06) * 34 * Math.sin(x * 0.013) + Math.sin(x * 0.21) * 10;
-    if (x === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-  ctx.strokeStyle = '#f0a35e';
-  ctx.globalAlpha = 0.5;
-  ctx.beginPath();
-  ctx.moveTo(0, 128);
-  ctx.lineTo(512, 128);
-  ctx.stroke();
-  const screenTexture = new THREE.CanvasTexture(screenCanvas);
-  screenTexture.colorSpace = THREE.SRGBColorSpace;
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 1.6),
-    new THREE.MeshBasicMaterial({ map: screenTexture }),
-  );
-  screen.position.set(0, 2.5, 4.0);
-  screen.rotation.y = Math.PI;
-  root.add(screen);
   if (withPracticals) {
     const screenGlow = new THREE.PointLight('#7cf6c9', 110, 12, 2);
     screenGlow.position.set(0, 2.2, 2.6);
@@ -211,6 +249,7 @@ export function buildStudio({ settings = {} } = {}) {
   }),[floor]);
   return {
     root,
+    roomMixer,
     nextgenDressing,
     nextgenReflectors:nextgenDressing.getReflectors,
     colliders,

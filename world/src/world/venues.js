@@ -7,7 +7,7 @@
  * (or reloading) keeps what the player did.
  */
 
-import { UPTOWN_CLUBS, uptownDoor, UPTOWN_PROMOTER_DESK } from './uptown-club-catalog.js';
+import { UPTOWN_VENUES, uptownDoor, UPTOWN_PROMOTER_DESK } from './uptown-club-catalog.js';
 
 export const VENUE_STATE_DEFAULTS = {
   visits: 0,
@@ -728,12 +728,12 @@ export const VENUES = [
     npc: null,
     extraNpcs: [],
   },
-  ...UPTOWN_CLUBS.map(club=>({
+  ...UPTOWN_VENUES.map(club=>({
     id:club.id, name:club.name, kind:'club',
-    blurb:'Uptown Charlotte · late-night residency',
+    blurb:club.id==='uptown-arena'?'Charlotte Uptown · live shows and Rooftop VIP Lounge':'Uptown Charlotte · late-night residency',
     entrance:uptownDoor(club),
     exit:{x:0,z:8.1,radius:2.3}, spawn:{x:0,z:6.2,heading:Math.PI},
-    activity:{id:'residency',x:0,z:-3.25,radius:1.7,prompt:'take the residency stage'},
+    activity:{id:'residency',x:0,z:-3.25,radius:1.7,prompt:club.id==='uptown-arena'?'take the Uptown Arena stage':'take the residency stage'},
     schedule:{open:club.open,close:club.close},
     npc:{id:club.promoterId,name:club.promoter,role:'Uptown club promoter',
       position:{x:UPTOWN_PROMOTER_DESK.x+.65,z:UPTOWN_PROMOTER_DESK.z-.88},heading:-.7,barks:club.hosts},
