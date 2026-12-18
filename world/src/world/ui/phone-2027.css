@@ -968,3 +968,76 @@
     transition: none;
   }
 }
+
+/* The home content already scrolls. Do not let the extra rows squeeze the
+   player hero (overflow hidden for its artwork) down to a clipped strip. */
+.w-phone .w-home > * { flex-shrink: 0; }
+
+/* Quick apps: lightweight vector artwork, real touch targets, no horizontal
+   scroll. Keep existing grouped apps and alerts beneath this launcher. */
+.w-phone .w-hub {
+  padding: 11px;
+  border: 1px solid var(--phone-line);
+  border-radius: 23px;
+  background: linear-gradient(155deg, #172238, #0c111b 72%);
+}
+.w-phone .w-hub-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 2px 9px;
+  color: var(--phone-ink);
+}
+.w-phone .w-hub-heading strong { font-size: 14px; }
+.w-phone .w-hub-heading span { color: var(--phone-blue); font-size: 8px; letter-spacing: .2em; }
+.w-phone .w-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.w-phone .w-hub-app {
+  --hub-color: var(--phone-gold-hi);
+  min-width: 0;
+  min-height: 61px;
+  display: grid;
+  grid-template-rows: 29px 1fr;
+  justify-items: center;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 1px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--phone-ink);
+  cursor: pointer;
+}
+.w-phone .w-hub-app.tone-pink { --hub-color: var(--phone-pink); }
+.w-phone .w-hub-app.tone-blue { --hub-color: var(--phone-blue); }
+.w-phone .w-hub-app.tone-mint { --hub-color: var(--phone-mint); }
+.w-phone .w-hub-app.tone-violet { --hub-color: var(--phone-violet); }
+.w-phone .w-hub-app:hover, .w-phone .w-hub-app:focus-visible {
+  border-color: var(--hub-color);
+  background: #202b42;
+  outline-offset: 2px;
+}
+.w-phone .w-hub-app:active { background: #35435d; }
+.w-phone .w-hub-icon {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 9px;
+  color: var(--hub-color);
+  background: color-mix(in srgb, var(--hub-color) 16%, #111a2b);
+  border: 1px solid color-mix(in srgb, var(--hub-color) 34%, transparent);
+}
+.w-phone .w-hub-icon svg { width: 18px; height: 18px; }
+.w-phone .w-hub-label {
+  max-width: 100%;
+  font: 700 10px/1.13 var(--tgg-body, sans-serif);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 350px) {
+  .w-phone .w-hub-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

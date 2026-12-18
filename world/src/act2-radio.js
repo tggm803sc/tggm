@@ -24,6 +24,8 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
   let stored = normalizeAct2Radio(state);
   let city = Object.hasOwn(RADIO_CITIES, cityId) ? cityId : stored.station;
   const isCypher = mode === 'cypher';
+  const titleText = isCypher ? `${RADIO_CITIES[city].label} Street Cypher` :
+    mode === 'stream' ? 'TGG Stream' : 'TGG Live Radio';
   let active = true;
   let playing = false;
   let audio = makeAct2RadioAudio();
@@ -39,12 +41,12 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
   const root = el('section', 'act2-radio-overlay');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', isCypher ? `${RADIO_CITIES[city].label} Street Cypher` : 'TGG Live Radio');
+  root.setAttribute('aria-label', titleText);
   const panel = el('div', 'act2-radio-panel');
   const head = el('header', 'act2-radio-head');
-  const title = el('h2', '', isCypher ? `${RADIO_CITIES[city].label} Street Cypher` : 'TGG Live Radio');
+  const title = el('h2', '', titleText);
   const leave = button(isCypher ? 'Leave cypher' : 'Close live radio', close, 'act2-radio-quiet');
-  const eyebrow = el('div', 'act2-radio-eyebrow', 'TRU GO GETTA · COMMUNITY AUDIO');
+  const eyebrow = el('div', 'act2-radio-eyebrow', mode === 'stream' ? 'TGG LIVE RADIO · CHESTER & CHARLOTTE' : 'TRU GO GETTA · COMMUNITY AUDIO');
   head.append(eyebrow, title, leave);
   const body = el('div', 'act2-radio-content');
   const notice = el('p', 'act2-radio-notice');

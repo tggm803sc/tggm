@@ -13,6 +13,7 @@ import {
 } from './data/bible.js';
 import { CAST_OUTFITS } from './game/character-catalog.js';
 import { PLAYER_IDENTITY_IDS, identityById, resolvePlayerIdentity } from './game/identity-library.js';
+import { normalizeDrip } from './avatar/drip.js';
 
 const find = (list, id) => list.find((entry) => entry.id === id) || null;
 
@@ -266,6 +267,7 @@ export function applyAvatarToSave(save, avatar) {
     bodySource: identity.kind === 'procedural' ? 'procedural' : 'licensed',
     faceRig: resolveFaceRig(avatar),
     faceExpression: resolveFaceExpression(avatar),
+    ...(avatar.drip != null ? { drip: normalizeDrip(avatar.drip) } : {}),
   };
   return {
     ok: true,
