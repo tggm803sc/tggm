@@ -1,4 +1,6 @@
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
+import './game/world-radio.css';
+import { worldRadioStation } from './game/world-radio-program.js';
 import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
@@ -1973,6 +1975,14 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return result;
+      },
+      onRadioStation: id => {
+        if(!worldRadioStation(id))return {ok:false};
+        const previous=RUNTIME.save;
+        RUNTIME.save={...previous,settings:{...previous.settings,worldRadioStation:id}};
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return written||{ok:false};}
+        return {ok:true,save:RUNTIME.save};
       },
       onAct2CultureSave: (key, value) => {
         if (!['act2Gram', 'act2Radio'].includes(key)) return { ok: false };

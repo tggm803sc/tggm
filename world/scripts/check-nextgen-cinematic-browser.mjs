@@ -83,6 +83,12 @@ const server = http(async (req, res) => {
         const base = take();
         dof.enabled = true;
         const defocus = take();
+        dof.setFocusDistance(19, 1.6);
+        const farFocus = take();
+        dof.setFocusDistance(5, 0.3);
+        const thin = take();
+        dof.setFocusDistance(5, 12);
+        const thick = take();
         dof.enabled = false;
         tuneNextgenBloom(bloom, {settings:{id:'pc-ultra',post:true,bloom:.3},sceneHint:'stage'});
         const practical = take();
@@ -104,7 +110,11 @@ const server = http(async (req, res) => {
           lampBase: change(base,base,166,121,170,131),
           restoredFrameDelta: change(base,off,0,0,width,height),
           addedDofDraws: defocus.calls - base.calls,
-          gl: [base.error,defocus.error,practical.error,off.error],
+          farFocusBackgroundDelta: change(base,farFocus,180,73,245,123),
+          farFocusForegroundDelta: change(base,farFocus,84,86,140,115),
+          thinFocusForegroundDelta: change(base,thin,84,86,140,115),
+          thickFocusForegroundDelta: change(base,thick,84,86,140,115),
+          gl: [base.error,defocus.error,practical.error,off.error,farFocus.error,thin.error,thick.error],
         };
         for (const pass of composer.passes) pass.dispose?.();
         composer.dispose();
@@ -136,11 +146,15 @@ try {
   const proof = await page.evaluate(() => window.runOptics());
   console.log('TGG_NEXTGEN_OPTICS_BROWSER', JSON.stringify(proof));
   assert.deepEqual(errors, []);
-  assert.deepEqual(proof.gl, [0,0,0,0]);
+  assert.deepEqual(proof.gl, [0,0,0,0,0,0,0]);
   assert.ok(proof.foregroundDelta < 1, 'focused detail must remain sharp');
   assert.ok(proof.backgroundDelta > 8, 'geometry far from the focal plane must really blur');
   assert.ok(proof.lampHaloDelta > 2, 'luminous practicals must really add a halo');
   assert.ok(proof.restoredFrameDelta < 1, 'switching both effects off must restore the scene');
+  assert.ok(proof.farFocusBackgroundDelta < 1 && proof.farFocusForegroundDelta > 8,
+    'moving the focal plane must trade which geometry is sharp');
+  assert.ok(proof.thinFocusForegroundDelta > 8 && proof.thickFocusForegroundDelta < 1,
+    'thickness changes which depths join the sharp band, not every pixel');
   assert.equal(proof.addedDofDraws, 1, 'DOF must add just one fullscreen draw');
 } finally {
   await browser?.close();
