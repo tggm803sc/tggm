@@ -2239,9 +2239,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * a shut leaf shoves the body sideways the moment it spawns.
    */
   function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
-    const base = placedColliders.size
+    const baseWorld = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
+    const railroad = sceneInfo?.walnutRailroad?.obstacleBoxes() || [];
+    const base = railroad.length ? [...baseWorld,...railroad] : baseWorld;
     if (!doors) return base;
     const leaves = [...doorPanels(interiorDoors.filter((door) => door.kind !== 'overhead')),
       ...interiorDoors.filter((door) => door.kind === 'overhead')
@@ -10902,6 +10904,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return false;
   }
 
+  function chesterHeritageObjectives() {
+    if (currentMissionId || mode!=='foot' || hud.dialogueOpen || hud.phoneOpen ||
+        cinematicPlayer?.active || cultureOpen() || furnitureSeat) return false;
+    for (const place of sceneInfo?.chesterHeritage?.places || []) {
+      if (distance(player,place)>place.radius) continue;
+      setPrompt('Press E / X · '+place.action);
+      if (interactPressed) {
+        interactPressed=false;
+        hud.showToast(place.text,8);
+        audio.cue?.('clock',{gain:.35});
+      }
+      return true;
+    }
+    return false;
+  }
+
   function chesterCityObjectives() {
     if(currentMissionId||cinematicPlayer?.active||cultureOpen()||hud.dialogueOpen||furnitureSeat)return false;
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&mode==='foot'&&distance(player,CHESTER_PARK_RUN_REGISTER)<=CHESTER_PARK_RUN_REGISTER.radius){
@@ -12489,6 +12507,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null,vehicleMesh:vanMesh });
+    sceneInfo?.walnutRailroad?.update(delta,{
+      player:mode==='foot'?player:null,vehicle:mode==='vehicle'?vanState:null,
+      onBell:({x,gain})=>{
+        const focus=mode==='vehicle'?vanState:player;
+        audio.cue?.('railroad-bell',{pan:Math.max(-1,Math.min(1,(x-focus.x)/18)),gain});
+      },
+    });
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&chesterParkRun?.status==='running'){
       chesterParkRun=advanceChesterParkRun(chesterParkRun,player,delta);
       if(chesterParkRun.status==='finished')hud.showToast('Park run complete · '+Math.floor(chesterParkRun.elapsed)+'s',4.5);
@@ -12532,7 +12557,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tickChesterRoute(delta,engineElapsed);
     tickLiveCityEvent(delta,engineElapsed);
     const atAttraction = atCurbOpening || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
-      chesterArchitectureObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
+      chesterArchitectureObjectives() || chesterHeritageObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
@@ -13037,6 +13062,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }:null,
     debugRoomMixer:()=>sceneInfo?.roomMixer?.snapshot()??null,
     debugActionOpening:()=>({state:readActionOpening(save),curb:actionOpeningScene?.visual.snapshot()??null}),
+    debugChesterHeritage:()=>sceneInfo?.chesterHeritage?.places||[],
+    debugWalnutRailroad:()=>sceneInfo?.walnutRailroad?.snapshot()||null,
     debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),
     debugChesterWalkInShops:()=>sceneInfo?.chesterShops?.map(site=>({
       ...site,open:interiorDoors.find(door=>door.id===site.doorId)?.open??0
