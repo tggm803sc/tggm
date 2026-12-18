@@ -1,3 +1,5 @@
+import { advanceExpress, boardExpress, commitExpressHandoff, disembarkExpress, expressCoachBounds,
+  EXPRESS_CHARLOTTE, EXPRESS_LINE, EXPRESS_ROCK_HILL, preflightExpressArrival, requestExpressStop } from './carolinas-express-road.js';
 import { localBusRouteForScene } from './carolinas-bus-routes.js';
 import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, makeChesterBusService, makeGroundBusService } from './chester-bus-service.js';
 import { mountChesterBus } from './chester-bus-visual.js';
@@ -909,6 +911,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let localBusAnnouncement = '';
   let localBusOperatorPressed = false;
   let localBusDriveHeld = false;
+  let expressRuntime = null;
+  let expressBoardPressed = false;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -1052,6 +1056,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    releaseExpressRuntime();
     actionOpeningScene=null;
     releaseChesterRace();
     releaseLocalBus();
@@ -2406,7 +2411,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   /** Build one scene and attach it with its traffic, without touching mission state. */
-  function attachScene(sceneId,{regionalBusEnabled=!currentMissionId}={}) {
+  function attachScene(sceneId,{regionalBusEnabled=!currentMissionId,preparedExpressScene=null}={}) {
     vehiclePadExit.cancel();
     closeCrewMeet();
     endLiveDialogue();
@@ -2442,7 +2447,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
-      sceneInfo = buildApartments({ settings: engine.settings });
+      sceneInfo = preparedExpressScene || buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
     } else if(sceneId===CHESTER_ARCH_RECORDS||sceneId===CHESTER_ARCH_STUDIO){
       sceneInfo=buildChesterArchitectureInterior(sceneId,engine.settings,{tracks:readMusic(save).tracks});
@@ -2512,7 +2517,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
-    dressRoadLinks(sceneId, sceneInfo);
+    if(!preparedExpressScene) dressRoadLinks(sceneId, sceneInfo);
     for(const spot of sceneCypherSpots())buildAct2CypherMarker(sceneInfo.root,spot);
     const meetSpot=crewMeetLocation(sceneId,sceneInfo);
     if(meetSpot)sceneInfo.crewMeet=mountCrewMeet(sceneInfo,meetSpot,{mobile:engine.settings.mobile===true||engine.profile==='mobile-low',reduced:reducedMotion,initialHour:cityHour});
@@ -2555,6 +2560,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         ()=>localBus?.requestStop(),localBus);
       localBusView.sync(localBus.read(), 0);
     }
+    if(preparedExpressScene && expressRuntime)mountExpressRuntimeView();
     for (const site of valetSitesForScene(sceneId,sceneInfo)) {
       const level=groundAt(footSurfaces,site.bay.x,site.bay.z,{feetY:0})?.top;
       const station=valetStation(site);
@@ -2771,6 +2777,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    if(!next.preparedExpressScene)releaseExpressRuntime();
     actionOpeningScene=null;
     hideLiveEvent();
     liveEventDirector.reset();
@@ -2806,7 +2813,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(vanMesh);
     }
     vanMesh = null;
-    attachScene(sceneId);
+    attachScene(sceneId,{preparedExpressScene:next.preparedExpressScene});
     if (next.vanState) spawnVan(next.vanState);
     spawnPlayer(save.profile.avatar);
     spawnNpcs();
@@ -4926,6 +4933,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
+    if(expressRuntime)return expressRuntime.ride.checkpoint;
     if(sceneInfo.chesterArchitectureInterior)return chesterArchitectureReturn||undefined;
     if(sceneInfo.chesterKumlerInterior)return chesterKumlerReturn||undefined;
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID)return chesterParkReturn||undefined;
@@ -7997,6 +8005,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (photoMode) return;
+    if(expressRuntime&&!['escape','esc'].includes(code.toLowerCase())){
+      if(down&&!event.defaultPrevented&&!hud.paused&&!hud.phoneOpen&&['b','e','f'].includes(code.toLowerCase())){
+        if(!event.repeat)expressRuntime.ride=requestExpressStop(expressRuntime.ride);
+        event.preventDefault();
+      }
+      return;
+    }
+    if(down&&!event.repeat&&!event.defaultPrevented&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&
+       !hud.paused&&!hud.phoneOpen&&code.toLowerCase()==='h'&&mode==='foot'&&atExpressBoardingCurb()){
+      expressBoardPressed=true;
+      event.preventDefault();
+      return;
+    }
     if (down && !event.repeat && !event.defaultPrevented && !hud.paused && !hud.phoneOpen &&
         code.toLowerCase() === 'g' && mode === 'foot' && localBus && !localBus.read().role) {
       localBusOperatorPressed = true;
@@ -8079,6 +8100,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!dragging) return;
     const dx = event.clientX - lastPointer.x;
     const dy = event.clientY - lastPointer.y;
+    if(expressRuntime){
+      expressRuntime.ride={...expressRuntime.ride,look:Math.max(-1.45,Math.min(1.45,expressRuntime.ride.look+dx*.006))};
+      return;
+    }
     if (localBus?.read().role) {
       lastPointer = { x:event.clientX, y:event.clientY };
       localBusLook = Math.max(-1.45,Math.min(1.45,localBusLook+dx*.006));
@@ -9774,6 +9799,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (cinematicFrame) {
       applyCinematicCamera(delta);
+      return;
+    }
+    if(expressRuntime?.view){
+      if(playerMesh)playerMesh.visible=false;
+      if(engine.camera.fov!==70){engine.camera.fov=70;engine.camera.updateProjectionMatrix();}
+      expressRuntime.view.camera(engine.camera,'passenger',expressRuntime.ride.look);
       return;
     }
     if (localBus?.read().role && localBusView) {
@@ -12323,6 +12354,143 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function atExpressBoardingCurb() {
+    const local=localBus?.read();
+    return currentSceneId===EXPRESS_ROCK_HILL.scene&&localBus?.id==='rock-hill-local'&&
+      local?.atStop&&local.stop.id==='travel-center'&&!local.role&&
+      distance(player,EXPRESS_ROCK_HILL.curb)<=1.65;
+  }
+
+  function expressVisualState() {
+    const {ride}=expressRuntime;
+    return {...ride.pose,speed:ride.speed,role:'passenger',atStop:ride.phase==='terminal'||expressRuntime.boarding>0};
+  }
+
+  function mountExpressRuntimeView() {
+    if(!expressRuntime)return;
+    expressRuntime.view=mountChesterBus(sceneInfo.root,0,
+      engine.settings.mobile||engine.settings.quality==='low',
+      (x,z)=>groundAt(footSurfaces,x,z,{feetY:.35})?.top ?? 0,
+      hud.el?.parentElement || container,
+      ()=>{ if(expressRuntime)expressRuntime.ride=requestExpressStop(expressRuntime.ride); },
+      {id:EXPRESS_LINE,label:'Northbound Coach',stops:[]});
+    expressRuntime.view.sync(expressVisualState(),0);
+  }
+
+  function releaseExpressRuntime() {
+    if(!expressRuntime)return;
+    expressRuntime.view?.dispose();
+    if(expressRuntime.arrival){
+      expressRuntime.arrival.geo?.dispose?.();
+      engine.disposeScene(expressRuntime.arrival.root);
+    }
+    expressRuntime=null;
+    expressBoardPressed=false;
+  }
+
+  function startExpressRuntime(state) {
+    const checkpoint=worldPosition();
+    if(!checkpoint||!safeWorldCheckpoint(checkpoint))return false;
+    const ride=boardExpress({scene:currentSceneId,player,coach:{...state,id:EXPRESS_LINE},checkpoint,look:.62});
+    if(!ride)return false;
+    const arrival=buildApartments({settings:engine.settings});
+    dressRoadLinks(EXPRESS_CHARLOTTE.scene,arrival);
+    if(!preflightExpressArrival(arrival).ok){
+      arrival.geo?.dispose?.();
+      engine.disposeScene(arrival.root);
+      hud.showToast('Northbound coach unavailable: the Charlotte arrival lane needs to clear.',4);
+      return false;
+    }
+    // At the shared berth, dispatch the coach that is already physically there.
+    // There is no second local bus overlapping its tyres or loading doors.
+    releaseLocalBus();
+    expressRuntime={ride,arrival,view:null,boarding:1.25};
+    keys.clear();endLiveDialogue();hud.hideSubtitle?.();
+    if(playerMesh)playerMesh.visible=false;
+    mountExpressRuntimeView();
+    updateCamera(0,true);
+    return true;
+  }
+
+  function expressDynamicObstacles() {
+    const boxes=[
+      ...(sceneInfo?.traffic||[]).flatMap(other=>other.collider?[other.collider]:[]),
+      ...(sceneInfo?.localTraffic?.obstacleBoxes?.() || []),
+      ...(traffic?.obstacleBoxes?.() || []),
+    ];
+    if(vanMesh)boxes.push(chesterBusBody({...vanState,routeId:'parked-vehicle'}));
+    for(const npc of npcs){
+      if(!npc.mesh?.visible)continue;
+      const {x,z}=npc.mesh.position;
+      if(distance(expressRuntime.ride.pose,{x,z})<24)boxes.push({minX:x-.42,maxX:x+.42,minZ:z-.42,maxZ:z+.42});
+    }
+    return boxes;
+  }
+
+  function tickExpressRuntime(delta,pad,backPressed) {
+    if(!expressRuntime)return false;
+    const active=expressRuntime;
+    inputVector(0);
+    if(backPressed||interactPressed)active.ride=requestExpressStop(active.ride);
+    interactPressed=false;
+    active.ride={...active.ride,look:Math.max(-1.45,Math.min(1.45,active.ride.look+(pad?.lookX||0)*delta*1.35))};
+    if(active.boarding>0){
+      active.boarding=Math.max(0,active.boarding-delta);
+      active.view.sync(expressVisualState(),delta);
+      active.view.status('Boarding · Rock Hill','Charlotte · 721 East');
+      return true;
+    }
+    const boxes=expressDynamicObstacles();
+    const overlap=(a,b)=>Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX))*
+      Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));
+    active.ride=advanceExpress(active.ride,delta,{
+      arrivalInfo:active.arrival,
+      clear:(pose,previous)=>{
+        const after=expressCoachBounds(pose),before=expressCoachBounds(previous);
+        return !(sceneInfo.colliders||[]).some(o=>(o.maxY??o.top??Infinity)>0&&(o.minY??o.y??0)<3.05&&overlap(after,o)>.0001)
+          &&!boxes.some(o=>overlap(after,o)>overlap(before,o)+.0001);
+      },
+    });
+    if(active.ride.phase==='handoff'){
+      const arrived=commitExpressHandoff(active.ride,{scene:EXPRESS_CHARLOTTE.scene,info:active.arrival});
+      if(arrived.phase==='approach'){
+        const preparedExpressScene=active.arrival;
+        active.arrival=null;
+        active.view.dispose();
+        active.view=null;
+        active.ride=arrived;
+        // The existing road scene rebuild is a seam, not a teleport to the
+        // destination curb. Mount the same seat at the driveway entrance
+        // before the next rendered frame, and don't haul along Jordan's car.
+        const temporary={...arrived.pose,y:0};
+        swapScene(EXPRESS_CHARLOTTE.scene,{player:temporary,vanState:null,mode:'foot',preparedExpressScene});
+        sceneChangeListener?.({sceneId:currentSceneId,missionId:null,freeRoam:true});
+        updateCamera(0,true);
+        return true;
+      }
+    }
+    active.view.sync(expressVisualState(),delta);
+    if(active.ride.phase==='terminal'&&active.ride.stopQueued){
+      const receipt=disembarkExpress(active.ride,{info:sceneInfo,blockers:boxes});
+      if(receipt){
+        releaseExpressRuntime();
+        plantWalkingPlayer(receipt.player);
+        playerMesh.position.set(player.x,player.y,player.z);
+        playerMesh.rotation.y=player.heading;
+        playerMesh.visible=true;
+        orbitYaw=0;setPrompt(null);updateCamera(0,true);
+        callbacks.onChesterBusSettlement?.({role:'passenger-arrival'});
+        hud.showTutorial('Charlotte · 721 East curb',4);
+        return true;
+      }
+    }
+    const instructions=liveController?'B · Request stop':'E · Request stop';
+    active.view.status(active.ride.phase==='terminal'?'Doors open · 721 East':'Next: Charlotte · 721 East',
+      active.ride.stopQueued?(active.ride.phase==='terminal'?'Waiting for a clear curb':'Stop requested'):instructions,
+      active.ride.stopQueued);
+    return true;
+  }
+
   function releaseLocalBus() {
     localBusView?.dispose();
     localBus = localBusView = null;
@@ -12342,7 +12510,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     }
     const controller = liveController ? ' · LB+RB · Drive route' : ' · G · Drive route';
-    setPrompt(`E · Board ${localBus.label} · $${CHESTER_BUS_FARE}${controller}`);
+    const expressStop=atExpressBoardingCurb();
+    const expressChord=liveController?.buttons?.[PAD.LB]?.pressed&&gamepadXActFrame;
+    const expressHint=expressStop?' · '+(liveController?'LB + X':'H')+' · Northbound coach':'';
+    setPrompt(`E · Board ${localBus.label} · $${CHESTER_BUS_FARE}${controller}${expressHint}`);
+    if(expressStop&&(expressBoardPressed||expressChord)){
+      interactPressed=expressBoardPressed=false;
+      startExpressRuntime(state);
+      return true;
+    }
     if (!interactPressed && !localBusOperatorPressed && !driverPadEdge) return true;
     const role = localBusOperatorPressed || driverPadEdge ? 'driver' : 'passenger';
     interactPressed = localBusOperatorPressed = false;
@@ -12516,7 +12692,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const busDrive = Boolean(connectedPad?.buttons?.[PAD.LB]?.pressed && connectedPad?.buttons?.[PAD.RB]?.pressed);
     const busDriveEdge = busDrive && !localBusDriveHeld && !padBlocked;
     localBusDriveHeld = busDrive;
-    if (padBlocked) localBusOperatorPressed = false;
+    if (padBlocked) localBusOperatorPressed = expressBoardPressed = false;
     if (recorder?.active && !synthetic) {
       if (padBlocked || document.hidden) {
         recorder.releaseKeyboard();
@@ -12636,6 +12812,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (blocked) {
       hideLiveEvent();
       localBusView?.status(null);
+      expressRuntime?.view?.status(null);
       // The Chester match sim runs its own clock inside the open court panel;
       // continue rendering its actors/ball while free-roam input is blocked.
       chesterCourtFrame?.life.update(delta);
@@ -12712,7 +12889,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
-    const aboardLocalBus = advanceLocalBus(delta,livePad,busBackEdge);
+    const aboardLocalBus = expressRuntime ? tickExpressRuntime(delta,livePad,busBackEdge) : advanceLocalBus(delta,livePad,busBackEdge);
     if (!aboardLocalBus && mode === 'foot') {
       arcadeWasPadX=Boolean(connectedPad?.buttons?.[PAD.X]?.pressed);
       const chase=arcadePursuit.update(delta,{driving:false});
@@ -12738,7 +12915,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
-    sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null,vehicleMesh:vanMesh });
+    const expressVehicle=expressRuntime?{...expressRuntime.ride.pose,speed:expressRuntime.ride.speed,halfWidth:1.1,halfLength:3.1}:null;
+    sceneInfo?.update?.(delta, { player:expressVehicle||player, hour:cityHour,
+      vehicle:expressVehicle||(mode==='vehicle'?vanState:null),vehicleMesh:vanMesh });
     sceneInfo?.walnutRailroad?.update(delta,{
       player:mode==='foot'?player:null,vehicle:mode==='vehicle'?vanState:null,
       onBell:({x,gain})=>{
@@ -12787,8 +12966,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
     if (aboardLocalBus) {
-      traffic?.update(delta, {hour:cityHour, player:localBus.read(),playerOnFoot:false,weather,
-        van:vanMesh?vanState:null,obstacles:[...(sceneInfo?.colliders||[]),chesterBusBody(localBus.read())]});
+      const aboard=expressVehicle||localBus?.read();
+      if(aboard){
+        traffic?.update(delta, {hour:cityHour, player:aboard,playerOnFoot:false,weather,
+          van:vanMesh?vanState:null,obstacles:[...(sceneInfo?.colliders||[]),chesterBusBody(aboard)]});
+        if(expressVehicle)for(const geo of sceneInfo.geoPlaces||[sceneInfo.geo])geo?.update?.(aboard);
+      }
       updateCamera(delta);
       return;
     }
@@ -12798,7 +12981,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const atAttraction = atCurbOpening || localBusStopObjective(busDriveEdge) || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
       chesterArchitectureObjectives() || chesterHeritageObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
-    localBusOperatorPressed = false;
+    localBusOperatorPressed = expressBoardPressed = false;
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -14105,6 +14288,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugHomeDetails:()=>homeDetails.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
     debugLocalBus:()=>localBus?.read()||null,
+    debugExpressCoach:()=>expressRuntime?{
+      phase:expressRuntime.ride.phase,scene:expressRuntime.ride.scene,seat:expressRuntime.ride.seat,look:expressRuntime.ride.look,
+      pose:{...expressRuntime.ride.pose},speed:expressRuntime.ride.speed,stopQueued:expressRuntime.ride.stopQueued,
+      visiblePlayer:!!playerMesh?.visible,hasPersonalCar:!!vanMesh,
+    }:null,
     debugCypherBattle() {
       const match=act2Radio?.snapshot?.();
       return match?{match,crowd:cypherCrowd?.snapshot()}:null;
