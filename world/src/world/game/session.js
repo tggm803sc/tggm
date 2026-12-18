@@ -6282,7 +6282,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       : currentSceneId==='scene-corridor'
         ? (map.roads||[]).filter(r=>r.label==='Rock Hill Fuel & Go') : map.roads||[];
     const obstacles=solidColliders({doors:false});
-    const places=[...(map.zones||[]),...(map.markers||[])].filter(row=>!/^get in|^wait for|checkout$/i.test(row.label||''));
+    // The 721 East map zones include bedroom, shower and other indoor
+    // affordances. A curb receipt should name the exterior place it reaches.
+    const places=currentSceneId==='scene-apartments'
+      ? [{x:-14.8,z:18.05,label:'721 East · west parking curb'},
+        {x:14.8,z:18.05,label:'721 East · east parking curb'}]
+      : [...(map.zones||[]),...(map.markers||[])].filter(row=>!/^get in|^wait for|checkout$/i.test(row.label||''));
     const trips=planCurbTrips({origin:player,roads,places,
       canStand:cabinCanStand,canDrive:p=>cabinVehicleClear(p,obstacles)});
     cabinQuoteCache={key,trips};
@@ -6364,7 +6369,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     player.speed=0;
     playerMesh.position.set(player.x,player.y,player.z);
     playerMesh.rotation.y=player.heading;
-    playerMesh.visible=ride.phase!=='aboard';
+    // Keep the first-person passenger out of their own view. During
+    // alighting, wait for the camera to clear the body before revealing it.
+    playerMesh.visible=ride.phase!=='aboard'&&(ride.phase!=='alighting'||ride.phaseAge>.5);
     if(playerFigure){
       const role=f>.65?'sit':f>.01?'walk':'idle';
       if(playerFigure.role!==role)playerFigure.setRole(role,{fade:.16});
@@ -6454,7 +6461,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(r.phase==='boarding'){
       hud.setCabinRide?.('Boarding TGG Ride');updateCabinPlayer(r,delta);
-      if(r.phaseAge>=1){closeVehicleDoor(r.mesh,r.seat.door||'front-right');r.phase='aboard';r.phaseAge=0;r.startedAt=elapsed;}
+      if(r.phaseAge>=1){
+        closeVehicleDoor(r.mesh,r.seat.door||'front-right');
+        r.phase='aboard';r.phaseAge=0;r.startedAt=elapsed;
+        if(playerMesh)playerMesh.visible=false; // Do not render one frame from inside Jordan's head.
+      }
       return true;
     }
     if(r.phase==='alighting'){
@@ -6519,6 +6530,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const cockpit=vehicleConfig(RIDESHARE_CLASSES[r.kind].vehicle).camera.cockpit;
     cabinEye.set(x+side*cz+(fore-.08)*sx,y+(cockpit?.eye?.y||1.3),z-side*sx+(fore-.08)*cz);
     cabinTarget.set(cabinEye.x+Math.sin(heading+r.look)*6,cabinEye.y+r.pitch*5-.08,cabinEye.z+Math.cos(heading+r.look)*6);
+    if(r.phase==='aboard'&&playerMesh)playerMesh.visible=false;
+    if(r.phase==='alighting'){
+      // Pull the lens outside on the curb side before the actor stands. The
+      // usual foot camera then resumes from a shot already behind Jordan.
+      const curb=r.stop.walk;
+      const t=Math.max(0,Math.min(1,(r.phaseAge-.08)/.76));
+      const ease=t*t*(3-2*t);
+      cabinEye.lerp(cabinHip.set(curb.x+cz*.65-sx*2.35,y+1.87,curb.z-sx*.65-cz*2.35),ease);
+      cabinTarget.lerp(cabinHip.set(curb.x,y+1.05,curb.z),ease);
+    }
     const mix=immediate||reducedMotion||!r.cameraStarted?1:1-Math.exp(-delta*15);
     cameraPosition.lerp(cabinEye,mix);cameraTarget.lerp(cabinTarget,mix);
     applyCameraFov(67);easeCameraFov(delta,immediate);
