@@ -2256,12 +2256,14 @@ function startGame(missionId, options = {}) {
           } else hud.showToast(result.reason, 4);
         } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
           const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
-          if (result) {
-            next = result.save;
-            hud.showToast(result.line, 3.4);
-          } else {
-            hud.showToast('That service is not available right now.', 3);
-          }
+          if (!result) {hud.showToast('That service is not available right now.',3); return save;}
+          RUNTIME.save = result.save;
+          const written = persistSave();
+          if (!written.ok) RUNTIME.save = save;
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(written.ok ? result.line : 'Service not saved. No cash was charged.',3.4);
+          return RUNTIME.save;
         } else if (action === 'installGarageRim') {
           const result = installGarageRim(save, payload.id, payload.rim);
           if (!result.ok) {hud.showToast(result.reason,3.4); return RUNTIME.save;}

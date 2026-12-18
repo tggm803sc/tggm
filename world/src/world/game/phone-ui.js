@@ -1900,7 +1900,7 @@ function garageTunePanel(vehicle, cash, act) {
   const installed = isTouringTuned(vehicle);
   return h('details', { class: 'w-phone-card' },
     h('summary', { text: installed ? 'Touring ECU · installed' : 'Preview Touring ECU' }),
-    h('p', { class: 'w-phone-sub', text: 'Fuel use: stock 1.5% → tuned 1.2% per 100 m (20% less before gauge rounding). Top speed and handling stay unchanged.' }),
+    h('p', { class: 'w-phone-sub', text: vehicle.id === 'sports-coupe' ? '20% less fuel per 100 m. In-game top speed only increases on the I-77 North mainline.' : 'Fuel use: stock 1.5% → tuned 1.2% per 100 m (20% less before gauge rounding). Top speed and handling stay unchanged.' }),
     h('p', { class: 'w-phone-sub', text: installed ? (vehicle.id === 'sports-coupe' ? 'In-game high-speed tuning on the I-77 North mainline.' : 'Saved on this vehicle.') : `One-time installation · ${money(TOURING_TUNE.cost)}` }),
     installed ? null : h('button', {
       class: 'w-btn', type: 'button',

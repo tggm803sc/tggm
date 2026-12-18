@@ -1,3 +1,4 @@
+import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
 import { createAct2Director } from '../../act2-director.js';
@@ -2062,6 +2063,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
         quality: engine.profile,
       });
+      sceneInfo.motorsYard = addMotorsYard(sceneInfo);
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
       // Auto may pick Mobile Low even if no explicit display choice was made.
@@ -8677,6 +8679,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function motorsYardObjectives() {
+    const bay = currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
+    if(!bay || mode!=='foot' || currentMissionId || furnitureSeat ||
+        distance(player,bay)>bay.radius || cultureOpen()) return false;
+    setPrompt('Press E to open TGG Motors Yard · repairs and rims');
+    if (interactPressed) {
+      interactPressed=false;
+      clearCultureInput();
+      syncPhone();
+      hud.togglePhone(true,'garage');
+    }
+    return true;
+  }
+
   function streetballObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
     const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
@@ -9524,7 +9540,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = cultureObjectives() || streetballObjectives();
+    const atAttraction = motorsYardObjectives() || cultureObjectives() || streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
