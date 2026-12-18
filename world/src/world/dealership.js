@@ -16,6 +16,7 @@
  */
 import { VEHICLE_IDS, vehicleConfig, isVehicleType } from './game/vehicle-config.js';
 import { garageVehicles } from './garage.js';
+import { readValet } from './garage-valet.js';
 
 /** How many vehicles the player can keep. */
 export const GARAGE_CAP = 6;
@@ -136,6 +137,7 @@ export function canSell(save, vehicleId) {
   const vehicles = garageVehicles(save);
   const vehicle = vehicles.find((entry) => entry.id === vehicleId);
   if (!vehicle) return { ok: false, reason: 'You do not own that vehicle.' };
+  if (readValet(save).checkedOut === vehicleId) return { ok:false, reason:'Store that vehicle before selling it.' };
   if (vehicles.length <= 1) return { ok: false, reason: 'Keep at least one vehicle in the garage.' };
   return { ok: true, price: resaleValue(vehicleId) || 0, vehicle };
 }
@@ -152,8 +154,10 @@ export function sellVehicle(save, vehicleId, at = Date.now()) {
   const activeVehicleId = remaining.some((vehicle) => vehicle.id === currentActive)
     ? currentActive
     : remaining[0]?.id || null;
+  const next=withGarage(save, remaining, activeVehicleId, check.price, at);
+  if(next.world.garage.valet) next.world.garage.valet=readValet(next);
   return {
-    save: withGarage(save, remaining, activeVehicleId, check.price, at),
+    save: next,
     price: check.price,
     sold: check.vehicle,
     line: `${check.vehicle.name} sold · +$${check.price.toLocaleString('en-US')}`,

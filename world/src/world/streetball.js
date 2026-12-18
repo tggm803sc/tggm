@@ -1,3 +1,5 @@
+import { applyChesterParkResult, CHESTER_PARK_ROUNDS, chesterTournamentRound } from './chester-park-ladder.js';
+
 /** Deterministic street pickup rules on a two-basket court. Coordinates are
  * metres in the court's own plane, independent of the surrounding district. */
 export const STREETBALL_COURTS = Object.freeze({
@@ -65,10 +67,11 @@ function newPossession(g, team) {
   ballAt(g, actorFor(g, g.teams[team][0]));
 }
 
-export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest, recoveryBoost=0, bodyReach=0, bodyRecovery=0 } = {}) {
+export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest, recoveryBoost=0, bodyReach=0, bodyRecovery=0, chesterParkRound=null } = {}) {
   if (!own(STREETBALL_COURTS, courtId)) throw new RangeError('Unknown streetball court');
   if (mode !== '1v1' && mode !== '3v3') throw new RangeError('Unknown pickup format');
   const random = Math.floor(finite(seed, 1)) >>> 0;
+  const parkRound = chesterTournamentRound(courtId,mode,chesterParkRound);
   const count = mode === '1v1' ? 1 : 3;
   const guest=mode==='3v3' && courtId==='west-end' && typeof crewGuest?.id==='string' && /^[a-z]+-[a-z]+$/.test(crewGuest?.contactId)
     ? {...crewGuest} : null;
@@ -80,6 +83,7 @@ export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed =
     id: typeof id === 'string' && id.length > 0 ? id : `${courtId}:${mode}:${random.toString(36)}`,
     courtId, mode, random, teams,
     ...(guest ? {crewGuest:guest} : {}),
+    ...(parkRound===null ? {} : {chesterParkRound:parkRound}),
     actors: ['home', 'away'].flatMap((team) => teams[team].map((actorId, slot) => ({
       id: actorId, team, slot, x: 0, z: 0, stun: 0, actionTime: 0,
     }))),
@@ -226,13 +230,15 @@ function updateFlight(g, dt) {
   }
 }
 
+const chasePace=(g,a)=>a.team==='away'?(CHESTER_PARK_ROUNDS[g.chesterParkRound]?.pace??1):1;
+
 function attackAI(g, a, dt) {
   const goal = hoopFor(a.team);
   const withBall = a.id === g.ball.ownerId;
   const spacing = a.slot === 1 ? -5.8 : a.slot === 2 ? 5.8 : (g.elapsedPossession % 4 > 2 ? -3.9 : 3.9);
   if (!withBall) {
     const receiving = g.flight?.kind === 'pass' && g.flight.toId === a.id;
-    if (!receiving) moveToward(a, point(spacing, goal.z - direction(a.team) * (a.slot === 0 ? 5.5 : 2.25)), 2.8 * dt);
+    if (!receiving) moveToward(a, point(spacing, goal.z - direction(a.team) * (a.slot === 0 ? 5.5 : 2.25)), 2.8 * dt*chasePace(g,a));
     return;
   }
 
@@ -245,13 +251,13 @@ function attackAI(g, a, dt) {
       return beginPass(g, a, teammate);
     }
     if ((range < 4.2 && room > 0.25) || (range < 7.5 && room > 0.64 && g.elapsedPossession > 3) || g.possessionClock <= 1.5) {
-      const accuracy = a.team === 'away' ? 0.29 : 0.22;
+      const accuracy = a.team === 'away' ? 0.29/chasePace(g,a) : 0.22;
       return beginShot(g, a, g.shot.sweetSpot + (roll(g) - 0.5) * accuracy);
     }
     a.actionTime = 0.26;
   }
   const lane = (a.slot === 1 ? -2.9 : a.slot === 2 ? 2.9 : Math.sin(g.elapsedPossession * 1.8) * 2.9);
-  moveToward(a, point(lane, goal.z - direction(a.team) * 2.6), (g.mode === '3v3' ? 3.25 : 3.1) * dt);
+  moveToward(a, point(lane, goal.z - direction(a.team) * 2.6), (g.mode === '3v3' ? 3.25 : 3.1) * dt*chasePace(g,a));
 }
 
 function defendAI(g, a, dt) {
@@ -264,7 +270,7 @@ function defendAI(g, a, dt) {
   const gap = a.slot === 0 ? 1.4 : 1.75;
   const x = target.x + (basket.x - target.x) / d * gap;
   const z = target.z + (basket.z - target.z) / d * gap;
-  moveToward(a, point(x, z), (g.mode === '3v3' ? 3.1 : 3.2) * dt);
+  moveToward(a, point(x, z), (g.mode === '3v3' ? 3.1 : 3.2) * dt*chasePace(g,a));
 }
 
 function playerAction(g, keys, dt) {
@@ -429,20 +435,21 @@ export function tickStreetballCarryover(save, seconds) {
  * resumable; starting a new paid match supersedes its unclaimed payout.
  */
 export function reserveStreetballStake(save, game) {
-  const valid = save?.world && game?.phase === 'playing' && game.mode === '3v3' &&
+  const valid = save?.world && game?.phase === 'playing' && (game.mode === '3v3' ||
+    (game.courtId==='chester'&&game.mode==='1v1')) && game.chesterParkRound==null &&
     own(STREETBALL_COURTS, game.courtId) && validMatchId(game.id);
-  if (!valid) return { ok:false, save, reason:'Entry is only available for a new 3v3 match.' };
+  if (!valid) return { ok:false, save, reason:'Entry is only available for a new cash pickup match.' };
   const state = readStreetball(save);
   if (state.settled.includes(game.id)) return { ok:false, save, reason:'That match is already settled.' };
   const old = save.world.streetball?.paidEntry;
-  if (old?.id === game.id && old.courtId === game.courtId) return { ok:true, save, cost:0 };
+  if (old?.id === game.id && old.courtId === game.courtId && (old.mode??'3v3')===game.mode) return { ok:true, save, cost:0 };
   const cash = finite(save.profile?.cash);
   if (cash < STREETBALL_ENTRY_CASH) return { ok:false, save, reason:'Not enough game cash. Free pickup is still open.' };
   return {
     ok:true, cost:STREETBALL_ENTRY_CASH,
     save:{ ...save, profile:{ ...save.profile,cash:cash-STREETBALL_ENTRY_CASH },
       world:{ ...save.world,streetball:{ ...save.world.streetball,
-        paidEntry:{ id:game.id,courtId:game.courtId } } } },
+        paidEntry:{ id:game.id,courtId:game.courtId,mode:game.mode } } } },
   };
 }
 
@@ -479,13 +486,16 @@ export function settleStreetballGame(save, game) {
   }
   const previous = save.world.streetball;
   const entry = previous?.paidEntry;
-  const paid = game.mode === '3v3' && entry?.id === game.id && entry.courtId === game.courtId;
+  const paid = (game.mode==='3v3' || (game.mode==='1v1'&&game.courtId==='chester')) &&
+    entry?.id===game.id && entry.courtId===game.courtId && (entry.mode??'3v3')===game.mode;
   // A draw returns the entry; a played win pays the two-team game-cash pot.
   const cashPayout = paid ? played && result.won ? STREETBALL_ENTRY_CASH*2
     : result.winner === null ? STREETBALL_ENTRY_CASH : 0 : 0;
   const streetball = { ...previous, ...next };
   if (paid) delete streetball.paidEntry;
+  const ladder=applyChesterParkResult(save,game,played);
+  if(ladder)streetball.chesterParkLadder=ladder;
   const world = { ...save.world, streetball };
   const profile = cashPayout ? { ...save.profile, cash:finite(save.profile?.cash)+cashPayout } : save.profile;
-  return { ok: true, save: { ...save, profile, world }, already: false, unlocked, cashPayout, paid };
+  return { ok: true, save: { ...save, profile, world }, already: false, unlocked, cashPayout, paid, ladder };
 }

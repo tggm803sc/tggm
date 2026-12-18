@@ -1,6 +1,9 @@
 import { courtBodyBenefits } from '../avatar/body-sculpt.js';
 import { masteryPerk } from '../life/mastery.js';
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
+import { chesterParkLadder } from '../chester-park-ladder.js';
+import { connectedGamepad } from '../game/controller.js';
+import { chesterCourtPad } from '../game/chester-park-pickup.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
 import { withStreetballGearAppearance } from '../streetball-merch.js';
@@ -18,13 +21,15 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false, crewGuest=null }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false, crewGuest=null, instantTip=false, chesterLive=false }) {
+  const park=chesterLive&&live3d&&courtId==='chester';
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
+  if(park){dialog.classList.add('s4-chester-live');dialog.tabIndex=-1;}
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
   const score = node('p', 'HOME 0 · 0 AWAY', { class: 's4-score', 'aria-label': 'Match score' });
   const meter = node('progress', '', { max: '1', value: '0', 'aria-label': 'Shot meter' });
-  const meterLabel = node('span', 'SHOT METER');
+  const meterLabel = node('span', 'SHOT METER', {class:'s4-meter-label'});
   const readout = node('p', '', { class: 's4-readout' });
   const board = svg('svg', { viewBox: '0 0 600 368', role: 'img', tabindex: '0', 'aria-label': 'Overhead pickup court', 'data-streetball-board': '' });
   board.append(svg('rect', { x:0,y:0,width:600,height:368,rx:14,fill:'#232b31' }),
@@ -43,6 +48,20 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const bindings = { arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'up',w:'up',arrowdown:'down',s:'down',j:'dribble',k:'pass',i:'steal',' ':'shoot',l:'shoot' };
   let pending = {};
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
+  let currentSave=save, paidMatch=false;
+  let previousPad=chesterCourtPad(park ? connectedGamepad() : null), padCanShoot=false;
+  const ladderButton=park?node('button','Play next tournament round',{type:'button','data-match-tournament':''}):null;
+  const ledger=park?node('small','',{class:'s4-ladder','data-chester-ladder':''}):null;
+  const hint=park?node('span','X shoot · A pass · LB/RB moves · Menu formats',{class:'s4-park-hint'}):null;
+  function updateLadder(){
+    if(!ladderButton)return;
+    const ladder=chesterParkLadder(currentSave);
+    ledger.textContent=ladder.champion?'Chester champions · 3/3 wins':
+      '3v3 ladder · '+ladder.next.round+' · '+ladder.won+'/3 wins';
+    ladderButton.disabled=ladder.champion;
+    ladderButton.textContent=ladder.champion?'Ladder complete':
+      '3v3 tournament · '+ladder.next.name;
+  }
   const saved = readStreetball(save);
   const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
   const drip = resolveDrip(avatar.drip);
@@ -59,33 +78,49 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
-  function start(mode, paid = false) {
-    const body=courtBodyBenefits(save?.profile?.avatar,{paid});
-    const candidate = createStreetballGame({
-      courtId,mode,seed:globalThis.crypto?.getRandomValues(new Uint32Array(1))[0]??Date.now(),crewGuest:paid?null:crewGuest,
-      recoveryBoost:paid?0:masteryPerk(save,'streetball')*.02,bodyReach:body.reach,bodyRecovery:body.recovery,
-    });
+  function start(mode, paid = false, tournament=false) {
+    if(game?.phase==='playing'||(game?.result&&!settled))return;
+    const round=tournament?chesterParkLadder(currentSave).won:null;
+    if(tournament&&chesterParkLadder(currentSave).champion)return;
+    // Keep competitive Chester rounds and paid games on their established
+    // reach/recovery rules; appearance-driven tuning is for casual pickup.
+    const body=courtBodyBenefits(currentSave?.profile?.avatar,{paid:paid||tournament});
+    const candidate = createStreetballGame({ courtId, mode,
+      seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(),
+      crewGuest:paid ? null : crewGuest,recoveryBoost:paid?0:masteryPerk(currentSave,'streetball')*.02,
+      chesterParkRound:round,bodyReach:body.reach,bodyRecovery:body.recovery });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);
       if (!entry?.ok) { message(entry?.reason || 'Could not save your game-cash entry.'); return; }
+      currentSave=entry.save||currentSave;
     }
     game = candidate;
+    paidMatch=paid; settled=false; retry.hidden=true; options.hidden=true;
+    padCanShoot=false;
+    if(park)dialog.dataset.matchPhase='live';
     if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
     message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
-    board.focus({ preventScroll:true });
+    (park?dialog:board).focus({ preventScroll:true });
     draw();
     last = null;
-    frame = requestAnimationFrame(tick);
+    if(!park)frame = requestAnimationFrame(tick);
   }
   function draw() {
     onMatch?.(game);
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
-    score.textContent = 'HOME ' + game.score.home + ' · ' + game.score.away + ' AWAY';
+    const gameScore='HOME ' + game.score.home + ' · ' + game.score.away + ' AWAY';
+    score.textContent = park?gameScore+'  /  '+Math.ceil(game.clock)+'s · Shot '+Math.ceil(game.possessionClock):gameScore;
+    if(park) {
+      // The World already draws actors, ball and real scoreboard.
+      meter.value=bound(game.shot?.meter||0,0,1);
+      meter.hidden=!game.shot?.active;
+      return;
+    }
     const toSvg = (x, z) => {
       const dims = STREETBALL_BOUNDS;
       return [27 + 546 * bound((z - dims.minZ) / (dims.maxZ - dims.minZ), 0, 1), 28 + 312 * bound((x - dims.minX) / (dims.maxX - dims.minX), 0, 1)];
@@ -127,19 +162,66 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const result = onFinish?.(game);
     if (!result?.ok) { message(result?.reason || 'Couldn’t save your match. Use Save result to retry.'); retry.hidden = false; return; }
     settled = true; retry.hidden = true;
+    if(result.save)currentSave=result.save;
+    updateLadder();
     const title = game.score.home > game.score.away ? 'You won.' : game.score.home < game.score.away ? 'Away takes it.' : 'Draw.';
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
-    message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
+    const advancement=result.ladder?.won===3?' Chester champions!':
+      game.chesterParkRound!=null&&result.ladder?.won>game.chesterParkRound?' Next ladder round unlocked.':'';
+    message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + advancement + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
+    if(park)options.hidden=false;
+  }
+  function chooseModes() {
+    if(!park||game?.result&&!settled||(game?.phase==='playing'&&paidMatch))return;
+    game=null;paidMatch=false;keys.clear();pointers.clear();pending={};
+    controls.hidden=true;meter.hidden=true;options.hidden=true;
+    setup.hidden=false;dialog.dataset.matchPhase='setup';
+    message('Choose free pickup, a virtual-cash match, or the 3v3 ladder.');
+    updateLadder();
+    onMatch?.(null);
+    setup.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
   }
   function tick(ts) {
     if (closed) return;
+    const hardware=park?connectedGamepad():null;
+    const pad=chesterCourtPad(hardware);
+    if(park){
+      const edge=name=>pad[name]&&!previousPad[name];
+      dialog.classList.toggle('s4-with-controller',Boolean(hardware));
+      if(edge('back')){close();return;}
+      if(!pad.shoot&&hardware)padCanShoot=true;
+      if(edge('menu')){
+        if(game?.result&&!settled)submit();
+        else chooseModes();
+      }
+      if(!game&&!setup.hidden){
+        const available=[...setup.querySelectorAll('button:not(:disabled)')];
+        if(available.length){
+          const index=Math.max(0,available.indexOf(document.activeElement));
+          if(['up','down','left','right'].some(edge)){
+            const shift=edge('up')||edge('left')?-1:1;
+            available[(index+shift+available.length)%available.length].focus();
+          }
+          if(edge('pass')||edge('shoot')){
+            (available.includes(document.activeElement)?document.activeElement:available[0]).click();
+          }
+        }
+      }
+      previousPad=pad;
+      if(!game||game.result){
+        last=null;frame=requestAnimationFrame(tick);return;
+      }
+    }
     const dt = last == null ? 0 : Math.min(.08, (ts-last)/1000); last = ts;
     if (dt > 0) {
       const scoreBefore=game.score;
       game = stepStreetballGame(game, {
-        moveX: Number(pressed('down'))-Number(pressed('up')),
-        moveZ: Number(pressed('right'))-Number(pressed('left')),
-        shoot: pressed('shoot'), steal: pressed('steal') || pending.steal, pass: pressed('pass') || pending.pass, dribble: pressed('dribble') || pending.dribble,
+        moveX: park ? (pad.x||Number(pressed('right'))-Number(pressed('left'))) : Number(pressed('down'))-Number(pressed('up')),
+        moveZ: park ? (pad.z||Number(pressed('down'))-Number(pressed('up'))) : Number(pressed('right'))-Number(pressed('left')),
+        shoot: pressed('shoot') || (park&&padCanShoot&&pad.shoot),
+        steal: pressed('steal') || pending.steal || (park&&pad.steal),
+        pass: pressed('pass') || pending.pass || (park&&pad.pass),
+        dribble: pressed('dribble') || pending.dribble || (park&&pad.crossover),
       }, dt);
       pending = {};
       if(onMadeShot){
@@ -147,7 +229,14 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
         if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
       }
       draw();
-      if (game.result) { controls.hidden = true; submit(); return; }
+      if (game.result) {
+        controls.hidden = true;
+        if(park)dialog.dataset.matchPhase='final';
+        submit();
+        if(park)frame=requestAnimationFrame(tick);
+        return;
+      }
+      if(park&&!paidMatch)options.hidden=false;
       if (game.lastEvent) message(typeof game.lastEvent === 'string' ? game.lastEvent : game.lastEvent.label || game.lastEvent.message || game.lastEvent.type);
     }
     frame = requestAnimationFrame(tick);
@@ -166,6 +255,8 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   }
   const exit = node('button', 'Leave court', { type:'button' });
   exit.addEventListener('click', close);
+  const options=node('button','Match options',{type:'button','data-chester-options':''});
+  options.hidden=true;options.addEventListener('click',chooseModes);
   const retry = node('button', 'Save result', { type:'button' });
   retry.hidden = true; retry.addEventListener('click', submit);
   for (const mode of crewGuest ? ['3v3'] : ['1v1','3v3']) {
@@ -173,11 +264,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     b.addEventListener('click',()=>start(mode)); setup.append(b);
   }
   if (onStake && !crewGuest) {
-    const b = node('button', '3v3 cash game · $' + STREETBALL_ENTRY_CASH,
-      { type:'button', 'data-match-cash':'3v3' });
-    b.addEventListener('click', () => start('3v3', true));
-    setup.append(b, node('small', 'Game cash only. Win $' + (2*STREETBALL_ENTRY_CASH) +
+    for (const mode of park?['1v1','3v3']:['3v3']){
+      const b=node('button', mode+' cash game · $'+STREETBALL_ENTRY_CASH,{type:'button','data-match-cash':mode});
+      b.addEventListener('click',()=>start(mode,true));
+      setup.append(b);
+    }
+    setup.append(node('small','Game cash only. Win $'+(2*STREETBALL_ENTRY_CASH)+
       ' total, draw returns the entry. Leaving forfeits your entry.'));
+  }
+  if(park){
+    ladderButton.addEventListener('click',()=>start('3v3',false,true));
+    setup.append(ladderButton,ledger);updateLadder();
   }
   for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['shoot','Hold to shoot']]) {
     const b=node('button',label,{type:'button','data-court-control':action});
@@ -197,7 +294,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   dialog.addEventListener('keyup',key);
   dialog.addEventListener('cancel',event=>{ event.preventDefault(); close(); });
   dialog.addEventListener('close',close,{once:true});
-  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
+  if(park){
+    const dock=node('div','',{class:'s4-park-dock'});
+    dock.append(status,hint,options,retry,exit);
+    dialog.append(setup,score,meter,controls,dock);
+    meter.hidden=true;dialog.dataset.matchPhase='setup';
+  }else dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
   document.body.append(dialog); dialog.showModal();
+  if(park){
+    if(instantTip)start('1v1');
+    else setup.querySelector('button')?.focus({preventScroll:true});
+    frame=requestAnimationFrame(tick);
+  }
   return { close };
 }

@@ -1,5 +1,5 @@
+import { chesterBaseline, chesterCourtLocal } from './chester-park-pickup.js';
 import * as THREE from 'three';
-import { STREETBALL_BOUNDS } from '../streetball.js';
 import { resolveDrip } from '../avatar/drip.js';
 import { sculptCrowdHead, sculptCrowdFeatures } from './crowd-figures.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -252,13 +252,23 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
   const board=makeBoard(root,width,y);
   const outfit=makeCourtLook(root);
   let time=0,game=null;
-  const grip=new THREE.Vector3();
+  const grip=new THREE.Vector3(), center=new THREE.Vector3();
+  const courtPlan={length,width};
+  const project=(x,z)=>{
+    const result=chesterCourtLocal(x,z,courtPlan);
+    return [result.x,result.z];
+  };
+  function worldPoint(x,z,height=0){
+    const [px,pz]=project(x,z);
+    return parent.localToWorld(new THREE.Vector3(px,y+height,pz));
+  }
   function update(delta,focus){
-    if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
+    if(focus){
+      parent.getWorldPosition(center);
+      if(Math.hypot(focus.x-center.x,focus.z-center.z)>95)return;
+    }
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
-    const dims=STREETBALL_BOUNDS;
-    const project=(x,z)=>[z/(dims.maxZ-dims.minZ)*(length-1.2),x/(dims.maxX-dims.minX)*(width-1.0)];
     for(const [i,person] of people.entries()){
       const {g,spine,crown,arms,elbows,wrists,legs,knees,ankles,details}=person;
       const actor=game?.actors[i];
@@ -317,6 +327,11 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
     cameraFocus:{x:parent.position.x,z:parent.position.z},
     update,
     setLook(avatar){outfit.set(avatar);},
+    chesterView(portrait=false){
+      const controller=game?.actors.find(actor=>actor.id===game.playerId);
+      if(!controller)return null;
+      return chesterBaseline(worldPoint(controller.x,controller.z),worldPoint(0,-12.7,3.05),portrait);
+    },
     setGame(next){
       game=next;
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
