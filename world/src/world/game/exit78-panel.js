@@ -4,13 +4,23 @@ import { speedKmh } from '../driving.js';
 import { buildVehicle } from './vehicle-factory.js';
 import { startTrial, driveTrial, ROLLING_SPEED } from './exit78-drive.js';
 import './exit78-panel.css';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { NextgenReflectionsPass, reflectionPlan } from './nextgen-reflections.js';
+import { tuneNextgenBloom } from './nextgen-cinematic.js';
+import { disposePostChain, inspectWebGlRenderer, resizePostChain } from './render-resources.js';
+import { isWeakGpu } from './android-performance.js';
+import { applyNextgenMaterialDetail, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
+
 
 const bindings = {
   arrowup: 'accelerate', w: 'accelerate', arrowdown: 'brake', s: 'brake',
   arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', h: 'flash', n: 'boost',
 };
 
-export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRivalSettle, getRivalBackup } = {}) {
+export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRivalSettle, getRivalBackup, graphics = {} } = {}) {
   if (document.querySelector('.w-exit78')) return;
   const dialog = document.createElement('dialog');
   dialog.className = 'w-exit78';
@@ -52,7 +62,9 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
   scene.background = new THREE.Color(0x121a35);
   scene.fog = new THREE.Fog(0x121a35, 36, 104);
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 130);
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' });
+  const high = ['pc-high','pc-ultra','pc','tv'].includes(graphics.profile)
+    && !window.matchMedia('(pointer: coarse)').matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: high ? 'high-performance' : 'low-power' });
   renderer.setPixelRatio(Math.min(1.4, window.devicePixelRatio || 1));
   stage.append(renderer.domElement);
   scene.add(new THREE.HemisphereLight(0xaacbff, 0x363141, 2.7));
@@ -67,7 +79,61 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     return mesh;
   };
   box(140, 0.3, 180, roadX, -0.38, 150, 0x243047);
-  box(15, 0.16, 130, roadX, -0.09, 151, 0x242833);
+  const asphalt = box(15, 0.16, 130, roadX, -0.09, 151, 0x242833);
+  const renderSettings = { id:graphics.profile, detail:graphics.profile === 'pc-ultra' || graphics.profile === 'tv' ? 'ultra' : 'high',
+    mobile:!high, post:true, bloom:0.18 };
+  let nextgenComposer = null;
+  const reflective = high && graphics.realisticLighting === true;
+  if (high) {
+    dialog.dataset.nextgenRace = reflective ? 'wet' : 'high';
+    if (reflective) {
+      asphalt.material.color.setHex(0x131c29);
+      asphalt.material.roughness = 0.32;
+      asphalt.material.metalness = 0.27;
+    }
+    // One shared, static batch. No additional physics pieces or stops on track.
+    const glows = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      new THREE.MeshBasicMaterial({ color:0xffffff }), 12);
+    const dummy = new THREE.Object3D();
+    for (let i=0;i<12;i++) {
+      dummy.position.set(roadX+(i%2===0?-1:1)*7.65, 0.58, 102+Math.floor(i/2)*19);
+      dummy.scale.set(.055,.035,3.8);
+      dummy.updateMatrix();
+      glows.setMatrixAt(i,dummy.matrix);
+      glows.setColorAt(i, new THREE.Color(i%2===0?'#36ddff':'#faab78').multiplyScalar(1.6));
+    }
+    scene.add(glows);
+    const webgl2=renderer.capabilities.isWebGL2;
+    const halfFloat=webgl2 && renderer.extensions.has('EXT_color_buffer_float');
+    const constrained=isWeakGpu(inspectWebGlRenderer(renderer));
+    const plan=reflectionPlan({ settings:renderSettings, optedIn:reflective, webgl2, halfFloat, constrained,
+      wetness:.7, surfaces:1, qualityStep:0 });
+    if (plan.enabled || (webgl2 && halfFloat && !constrained && graphics.bloom !== false)) {
+      renderer.toneMapping=THREE.ACESFilmicToneMapping;
+      nextgenComposer=new EffectComposer(renderer);
+      nextgenComposer.addPass(new RenderPass(scene,camera));
+      if(plan.enabled) {
+        const ssr=new NextgenReflectionsPass(renderer,scene,camera);
+        ssr.configure([asphalt],plan);
+        nextgenComposer.addPass(ssr);
+      }
+      if(graphics.bloom!==false) {
+        const bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.15,.28,.84);
+        tuneNextgenBloom(bloom,{settings:renderSettings,sceneHint:'vehicle',reducedMotion:graphics.reducedMotion===true});
+        nextgenComposer.addPass(bloom);
+      }
+      nextgenComposer.addPass(new OutputPass());
+    }
+  }
+  function detailRaceVehicle(vehicle) {
+    if (!high) return;
+    vehicle.traverse(node=>{
+      for (const material of [].concat(node.material || [])) {
+        if(material?.userData?.tggNextgenSurface) applyNextgenMaterialDetail(material,renderSettings,
+          { maxTextureSize:renderer.capabilities.maxTextureSize, anisotropy:4 });
+      }
+    });
+  }
   for (const side of [-1, 1]) {
     box(0.22, 0.68, 122, roadX + side * 7.7, 0.31, 151, 0x5a6d8a);
     box(0.11, 0.02, 122, roadX + side * 6.45, 0.01, 151, 0xeae0c3);
@@ -83,6 +149,7 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     return rails;
   });
   const loaner = buildVehicle('performance-sedan', { paint: '#467af5' });
+  detailRaceVehicle(loaner);
   scene.add(loaner);
   const wagerCars = new Map();
   const rivals = new Map();
@@ -147,6 +214,7 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
   function raceVehicle(cache, id, paint, key) {
     if (!cache.has(key)) {
       const car = buildVehicle(id, paint ? { paint } : {});
+      detailRaceVehicle(car);
       scene.add(car);
       cache.set(key, car);
     }
@@ -212,6 +280,7 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     const { width, height } = stage.getBoundingClientRect();
     if (!width || !height) return;
     renderer.setSize(width, height, false);
+    resizePostChain(nextgenComposer,renderer,width,height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
   });
@@ -221,10 +290,13 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     scope.abort();
     observe.disconnect();
     cancelAnimationFrame(frame);
+    disposePostChain(nextgenComposer);
+    nextgenComposer=null;
     const assets = new Set();
     scene.traverse((entry) => {
       if (entry.geometry) assets.add(entry.geometry);
       for (const mat of [].concat(entry.material || [])) {
+        releaseNextgenMaterialDetail(mat);
         for (const field of Object.values(mat)) if (field?.isTexture) assets.add(field);
         assets.add(mat);
       }
@@ -342,7 +414,8 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
     camera.lookAt(car.x, 1.15, car.z - 8);
     for (let i = 0; i < gates.length; i++) for (const rail of gates[i])
       rail.material.emissive.setHex(i < race.gate ? 0x157950 : i === race.gate ? 0x2f7fff : 0x10274c);
-    renderer.render(scene, camera);
+    if(nextgenComposer) nextgenComposer.render();
+    else renderer.render(scene, camera);
     const receipt = exit78Receipt(race);
     const line = receipt ? `Finished · ${(receipt.milliseconds / 1000).toFixed(2)} s`
       : ({ armed: ticket ? car.speed >= ROLLING_SPEED.min ? 'Rolling pace · Flash headlights now' : 'Roll forward first · Then flash headlights' : 'Flash headlights to start',

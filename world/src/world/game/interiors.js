@@ -12,7 +12,9 @@ import { buildCrownInterior } from './crown-venue.js';
 import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
 import { buildInteriorDetail } from './interior-detail.js';
+import { musicRoomDressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 import { defineDoorExit } from './door-exits.js';
+import { buildMeridianDiningSpot } from './meridian-dining.js';
 import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
 
 const WIDTH = 26;
@@ -74,11 +76,13 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.name = `venue-${venue.id}`;
   const colliders = [];
   const cameraBlockers = [];
+  let diningSpot=null;
   const emissive = (color, intensity = 0.8) => material(color, { emissive: color, emissiveIntensity: intensity, roughness: 0.4 });
 
   // Shell ------------------------------------------------------------------
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, DEPTH), material(palette.floor, { roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2;
+  if (club || buildBuy) floor.name=venue.id+'-polished-floor';
   if(venue.id==='studio-808')floor.userData.buildSurface='floor';
   root.add(floor);
 
@@ -228,6 +232,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     const menu = signBoard('TODAY', 'EGGS · HASH · PIE · COFFEE', { width: 6.4, height: 2.2, color: '#f0c94a', background: '#1a120a' });
     menu.position.set(0, 3.1, -HALF_D + 0.8);
     root.add(menu);
+    if(venue.id==='meridian-diner') diningSpot=buildMeridianDiningSpot(root,colliders);
   } else if (venue.kind === 'office') {
     // Venue group office: meeting table, glass wall, model of the pier.
     solid(root, colliders, 6.4, 1.05, 2.2, prop('#22262c'), [0, 0.52, -6.2], 'meeting-table');
@@ -693,8 +698,14 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     barks: extra.barks || [],
   }));
 
+  const nextgenDressing=club || buildBuy ? mountNextgenSceneDressing(root,musicRoomDressing({
+    kind:venue.id, ceiling:HEIGHT, north:-HALF_D+.74,
+    span:6.6, trim:palette.trim,accent:palette.accent,
+  }),[floor]) : null;
   return {
     root,
+    nextgenDressing,
+    nextgenReflectors:nextgenDressing?.getReflectors,
     colliders,
     cameraBlockers,
     doors,
@@ -722,6 +733,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     activity: venue.activity,
     uptown,
     buildBuy,
+    ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
     // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
     ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
     shift: venue.shift,

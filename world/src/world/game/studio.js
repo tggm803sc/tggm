@@ -7,6 +7,7 @@ import { box, material, signBoard } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildStudio808Signature } from './signature-furniture.js';
+import { musicRoomDressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 
 function acousticPanel(x, y, z, rotationY = 0) {
   const panel = box(1.2, 1.2, 0.14, material('#2a2228', { roughness: 0.95 }), [x, y, z]);
@@ -29,6 +30,7 @@ export function buildStudio({ settings = {} } = {}) {
     new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.85 }),
   );
   floor.rotation.x = -Math.PI / 2;
+  floor.name='studio-808-session-polished-floor';
   floor.receiveShadow = true;
   root.add(floor);
 
@@ -203,8 +205,14 @@ export function buildStudio({ settings = {} } = {}) {
   root.add(signature.group);
   root.userData.signature = signature;
 
+  const nextgenDressing=mountNextgenSceneDressing(root,musicRoomDressing({
+    kind:'studio-808-session',ceiling:height,north:-depth/2+.46,
+    span:4.8,trim:'#f0a35e',accent:'#7cf6c9',
+  }),[floor]);
   return {
     root,
+    nextgenDressing,
+    nextgenReflectors:nextgenDressing.getReflectors,
     colliders,
     npcs,
     spawn: { x: 0, z: -4.5, heading: 0 },

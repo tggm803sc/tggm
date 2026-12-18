@@ -1,0 +1,64 @@
+name: TGG World Nextgen Graphics
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tgg-world-nextgen-graphics.yml'
+      - 'world/scripts/check-nextgen-*.mjs'
+      - 'world/src/world/game/nextgen-*.js'
+      - 'world/src/world/reality/nextgen-materials.js'
+      - 'world/src/world/game/engine.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-nextgen-graphics-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  graphics:
+    name: World graphics and isolated WebGL pixel checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-concurrency=2 test/*.test.js
+      - name: Build disposable World graphics QA
+        run: VITE_TGG_ACT2_QA=1 npm run build
+      - name: Check real game in desktop High and mobile portrait
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
+          mkdir -p "$RUNNER_TEMP/nextgen"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43682 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          entry=http://127.0.0.1:43682/world.html
+          curl --fail --silent --show-error --retry 10 --retry-connrefused "$entry" -o /dev/null
+          node scripts/check-nextgen-world.mjs "$entry" "$RUNNER_TEMP/nextgen" | tee "$RUNNER_TEMP/nextgen/world.log"
+      - name: Check real SSR, depth and bloom shaders on isolated WebGL scenes
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium)"
+          node scripts/check-nextgen-ssr-browser.mjs | tee "$RUNNER_TEMP/nextgen/ssr.log"
+          node scripts/check-nextgen-cinematic-browser.mjs | tee "$RUNNER_TEMP/nextgen/optics.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-world-nextgen-graphics-evidence
+          path: ${{ runner.temp }}/nextgen/
+          if-no-files-found: warn
+          retention-days: 7

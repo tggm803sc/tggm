@@ -21,6 +21,9 @@ import { resolveSceneSky } from './sky-presentation.js';
 import { chesterVisibility } from './chester-visibility.js';
 import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
 import { addCinematicPasses } from './cinematic-post.js';
+import { canUseNextgenDof, createNextgenDofPass, tuneNextgenBloom } from './nextgen-cinematic.js';
+import { NEXTGEN_REFLECTOR_LIMIT, NextgenReflectionsPass, nextgenDesktop, reflectionPlan } from './nextgen-reflections.js';
+import { applyNextgenMaterialDetail, nextgenMaterialCacheStats, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
 import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy, isWeakGpu } from './android-performance.js';
@@ -244,7 +247,7 @@ export function createGameplayRenderer(make, { antialias, mobile }) {
   }
 }
 
-export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false }) {
+export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false, nextgenPreferences = {} }) {
   // No extra passes, lights, shadows or texture cost. Keep the mobile contract intact.
   const mobileDevice = detectProfile() === 'mobile';
   let realisticLightingEnabled = realisticLighting === true;
@@ -338,6 +341,58 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let outputPass = null;
   let gtaoPass = null;
   let vignettePass = null;
+  let nextgenSsr = null;
+  let nextgenDof = null;
+  let nextgenContext = { reflectors:[], wetness:0, indoor:false, hint:'default' };
+  let nextgenFocus = null;
+  let nextgenOpt = readNextgenOptions(nextgenPreferences);
+  let ssrPlan = { enabled:false, reason:'no post-processing', opacity:0 };
+  const nextgenPixels = new THREE.Vector2();
+  function readNextgenOptions(prefs) {
+    return { bloom:prefs?.nextgenBloom !== false, depth:prefs?.nextgenDepth === true,
+      reducedMotion:prefs?.reducedMotion === true || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true };
+  }
+  function setNextgenPreferences(prefs) {
+    const next = readNextgenOptions(prefs);
+    if (Object.keys(next).every(key=>next[key]===nextgenOpt[key])) return;
+    nextgenOpt = next;
+    updateNextgenPasses();
+  }
+  function setNextgenScene(context = {}) {
+    const list = Array.isArray(context.reflectors) ? context.reflectors.filter(node => node?.isMesh).slice(0,NEXTGEN_REFLECTOR_LIMIT) : [];
+    const old = nextgenContext.reflectors;
+    const same = old.length === list.length && list.every((node,i)=>node===old[i]);
+    nextgenContext = { reflectors:same?old:list, indoor:context.indoor===true,
+      wetness:context.wetness || 0, hint:context.hint || 'default' };
+    updateNextgenPasses();
+  }
+  function updateNextgenPasses() {
+    const desktop = nextgenDesktop(settings);
+    const constrained = Boolean(androidContract || mobileDevice || isWeakGpu(softwareRenderer));
+    const webgl2 = Boolean(renderer.capabilities.isWebGL2);
+    const halfFloat = desktop && webgl2 && renderer.extensions.has('EXT_color_buffer_float');
+    ssrPlan = reflectionPlan({ settings, optedIn:realisticLightingEnabled, webgl2, halfFloat, constrained,
+      qualityStep:ladder.step, wetness:nextgenContext.wetness, indoor:nextgenContext.indoor,
+      surfaces:nextgenContext.reflectors.length });
+    nextgenSsr?.configure(nextgenContext.reflectors,ssrPlan);
+    if (desktop && bloomPass) tuneNextgenBloom(bloomPass,{
+      settings, enabled:nextgenOpt.bloom, sceneHint:nextgenContext.hint, reducedMotion:nextgenOpt.reducedMotion,
+    });
+    if (!composer || (!nextgenOpt.depth && !nextgenDof)) return;
+    renderer.getDrawingBufferSize(nextgenPixels);
+    const allowed = canUseNextgenDof({ profile:settings.id, optedIn:nextgenOpt.depth, realisticLighting:realisticLightingEnabled,
+      webgl2, halfFloat, constrained, reducedMotion:nextgenOpt.reducedMotion, depthReady:Boolean(gtaoPass?.enabled && gtaoPass.depthTexture),
+      qualityStep:ladder.step, width:nextgenPixels.x, height:nextgenPixels.y, focusDistance:nextgenFocus });
+    if (allowed && !nextgenDof) {
+      nextgenDof=createNextgenDofPass(camera,{depthTexture:gtaoPass.depthTexture});
+      composer.insertPass(nextgenDof,composer.passes.indexOf(bloomPass));
+    }
+    if (nextgenDof) {
+      nextgenDof.enabled=allowed;
+      if (allowed) nextgenDof.setFocusDistance(nextgenFocus);
+    }
+  }
+
   function teardownPost() {
     disposePostChain(composer);
     composer = null;
@@ -346,6 +401,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     outputPass = null;
     gtaoPass = null;
     vignettePass = null;
+    nextgenSsr = null;
+    nextgenDof = null;
   }
 
   /**
@@ -395,6 +452,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       });
       composer.addPass(gtaoPass);
     }
+    if (nextgenDesktop(settings)) {
+      nextgenSsr = new NextgenReflectionsPass(renderer, scene, camera);
+      composer.addPass(nextgenSsr);
+    }
     bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight)),
       settings.bloom,
@@ -420,6 +481,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       });
     }
     resizePostChain(composer, renderer, container.clientWidth, container.clientHeight);
+    updateNextgenPasses();
   }
 
   // Image-based lighting. The HDR is a real Radiance file (Poly Haven CC0), run
@@ -600,8 +662,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       materials.forEach((mat) => {
         if (!mat || seen.has(mat.uuid)) return;
         seen.add(mat.uuid);
+        if (mat.userData?.tggNextgenSurface) {
+          applyNextgenMaterialDetail(mat, settings, { maxTextureSize:renderer.capabilities.maxTextureSize, anisotropy:want });
+        }
         Object.values(mat).forEach((value) => {
-          if (!value || !value.isTexture) return;
+          // Loader placeholders and GPU-owned render targets do not accept
+          // texture uploads yet. Marking them dirty emits Three warnings.
+          if (!value?.isTexture || value.isRenderTargetTexture || !value.image || value.image.complete === false) return;
           if (value.anisotropy !== want) {
             value.anisotropy = want;
             value.needsUpdate = true;
@@ -819,11 +886,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // bloom chain.
     teardownPost();
     setupPost();
-    if (bloomPass) {
-      bloomPass.strength = settings.bloom;
-      bloomPass.radius = settings.bloomRadius;
-      bloomPass.enabled = settings.bloom > 0;
-    }
+    updateNextgenPasses();
     applyTimeOfDay(activeTimeOfDay);
     // Keep profile switches inside the active scene's visibility envelope.
     const fogFar = Math.min(scene.fog.far, settings.drawDistance * (weatherState?.fog || 1));
@@ -940,6 +1003,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       setupPost();
       if (gtaoPass) gtaoPass.enabled = step < 2;
     }
+    updateNextgenPasses();
   }
 
   function readCounts() {
@@ -1130,7 +1194,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       propDensity: settings.propDensity,
       dynamicLights: settings.dynamicLights,
       post: !!composer,
-      bloom: settings.post ? settings.bloom : 0,
+      bloom: bloomPass?.enabled ? bloomPass.strength : 0,
+      nextgen: {
+        ssr: Boolean(nextgenSsr?.enabled), ssrFrames:nextgenSsr?.frames || 0, ssrReason:ssrPlan.reason,
+        ssrTargets:nextgenContext.reflectors.length, ssrBuffer:nextgenSsr?.target ? [...nextgenSsr.size] : null,
+        depthOfField:Boolean(nextgenDof?.enabled), bloom:Boolean(bloomPass?.enabled && nextgenDesktop(settings)), bloomRequested:nextgenOpt.bloom,
+        materials:nextgenMaterialCacheStats(),
+      },
       ambientOcclusion: !!(gtaoPass && gtaoPass.enabled),
       vignette: settings.vignette || 0,
       reflections: settings.reflections ? 'HDR environment maps (boosted)' : 'HDR environment maps',
@@ -1273,9 +1343,20 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     /** Manual LOD thresholds for this profile's draw distance. */
     lodDistances: () => lodDistancesFor(settings.drawDistance),
     applyProfile,
+    setNextgenScene,
+    setNextgenPreferences,
+    setNextgenFocusDistance(distance) {
+      const before = nextgenFocus;
+      nextgenFocus = Number.isFinite(distance) ? distance : null;
+      if (before === null && nextgenFocus === null) return;
+      if (nextgenDof?.enabled && Number.isFinite(nextgenFocus) && Math.abs((before || 0)-nextgenFocus) < 0.25) {
+        nextgenDof.setFocusDistance(nextgenFocus);
+      } else if (nextgenOpt.depth) updateNextgenPasses();
+    },
     applyTimeOfDay,
     setRealisticLighting(enabled) {
       realisticLightingEnabled = enabled === true;
+      updateNextgenPasses();
       if (activePreset) applyPreset(activePreset);
     },
     applyHour,
@@ -1314,6 +1395,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         if (node.material) {
           const list = Array.isArray(node.material) ? node.material : [node.material];
           list.forEach((mat) => {
+            releaseNextgenMaterialDetail(mat);
             Object.values(mat).forEach((value) => {
               if (value && value.isTexture) value.dispose();
             });

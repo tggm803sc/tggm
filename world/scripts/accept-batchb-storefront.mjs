@@ -28,6 +28,7 @@ export async function exerciseStorefront({ page, openPhone, resume, stage }) {
   const dialog = page.getByRole('dialog',{name:'Paper Lantern Corner Build and Buy',exact:true});
   const editor = page.locator('dialog[aria-label="Paper Lantern Corner Build and Buy"]');
   await dialog.waitFor();
+  await btn(dialog,'2D Floor Plan').click();
   await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('side-table');
   await btn(dialog,'Grid 3.25, -1').click();
   await btn(dialog,'Amber oak').click();
@@ -38,6 +39,7 @@ export async function exerciseStorefront({ page, openPhone, resume, stage }) {
   assert.equal((await read()).shop.room,null,'Cancel must not persist a layout.');
   await page.keyboard.press('e');
   await dialog.waitFor();
+  await btn(dialog,'2D Floor Plan').click();
   await dialog.getByLabel('Furniture catalog',{exact:true}).selectOption('side-table');
   await btn(dialog,'Grid 3.25, -1').click();
   await btn(dialog,'Amber oak').click();

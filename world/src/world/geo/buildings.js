@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildingBounds, buildingCentre, buildingHeight, ringOf } from './dataset.js';
+import { markNextgenMaterial, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
 
 const QUALITY = {
   high: { max: 1400, cap: 600, glazing: true, parapet: true, maxWindows: 900 },
@@ -174,12 +175,12 @@ export function buildFootprints(data, {
     for (const geometry of list) geometry.dispose();
     if (!merged) continue;
     merged.computeBoundingSphere();
-    const material = new THREE.MeshStandardMaterial({
+    const material = markNextgenMaterial(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       roughness: band === 'tall' ? 0.62 : 0.88,
       metalness: band === 'tall' ? 0.18 : 0.04,
-    });
+    }), band === 'low' ? 'osm-brick' : 'osm-panel');
     const mesh = new THREE.Mesh(merged, material);
     mesh.name = `buildings:${band}`;
     mesh.castShadow = quality === 'high';
@@ -220,7 +221,10 @@ export function buildFootprints(data, {
     },
     dispose() {
       for (const geometry of geometries) geometry.dispose();
-      for (const material of materials) material.dispose();
+      for (const material of materials) {
+        releaseNextgenMaterialDetail(material);
+        material.dispose();
+      }
     },
   };
 }

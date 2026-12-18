@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
+import { markNextgenMaterial } from '../reality/nextgen-materials.js';
 
 const hash = (n) => {
   const value = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -348,9 +349,9 @@ export function buildFacadeBatches(buildings = []) {
     const glow = { emissive: new THREE.Color('#ffffff'), emissiveMap: atlas.emissiveTexture, emissiveIntensity: 0.6 };
     const base = { map: atlas.texture, transparent: false, opacity: 1, ...glow };
     const materials = {
-      rough: pbrMaterial('brick', base),
-      mid: pbrMaterial('plaster', base),
-      glass: pbrMaterial('steel-brushed', base),
+      rough: markNextgenMaterial(pbrMaterial('brick', base), 'city-atlas-masonry'),
+      mid: markNextgenMaterial(pbrMaterial('plaster', base), 'city-atlas-panel'),
+      glass: markNextgenMaterial(pbrMaterial('steel-brushed', base), 'city-atlas-panel'),
     };
     Object.entries(atlas.geometries).forEach(([key, geometries]) => {
       if (!geometries.length) return;

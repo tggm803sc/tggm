@@ -23,6 +23,7 @@ import { travelRoadMaterial, tileTravelRoad } from './travel-road-surface.js';
 import { TOWN_EXIT } from '../life/neighborhood.js';
 import { createTree, createGrassClump, createBush } from './vegetation.js';
 import { batchStaticScene } from './static-batch.js';
+import { exit78Dressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
 
 import { clipCorridorPaintOutsideX, planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
@@ -275,7 +276,9 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Divided carriageway: two 13.2 m roadways with a 4.8 m median.
   root.add(box(NORTH.maxX - NORTH.minX, 0.08, LENGTH - 80, roadMat, [(NORTH.minX + NORTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]));
-  root.add(box(SOUTH.maxX - SOUTH.minX, 0.08, LENGTH - 80, roadMat, [(SOUTH.minX + SOUTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]));
+  const southboundDeck=box(SOUTH.maxX - SOUTH.minX, 0.08, LENGTH - 80, roadMat, [(SOUTH.minX + SOUTH.maxX) / 2, 0.03, 80 + (LENGTH - 80) / 2]);
+  southboundDeck.name='i77-southbound-pbr-asphalt';
+  root.add(southboundDeck);
   for (const [from, to] of MEDIAN_SEGMENTS) {
     const median = box(4.4, 0.12, to - from, material('#53604c', { roughness: 1 }), [16, 0.06, (from + to) / 2]);
     median.name = 'i77-raised-median';
@@ -524,6 +527,7 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Southbound off-ramp: Exit 78 to SC-9. Paved, marked and railed, so the
   // drive home stays on the road the GPS is counting down.
+  let exitRampDeck;
   {
     const from = OFF_RAMP.diverge;
     const to = OFF_RAMP.join;
@@ -533,7 +537,9 @@ export function buildCorridor({ settings = {} } = {}) {
     const angle = Math.atan2(dx, dz);
     const ramp = box(OFF_RAMP.width, 0.08, length, roadMat, [(from.x + to.x) / 2, 0.035, (from.z + to.z) / 2]);
     ramp.rotation.y = angle;
+    ramp.name='exit-78-pbr-ramp';
     root.add(ramp);
+    exitRampDeck=ramp;
     // The shared fork has one set of markings, planned with the through lanes.
     addFlatDeck(root, SC9_FORK_APRON, roadMat, .027);
     // Barriers both sides, as a chain of short posts so the collision boxes can
@@ -905,8 +911,13 @@ export function buildCorridor({ settings = {} } = {}) {
   // through its own handle and the wetness test counts its meshes.
   const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
 
+  const nextgenDressing=mountNextgenSceneDressing(root,exit78Dressing({
+    signX:exitSignX,signZ:exitZ,ramp:OFF_RAMP,
+  }),[southboundDeck,exitRampDeck,returnRamp]);
   return {
     root,
+    nextgenDressing,
+    nextgenReflectors:nextgenDressing.getReflectors,
     batching,
     roads: [roadMat],
     colliders,
