@@ -8,10 +8,14 @@ import { doActivity } from '../src/world/life/city-activities.js';
 import { createCareerSave } from '../src/world/save.js';
 import { promptKind } from '../src/world/ui/hud-context.js';
 
-test('each main-street walk-in has a real leaf, clear entrance and strong glazing in both old Chester coordinate frames',()=>{
+test('diner and hardware retain real leaves, clear entrances and strong glazing alongside the one canonical Second Spin door',()=>{
   for(const streetFrame of [true,false]){
     const block=buildConnectedChester({streetFrame,settings:{mobile:true,dynamicLights:0}});
-    assert.equal(block.chesterShops.length,3);
+    assert.deepEqual(block.chesterShops.map(site=>site.id).sort(),['chester-counter','eastside-hardware']);
+    const records=block.chesterArchitecture.recordsDoor;
+    assert.equal(records.x,chesterShopSite('second-spin').door.x);
+    assert.equal(records.z,18.43+(streetFrame?0:17));
+    assert.equal(block.doors.some(row=>row.id==='walk-in-second-spin'),false,'no competing street entrance');
     for(const site of block.chesterShops){
       const raw=chesterShopSite(site.id);
       assert.equal(site.door.z,raw.door.z+(streetFrame?0:17));
@@ -26,16 +30,6 @@ test('each main-street walk-in has a real leaf, clear entrance and strong glazin
       const inShop=moveCapsule(outside,0,goalZ-outside.z,movable);
       assert.equal(inShop.blocked,false,site.id+' open jamb');
       assert(insideChesterShop(site,inShop));
-      if(site.id==='second-spin'){
-        // After clearing the swinging leaf, ordinary cornering remains possible
-        // across a full 1.0 m depth of aisle instead of a sub-stride seam.
-        const near=site.door.z+2.42,far=site.door.z+3.42;
-        for(const z of [near,(near+far)/2,far]){
-          const cross=moveCapsule({x:site.door.x,z,y:.065},site.service.x-site.door.x,0,movable);
-          assert.equal(cross.blocked,false,'clear record front aisle at depth '+(z-site.door.z));
-          assert.equal(moveCapsule({...cross,y:.065},0,site.service.z-z,movable).blocked,false,'clear route to service');
-        }
-      }
       assert.equal(moveCapsule({...inShop,y:.065},0,outside.z-inShop.z,movable).blocked,false,site.id+' safe exit');
       assert(moveCapsule({...outside,x:site.minX+1.5},0,goalZ-outside.z,movable).blockedZ,'glass/sill is not a fake entrance');
       assert.equal(blockedByCapsule(block.colliders,site.service.x,site.service.z,.065),null);

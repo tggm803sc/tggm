@@ -33,7 +33,7 @@ try{
   page.setDefaultTimeout(75000);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
-  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterWalkInShops().length===3);
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterWalkInShops().length===2);
   await page.evaluate(()=>{
     const session=window.__TGG_WORLD__.session;
     session.skipCinematic?.();
@@ -66,39 +66,49 @@ try{
     finally{await page.keyboard.up(key);}
   };
   const checkNoTeleport=(before,after)=>assert(Math.hypot(before.player.x-after.player.x,before.player.z-after.player.z)<.3);
-  const record=await site('second-spin');
-  await stage(record.door.x,record.door.z-.83);
-  await prompt.getByText(/Open Second Spin Records door/).waitFor();
-  assert.equal((await site('second-spin')).open,0,'The closed leaf must wait for deliberate interaction.');
+  const recordsScene='scene-chester-second-spin';
+  const architecture=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugChesterArchitecture());
+  const face=yaw=>page.evaluate(yaw=>window.__TGG_WORLD__.session.debugFace(yaw),yaw);
+  const record=(await architecture()).outdoors.recordsDoor;
+  assert.equal(await site('second-spin'),undefined,'No competing same-scene Records door');
+  await stage(record.x,record.z-.64);
+  await prompt.getByText(/Enter Second Spin Records/).waitFor();
   const before=await pose();
-  await pressPad(2,true); // Native X uses the scoped fixed door approach.
-  try{await waitOpen('second-spin');}finally{await pressPad(2,false);}
-  checkNoTeleport(before,await pose());
-  await walk('w','z',record.door.z+1.25,true);
-  console.log('PASS Xbox X swung the actual Second Spin leaf; ordinary movement crossed without a scene load');
-
-  // Clear the open leaf's end before crossing the aisle; the swung leaf is solid.
-  await walk('w','z',record.door.z+2.45,true);
-  // Move straight across the clear aisle, then up to the listening rack.
-  // On-foot A/D steer rather than strafe; deliberately face west before walking.
-  await page.evaluate(()=>window.__TGG_WORLD__.session.debugFace(-Math.PI/2));
-  await walk('w','x',record.service.x+.32,false);
-  await page.evaluate(()=>window.__TGG_WORLD__.session.debugFace(0));
-  await walk('w','z',record.service.z-.55,true);
-  await prompt.getByText(/Browse the record crates/).waitFor();
+  const waitScene=scene=>page.waitForFunction(scene=>window.__TGG_WORLD__.session.debugPose().scene===scene,scene);
+  await pressPad(2,true);
+  try{await waitScene(recordsScene);}finally{await pressPad(2,false);}
+  const inside=(await architecture()).interior;
+  await face(0);
+  await walk('s','z',inside.activity.z+.68,false);
+  await prompt.getByText(/Browse the Second Spin record crates/).waitFor();
   const old=await wallet();
-  await pressPad(0,true); // Native A opens the displayed ACT choice.
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:/Carolina Night Shift/}).click();
+  assert.equal((await wallet()).profile.cash,old.profile.cash,'Crates are free to browse');
+  await walk('w','z',inside.service.z-.16,true);
+  await face(-Math.PI/2);
+  await walk('w','x',inside.service.x+.49,false);
+  await prompt.getByText(/Check out a record at the counter/).waitFor();
+  await pressPad(0,true);
   try{await page.getByRole('button',{name:'Cancel · pay nothing'}).waitFor();}finally{await pressPad(0,false);}
   await page.getByRole('button',{name:'Cancel · pay nothing'}).click();
   assert.equal((await wallet()).profile.cash,old.profile.cash);
   assert.equal(readActivities(await wallet()).count,readActivities(old).count);
-  await prompt.click(); // Native pointer route for the same interior action.
+  await prompt.click();
   await page.getByRole('button',{name:'Confirm · $18'}).click();
   const paid=await wallet();
   assert.equal(paid.profile.cash,old.profile.cash-18);
   assert.equal(readActivities(paid).count,readActivities(old).count+1);
   assert.equal(readActivities(paid).last.id,'record-store');
-  console.log('PASS the real interior crate interaction, Cancel and one confirmed game-cash charge');
+  await face(Math.PI/2);
+  await walk('w','x',inside.door.x-.22,true);
+  await face(0);
+  await walk('w','z',inside.door.z-.40,true);
+  await prompt.getByText(/Return to Chester street/).waitFor();
+  await prompt.click();
+  await waitScene(before.scene);
+  checkNoTeleport(before,await pose());
+  console.log('PASS Xbox X used the canonical Second Spin entrance; free browsing, counter Cancel, and one confirmed game charge survived its street round trip');
 
   const diner=await site('chester-counter');
   await stage(diner.door.x,diner.door.z-.83);

@@ -64,6 +64,7 @@ import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
 import { transactSideHustle } from './side-hustles.js';
+import { applyAdrenalineWallet } from './adrenaline-open-road.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -122,6 +123,7 @@ import {
   serviceVehicle as serviceTransportVehicle,
 } from './transport-empire.js';
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
+import { playChesterHaircut } from './game/chester-haircut.js';
 import { isHomeWardrobeOutfit, nextHomeOutfit } from './game/home-physical-controls.js';
 import {
   acceptOpportunity,
@@ -2091,6 +2093,19 @@ function startGame(missionId, options = {}) {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
         return RUNTIME.save;
       },
+      onAdrenalineWallet: (action) => {
+        const previous=RUNTIME.save;
+        const result=applyAdrenalineWallet(previous,action);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt.message||'Game cash stake could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onStreetballStake: (game) => {
         const previous = RUNTIME.save;
         const result = reserveStreetballStake(previous, game);
@@ -2828,6 +2843,16 @@ function startGame(missionId, options = {}) {
         RUNTIME.save=result.save;
         const receipt=persistSave();
         if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterHaircut: (choice, context) => {
+        const old=RUNTIME.save;
+        if(RUNTIME.session?.sceneName!=='neighborhood')return {ok:false,reason:'Visit Chester Barbershop to use this service.'};
+        const result=playChesterHaircut(old,choice,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The haircut could not be saved.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
