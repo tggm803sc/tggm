@@ -6162,6 +6162,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function storyGpsView() {
+    // Explicit player waypoints keep their existing route even during a quest.
+    if((navTarget&&!navTarget.storyTarget)||(pinnedJourney&&!trackingStory))return null;
     const active=Boolean(run&&!completed);
     if(!active&&!trackingStory)return null;
     const target=active?objectivePoint():navTarget?.storyTarget?navTarget:null;
