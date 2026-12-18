@@ -116,6 +116,7 @@ try {
   await page.keyboard.press('b');
   const build = page.getByRole('dialog', { name: /Chester Family House .* Build and Buy/ });
   await build.getByLabel('Furniture catalog', { exact: true }).selectOption('flat-screen-tv');
+  await build.getByRole('button', { name: '2D Floor Plan', exact: true }).click();
   await build.getByRole('button', { name: 'Grid -2.25, 6.25', exact: true }).press('Enter');
   await build.getByRole('button', { name: 'Place / move', exact: true }).press('Enter');
   const snapshotBefore = await page.evaluate(key => localStorage.getItem(key), qaKey);

@@ -74,6 +74,7 @@ try {
  await act(/build \/ buy/);
  const dialog=page.getByRole('dialog',{name:'Apartment 2B Build and Buy'});
  await dialog.waitFor();
+ await dialog.getByRole('button',{name:'2D Floor Plan',exact:true}).click();
  assert.equal(await button('Apply layout').isEnabled(),false);
  const blockedStart=dialog.getByRole('button',{name:'Grid 11.75, 6',exact:true});
  await blockedStart.click();
@@ -121,7 +122,7 @@ try {
  await paint();await screenshot('708-fridge-blocked');
  console.log('Fridge model displayed in the room before Apply; green pixels '+greenPixels);
  assert.equal((await state()).cash,before.cash);assert.deepEqual((await state()).room,before.room);
- await tap('Cancel');await dialog.waitFor({state:'hidden'});await paint();await screenshot('708-fridge-cancel');
+ await tap('Discard draft');await dialog.waitFor({state:'hidden'});await paint();await screenshot('708-fridge-cancel');
  assert.equal(await countModel(),0,'Cancel removes the in-room ghost');
  assert.equal((await state()).cash,before.cash);assert.deepEqual((await state()).room,before.room);
  console.log('Desktop browser: valid and blocked placement, rotation, and Cancel left room and cash unchanged.');
