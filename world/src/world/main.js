@@ -118,6 +118,7 @@ import {
   serviceVehicle as serviceTransportVehicle,
 } from './transport-empire.js';
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
+import { playChesterHaircut } from './game/chester-haircut.js';
 import { isHomeWardrobeOutfit, nextHomeOutfit } from './game/home-physical-controls.js';
 import {
   acceptOpportunity,
@@ -2862,6 +2863,16 @@ function startGame(missionId, options = {}) {
         RUNTIME.save=result.save;
         const receipt=persistSave();
         if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterHaircut: (choice, context) => {
+        const old=RUNTIME.save;
+        if(RUNTIME.session?.sceneName!=='neighborhood')return {ok:false,reason:'Visit Chester Barbershop to use this service.'};
+        const result=playChesterHaircut(old,choice,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The haircut could not be saved.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },

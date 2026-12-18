@@ -33,6 +33,8 @@ export const CHESTER_SOCIAL_SITES=Object.freeze([
   socialSite('counter-booth','Chester Counter outdoor booth','booth',-9.25,21.65,[6,14],['female-suit','male-suit']),
   socialSite('market-patio','Chester market patio table','patio',24.55,23.1,[9,20],['male-hoodie','female-punk']),
   socialSite('park-bench','Chester Park bench','bench',67.65,35.95,[8,19],['male-hoodie']),
+  socialSite('saluda-okafor-porch-bench','West End · Okafor porch walk','bench',-59.3,56.6,[8,16],['female-suit']),
+  socialSite('saluda-doyle-porch-bench','West End · Doyle porch walk','bench',77.4,56.6,[16,22],['male-hoodie']),
 ]);
 
 function onRoad(point,roads,buffer=0) {
