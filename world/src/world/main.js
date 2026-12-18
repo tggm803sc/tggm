@@ -50,6 +50,7 @@ import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { transactSideHustle } from './side-hustles.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -1930,6 +1931,18 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
         return result;
+      },
+      onSideHustle: (request, context) => {
+        const previous=RUNTIME.save;
+        const result=transactSideHustle(previous,request,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'The contract was not saved or paid.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
