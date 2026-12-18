@@ -3,7 +3,8 @@
 import { GARAGE_CAP } from './dealership.js';
 import { DEFAULT_VEHICLE_ID, garageVehicles } from './garage.js';
 import { isVehicleType } from './game/vehicle-config.js';
-import { EXIT78_TRIAL } from './exit78-race.js';
+import { EXIT78_CIRCUIT } from './exit78-circuit.js';
+import { EXIT78_TRIAL, exit78Route } from './exit78-race.js';
 import { SAVE_KEY, validateSave } from './save.js';
 
 export const MIDNIGHT_RIVALS = Object.freeze([
@@ -11,11 +12,15 @@ export const MIDNIGHT_RIVALS = Object.freeze([
     vehicle: 'sports-coupe', carName: 'Noir’s Violet Vortex', stem: 'noir-afterhours' }),
   Object.freeze({ id: 'relay', name: 'Dante “Relay” Price', seconds: 4.8, paint: '#eaa34d',
     vehicle: 'muscle-car', carName: 'Relay’s Gold Rumble', stem: 'relay-redline' }),
+  Object.freeze({ id: 'switchback', name: 'Imani “Switchback” Vale', crew: 'Goldline Circuit Crew',
+    route: EXIT78_CIRCUIT.id, seconds: 31, paint: '#c2ef5d', vehicle: 'performance-sedan',
+    carName: 'Switchback’s Citron RS', stem: 'switchback-last-lap' }),
 ]);
 const STEMS = Object.freeze({
   'jordan-midnight': 'Midnight Desk · exclusive stem rights',
   'noir-afterhours': 'Violet Afterhours · exclusive stem rights',
   'relay-redline': 'Goldline Loop · exclusive stem rights',
+  'switchback-last-lap': 'Last Lap · exclusive stem rights',
 });
 const initialStems = ['jordan-midnight'];
 const raceState = (save) => save?.world?.midnightRivals || {};
@@ -91,7 +96,7 @@ export function beginRivalRace(save, { rivalId, kind, stakeId, confirmed } = {},
   const backup = protectRivalCareer(save, storage, id, at);
   if (!backup.ok) return { ok: false, reason: 'Career backup could not be verified. No stake was placed.' };
   return { ok: true, ticket: Object.freeze({
-    id, rivalId, kind, stakeId, stakeName: stake.name,
+    id, rivalId, kind, stakeId, stakeName: stake.name, route: offer.route || EXIT78_TRIAL.id,
     slot: save.slot, profileId: save.profile.id, revision: Number(save.revision) || 0,
     paint: stake.paint, tuned: stake.tuned,
   }) };
@@ -109,10 +114,11 @@ export function settleRivalRace(save, ticket, race, at = Date.now()) {
   const rival = rivalRaceOffers(save).find((entry) => entry.id === ticket.rivalId);
   if (!rival?.[ticket.kind === 'car' ? 'carStakes' : 'stemStakes'].some(({ id }) => id === ticket.stakeId))
     return fail('This stake or prize changed; no transfer was made.');
-  if (race?.route !== EXIT78_TRIAL.id || race.rollingStarted !== true
+  const event = exit78Route(rival.route || EXIT78_TRIAL.id);
+  if (ticket.route !== event.id || race?.route !== event.id || race.rollingStarted !== true
       || !['finished', 'timed-out', 'aborted'].includes(race.phase) || !Number.isFinite(race.seconds)
-      || race.seconds < 0 || race.seconds > EXIT78_TRIAL.maxSeconds
-      || (race.phase === 'finished' && (race.gate !== EXIT78_TRIAL.gates.length || race.seconds <= 0)))
+      || race.seconds < 0 || race.seconds > event.maxSeconds
+      || (race.phase === 'finished' && (race.gate !== event.gates.length || race.seconds <= 0)))
     return fail('The round did not produce a valid rolling-start result.');
   const milliseconds = Math.round(race.seconds * 1000);
   const rivalTime = Math.round(rival.seconds * 1000);
@@ -135,7 +141,7 @@ export function settleRivalRace(save, ticket, race, at = Date.now()) {
     if (outcome === 'won') stems = [...stems, rival.stem];
     if (outcome === 'lost') stems = stems.filter((id) => id !== ticket.stakeId);
   }
-  const result = { id: ticket.id, kind: ticket.kind, rivalId: rival.id, stakeId: ticket.stakeId, outcome, at };
+  const result = { id: ticket.id, route: event.id, kind: ticket.kind, rivalId: rival.id, stakeId: ticket.stakeId, outcome, at };
   world.midnightRivals = { stems, results: [...previous, result].slice(-96) };
   return { ok: true, outcome, save: { ...save, world, modified: at }, result };
 }

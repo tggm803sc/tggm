@@ -138,11 +138,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     }
     if(driveTelemetry.hidden) driveTelemetry.hidden=false;
     const {mph,fuelPct,reverse,boostSeconds,boostActive}=radarDrivingData(payload.speed,payload.fuel,payload.street);
-    const key=[mph,fuelPct,reverse,boostSeconds,boostActive].join('/');
+    const gear=payload.pro?.gear;
+    const key=[mph,fuelPct,reverse,boostSeconds,boostActive,gear].join('/');
     if(key===drivingDataKey)return;
     drivingDataKey=key;
     driveSpeed.textContent=String(mph);
-    driveGear.textContent=reverse?'R':mph===0?'N':'D';
+    driveGear.textContent=reverse?'R':mph===0?'N':gear?String(gear):'D';
     driveFuel.textContent=fuelPct===null?'Fuel —':`Fuel ${fuelPct}%`;
     driveNitrous.hidden=boostSeconds===null;
     driveNitrousTime.textContent=boostSeconds===null?'':`N₂O ${boostSeconds.toFixed(1)}s`;
@@ -226,6 +227,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     title: 'Hold to accelerate',
     'aria-label': 'Hold to accelerate',
   });
+  const proBoostBtn = h('button', { class:'w-touch-btn w-pro-boost hidden', type:'button',
+    text:'N₂O', title:'Hold to boost, tap while parked to purge', 'aria-label':'Nitrous boost or purge' });
   const cameraBtn = h('button', {
     class: 'w-touch-btn camera hidden',
     type: 'button',
@@ -238,7 +241,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'div',
     { class: 'w-touch-controls' },
     h('div', { class: 'w-touch-left' }, stick),
-    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
+    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, proBoostBtn),
   );
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
@@ -1317,6 +1320,19 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   gasBtn.addEventListener('pointercancel', releaseGas);
   gasBtn.addEventListener('pointerleave', releaseGas);
 
+  proBoostBtn.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    proBoostBtn.setPointerCapture(event.pointerId);
+    state.touch.proBoost=true;
+    proBoostBtn.classList.add('active');
+  });
+  const releaseProBoost = () => {
+    state.touch.proBoost=false;
+    proBoostBtn.classList.remove('active');
+  };
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])
+    proBoostBtn.addEventListener(event,releaseProBoost);
+
   let touchActionPending = false;
   interactBtn.addEventListener('pointerdown', (event) => {
     event.preventDefault();
@@ -1433,6 +1449,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     get phoneSection() {
       return state.phoneSection;
+    },
+    setProNitrous(active) {
+      proBoostBtn.classList.toggle('hidden', !active);
+      if(!active && state.touch.proBoost) releaseProBoost();
     },
     setTouchVisible(visible) {
       touchLayer.classList.toggle('hidden', !visible);

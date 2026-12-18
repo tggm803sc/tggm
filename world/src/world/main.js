@@ -85,6 +85,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
+import { applyProFitment } from './pro-tuning.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
@@ -286,7 +287,7 @@ function withStoryFlags(save, flags) {
   };
 }
 
-function persistSave({ force = false, positionOverride } = {}) {
+function persistSave({ force = false, positionOverride, storageOverride } = {}) {
   if (!RUNTIME.save) return { ok: false };
   // The live clock is the truth, not the hour the last write happened to catch.
   // Stamp it before writing so a reload, and the opportunity board, restart from
@@ -299,7 +300,7 @@ function persistSave({ force = false, positionOverride } = {}) {
     const position = positionOverride === undefined ? RUNTIME.session.worldPosition?.() : positionOverride;
     if (position !== undefined && !(position === null && mindsetPreview && RUNTIME.session.digitalMindsetContext?.().insideStudio)) RUNTIME.save.world = withWorldPosition(RUNTIME.save,position).world;
   }
-  const result = writeSave(RUNTIME.save, undefined, { force });
+  const result = writeSave(RUNTIME.save, storageOverride, { force });
   if (result.ok) {
     // Adopt the slot's revision in place so this tab's next write is not stale
     // and the save object every open panel holds stays current.
@@ -1947,6 +1948,23 @@ function startGame(missionId, options = {}) {
           return {ok:false,reason:written?.message || 'The contract was not saved or paid.'};
         }
         return {...result,save:RUNTIME.save};
+      },
+      onProFitment: ({id,fitment}) => {
+        const prior=RUNTIME.save;
+        const result=applyProFitment(prior,id,fitment);
+        if(!result.ok) return result;
+        try {
+          const storageOverride=globalThis.localStorage;
+          if(storageOverride){
+            RUNTIME.save=result.save;
+            const written=persistSave({storageOverride});
+            if(written.ok)return {...result,save:RUNTIME.save};
+            RUNTIME.save=prior;
+            return {ok:false,reason:written.message || 'Fitment could not be saved. Nothing was changed.'};
+          }
+        }catch{}
+        RUNTIME.save=prior;
+        return {ok:false,reason:'Fitment could not be saved. Nothing was changed.'};
       },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
