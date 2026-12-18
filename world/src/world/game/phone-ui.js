@@ -1821,6 +1821,8 @@ function renderRecords({ data, act }) {
             ? h('span', { class: 'w-phone-sub', text: `Audience · ${track.audience.toLocaleString('en-US')} reached` })
             : null,
           h('span', { class: 'w-phone-sub', text: track.royaltyLabel }),
+          ...(track.streamLabel?[h('span',{class:'w-phone-sub',text:track.streamLabel})]:[]),
+          ...(track.inspirationLabel?[h('span',{class:'w-phone-sub',text:track.inspirationLabel})]:[]),
         ),
         h('em', { text: track.status === 'released' ? money(track.royalties) : '—' }),
       ),
