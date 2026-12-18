@@ -21,7 +21,7 @@ assert.ok(writeSave(withWorldPosition(base,{version:1,sceneId:'scene-family-home
 const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:[
   '--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader',
 ]});
-const page=await browser.newPage({viewport:{width:720,height:450},reducedMotion:'reduce',
+const page=await browser.newPage({viewport:{width:390,height:640},reducedMotion:'reduce',
   storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[
     {name:'tgg-world:qa:family-house:saves:v1',value:values.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel},
   ]}]}});
