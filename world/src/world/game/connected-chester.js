@@ -145,6 +145,7 @@ export function buildConnectedChester({settings={},streetFrame=false}={}){
   const streetOffset=streetFrame?0:CHESTER_HOUSE_SETBACK;
   const root=new Group();
   root.name='chester-connected-world';
+  root.userData.chesterNightLighting=rawStreet.root.userData.chesterNightLighting;
   // Both builders completed their own static batches in local space before
   // these translations; merged vertices and named objects move exactly once.
   rawHome.root.position.z=homeOffset;

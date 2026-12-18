@@ -1,3 +1,4 @@
+import { buildChesterNightLighting } from './chester-night-lighting.js';
 import { buildChesterCivicLandmarks,CHESTER_BURR_ROCK,markChesterCourthouse } from './chester-civic-landmarks.js';
 import { buildChesterHeritageVenues } from './chester-heritage-venues.js';
 import { buildWalnutRailroad,WALNUT_CROSSING } from './chester-walnut-railroad.js';
@@ -861,6 +862,12 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   root.add(infill.root);colliders.push(...infill.colliders);
   const downtownFinish=buildChesterDowntownFinish({roads:downtown.roads,colliders});
   root.add(downtownFinish.root);colliders.push(...downtownFinish.colliders);
+  const nightLighting=buildChesterNightLighting({
+    saludaLamp:downtownFinish.sites.find(site=>site.key==='main-saluda')?.sign,
+    setGlass:downtownFinish.setNightGlow,
+  });
+  root.add(nightLighting.root);
+  root.userData.chesterNightLighting=nightLighting.setHour;
   const architectureDowntown=buildChesterArchitectureDowntown({roads:downtown.roads,colliders,
     mobile:!!settings.mobile||settings.detail==='low'});
   root.add(architectureDowntown.root);

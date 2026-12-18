@@ -139,7 +139,7 @@ function buildSecondSpin(root) {
   // left of the original door. Its prompt, unlock and effective hours stay.
   const pane={x:shop.x-1.45,z:face-.095};
   const wood=new THREE.MeshStandardMaterial({color:0x664934,roughness:.82});
-  const wall=new THREE.MeshStandardMaterial({color:0x302335,roughness:.71});
+  const wall=new THREE.MeshStandardMaterial({color:0x302335,roughness:.71,emissive:'#b66d40',emissiveIntensity:0});
   bake(frontage,'chester-records-vinyl-backing',[boxPart(4.65,1.16,.045,pane,1.69)],wall);
   const woodParts=[];
   for(const y of [1.10,1.69,2.27])woodParts.push(boxPart(4.73,.065,.14,{...pane,z:pane.z-.047},y));
@@ -161,6 +161,7 @@ function buildSecondSpin(root) {
   bake(frontage,'chester-records-vinyl-center',[new THREE.CylinderGeometry(.14,.14,.010,12).rotateX(Math.PI/2).translate(vinylMount.x,1.78,vinylMount.z-.017)],
     new THREE.MeshStandardMaterial({color:0xb67f54,roughness:.75}));
   blade(frontage,'chester-second-spin-hours','VINYL · OPEN 11–8',{x:shop.door.x,z:face-.113},1.62,Math.PI,1.06,.245,'#493153');
+  return wall;
 }
 
 export function buildChesterDowntownFinish(options) {
@@ -199,9 +200,13 @@ export function buildChesterDowntownFinish(options) {
   bake(root,'chester-downtown-crosswalk-landings',ramps,curb);
   bake(root,'chester-downtown-brick-sidewalks',sidewalks,brick);
   bake(root,'chester-downtown-lantern-posts',poles,steel);
-  bake(root,'chester-downtown-lantern-glass',lampGlass,new THREE.MeshStandardMaterial({
-    color:'#f8d29c', emissive:'#d6944d',emissiveIntensity:.45,roughness:.59,
-  }));
-  buildSecondSpin(root);
-  return {root,sites,colliders};
+  const glass=new THREE.MeshStandardMaterial({
+    color:'#f8d29c', emissive:'#e6a152',emissiveIntensity:0,roughness:.59,
+  });
+  if(!bake(root,'chester-downtown-lantern-glass',lampGlass,glass))glass.dispose();
+  const shopBacking=buildSecondSpin(root);
+  return {root,sites,colliders,setNightGlow(glow){
+    glass.emissiveIntensity=1.65*glow;
+    if(shopBacking)shopBacking.emissiveIntensity=.52*glow;
+  }};
 }
