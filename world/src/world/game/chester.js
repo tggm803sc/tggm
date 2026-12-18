@@ -37,6 +37,7 @@ import { buildChesterSaludaParkLink,CHESTER_PARK_CLEARING } from './chester-salu
 import { buildChesterBypass,CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING } from './chester-bypass.js';
 import { makeChesterWashStation } from './chester-wash-station.js';
 import { buildChesterTraffic } from './chester-traffic.js';
+import { buildChesterConnectedStreets } from './chester-connected-streets.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
 import { buildChesterDowntown, CHESTER_DOWNTOWN_BOUNDS } from '../geo/chester-downtown.js';
@@ -399,7 +400,7 @@ function streetDressing(root,colliders=null) {
   const kerbs = [];
   const edges = [];
   for (const [side, edge] of [[-1, northEdge], [1, southEdge]]) {
-    const extra = mainDrivewayGaps(side);
+    const extra = [...mainDrivewayGaps(side),...(side<0?[[-164.4,-155.6]]:[]),[-170,-165.8]];
     const spans = streetSpans(main, Math.min(edge, edge + side * 0.36),
       Math.max(edge, edge + side * 0.36), 0.35, extra);
     for (const [from, to] of spans) {
@@ -638,7 +639,7 @@ function buildStreetSurfaces(root, roadMat) {
     root.add(pavement);
     // Keep centre paint out of the perpendicular road and the zebra.
     const markingSpans = streetSpans(street, axis - 0.08, axis + 0.08, 1,
-      street.id === 'main' ? [[4.3, 9.7]] : []);
+      street.id === 'main' ? [[4.3, 9.7],[-165,-155]] : []);
     if (street.id === 'main') {
       for(const [from,to] of markingSpans) for(const side of [-1,1]){
         centreMarks.push({x:(from+to)*.5,y:.071,z:axis+side*.145,w:to-from,h:.012,d:.105,yellow:true});
@@ -659,7 +660,7 @@ function buildStreetSurfaces(root, roadMat) {
       const verge = street.id === 'main' ? .72 : .46;
       const across = axis + side * (street.width / 2 + verge + 1.2);
       const spans = streetSpans(street, across - 1.2, across + 1.2, 0.35,
-        street.id === 'main' ? mainDrivewayGaps(side) : []);
+        street.id === 'main' ? [...mainDrivewayGaps(side),...(side<0?[[-164.4,-155.6]]:[]),[-170,-165.8]] : []);
       for (const [from, to] of spans) {
         const along = (from + to) / 2;
         sidewalkPieces.push({ x: horizontal ? along : across, y: 0.06, z: horizontal ? across : along,
@@ -910,6 +911,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const bypassMotors=bypass.landmarks.find(spot=>spot.id==='chester-motors-yard')?.entrance;
   const bypassKicks=bypass.landmarks.find(spot=>spot.id==='chester-kicks')?.entrance;
   root.add(rural.root);
+  const streetLinks=buildChesterConnectedStreets({roadMat,roads:[...STREETS,...downtown.roads,...stateParkLink.roads,...bypass.roads],colliders});
+  root.add(streetLinks.root);
   const architectureBypass=buildChesterArchitectureBypass(roadMat,{
     mobile:!!settings.mobile||settings.detail==='low',colliders:[...colliders,...rural.colliders],
     grounds:[...bypass.grounds,...rural.grounds,...outbound.grounds],
@@ -993,9 +996,9 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
       clearStreetBounds: true,
-      flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
+      flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
-      clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
+      clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
     },
   });
 
@@ -1037,7 +1040,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     doors: overhead?[market.door,overhead]:[market.door],
     weatherExclusions: [market.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
-    grounds: [...grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    grounds: [...grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -1055,7 +1058,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
         ...downtown.roads,
         MARKET.access,
-        ...stateParkLink.roads,...bypass.roads,
+        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,
         { from:STREETS[0].from, via:[STREETS[0].to,...CHESTER_SC9_POINTS.slice(0,-1)],
           to:CHESTER_SC9_POINTS.at(-1),width:SC9_WIDTH,label:'Main Street → SC‑9 East / Lancaster Highway' },
       ],

@@ -35,6 +35,13 @@ const recipes = {
     const shift=hash(Math.floor(u*3+(row%2)*.5),row);
     return [153,81,58].map(a=>a*(.76+.45*shift+.15*n));
   },
+  limestone(x,y,u,v,n) {
+    const course=Math.floor(v*4), seam=fract(u*2+(course%2)*.5);
+    const grain=hash(x>>2,y>>2);
+    if(fract(v*4)<.06||seam<.023||seam>.977)return [153,143,125];
+    const tone=202+13*(n-.5)+18*(grain-.5)+7*wave(u+v,3);
+    return [tone+7,tone+1,tone-12];
+  },
   shingles(x,y,u,v,n) {
     const row=Math.floor(v*6);
     const off=fract(u*6+(row%2)*.5);
