@@ -101,3 +101,30 @@ test('real Studio 808 and Uptown room maps opt into dry polished floors; unrelat
   assert.equal(unrelated.nextgenDressing,null);
   assert.equal(unrelated.nextgenReflectors,undefined);
 });
+
+test('live Studio Row shafts peak at golden hour, respect location and budget, and wet glare varies with viewpoint',()=>{
+  const scene=buildDistrict({settings:{detail:'low',mobile:true,propDensity:0,dynamicLights:0}});
+  const {root,nextgenDressing}=scene;
+  const camera={x:-124,y:1.2,z:-96};
+  assert.equal(root.getObjectByName('nextgen-golden-hour-sunbeams'),undefined);
+  nextgenDressing.setState({enabled:true,wetness:0,hour:18.15,camera});
+  const shaft=root.getObjectByName('nextgen-golden-hour-sunbeams');
+  const sheen=root.getObjectByName('nextgen-pavement-light-streaks');
+  assert.ok(shaft.visible && shaft.material.opacity>.26);
+  assert.ok(shaft.geometry.getAttribute('position').count<=48);
+  assert.equal(shaft.material.depthWrite,false);
+  assert.equal(sheen.visible,false);
+  nextgenDressing.setState({enabled:true,wetness:.9,hour:22,camera});
+  const low=sheen.material.opacity;
+  assert.equal(shaft.visible,false);
+  assert.ok(low>.3);
+  nextgenDressing.setState({enabled:true,wetness:.9,hour:22,camera:{...camera,y:25}});
+  assert.ok(sheen.material.opacity<low);
+  nextgenDressing.setState({enabled:true,hour:18.15,camera:{x:30,y:2,z:120}});
+  assert.equal(shaft.visible,false);
+  let released=0;
+  for(const resource of [shaft.material,shaft.material.map,shaft.geometry])resource.addEventListener('dispose',()=>released++);
+  nextgenDressing.setState({enabled:false});
+  assert.equal(released,3);
+  assert.equal(root.getObjectByName(shaft.name),undefined);
+});

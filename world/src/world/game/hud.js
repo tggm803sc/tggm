@@ -118,7 +118,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-left: minimap.
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
   const miniLabel = h('span', { class: 'w-minimap-label', text: 'THE RUNWAY' });
-  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel);
+  const heatLabel=h('div',{class:'w-district-heat',hidden:true,'aria-label':'District Heat'});
+  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel, heatLabel);
+  function setDistrictHeat(district,stars) {
+    const value=Math.round(Math.max(0,Math.min(5,Number(stars)||0)));
+    const text=value ? district+' · HEAT '+ '★'.repeat(value)+'☆'.repeat(5-value) : '';
+    if(heatLabel.textContent!==text){
+      heatLabel.textContent=text;
+      heatLabel.setAttribute('aria-label','District Heat: '+value+' of 5 stars');
+    }
+    heatLabel.hidden=!value;
+  }
   const driveSpeed = h('strong', { class:'w-drive-speed', text:'0' });
   const driveGear = h('span', { class:'w-drive-gear', text:'D' });
   const driveFuel = h('span', { class:'w-drive-fuel', text:'—' });
@@ -1390,6 +1400,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     showComplete,
     hideComplete,
     drawMinimap,
+    setDistrictHeat,
     updateDrivingData,
     togglePhone,
     setPhoneData,
