@@ -88,6 +88,8 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
+import { createCockpitMirrors } from './cockpit-mirrors.js';
+import { cockpitRadioReadout } from './cockpit-readout.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
@@ -415,7 +417,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     realisticLighting: save?.settings?.realisticLighting === true,
     nextgenPreferences: save?.settings,
     onFrame: (frame) => tick(frame),
+    onBeforeRenderFrame: (delta,settings) => cockpitMirrors.update({vehicle:vanMesh,active:mirrorCameraActive,delta,settings,adaptiveScale:engine.adaptiveScale}),
+    onAfterRenderFrame: () => cockpitMirrors.drawPortraitInset(mirrorPortraitInset),
   });
+  const cockpitMirrors=createCockpitMirrors(engine.renderer,engine.scene);
+  let mirrorCameraActive=false,mirrorPortraitInset=false;
   const weatherFx = createWeatherFx({ scene: engine.scene, profile: engine.profile });
   /**
    * Boot milestones. The overlay is painted by `world.html` before this module
@@ -834,6 +840,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    cockpitMirrors.dispose();
+    mirrorCameraActive=false;
+    mirrorPortraitInset=false;
     clearCrewGuest();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
@@ -2437,6 +2446,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (playerMesh) playerMesh.visible = true;
     }
     const oldPaint = vanMesh?.userData?.paint ? `#${vanMesh.userData.paint.color.getHexString()}` : null;
+    cockpitMirrors.dispose();
     disposeVehicle(engine, vanMesh);
     vanMesh = null;
     spawnVan(position, id);
@@ -6406,7 +6416,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    const playing=worldRadio.snapshot().audible;
+    const currentRadio=worldRadio.snapshot();
+    instrumentState.radio=cockpitRadioReadout(currentRadio,catalogPlayer.state);
+    const playing=currentRadio.audible;
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -8954,7 +8966,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return !!active;
   }
 
+  function toggleControllerCockpit(){
+    if(mode!=='vehicle'||!playerSeated||photoMode||hud.paused||hud.phoneOpen||hud.dialogueOpen||radioDialog||
+       cinematicPlayer?.active||cinematicFrame||seatEntry||seatExit)return false;
+    setVehicleCamera(vehicleCamera==='cockpit'?'chase':'cockpit');
+    return true;
+  }
+
   function updateCamera(delta, immediate = false) {
+    mirrorCameraActive=false;
+    mirrorPortraitInset=false;
     if (rolloutDirector?.isOpen() && rolloutDirector.update(delta)) return;
     if (act2Director?.isOpen() && act2Director.update(delta)) return;
     const showRoadInstruments=mode==='vehicle' && playerSeated && !photoMode && !cinematicFrame && !observePose;
@@ -9051,6 +9072,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCameraFov(resolved.fov);
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
+      mirrorCameraActive=resolved.mode==='cockpit'&&vehicleCamera==='cockpit'&&playerSeated&&!seatEntry&&!seatExit&&
+        !hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&!radioDialog&&!completed;
+      mirrorPortraitInset=mirrorCameraActive&&!!resolved.portraitCockpit;
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
       if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
         speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
@@ -11237,6 +11261,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
+    cockpitMirrors.dispose();
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
@@ -11434,6 +11459,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return requestRoomBuild();
     },
     worldRadio:()=>worldRadio.snapshot(),
+    toggleControllerCockpit,
+    debugCockpitMirrors:()=>cockpitMirrors.snapshot(),
+    debugCockpitMirrorPixels:()=>cockpitMirrors.debugPixels(),
+    debugCockpitRadio:()=>vanMesh?.userData?.instruments?.radio??null,
     get sceneName() {
       // The attached scene, not the mission it belongs to. This used to be
       // derived from the mission id and answered "airport" while the district

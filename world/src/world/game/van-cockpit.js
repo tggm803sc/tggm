@@ -11,6 +11,8 @@
  * no downloaded interior art, no photoreal claim. The wing-mirror glass uses a
  * static environment cube to read as glass; it is not a live render target.
  */
+import { cockpitRadioKey, cockpitTach, paintCockpitRadio, paintNeedle } from './cockpit-readout.js';
+import { identifyCockpitMirror } from './cockpit-mirrors.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -181,7 +183,7 @@ function makeReverseScreen() {
 }
 
 /** Camera feed, or the radio when the van is not reversing. */
-export function drawReverseScreen(screen, { direction = 'D', speed = 0 } = {}) {
+export function drawReverseScreen(screen, { direction = 'D', speed = 0, radio } = {}) {
   const { ctx, canvas, texture } = screen;
   const width = canvas.width;
   const height = canvas.height;
@@ -231,18 +233,9 @@ export function drawReverseScreen(screen, { direction = 'D', speed = 0 } = {}) {
     ctx.fillStyle = '#d8cfbd';
     ctx.textAlign = 'left';
     ctx.font = '700 15px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('91.7', 16, 34);
-    ctx.fillStyle = '#7e98a4';
-    ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('THE CURRENT · MERIDIAN', 16, 50);
-    ctx.fillStyle = '#c8a96a';
-    ctx.fillRect(16, 60, 34, 2);
-    ctx.fillRect(56, 60, 18, 2);
-    ctx.fillRect(80, 60, 8, 2);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#5d747c';
-    ctx.fillText('AUX', width - 16, 34);
-    ctx.fillText(direction === 'D' ? 'PARK BRAKE OFF' : 'NEUTRAL', width - 16, 50);
+    paintCockpitRadio(ctx,radio,{x:16,y:30,width:canvas.width-32});
+    ctx.fillStyle='#7ec2c1';ctx.font='600 10px system-ui, sans-serif';
+    ctx.fillText(radio?.status||'STANDBY',16,63,canvas.width-32);
   }
   ctx.strokeStyle = '#24343a';
   ctx.lineWidth = 1;
@@ -250,7 +243,7 @@ export function drawReverseScreen(screen, { direction = 'D', speed = 0 } = {}) {
   texture.needsUpdate = true;
 }
 
-export function drawClusterScreen(screen, speed, fuel, direction, engine, brake) {
+export function drawClusterScreen(screen, speed, fuel, direction, engine, brake, rpm=0) {
   const { ctx, canvas, texture } = screen;
   ctx.fillStyle = '#071014';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -272,6 +265,10 @@ export function drawClusterScreen(screen, speed, fuel, direction, engine, brake)
   ctx.fillStyle = '#8fb5b2';
   ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif';
   ctx.fillText('DRIVE', 205, 76);
+  ctx.strokeStyle='#53686a';ctx.lineWidth=1.5;ctx.beginPath();
+  ctx.arc(32,40,18,Math.PI*.84,Math.PI*2.16);ctx.stroke();
+  paintNeedle(ctx,32,40,15,Math.PI*(.84+1.32*rpm/8000),{powered:engine==='running',acc:'#b6f7ff'});
+  ctx.fillText('RPM',32,68);
   ctx.fillStyle = '#13272b';
   ctx.fillRect(12, 89, 142, 7);
   ctx.fillStyle = fuel <= 15 ? '#ff7b6d' : '#6fd2b0';
@@ -291,7 +288,7 @@ export function drawClusterScreen(screen, speed, fuel, direction, engine, brake)
 }
 
 /** Write simulation state into the cockpit instruments. */
-export function updateVanInstruments(van, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off' } = {}) {
+export function updateVanInstruments(van, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off', radio, rpm } = {}) {
   const instruments = van?.userData?.instruments;
   if (!instruments) return false;
   const kmh = Math.min(120, Math.max(0, Math.round(Math.abs(Number(speed) || 0) * 3.6)));
@@ -300,6 +297,7 @@ export function updateVanInstruments(van, { speed = 0, fuel = 0, brake = 0, dire
   const engineState = engine === 'running' ? 'running' : engine === 'stalled' ? 'stalled' : 'off';
   const brakeOn = Number(brake) > 0.05;
   const reversing = drive === 'R';
+  instruments.speedNeedle.material.color.set(engineState==='running'?'#ffd089':'#947b64');
   instruments.speedNeedle.rotation.z = 2.2 - (kmh / 120) * 4.4;
   instruments.fuelNeedle.rotation.z = 2.2 - (fuelAmount / 100) * 4.4;
   instruments.brakeLampMaterial.color.set(brakeOn ? '#ff5a4f' : '#3a1312');
@@ -311,13 +309,16 @@ export function updateVanInstruments(van, { speed = 0, fuel = 0, brake = 0, dire
   if (instruments.backlightMaterial) {
     instruments.backlightMaterial.color.set(engineState === 'running' ? '#ffb36b' : '#3a2a18');
   }
-  const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
+  const tach=cockpitTach(speed,engineState,rpm);
+  const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}|${tach}|${cockpitRadioKey(radio)}`;
   if (key !== instruments.key) {
     instruments.key = key;
-    drawClusterScreen(instruments.screen, kmh, fuelAmount, drive, engineState, brakeOn);
-    if (instruments.reverseScreen) drawReverseScreen(instruments.reverseScreen, { direction: drive, speed: kmh });
+    drawClusterScreen(instruments.screen, kmh, fuelAmount, drive, engineState, brakeOn,tach);
+    if (instruments.reverseScreen) drawReverseScreen(instruments.reverseScreen, { direction: drive, speed: kmh, radio });
   }
   instruments.speedKmh = kmh;
+  instruments.rpm=tach;
+  instruments.radio=radio;
   instruments.fuel = Math.round(fuelAmount);
   instruments.direction = drive;
   instruments.engine = engineState;
@@ -758,7 +759,7 @@ export function buildVanCockpit() {
   rearview.add(mirrorHousing);
   const mirrorFace = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.1, 0.006), mirrorMaterial);
   mirrorFace.position.set(0, 2.04, 1.962);
-  rearview.add(mirrorFace);
+  rearview.add(identifyCockpitMirror(mirrorFace,'rear'));
   head.add(rearview);
 
   // Wing mirrors live outside the glass but belong to the cab presentation.
@@ -771,7 +772,7 @@ export function buildVanCockpit() {
     group.add(housing);
     const glass = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.01), mirrorMaterial);
     glass.position.set(side * 1.2, 1.48, 2.066);
-    group.add(glass);
+    group.add(identifyCockpitMirror(glass,side<0?'left':'right'));
   });
 
   // ------------------------------------------------------------- floor mats

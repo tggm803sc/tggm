@@ -3826,13 +3826,14 @@ function boot() {
     return;
   }
   RUNTIME.controller = installController({
+    onDriveCamera: () => RUNTIME.session?.toggleControllerCockpit?.() === true,
     onPhoto: () => openPhotoModeInGame(),
     onMap: () => {
       if (RUNTIME.save) showWorldMap('meridian');
       else RUNTIME.hud?.showToast?.('Start a life before opening the map.', 3);
     },
     onInteract: () => RUNTIME.session?.tapInteract?.(),
-    onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
+    onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y cockpit/photo · Start pause', 4),
   });
   showMenu();
   console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));

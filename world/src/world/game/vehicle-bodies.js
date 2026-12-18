@@ -14,6 +14,7 @@
  *
  * Stations are authored in base-body space; `meshScale` maps them to the class.
  */
+import { identifyCockpitMirror } from './cockpit-mirrors.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildLoftBody, archFor, refineAtArches, refineAtZ } from './vehicle-hull.js';
@@ -664,6 +665,7 @@ function addCoupeExteriorDetails(group, doors) {
     add(door, `coupe-mirror-mount-${id}`, [0.19, 0.05, 0.09], local(0.91, 0.89, 0.67), trim, 0.018);
     add(door, `coupe-mirror-${id}`, [0.22, 0.10, 0.15], local(1.025, 0.94, 0.66), paint, 0.035);
     add(door, `coupe-mirror-glass-${id}`, [0.17, 0.066, 0.012], local(1.025, 0.94, 0.579), reflective, 0.005);
+    identifyCockpitMirror(door.getObjectByName(`coupe-mirror-glass-${id}`),id.endsWith('left')?'left':'right');
   }
   // An understated front splitter and rear diffuser give the lower body a
   // deliberate material break, without changing the collision or axle fit.

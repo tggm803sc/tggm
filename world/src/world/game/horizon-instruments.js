@@ -1,3 +1,5 @@
+import { paintCockpitRadio, paintNeedle } from './cockpit-readout.js';
+
 /** Original Horizon instrument artwork. Both canvases are already allocated by the sedan. */
 const LABEL_FONT = '600 12px system-ui, sans-serif';
 const unit = (ctx, text, x, y, color = '#aebac1') => {
@@ -22,7 +24,7 @@ function uploadLiveInstrument({ canvas, texture }) {
   texture.needsUpdate = true;
 }
 
-export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direction, engine, brake }) {
+export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direction, engine, brake, rpm=0 }) {
   const { width, height } = canvas;
   ctx.fillStyle = '#0b1014';
   ctx.fillRect(0, 0, width, height);
@@ -47,12 +49,12 @@ export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direct
     ctx.stroke();
   }
   const needle = first + sweep * Math.min(mph, 100) / 100;
-  ctx.strokeStyle = '#e8b974';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(93, 83);
-  ctx.lineTo(93 + Math.cos(needle) * 45, 83 + Math.sin(needle) * 45);
-  ctx.stroke();
+  paintNeedle(ctx,93,83,45,needle,{powered:engine==='running',width:3});
+  const tachAngle=first+sweep*Math.max(0,Math.min(1,rpm/8000));
+  ctx.beginPath();ctx.arc(274,75,31,first,first+sweep);
+  ctx.lineWidth=1.5;ctx.strokeStyle='#667c89';ctx.stroke();
+  paintNeedle(ctx,274,75,27,tachAngle,{powered:engine==='running',acc:'#b6f7ff'});
+  unit(ctx,'RPM',274,112);
   unit(ctx, '0', 41, 104);
   unit(ctx, '100', 150, 104);
   unit(ctx, 'MPH', 93, 115);
@@ -63,8 +65,7 @@ export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direct
   unit(ctx, 'MPH', 208, 101);
   ctx.fillStyle = direction === 'R' ? '#ffc478' : '#b9e9df';
   ctx.font = '700 32px system-ui, sans-serif';
-  ctx.fillText(direction, 281, 71);
-  unit(ctx, 'GEAR', 281, 100);
+  ctx.fillText(direction, 281, 23);
   ctx.fillStyle = '#26323a';
   ctx.fillRect(174, 130, 126, 5);
   ctx.fillStyle = fuelColor(fuel);
@@ -76,7 +77,7 @@ export function drawHorizonCluster({ ctx, canvas, texture }, { mph, fuel, direct
   uploadLiveInstrument({ canvas, texture });
 }
 
-export function drawHorizonConsole({ ctx, canvas, texture }, { mph, fuel, direction, engine, brake }) {
+export function drawHorizonConsole({ ctx, canvas, texture }, { mph, fuel, direction, engine, brake, radio }) {
   const { width, height } = canvas;
   ctx.fillStyle = '#0b1014';
   ctx.fillRect(0, 0, width, height);
@@ -93,7 +94,7 @@ export function drawHorizonConsole({ ctx, canvas, texture }, { mph, fuel, direct
     unit(ctx, 'NO CAMERA FEED', 15, 111, '#aebac1');
   } else {
     unit(ctx, 'MERIDIAN HORIZON', 15, 23, '#d5bb96');
-    unit(ctx, 'VEHICLE STATUS', 15, 49);
+    paintCockpitRadio(ctx,radio,{x:15,y:43,width:183});
     unit(ctx, 'GEAR ' + direction + '   ·   ' + motorText(engine), 15, 79, '#ecf3f5');
     unit(ctx, brake ? 'BRAKE ACTIVE' : 'FUEL ' + fuel + '%', 15, 108, brake ? '#ff9c88' : fuelColor(fuel));
   }

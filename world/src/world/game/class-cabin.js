@@ -18,6 +18,8 @@
  *   group, dashboard, controls, instruments, cockpitHands, wheelGrips,
  *   pedalContacts, doorCards, cargo, update
  */
+import { cockpitRadioKey, cockpitTach, paintCockpitRadio, paintNeedle } from './cockpit-readout.js';
+import { identifyCockpitMirror } from './cockpit-mirrors.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -469,6 +471,19 @@ export function buildClassCabin(spec) {
   const housing = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.09, 0.035, 2, 0.012), dashMat);
   housing.position.set(0, spec.headlinerY - 0.13, linerFront - 0.12);
   rearview.add(housing);
+  const glassMaterial=material('#657780',{roughness:.16,metalness:.76});
+  const face=new THREE.Mesh(new THREE.BoxGeometry(.274,.064,.004),glassMaterial);
+  face.position.copy(housing.position);face.position.z-=.021;
+  rearview.add(identifyCockpitMirror(face,'rear'));
+  // Coupe wings use the moving door glass from the body art. Taller and
+  // heavier classes fit a paired wing to their existing beltline.
+  if(spec.id!=='coupe')for(const side of [-1,1]){
+    const x=side*(spec.width/2+.077),y=spec.beltY+.092,z=spec.dashZ-.045;
+    shell(group,.172,.106,.068,.019,dashMat,[x,y,z]);
+    shell(group,.16,.029,.056,.012,trimMat,[x-side*.085,y-.029,z]);
+    const wing=new THREE.Mesh(new THREE.BoxGeometry(.144,.079,.004),glassMaterial);
+    wing.position.set(x,y,z-.036);group.add(identifyCockpitMirror(wing,side<0?'left':'right'));
+  }
   head.add(rearview);
   [-1, 1].forEach((side) => {
     const visor = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.018, 0.16, 2, 0.008), headlinerMat);
@@ -604,7 +619,7 @@ export function buildClassCabin(spec) {
     key: '',
   };
 
-  const drawCluster = ({ speed, fuel, direction, engine, brake }) => {
+  const drawCluster = ({ speed, fuel, direction, engine, brake, rpm }) => {
     const { ctx, canvas, texture } = cluster;
     const { width, height } = canvas;
     ctx.fillStyle = '#05090d';
@@ -638,13 +653,11 @@ export function buildClassCabin(spec) {
     ctx.beginPath();
     ctx.arc(cx, cy, 26, startAngle, startAngle + sweep * Math.min(1, Math.max(0, speed) / 220));
     ctx.stroke();
-    const needleAngle = startAngle + sweep * Math.min(1, speed / 180);
-    ctx.strokeStyle = '#f2e4c8';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(needleAngle) * 38, cy + Math.sin(needleAngle) * 38);
-    ctx.stroke();
+    const needleAngle = startAngle + sweep*Math.min(1,speed/180);
+    paintNeedle(ctx,cx,cy,38,needleAngle,{powered:engine==='running',width:2.5});
+    ctx.strokeStyle='#546572';ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.arc(276,77,23,startAngle,startAngle+sweep);ctx.stroke();
+    paintNeedle(ctx,276,77,19,startAngle+sweep*rpm/8000,{powered:engine==='running',acc:'#b6f7ff'});
     ctx.fillStyle = '#c8a96a';
     ctx.beginPath();
     ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
@@ -671,7 +684,7 @@ export function buildClassCabin(spec) {
     texture.needsUpdate = true;
   };
 
-  const drawCentre = ({ speed, fuel, direction, engine }) => {
+  const drawCentre = ({ speed, fuel, direction, engine, radio }) => {
     const { ctx, canvas, texture } = centre;
     const { width, height } = canvas;
     ctx.fillStyle = '#070b10';
@@ -681,7 +694,7 @@ export function buildClassCabin(spec) {
     ctx.strokeRect(3, 3, width - 6, height - 6);
     ctx.fillStyle = '#c8a96a';
     ctx.font = '700 13px "Helvetica Neue", Arial, sans-serif';
-    ctx.fillText('TGG DRIVE', 16, 26);
+    paintCockpitRadio(ctx,radio,{x:16,y:23,width:220});
     const rows = [
       ['SPEED', `${speed}`],
       ['GEAR', direction],
@@ -702,16 +715,17 @@ export function buildClassCabin(spec) {
     texture.needsUpdate = true;
   };
 
-  const update = (vehicle, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off' } = {}) => {
+  const update = (vehicle, { speed = 0, fuel = 0, brake = 0, direction = 'N', engine = 'off', radio, rpm } = {}) => {
     const kmh = Math.min(180, Math.max(0, Math.round(Math.abs(Number(speed) || 0) * 3.6)));
     const fuelAmount = Math.min(100, Math.max(0, Number(fuel) || 0));
     const drive = direction === 'D' || direction === 'R' ? direction : 'N';
     const engineState = engine === 'running' ? 'running' : engine === 'stalled' ? 'stalled' : 'off';
     const brakeOn = Number(brake) > 0.05;
-    const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}`;
+    const tach=cockpitTach(speed,engineState,rpm);
+    const key = `${kmh}|${Math.round(fuelAmount)}|${drive}|${engineState}|${brakeOn ? 1 : 0}|${tach}|${cockpitRadioKey(radio)}`;
     if (key !== instruments.key) {
       instruments.key = key;
-      const state = { speed: kmh, fuel: fuelAmount, direction: drive, engine: engineState, brake: brakeOn };
+      const state = { speed: kmh, fuel: fuelAmount, direction: drive, engine: engineState, brake: brakeOn, rpm:tach, radio };
       drawCluster(state);
       drawCentre(state);
     }
@@ -720,6 +734,8 @@ export function buildClassCabin(spec) {
       engineState === 'running' ? '#5fe0a0' : engineState === 'stalled' ? '#ffb36b' : '#3a2a18',
     );
     instruments.speedKmh = kmh;
+    instruments.rpm=tach;
+    instruments.radio=radio;
     instruments.fuel = Math.round(fuelAmount);
     instruments.direction = drive;
     instruments.engine = engineState;

@@ -3,7 +3,7 @@
  *
  * The session already reads the left stick and A for movement and interaction.
  * This layer owns everything a console player expects around that: Start for
- * pause, B for back, Y for photo mode, Back for the map, and a focus cursor for
+ * pause, B for back, Y for cockpit or on-foot photo mode, Back for the map, and a focus cursor for
  * menus, the phone, settings, the map, cinematics and photo mode.
  *
  * It never invents a game action: a menu press is a click on the focused
@@ -106,6 +106,7 @@ function rumble(gamepad, strength = 0.35) {
 
 export function installController({
   onPhoto = null,
+  onDriveCamera = null,
   onMap = null,
   onConnect = null,
   onInteract = null,
@@ -197,9 +198,11 @@ export function installController({
       rumble(current, 0.2);
       onMap();
     }
-    if (edge(PAD.Y) && onPhoto) {
-      rumble(current, 0.3);
-      onPhoto();
+    if (edge(PAD.Y)) {
+      // Preserve photo mode (including its exit shortcut) when this is not a
+      // seated free-roam drive. Menus never toggle the hidden driving camera.
+      if(!menuOpen&&onDriveCamera?.())rumble(current,0.2);
+      else if(onPhoto){rumble(current,0.3);onPhoto();}
     }
 
     if (menuOpen) {

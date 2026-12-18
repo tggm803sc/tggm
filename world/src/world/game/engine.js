@@ -247,7 +247,7 @@ export function createGameplayRenderer(make, { antialias, mobile }) {
   }
 }
 
-export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false, nextgenPreferences = {} }) {
+export function createEngine({ container, profile = 'auto', onFrame, onBeforeRenderFrame, onAfterRenderFrame, timeOfDay = 'night', realisticLighting = false, nextgenPreferences = {} }) {
   // No extra passes, lights, shadows or texture cost. Keep the mobile contract intact.
   const mobileDevice = detectProfile() === 'mobile';
   let realisticLightingEnabled = realisticLighting === true;
@@ -1084,8 +1084,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
     if (renderer.shadowMap.enabled) refreshShadows(delta, camera);
+    onBeforeRenderFrame?.(delta, settings);
     if (composer) composer.render();
     else renderer.render(scene, camera);
+    onAfterRenderFrame?.();
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
     // simulation delta here would hide any frame slower than 50 ms.
     if (!sampleStart) sampleStart = now;
