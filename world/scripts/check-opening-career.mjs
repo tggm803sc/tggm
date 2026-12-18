@@ -66,6 +66,32 @@ async function stageApartment({car=true}={}){
     }
   },{done:MOVING_DAY.map(x=>x.id),car});
 }
+// Stage the same sidewalk before both attempts. The door, walk, and pitch
+// prompt below still use input in the built game, not injected payouts.
+async function enterVaultAndWalkToPitch(){
+  await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session;
+    s.enterScene('scene-district',{spawn:{x:-37.6,z:-8,heading:-Math.PI/2}});
+    s.debugSetHour(22);
+  });
+  await page.waitForFunction(()=>/The Vault/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+  await page.keyboard.press('e');
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.venue==='the-vault');
+  await page.keyboard.down('w');
+  try{await page.waitForFunction(()=>/pitch the room/i.test(document.querySelector('.w-prompt-label')?.textContent||''),null,{timeout:30000});}
+  finally{await page.keyboard.up('w');}
+}
+const showDayReceipt=()=>page.evaluate(()=>{
+  const save=window.__TGG_WORLD__.save;
+  const career=save.world.career, venue=save.world.venues?.['the-vault'];
+  return {
+    cash:save.profile.cash, reputation:save.profile.reputation, xp:save.profile.xp,
+    careerXp:career.xp, gigCount:career.gigs,
+    saved:career.completedGigs?.['producer-vault-pitch'],
+    venueActivityDay:venue?.lastActivityDay, venueActivityNight:venue?.lastActivityNight,
+  };
+});
+
 if(phoneOnly){
   try{
     await runOpeningPhonePreflight({base,out,page,startCareer,stageApartment,pageErrors:report.pageErrors});
@@ -94,17 +120,7 @@ if(phoneOnly){
   await snap('vault-marker-after-real-connector');
   await phone.getByRole('button',{name:'Close phone'}).click();
   report.results.push('Existing 721 East driving gate retained driver and pinned The Vault after entering Meridian.');
-  await page.evaluate(()=>{
-    const s=window.__TGG_WORLD__.session;
-    s.enterScene('scene-district',{spawn:{x:-37.6,z:-8,heading:-Math.PI/2}});
-    s.debugSetHour(22);
-  });
-  await page.waitForFunction(()=>/The Vault/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
-  await page.keyboard.press('e');
-  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.venue==='the-vault');
-  await page.keyboard.down('w');
-  try{await page.waitForFunction(()=>/pitch the room/i.test(document.querySelector('.w-prompt-label')?.textContent||''),null,{timeout:30000});}
-  finally{await page.keyboard.up('w');}
+  await enterVaultAndWalkToPitch();
   const before=await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash);
   await page.keyboard.press('e');
   const choose=page.getByRole('button',{name:'A cut of the door',exact:true});
@@ -115,19 +131,33 @@ if(phoneOnly){
   await choose.click();
   await page.getByRole('button',{name:/^finish ▸$/i}).click();
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__.save.world.career.completedGigs?.['producer-vault-pitch']));
-  const paid=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,
-    saved:window.__TGG_WORLD__.save.world.career.completedGigs['producer-vault-pitch']}));
+  const paid=await showDayReceipt();
+  assert.ok(Number.isFinite(paid.venueActivityNight),'the venue saved its night lock');
   assert.ok(paid.cash>before);
   report.results.push({activity:'producer-vault-pitch',payout:paid.cash-before,saved:paid.saved});
   await page.reload({waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^continue\b/i}).first().click();
   await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__?.session && window.__TGG_WORLD__?.save.world?.career?.completedGigs?.['producer-vault-pitch']));
-  assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash),paid.cash);
+  assert.deepEqual(await showDayReceipt(),paid,'Continue must restore cash, XP, rep, receipt and venue night lock');
   await phoneHome();
   await phone.getByRole('button',{name:/Jobs/}).first().click();
   await card.getByRole('heading',{name:'First gig complete'}).waitFor();
   await snap('producer-gig-complete-after-reload');
-  report.results.push('Continue retained payout and first-gig receipt.');
+  report.results.push('Continue retained payout, career XP, reputation, first-gig receipt and venue night lock.');
+  await phone.getByRole('button',{name:'Close phone'}).click();
+  await enterVaultAndWalkToPitch();
+  const locked=()=>/pitch the room done today · back tomorrow/i.test(document.querySelector('.w-prompt-label')?.textContent||'');
+  await page.waitForFunction(locked);
+  // Try the same input twice; a paid repeat or reopened dialogue is a failure.
+  for(let attempt=0;attempt<2;attempt++) {
+    await page.keyboard.press('e');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.waitForFunction(locked);
+    assert.equal(await choose.isVisible(),false);
+    assert.deepEqual(await showDayReceipt(),paid);
+  }
+  await snap('producer-gig-locked-after-continue');
+  report.results.push({check:'Show-Day Save Check',attempts:2,result:'same-night pitch locked; no duplicate rewards',rewards:paid});
   assert.deepEqual(report.pageErrors,[]);
   report.passed=true;
 }finally{
