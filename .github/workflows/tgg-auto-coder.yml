@@ -1,0 +1,59 @@
+﻿name: TGG Perpetual Self-Driving GitHub Engine
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  spawn-next-roadmap-pr:
+    if: "!contains(github.event.head_commit.message, 'chore(roadmap): advance queue')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pop Next Unchecked Task From ROADMAP_QUEUE.md & Assign Copilot
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f ROADMAP_QUEUE.md ]; then
+            echo "ROADMAP_QUEUE.md not found on main yet."
+            exit 0
+          fi
+
+          NEXT_LINE=$(grep -m 1 '^- \[ \]' ROADMAP_QUEUE.md || true)
+          if [ -z "$NEXT_LINE" ]; then
+            echo "All tasks in ROADMAP_QUEUE.md have been dispatched!"
+            exit 0
+          fi
+
+          TASK_TITLE=$(echo "$NEXT_LINE" | sed 's/^- \[ \] //')
+          echo "Dispatching next autonomous task: $TASK_TITLE"
+
+          # Mark task as dispatched [x] on main so it never runs twice
+          python3 -c '
+          with open("ROADMAP_QUEUE.md", "r") as f:
+              text = f.read()
+          text = text.replace("- [ ] ", "- [x] ", 1)
+          with open("ROADMAP_QUEUE.md", "w") as f:
+              f.write(text)
+          '
+
+          git config user.name "TGG Autonomous Director"
+          git config user.email "bot@tggm803sc.local"
+          git add ROADMAP_QUEUE.md
+          git commit -m "chore(roadmap): advance queue - $TASK_TITLE"
+          git push origin main
+
+          # Create Issue & assign @copilot automatically to build & open the PR
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "feat(auto): $TASK_TITLE" \
+            --body "Autonomous roadmap dispatch from \`ROADMAP_QUEUE.md\`.\n\n**Requirements:**\n- Implement \`$TASK_TITLE\` cleanly off \`origin/main\`.\n- Keep Mobile Low fast and all unit + Chromium checks green.\n- Open a PR against \`main\`." \
+            --assignee "@copilot" || true
