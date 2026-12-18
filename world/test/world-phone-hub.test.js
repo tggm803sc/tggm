@@ -4,8 +4,9 @@ import { PHONE_HUB_APPS, phoneHubIcon } from '../src/world/game/phone-hub.js';
 
 test('quick apps enter existing game features in one action, including Build / Buy and Wardrobe', () => {
   const shortcuts = Object.fromEntries(PHONE_HUB_APPS.map(row=>[row.id,[row.action,row.payload]]));
-  assert.equal(new Set(PHONE_HUB_APPS.map(row=>row.id)).size,10);
+  assert.equal(new Set(PHONE_HUB_APPS.map(row=>row.id)).size,13);
   assert.deepEqual(shortcuts,{
+    missions:['openApp',{id:'missions'}],radio:['worldRadio',undefined],wallet:['openApp',{id:'wallet'}],
     gram:['act2Culture',{app:'gram'}],stream:['act2Culture',{app:'stream'}],
     map:['openApp',{id:'map'}],ride:['openApp',{id:'ride'}],garage:['openApp',{id:'garage'}],
     beats:['studioConsole',undefined],build:['phoneBuildBuy',undefined],

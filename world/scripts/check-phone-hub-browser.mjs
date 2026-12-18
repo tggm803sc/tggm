@@ -6,6 +6,7 @@ import { createCareerSave, SAVE_KEY, writeSave } from '../src/world/save.js';
 import { signLease, collectKeys } from '../src/world/life/apartments.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 
+const TILE_COUNT = 13;
 const [entry,out,only] = process.argv.slice(2);
 const url = new URL(entry);
 assert.ok(url.protocol==='http:' && ['127.0.0.1','localhost'].includes(url.hostname));
@@ -57,8 +58,8 @@ try {
       }
       await home();
       const tiles=hub.locator('button[data-hub-app]');
-      assert.equal(await tiles.count(),10);
-      assert.equal(await tiles.locator('svg').count(),10);
+      assert.equal(await tiles.count(),TILE_COUNT);
+      assert.equal(await tiles.locator('svg').count(),TILE_COUNT);
       assert.ok(await phone.locator('.w-home-hero').evaluate(hero => hero.querySelector('.w-home-progress').getBoundingClientRect().bottom <= hero.getBoundingClientRect().bottom), 'Player summary must not clip below the grid');
       const rect=await hub.boundingBox();
       assert.ok(rect.x>=0&&rect.x+rect.width<=viewport.width&&rect.y+rect.height<=viewport.height,JSON.stringify(rect));
@@ -68,14 +69,14 @@ try {
       }
       console.log('PHONE_HUB_GRID',mode);
       if(out) await page.screenshot({animations:"disabled",path:`${out}/${mode}-phone-hub.png`});
-      for(const [key,section] of [['map','map'],['ride','ride'],['garage','garage'],['career','profile'],['contacts','contacts']]){
+      for(const [key,section] of [['map','map'],['ride','ride'],['garage','garage'],['career','profile'],['contacts','contacts'],['missions','missions'],['wallet','wallet']]){
         await press(hub.locator(`[data-hub-app="${key}"]`));
         await phone.locator(`.w-phone-shell[data-app="${section}"] .w-phone-appbar`).waitFor();
         console.log('PHONE_HUB_APP',mode,key);
         await home();
       }
       for(const [key,name,close] of [['gram','TGG Gram','Close'],['stream','TGG Stream','Close live radio'],
-        ['beats','TGG Studio console','Leave the console']]){
+        ['beats','TGG Studio console','Leave the console'],['radio','World Radio','Close World Radio']]){
         await press(hub.locator(`[data-hub-app="${key}"]`));
         const app=page.getByRole('dialog',{name,exact:true});
         await app.waitFor();
@@ -100,7 +101,7 @@ try {
       assert.equal(await dock.locator('#build-buy-floor-plan').isVisible(),false);
       assert.deepEqual(errors,[]);
       assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),'ordinary career not touched');
-      console.log('PHONE_HUB_PROOF',JSON.stringify({mode,tiles:10,viewport,errors}));
+      console.log('PHONE_HUB_PROOF',JSON.stringify({mode,tiles:TILE_COUNT,viewport,errors}));
     }finally{await context.close();}
   }
 }finally{await browser.close();}

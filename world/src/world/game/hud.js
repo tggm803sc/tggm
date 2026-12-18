@@ -6,7 +6,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
-import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
+import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody, renderPhoneRecovery } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
@@ -494,7 +494,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const phoneUnread = h('span', { class: 'w-phone-unread hidden', text: '' });
   const phoneOverlay = h(
     'div',
-    { class: 'w-overlay w-phone', role: 'dialog', 'aria-label': 'Phone', hidden: true },
+    { class: 'w-overlay w-phone', role: 'dialog', 'aria-label': 'Phone', 'aria-modal': 'true', hidden: true },
     h(
       'div',
       { class: 'w-phone-shell' },
@@ -512,6 +512,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     ),
   );
   overlayHost.appendChild(phoneOverlay);
+  phoneOverlay.addEventListener('click', event => {
+    if (event.target === phoneOverlay) togglePhone(false);
+  });
+  phoneOverlay.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' && event.key !== 'Esc') return;
+    event.preventDefault();
+    event.stopPropagation();
+    togglePhone(false);
+  });
 
   // Dialogue overlay.
   const dialogueSpeaker = h('strong', { class: 'w-dialogue-speaker', text: '' });
@@ -777,20 +786,54 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     togglePhone(true, tab || 'home');
   }
 
-  function togglePhone(force, tab = state.phoneSection || 'home') {
+  let phoneReturnFocus = null;
+  const warnedPhoneScreens = new Set();
+  function warnPhoneScreen(section, error) {
+    if (warnedPhoneScreens.has(section)) return;
+    warnedPhoneScreens.add(section);
+    console.warn(`[TGG Phone] ${section}`, error);
+  }
+
+  function togglePhone(force, tab = 'home') {
     const next = typeof force === 'boolean' ? force : !state.phoneOpen;
+    const wasOpen = state.phoneOpen;
+    if (!next && !wasOpen) return false;
+    if (next && !wasOpen) phoneReturnFocus = document.activeElement;
     state.phoneOpen = next;
     phoneOverlay.hidden = !next;
+    hud.inert = next;
+    releaseGas();
+    endStick({ pointerId: stickPointer });
+    releaseInteract();
+    releaseBrake();
+    touchActionPending = false;
     hud.classList.toggle('phone-open', next);
     phoneOverlay.classList.toggle('open', next);
     if (next) {
       state.phoneDetail = null;
       state.phoneNote = null;
+      state.phoneDraft = '';
       renderPhone(tab);
-      state.handlers.phoneOpen?.();
+      if (!wasOpen) {
+        phoneHost.querySelector('.w-hub-app')?.focus({ preventScroll: true });
+        if (!phoneOverlay.contains(document.activeElement)) phoneOverlay.querySelector('.w-phone-close')?.focus();
+        try { state.handlers.phoneOpen?.(); }
+        catch (error) { warnPhoneScreen('refresh', error); }
+      }
     } else {
+      state.phoneSection = 'home';
+      state.phoneDetail = null;
+      state.phoneNote = null;
+      state.phoneDraft = '';
+      // Give focus back only when it was left in our overlay or fell to body.
+      // An app launched from the phone may already own the focus.
+      if (phoneOverlay.contains(document.activeElement) || document.activeElement === document.body) {
+        const target = phoneReturnFocus?.isConnected && phoneReturnFocus !== document.body
+          ? phoneReturnFocus : root.querySelector('canvas[tabindex]') || phoneBtn;
+        target?.focus?.({ preventScroll: true });
+      }
+      phoneReturnFocus = null;
       state.handlers.phoneClose?.();
-      if (typeof document !== 'undefined' && document.activeElement?.blur) document.activeElement.blur();
     }
     return next;
   }
@@ -826,7 +869,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       state.phoneDraft = payload.text;
       return undefined;
     }
-    return state.handlers.phoneAction?.(action, payload);
+    const handled = state.handlers.phoneAction?.(action, payload);
+    if (handled === false && state.phoneOpen) {
+      state.phoneNote = { hubNote: 'This app is not available during the current activity. Try from free roam.' };
+      renderPhone();
+    }
+    return handled;
   }
 
   function phoneNav(pointId) {
@@ -836,13 +884,13 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   function renderPhone(tab = state.phoneSection || 'home') {
     state.phoneSection = tab;
-    phoneHost.innerHTML = '';
+    const oldApp = document.activeElement?.closest('[data-hub-app]')?.dataset.hubApp;
+    const hadFocus = phoneHost.contains(document.activeElement);
     const data = state.phone;
-    if (data) {
-      phoneTime.textContent = clockLabel(data.hour);
-      phoneUnread.textContent = data.unread.total ? String(data.unread.total) : '';
-      phoneUnread.classList.toggle('hidden', !data.unread.total);
-    }
+    if (Number.isFinite(data?.hour)) phoneTime.textContent = clockLabel(data.hour);
+    const unread = data?.unread?.total || 0;
+    phoneUnread.textContent = unread ? String(unread) : '';
+    phoneUnread.classList.toggle('hidden', !unread);
     const rail = h(
       'div',
       { class: 'w-phone-rail', role: 'tablist', 'aria-label': 'Phone sections' },
@@ -862,7 +910,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
           },
           h('span', { class: 'w-tab-icon', text: ICONS[entry.id] }),
           h('span', { class: 'w-tab-label', text: entry.label }),
-          (entry.id === 'messages' && data?.unread.messages) || (entry.id === 'alerts' && data?.unread.alerts)
+          (entry.id === 'messages' && data?.unread?.messages) || (entry.id === 'alerts' && data?.unread?.alerts)
             ? h('span', {
                 class: 'w-tab-badge',
                 text: String(entry.id === 'messages' ? data.unread.messages : data.unread.alerts),
@@ -871,21 +919,30 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         ),
       ),
     );
-    const body = data
-      ? renderPhoneBody({
-          section: tab,
-          data,
-          act: phoneAct,
-          nav: phoneNav,
-          state: { detail: state.phoneDetail, draft: state.phoneDraft, ...(state.phoneNote || {}) },
-        })
-      : h('p', { class: 'w-fineprint', text: 'Phone starting…' });
-    // The launcher owns the whole glass; every app keeps the rail as its dock.
-    // Do not leave a CSS-hidden rail in the launcher: its buttons would still be
-    // in the DOM, focusable and the first match for tab queries.
-    phoneHost.closest('.w-phone-shell')?.classList.toggle('is-home', tab === 'home');
-    if (tab === 'home') phoneHost.append(body);
-    else phoneHost.append(rail, body);
+    let body;
+    try {
+      body = renderPhoneBody({
+        section: tab, data,
+        act: phoneAct, nav: phoneNav,
+        state: { detail: state.phoneDetail, draft: state.phoneDraft, ...(state.phoneNote || {}) },
+      });
+    } catch (error) {
+      warnPhoneScreen(tab, error);
+      body = renderPhoneRecovery({ section: tab, act: phoneAct });
+    }
+    // Commit only after the new view exists. A bad app can never delete the
+    // current phone content and leave a dimmed, input-blocking empty shell.
+    const shell = phoneHost.closest('.w-phone-shell');
+    shell?.classList.toggle('is-home', tab === 'home');
+    if (shell) shell.dataset.app = tab;
+    phoneHost.replaceChildren(...(tab === 'home' ? [body] : [rail, body]));
+    if (state.phoneOpen && hadFocus) {
+      const controls = [...phoneHost.querySelectorAll('[data-hub-app]')];
+      const replacement = controls.find(el => el.dataset.hubApp === oldApp)
+        || phoneHost.querySelector('.w-phone-app button:not([disabled])')
+        || phoneOverlay.querySelector('.w-phone-close');
+      replacement?.focus({ preventScroll: true });
+    }
   }
 
   function setPhoneData(payload) {

@@ -1041,3 +1041,23 @@
 @media (max-width: 350px) {
   .w-phone .w-hub-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* Phone close is a real, high-contrast button in the fixed status bar. */
+.w-phone .w-phone-head .w-phone-close {
+  width: 36px;
+  height: 36px;
+  color: #fff6f2;
+  background: #41242d;
+  border-color: #ffd2cd8f;
+  font-size: 15px;
+}
+.w-phone .w-phone-head .w-phone-close:focus-visible {
+  outline: 2px solid #8ee9cf;
+  outline-offset: 2px;
+}
+/* These selectors describe only the live-world thumb controls. The phone
+   buttons and all input targets inside the phone are independent. */
+@media (pointer: fine) {
+  #world-root .w-hud > .w-touch-controls { display: none; }
+}
+body.w-controller #world-root .w-hud > .w-touch-controls { display: none; }

@@ -57,9 +57,11 @@ export function moveFocusIndex(length, index, direction) {
 
 export function visibleControls(root = typeof document !== 'undefined' ? document : null) {
   if (!root?.querySelectorAll) return [];
-  return [...root.querySelectorAll(FOCUSABLE)].filter((element) => {
+  const modal = [...root.querySelectorAll('dialog[open]')].at(-1)
+    || root.querySelector?.('.w-phone[role="dialog"]:not([hidden])');
+  return [...(modal || root).querySelectorAll(FOCUSABLE)].filter((element) => {
     if (element.disabled || element.getAttribute('aria-hidden') === 'true') return false;
-    if (element.closest('[hidden]')) return false;
+    if (element.closest('[hidden], [inert]')) return false;
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(element) : null;
     if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
     return element.getClientRects?.().length > 0 || style == null;
@@ -69,7 +71,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
+    doc.querySelector('.w-screen, dialog[open], .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
   );
 }
 
@@ -186,6 +188,17 @@ export function installController({
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
+    const phoneClose = !doc.querySelector('dialog[open]')
+      && doc.querySelector('.w-phone[role="dialog"]:not([hidden]) .w-phone-close');
+    if (phoneClose && (edge(PAD.B) || edge(PAD.Y))) {
+      if (edge(PAD.B)) edges.b += 1;
+      rumble(current, 0.2);
+      phoneClose.click();
+      // Do not also open Photo Mode, dismiss another panel, or activate a
+      // newly exposed gameplay button with the same controller sample.
+      previous = Object.fromEntries(Array.from(current.buttons, (button, index) => [index, button.pressed]));
+      return;
+    }
 
     // Start / Back are always available: they are the console's pause and map.
     if (edge(PAD.START)) {
@@ -214,6 +227,7 @@ export function installController({
       if (edge(PAD.A)) {
         edges.a += 1;
         rumble(current, 0.25);
+        if (phoneClose && !doc.activeElement?.closest?.('.w-phone')) ensureFocus(visibleControls(doc));
         activate();
       }
       if (edge(PAD.B)) {

@@ -1,0 +1,26 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Component QA · TGG Smartphone Recovery</title>
+<main id="world-root"><div class="w-game" style="position:fixed;inset:0;background:#18232d"><button id="live-control">Live game control</button></div></main>
+<script type="module">
+import '../../src/world/world.css'; import '../../src/world/visual-2027.css'; import '../../src/world/ui/tgg-theme.css'; import '../../src/world/ui/game-shell-2027.css';
+import { createHud } from '../../src/world/game/hud.js';
+import { installController } from '../../src/world/game/controller.js';
+const root=document.querySelector('.w-game');
+const pad={index:0,connected:true,mapping:'standard',id:'Xbox QA',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))};
+Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]});
+const hud=createHud({root,touch:true});
+const receipt={calls:[],photos:0,closes:0,game:0};
+hud.bind({phoneAction:(action,payload)=>{receipt.calls.push([action,payload||{}]);return true;},
+ phoneNav:id=>{receipt.calls.push(['nav',id]);return true;},phoneClose:()=>{receipt.closes+=1;}});
+const padRuntime=installController({onPhoto:()=>{receipt.photos+=1;}});
+root.querySelector('#live-control').onclick=()=>{receipt.game+=1;};
+const profile={name:'Jordan',cash:2600,career:'Producer',level:1};
+const complete={
+ profile,hour:16,day:1,unread:{total:0,messages:0,alerts:0},
+ contacts:[{id:'maya',name:'Maya',role:'Producer',number:'808',bio:'Studio 808'}],
+ phone:{threads:[],calls:[],alerts:[]}, missions:{completed:0,catalogue:[]},
+ map:{label:'Chester',bounds:{minX:0,maxX:10,minZ:0,maxZ:10},points:[]},
+ garage:[{id:'family-sedan',name:'Meridian Horizon',fuel:72,condition:100}],
+};
+window.phoneQA={hud,pad,padRuntime,receipt,profile,complete};
+</script>
