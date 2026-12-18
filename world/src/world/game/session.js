@@ -9,6 +9,7 @@ import { CREW_HANGOUT_CONTACTS, CREW_HANGOUTS, crewHangoutView, readCrewHangout 
 import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
+import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -17,7 +18,7 @@ import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
 import { CUSTOM_MUSIC_TRACKS } from '../story/custom-music-catalog.js';
-import { createCustomMusicPlayback, makeCustomMusicControls, FAMILY_BOOMBOX } from './custom-music-playback.js';
+import { createCustomMusicPlayback, makeCustomMusicControls, linkCatalogToWorldRadio, FAMILY_BOOMBOX } from './custom-music-playback.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { openCypherBattlePanel } from '../../act2-cypher-battle.js';
 import { readCypherBattleCareer } from '../../act2-cypher-battle-state.js';
@@ -468,7 +469,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const rushDrivingCombo = createRushDrivingCombo();
   let lastSpeedTrendAttempt = -Infinity;
   let act2Radio, cypherCrowd;
-  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted });
+  const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted || save?.settings?.sound === false });
+  // Keep the owner's catalog priority, but claim it synchronously before
+  // HTMLMediaElement.play() instead of waiting for the next speaker poll.
+  const unlinkRadioCatalog = linkCatalogToWorldRadio(catalogPlayer, worldRadio);
+  const stopOffFrequencyCatalog = worldRadio.subscribe(({id})=>{
+    if (id !== DEFAULT_WORLD_RADIO_STATION) catalogPlayer.stop('car');
+  });
   const catalogHud = hud.el?.querySelector?.('.w-hud-buttons');
   const catalogControls = catalogHud && makeCustomMusicControls({
     player: catalogPlayer,
@@ -487,10 +494,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
   function nearbyCatalogSource() {
     if (!player || !sceneInfo || photoMode || furnitureBuild || streetballPanel || wardrobePanel ||
-        cultureOpen() || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
+        cultureOpen() || radioDialog || hud.paused || hud.phoneOpen || hud.dialogueOpen || cinematicPlayer?.active ||
         sequencerOpen || studioConsoleOpen || recordingOpen || crownShow || circuitShow ||
         stadiumDirector || completed || seatEntry || seatExit) return null;
-    if (mode === 'vehicle') return 'car';
+    if (mode === 'vehicle') return worldRadio.snapshot().id === DEFAULT_WORLD_RADIO_STATION ? 'car' : null;
     if (mode !== 'foot') return null;
     const venue = sceneInfo.venue;
     if ((venue?.id === 'studio-808' && distance(player, venue.activity) <= venue.activity.radius) ||
@@ -510,7 +517,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
   function syncCatalogPlayback() {
-    if ((audio.muted || document.hidden) && ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
+    if ((audio.muted || save?.settings?.sound === false || document.hidden) &&
+        ['playing', 'loading'].includes(catalogPlayer.state.state)) catalogPlayer.stop();
     const source = nearbyCatalogSource();
     if (source === catalogSource && catalogSave === save) return;
     catalogSource = source;
@@ -809,12 +817,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName) || target?.isContentEditable;
   }
 
-  listen(document, 'visibilitychange', () => { if (document.hidden) catalogPlayer.stop(); });
+  listen(document, 'visibilitychange', () => {
+    if (!document.hidden) return;
+    worldRadio.setMix({paused:true});
+    catalogPlayer.stop();
+  });
 
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
     clearCrewGuest();
+    worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
     catalogSource = null;
     catalogSave = null;
@@ -2435,6 +2448,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    worldRadio.setMix({zone:'outside'});
+    catalogPlayer.stop();
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
@@ -6192,6 +6207,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     }
     if (app === 'radio' || app === 'stream' || app === 'cypher') {
+      worldRadio.setMix({paused:true});
       const cityId = spot?.id || save?.world?.act2Radio?.station ||
         (currentSceneId === 'scene-district' ? 'charlotte' : 'chester');
       const releases = readMusic(save).tracks.filter(track => track.status === 'released')
@@ -6285,7 +6301,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureBuild||wardrobePanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
     hud.togglePhone(false);
     clearCultureInput();
-    radioDialog=openWorldRadio({radio:worldRadio,container:hud.overlayRoot||container,onClose:()=>{
+    catalogPlayer.stop();
+    radioDialog=openWorldRadio({radio:worldRadio,catalogPlayer,catalogTracks:catalogTracksFor('station'),
+      container:hud.overlayRoot||container,onClose:()=>{
       radioDialog=null;clearCultureInput();if(!destroyed)engine.renderer.domElement.focus?.();
     }});
     return Boolean(radioDialog);
@@ -6299,15 +6317,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(radioTick<.2)return;
     radioTick=0;
     const source=nearestRadioSpeaker('range');
-    const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
-    // An explicit private-catalog Play owns this audio moment without
-    // changing the independently saved generated-radio station.
-    const catalogState=catalogPlayer.state.state;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||
-      catalogState==='playing'||catalogState==='loading';
+    const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
+    const playing=worldRadio.snapshot().audible;
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -10993,7 +11007,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
-    radioDialog?.close?.();worldRadio.destroy();foley.reset();
+    radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();

@@ -26,6 +26,7 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
   let zone = 'outside';
   let muted = false;
   let paused = false;
+  let catalogActive = false;
   let disposed = false;
   let activeError = '';
   let bassPulses=[];
@@ -50,8 +51,8 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
 
   function snapshot() {
     const play = program();
-    return { ...play, id, listening, zone, muted, paused,
-      audible:listening && !muted && !paused && MIX[zone].gain > 0,
+    return { ...play, id, listening, zone, muted, paused, catalogActive,
+      audible:listening && !muted && !paused && !catalogActive && MIX[zone].gain > 0,
       audioState:ctx?.state || 'idle', liveVoices:voices.size, error:activeError, voiceWanted,
     };
   }
@@ -91,7 +92,14 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
   function mix() {
     if (!ctx || !gain || !filter) return;
     const mix = MIX[zone];
-    gain.gain.setTargetAtTime(listening && !paused && !muted ? mix.gain : 0,ctx.currentTime,.027);
+    if (catalogActive) {
+      // A local catalog file opens from the same click. Cut the radio before
+      // starting media, with no crossfade, while leaving tuning and time alone.
+      gain.gain.cancelScheduledValues?.(ctx.currentTime);
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+    } else {
+      gain.gain.setTargetAtTime(listening && !paused && !muted ? mix.gain : 0,ctx.currentTime,.027);
+    }
     filter.frequency.setTargetAtTime(mix.lowpass,ctx.currentTime,.08);
   }
 
@@ -223,6 +231,14 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
     notify();
   }
 
+  function setCatalogActive(value) {
+    if (disposed || catalogActive === (value === true)) return;
+    catalogActive = value === true;
+    if (catalogActive) { dropScheduled(); stopVoice(); }
+    mix();
+    notify();
+  }
+
   function setVoiceWanted(value) {
     voiceWanted = value === true;
     if (!voiceWanted) stopVoice();
@@ -243,12 +259,12 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
   }
 
   function bassLevel(){
-    if(!ctx||ctx.state!=='running'||!listening||muted||paused||zone!=='car')return 0;
+    if(!ctx||ctx.state!=='running'||!listening||muted||paused||catalogActive||zone!=='car')return 0;
     let level=0;
     for(const p of bassPulses)if(ctx.currentTime>=p.at&&ctx.currentTime<p.end)
       level=Math.max(level,p.weight*(p.end-ctx.currentTime)/(p.end-p.at));
     return level;
   }
 
-  return { snapshot, subscribe, tune, toggle, setMix, setVoiceWanted, bassLevel, destroy };
+  return { snapshot, subscribe, tune, toggle, setMix, setCatalogActive, setVoiceWanted, bassLevel, destroy };
 }
