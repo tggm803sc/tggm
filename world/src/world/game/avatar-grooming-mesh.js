@@ -81,6 +81,16 @@ export function buildAvatarHair({style, color='#21191a', trim, skin, low=false, 
       });
       break;
     }
+    case 'ponytail': {
+      shell(parts,low,base,{floor:-.12,height:1.042,temple:.11});
+      loop(low?4:7,i=>{
+        const x=(i%3-1)*.10, lift=(i%4)*.042;
+        braid([[x,.64,-.78],[x,.72+lift,-1.02],[x*1.22,.45+lift,-1.28],
+          [x*1.65,-.01+lift,-1.47],[x*1.1,-.53+lift,-1.61]],i,.105);
+      });
+      bead(parts,[0,.63,-.97],[.21,.15,.14],low,paint(base,.56));
+      break;
+    }
     case 'waves': {
       shell(parts,low,base,{floor:-.29,height:1.018,skin:shade});
       loop(low?5:7,i=>{
