@@ -1,3 +1,7 @@
+import { createWorldFoley } from './world-foley.js';
+import { createWorldRadio } from './world-radio.js';
+import { openWorldRadio } from './world-radio-ui.js';
+import { mountWorldRadioProps } from './world-radio-props.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -411,6 +415,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerCharacter = null;
 
   let sceneInfo = null;
+  let radioDialog=null,radioSpeakers=[],radioRoads=[],radioTick=0;
+  const worldRadio=createWorldRadio({getSave:()=>save,station:save?.settings?.worldRadioStation,
+    onStation:id=>{
+      const result=callbacks.onRadioStation?.(id);
+      if(result?.ok&&result.save){save=result.save;hud.setSave(save);}
+      return result?.ok;
+    },
+  });
+  const foley=createWorldFoley((kind,options)=>audio.cue?.(kind,options));
   let mission = null;
   let run = null;
   let currentMissionId = null;
@@ -736,6 +749,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function clearScene({ keepWalkingRig = false } = {}) {
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
+    radioDialog?.close?.();
+    radioSpeakers=[];radioRoads=[];foley.reset();
     familyMeal.stop();
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
@@ -2124,6 +2139,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     dressRoadLinks(sceneId, sceneInfo);
     const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
     if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
+    radioSpeakers=mountWorldRadioProps(sceneInfo.root,{sceneId,familyZ:sceneInfo.familyPlotOffsetZ||0,courts:sceneInfo.streetballVenues||[]});
+    radioRoads=mapRoadRects(sceneInfo.map?.roads||[]);
     engine.scene.add(sceneInfo.root);
     sceneInfo.root.userData.refreshNextgenMaterials = group => {
       if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(group);
@@ -2340,6 +2357,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    radioDialog?.close?.();
+    radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -3889,6 +3908,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const result=callbacks.onBuiltObjectUse?.(used);
         if (result?.ok && result.save) {
           save=result.save;
+          if(/fridge|refrigerator/i.test(used.catalogId))foley.interaction('fridge-open',{id:used.itemId});
+          if(/stove|oven|range/i.test(used.catalogId))foley.interaction('stove-sizzle',{id:used.itemId});
           if (!result.inspectOnly) {
             noteBuiltObjectUse(sceneInfo,used,{power:result.power,now:elapsed});
             if(currentSceneId==='scene-family-home')familyFurnitureAttentionUntil=elapsed+2.4;
@@ -4047,6 +4068,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const reached=movement?.arrived===true, eaten=kitchenPaintedMeal&&familyMeal.snapshot()?.cleared===true;
     kitchenRun=tickKitchenSequence(kitchenRun,dt,{arrived:reached,seated,eaten});
     if(phase!==kitchenRun.phase){
+      if(kitchenRun.phase==='fridge-open')foley.interaction('fridge-open',{id:'fridge-open'+currentSceneId});
       kitchenPath=null;
       kitchenTravelSeconds=0;
       if(kitchenRun.phase==='to-sink'&&furnitureSeat){
@@ -6045,10 +6067,62 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else setPrompt('Find the marked layout desk or the exit · P for Storefronts');
   }
 
+  function showWorldRadio(){
+    if(radioDialog||hud.dialogueOpen||hud.paused||cultureOpen()||photoMode||cinematicPlayer?.active||
+        furnitureBuild||wardrobePanel||sequencerOpen||studioConsoleOpen||recordingOpen||streetballPanel)return false;
+    hud.togglePhone(false);
+    clearCultureInput();
+    radioDialog=openWorldRadio({radio:worldRadio,container:hud.overlayRoot||container,onClose:()=>{
+      radioDialog=null;clearCultureInput();if(!destroyed)engine.renderer.domElement.focus?.();
+    }});
+    return Boolean(radioDialog);
+  }
+  function nearestRadioSpeaker(range='radius'){
+    const p=mode==='vehicle'?vanState:player;
+    return radioSpeakers.find(speaker=>distance(p,speaker)<=speaker[range])||null;
+  }
+  function updateSharedWorldRadio(delta){
+    radioTick+=delta;
+    if(radioTick<.2)return;
+    radioTick=0;
+    const source=nearestRadioSpeaker('range');
+    const playing=worldRadio.snapshot().audible;
+    const mute=audio.muted===true||save.settings?.sound===false;
+    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
+    const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
+    worldRadio.setMix({zone,muted:mute,paused});
+    for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
+  }
+  function nearbySoundInteraction() {
+    if(mode!=='foot'||currentMissionId||furnitureSeat||radioDialog||kitchenActive()||awaitingStarterGarageDeparture(save))return false;
+    const speaker=nearestRadioSpeaker();
+    if(speaker){
+      setPrompt('Press E · '+speaker.label+' (Radio)');
+      if(interactPressed)showWorldRadio();
+      return true;
+    }
+    const x=player.x,z=familyLocalZ(player.z);
+    const home=onChesterLot()&&homeRoomAt(x,z)?.id==='kitchen';
+    // The physical cooking sequence owns the same refrigerator interaction.
+    // Its real opening plays the cue, while generic foley remains elsewhere.
+    if(home&&canOfferKitchenCooking(home))return false;
+    const choices=home?[
+      {x:7.6,z:2,kind:'fridge-open',label:'Open fridge'},
+      {x:7.4,z:5.95,kind:'stove-sizzle',label:'Check stove'},
+    ]:currentSceneId==='scene-apartments'&&ownsBuildZone(save)?[
+      {x:7.6,z:-2.4,kind:'fridge-open',label:'Open fridge'},
+    ]:[];
+    const st=choices.find(prop=>Math.hypot(prop.x-x,prop.z-z)<.5);
+    if(!st)return false;
+    setPrompt(`Press E · ${st.label}`);
+    if(interactPressed){interactPressed=false;foley.interaction(st.kind,{id:st.kind+currentSceneId});}
+    return true;
+  }
+
   function requestWardrobe() {
     if (wardrobePanel) return wardrobePanel;
     if (mode !== 'foot' || !footState.grounded || furnitureSeat || hud.dialogueOpen || currentMissionId || cinematicPlayer?.active ||
-        furnitureBuild || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen ||
+        furnitureBuild || streetballPanel || radioDialog || sequencerOpen || studioConsoleOpen || recordingOpen ||
         stadiumDirector || cultureOpen() || photoMode || hud.state.completeOpen || hud.paused) {
       hud.showToast('Open Wardrobe on foot, outside an active activity.', 3);
       return null;
@@ -6078,6 +6152,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if(action==='worldRadio')return showWorldRadio();
     if (action === 'phoneBuildBuy') {
       if (!requestRoomBuild({fromPhone:true})) {
         hud.state.phoneNote = { hubNote:'Open Build / Buy on foot at a property you can decorate.' };
@@ -6685,6 +6760,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
+    if(radioDialog){
+      if(down&&['Escape','Esc'].includes(code)){event.preventDefault();radioDialog.close?.();}
+      return;
+    }
     if (cultureOpen()) {
       if (down && !event.defaultPrevented && ['Escape', 'Esc'].includes(code)) {
         event.preventDefault();
@@ -6701,6 +6780,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (photoMode) return;
+    if(down&&!event.repeat&&!event.defaultPrevented&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&
+       code.toLowerCase()==='r'&&!hud.phoneOpen&&(mode==='vehicle'||nearestRadioSpeaker('range'))&&showWorldRadio()){
+      event.preventDefault();return;
+    }
     if(down&&code.toLowerCase()==='h'&&!event.repeat&&currentSceneId==='scene-neighborhood'&&mode==='vehicle'&&
        playerSeatId==='driver'&&!seatEntry&&!seatExit&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen){
       if(elapsed-chesterHornAt>=1.1){
@@ -7300,6 +7383,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.position.set(player.x, player.y || 0, player.z);
     playerMesh.rotation.y = player.heading;
     const gaitSpeed = footAnimationSpeed(gaitStart, player, delta, player.speed, footLastTick?.depenetrated);
+    if(gaitSpeed>0&&tick.grounded){
+      const room=onChesterLot()?homeRoomAt(player.x,familyLocalZ(player.z))?.id:null;
+      const surface=groundAt(footSurfaces,player.x,player.z,{feetY:player.y||0})?.surface;
+      const paved=!room&&radioRoads.some(r=>Math.abs(player.x-r.x)<=r.w/2+.08&&Math.abs(player.z-r.z)<=r.d/2+.08);
+      foley.step({delta,distance:gaitSpeed*delta,speed:gaitSpeed,grounded:true,
+        surface:room?(tick.surface||surface):paved?'asphalt':(tick.surface||surface||'grass'),region:room});
+    }else foley.step({delta,distance:0,speed:0,grounded:tick.grounded});
     if (playerFigure) {
       // Change the signed rate, not the mesh or its phase, when walking
       // backward. Short collision stalls should not keep restarting a clip.
@@ -7533,6 +7623,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       detail: engine.settings.detail,
     });
     audio.engineSpeed(vanState.speed, true);
+    // The sound has no made-up boost event on unmodified stock cars.
+    foley.turbo({delta,boosting:vanState.street?.boosting===true,
+      throttle:driveInput.throttle,speed:vanState.speed,active:canDrive});
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
       const meters = vanDistance;
@@ -8106,8 +8199,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       distance: Math.max(2.8, Math.min(4.6, cameraDistance || 4.2)),
     };
     photoMode = true;
+    const lens = engine.setPhotoLens?.({ enabled:false, focus:photoPose.distance, thickness:1.6 });
     updateCamera(1 / 60, true);
-    return { ok: true, ...photoPose };
+    return { ok: true, ...photoPose, lens };
+  }
+
+  function setPhotoLens(options) {
+    return photoMode ? engine.setPhotoLens?.(options) : null;
   }
 
   function setPhotoPose(patch = {}) {
@@ -8118,6 +8216,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function endPhotoMode() {
     photoMode = false;
+    engine.setPhotoLens?.(null);
     if (photoRestorePose) {
       orbitYaw = photoRestorePose.yaw;
       orbitPitch = photoRestorePose.pitch;
@@ -8131,18 +8230,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function capturePhoto({ filter = 'none' } = {}) {
     if (typeof document === 'undefined') return null;
     try {
-      // Render once immediately before the read: the canvas is not created with
-      // preserveDrawingBuffer, so a stale buffer would capture black.
-      engine.renderer.render(engine.scene, engine.camera);
-      const source = engine.renderer.domElement;
-      const output = document.createElement('canvas');
-      output.width = source.width;
-      output.height = source.height;
-      const context = output.getContext('2d');
-      if (!context) return null;
-      if (filter && filter !== 'none') context.filter = filter;
-      context.drawImage(source, 0, 0, output.width, output.height);
-      return { dataUrl: output.toDataURL('image/png'), width: output.width, height: output.height };
+      // Sample the composited frame in the same task. Reading the raw scene
+      // would omit the real depth-of-field effect and other grade passes.
+      updateCamera(1 / 60);
+      return engine.captureFrame?.((source) => {
+        const output = document.createElement('canvas');
+        output.width = source.width;
+        output.height = source.height;
+        const context = output.getContext('2d');
+        if (!context) return null;
+        if (filter && filter !== 'none') context.filter = filter;
+        context.drawImage(source, 0, 0, output.width, output.height);
+        return { dataUrl: output.toDataURL('image/png'), width: output.width, height: output.height };
+      }) || null;
     } catch (error) {
       console.warn('[TGG World] photo capture failed', error);
       return null;
@@ -9067,6 +9167,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           courtLife?.setGame(game);
           streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
         },
+        onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),
         onFinish: (game) => {
           const result = callbacks.onStreetballFinish?.(game);
           if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
@@ -9705,7 +9806,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.paused||hud.phoneOpen||cinematicPlayer?.active||!liveDialogue.npc.mesh.visible||
         distance(player,liveDialogue.npc.mesh.position)>4.4)endLiveDialogue();
     }
-    const blocked = cultureOpen() || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    updateSharedWorldRadio(delta);
+    if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
+    const blocked = cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
@@ -9893,7 +9996,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = motorsYardObjectives() || cultureObjectives() || streetballObjectives();
+    const atAttraction = motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -10281,6 +10384,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
+    radioDialog?.close?.();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
@@ -10394,6 +10498,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     startPhotoMode,
     setPhotoPose,
+    setPhotoLens,
     endPhotoMode,
     capturePhoto,
     photoCanvas() {
@@ -10467,6 +10572,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     openDecorateHome() {
       return requestRoomBuild();
     },
+    worldRadio:()=>worldRadio.snapshot(),
     get sceneName() {
       // The attached scene, not the mission it belongs to. This used to be
       // derived from the mission id and answered "airport" while the district

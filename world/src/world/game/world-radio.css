@@ -1,0 +1,50 @@
+.w-world-radio {
+  pointer-events: auto;
+  --world-station-color: #ef9f59;
+  box-sizing: border-box;
+  width: min(590px, calc(100% - 24px));
+  max-height: calc(100dvh - 20px);
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px,3vw,22px);
+  color: #f5f1ea;
+  background: linear-gradient(140deg,#1b2232,#111822 61%);
+  border: 1px solid color-mix(in srgb,var(--world-station-color) 42%,#313a47);
+  border-radius: 16px;
+  box-shadow: 0 16px 70px #000b;
+}
+.w-world-radio::backdrop { background:#060911cc; }
+.w-world-radio-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+.w-world-radio h2 { margin:1px 0 0; color:#f7f4ef; }
+.w-world-radio-dial { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.w-world-radio-station {
+  box-sizing:border-box;
+  min-height:56px;
+  min-width:0;
+  display:grid;
+  place-content:center start;
+  gap:2px;
+  padding:6px 10px;
+  cursor:pointer;
+  text-align:left;
+  color:#f3f1ed;
+  font:inherit;
+  background:#101723;
+  border:1px solid #465366;
+  border-radius:8px;
+  overflow-wrap:anywhere;
+}
+.w-world-radio-station strong { font-size:.94rem; }
+.w-world-radio-station small { color:#b9c8d6; font-size:.8rem; }
+.w-world-radio-station[aria-pressed="true"] { border-color:var(--world-station-color); background:color-mix(in srgb,var(--world-station-color) 18%,#101723); }
+.w-world-radio-station:focus-visible { outline:2px solid var(--world-station-color); outline-offset:2px; }
+.w-world-radio-now { padding:9px 0; }
+.w-world-radio-format,.w-world-radio-status { color:var(--world-station-color); font-size:.8rem; }
+.w-world-radio-title { font-size:clamp(1.1rem,4vw,1.5rem); margin:0; overflow-wrap:anywhere; }
+.w-world-radio-caption { margin:.4rem 0; line-height:1.35; }
+.w-world-radio progress { display:block; height:8px; width:100%; accent-color:var(--world-station-color); }
+.w-world-radio-controls { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.w-world-radio .w-btn { min-height:44px; }
+.w-world-radio [hidden] { display:none !important; }
+.w-world-radio-help { color:#b7c4d2; font-size:.79rem; margin:.5rem 0 0; }
