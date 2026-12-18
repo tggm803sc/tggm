@@ -46,6 +46,7 @@ export function mountMenu(root, {
   onProduction,
   onAgency,
   onDelete,
+  onExportAvatar,
   onSettings,
   onAtlas,
   onLife,
@@ -249,6 +250,9 @@ export function mountMenu(root, {
           h('span', {}, h('em', { text: 'Rep' }), h('b', { text: summary.reputation })),
           h('span', {}, h('em', { text: 'Sessions' }), h('b', { text: summary.releases })),
         ),
+        onExportAvatar ? h('button', { class: 'w-icon-btn', type:'button',
+          title:'Download private Unreal avatar profile', 'aria-label':'Download private Unreal avatar profile',
+          text:'↓', onclick:onExportAvatar }) : null,
         h('button', { class: 'w-icon-btn', type: 'button', title: 'Delete career', 'aria-label': 'Delete career', text: '⌫', onclick: onDelete }),
       )
     : null;

@@ -1,3 +1,4 @@
+import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
 import { controllerPlaytestActions } from './playtest-recorder.js';
 import { CHESTER_PRACTICE_MIXES, readChesterRehearsal } from '../life/chester-rehearsal.js';
 import { ACTION_OPENING_CHOICES, CHESTER_ACTION_POINT, crossedActionOpening, readActionOpening } from '../action-opening.js';
@@ -81,6 +82,7 @@ import { buildStudio } from './studio.js';
 import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
 import { buildChesterParkForestArchitecture } from './chester-architecture-residential.js';
+import { buildChesterKumlerInterior,CHESTER_KUMLER_SCENE,CHESTER_KUMLER_DOOR } from './chester-kumler-hall.js';
 import { buildChesterArchitectureInterior,CHESTER_ARCH_RECORDS,CHESTER_ARCH_STUDIO,CHESTER_RECORD_CRATES } from './chester-architecture-interiors.js';
 import { buildChesterStatePark,CHESTER_STATE_PARK_SCENE_ID,CHESTER_STATE_PARK_SPAWN } from './chester-state-park.js';
 import { CHESTER_PARK_GATE } from './chester-saluda-park-link.js';
@@ -546,6 +548,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let storefrontReturn = null;
   let chesterParkReturn = null;
   let chesterArchitectureReturn = null;
+  let chesterKumlerReturn = null;
   let chesterParkRun = null;
   let streetballPanel = null;
   let sparring = null;
@@ -1147,10 +1150,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh = null;
   }
 
-  /** Height and build are the creator's only non-outfit body controls. */
-  function applyFigureLook(figure, config) {
-    const clamp = (value) => Math.min(1.15, Math.max(0.85, Number(value) || 1));
-    figure.lod.scale.set(clamp(config?.buildScale), clamp(config?.heightScale), clamp(config?.buildScale));
+  function applyFigureLook(figure,config,{seated=false}={}){
+    return applyAuthoredBodySculpt(figure,config,{seated});
   }
 
   /** The active vehicle definition, read from the mesh so a scene swap cannot
@@ -1277,6 +1278,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.set(0, 0, 0);
     occupantFit?.reset();
     occupantFit = null;
+    if(playerFigure)applyFigureLook(playerFigure,playerAvatar,{seated:true});
     playerFigure?.setOpeningDetail?.(!engine.settings.mobile, false);
     playerSeated = true;
     // Only the driver gets the driving layer and the state machine. A rear
@@ -1330,6 +1332,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     seatEntry = null;
     seatExit = null;
     playerSeated = false;
+    if(playerFigure)applyFigureLook(playerFigure,playerAvatar);
     playerFigure?.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
     engine.scene.add(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
@@ -1415,7 +1418,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           figure.dispose?.();
           return;
         }
-        applyFigureLook(figure, config);
+        applyFigureLook(figure, config,{seated:mode==='vehicle'});
         figure.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
         figure.lod.traverse((node) => {
           if (node.isMesh) node.castShadow = !!engine.settings.shadows;
@@ -2238,9 +2241,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * a shut leaf shoves the body sideways the moment it spawns.
    */
   function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
-    const base = placedColliders.size
+    const baseWorld = placedColliders.size
       ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
       : (sceneInfo?.colliders || []);
+    const railroad = sceneInfo?.walnutRailroad?.obstacleBoxes() || [];
+    const base = railroad.length ? [...baseWorld,...railroad] : baseWorld;
     if (!doors) return base;
     const leaves = [...doorPanels(interiorDoors.filter((door) => door.kind !== 'overhead')),
       ...interiorDoors.filter((door) => door.kind === 'overhead')
@@ -2431,6 +2436,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if(sceneId===CHESTER_ARCH_RECORDS||sceneId===CHESTER_ARCH_STUDIO){
       sceneInfo=buildChesterArchitectureInterior(sceneId,engine.settings,{tracks:readMusic(save).tracks});
       syncChesterRehearsalPlaque();
+    } else if (sceneId === CHESTER_KUMLER_SCENE) {
+      sceneInfo=buildChesterKumlerInterior();
     } else if (sceneId === CHESTER_STATE_PARK_SCENE_ID) {
       sceneInfo=buildChesterStatePark({settings:engine.settings});
       const forest=buildChesterParkForestArchitecture({trail:sceneInfo.trail,keepClear:sceneInfo.colliders,settings:engine.settings});
@@ -4897,6 +4904,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
     if(sceneInfo.chesterArchitectureInterior)return chesterArchitectureReturn||undefined;
+    if(sceneInfo.chesterKumlerInterior)return chesterKumlerReturn||undefined;
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID)return chesterParkReturn||undefined;
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
     if (!currentMissionId && sceneInfo.venue && outside?.musicReturn) return outside.musicReturn;
@@ -10901,8 +10909,54 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return false;
   }
 
+  function chesterHeritageObjectives() {
+    if (currentMissionId || mode!=='foot' || hud.dialogueOpen || hud.phoneOpen ||
+        cinematicPlayer?.active || cultureOpen() || furnitureSeat) return false;
+    for (const place of sceneInfo?.chesterHeritage?.places || []) {
+      if (distance(player,place)>place.radius) continue;
+      setPrompt('Press E / X · '+place.action);
+      if (interactPressed) {
+        interactPressed=false;
+        hud.showToast(place.text,8);
+        audio.cue?.('clock',{gain:.35});
+      }
+      return true;
+    }
+    return false;
+  }
+
   function chesterCityObjectives() {
     if(currentMissionId||cinematicPlayer?.active||cultureOpen()||hud.dialogueOpen||furnitureSeat)return false;
+    if (mode==='foot'&&!hud.phoneOpen) {
+      const interior=sceneInfo?.chesterKumlerInterior;
+      const door=interior?.door||sceneInfo?.chesterKumlerDoor;
+      if(door&&distance(player,door)<=door.radius){
+        setPrompt(interior?'Press E / X · Return to East Chester':'Press E / X · Enter Kumler Hall');
+        if(interactPressed){
+          interactPressed=false;
+          if(interior){
+            const checkpoint=chesterKumlerReturn;
+            chesterKumlerReturn=null;
+            if(!checkpoint||!restoreWorldPosition(checkpoint)?.ok){
+              enterScene('scene-neighborhood',{spawn:{...CHESTER_KUMLER_DOOR,z:CHESTER_KUMLER_DOOR.z+1.8,y:.095}});
+            }
+          }else{
+            const checkpoint=worldPosition();
+            if(!checkpoint)return true;
+            chesterKumlerReturn=checkpoint;
+            enterScene(CHESTER_KUMLER_SCENE);
+          }
+          audio.door();
+        }
+        return true;
+      }
+      const exhibit=(interior?.stories||sceneInfo?.eastChesterPlaces)?.find(place=>distance(player,place)<=place.radius);
+      if(exhibit){
+        setPrompt('Press E / X · '+(exhibit.action||exhibit.label));
+        if(interactPressed){interactPressed=false;hud.showToast(exhibit.text,8);}
+        return true;
+      }
+    }
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&mode==='foot'&&distance(player,CHESTER_PARK_RUN_REGISTER)<=CHESTER_PARK_RUN_REGISTER.radius){
       setPrompt('Press E · Chester Park timed 5K / marathon');
       if(interactPressed){
@@ -11365,6 +11419,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return result;
       };
       streetballPanel = openStreetballBoutique({ save, onClose: close,
+        onStyle: () => requestWardrobe(),
         onEquip: (id) => gear('equip', id), onUnequip: (slot) => gear('unequip', slot) });
     }
     return true;
@@ -12487,6 +12542,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null,vehicleMesh:vanMesh });
+    sceneInfo?.walnutRailroad?.update(delta,{
+      player:mode==='foot'?player:null,vehicle:mode==='vehicle'?vanState:null,
+      onBell:({x,gain})=>{
+        const focus=mode==='vehicle'?vanState:player;
+        audio.cue?.('railroad-bell',{pan:Math.max(-1,Math.min(1,(x-focus.x)/18)),gain});
+      },
+    });
     if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&chesterParkRun?.status==='running'){
       chesterParkRun=advanceChesterParkRun(chesterParkRun,player,delta);
       if(chesterParkRun.status==='finished')hud.showToast('Park run complete · '+Math.floor(chesterParkRun.elapsed)+'s',4.5);
@@ -12530,7 +12592,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tickChesterRoute(delta,engineElapsed);
     tickLiveCityEvent(delta,engineElapsed);
     const atAttraction = atCurbOpening || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
-      chesterArchitectureObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
+      chesterArchitectureObjectives() || chesterHeritageObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
@@ -13035,6 +13097,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }:null,
     debugRoomMixer:()=>sceneInfo?.roomMixer?.snapshot()??null,
     debugActionOpening:()=>({state:readActionOpening(save),curb:actionOpeningScene?.visual.snapshot()??null}),
+    debugChesterHeritage:()=>sceneInfo?.chesterHeritage?.places||[],
+    debugWalnutRailroad:()=>sceneInfo?.walnutRailroad?.snapshot()||null,
+    debugEastChester:()=>({kumlerDoor:sceneInfo?.chesterKumlerDoor||null,kumler:sceneInfo?.chesterKumlerInterior||null,places:sceneInfo?.eastChesterPlaces||[]}),
     debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),
     debugChesterWalkInShops:()=>sceneInfo?.chesterShops?.map(site=>({
       ...site,open:interiorDoors.find(door=>door.id===site.doorId)?.open??0
@@ -13232,6 +13297,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     get playerOutfit() {
       return avatarOutfitId(save?.profile?.avatar);
+    },
+    /** The fitted visual body; does not write any profile, pose, or controls. */
+    debugAvatarBodySculpt() {
+      const current=playerFigure?.bodySculpt??playerMesh?.userData?.bodySculpt;
+      if(!current)return null;
+      return {...current,seated:playerSeated,modelScale:playerMesh?.scale?.toArray?.()??null};
     },
     /** Which body the player is wearing; the acceptance tests assert this. */
     get playerBody() {
