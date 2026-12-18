@@ -46,6 +46,7 @@ export function buildTerrain(data, {
   // real elevation by `1.8 r`, so a house lot never floats over its own floor.
   flatten = [],
   flattenWorld = [],
+  cutoutsWorld = [],
   y = 0,
 } = {}) {
   const preset = QUALITY[quality] || QUALITY.balanced;
@@ -126,7 +127,21 @@ export function buildTerrain(data, {
       const b = a + 1;
       const c = a + segments + 1;
       const d = c + 1;
-      indices.push(a, c, b, b, c, d);
+      if (!cutoutsWorld.length) {
+        indices.push(a,c,b,b,c,d);
+        continue;
+      }
+      for (const triangle of [[a,c,b],[b,c,d]]) {
+        // Purpose-built in-scene riverbanks fill any part of this coarse cut
+        // beyond the water. Don't let a giant DEM triangle cover the channel.
+        if (cutoutsWorld.some(zone => {
+          const xs=triangle.map(i=>positions[i*3]);
+          const zs=triangle.map(i=>positions[i*3+2]);
+          return Math.min(...xs)<zone.maxX&&Math.max(...xs)>zone.minX&&
+            Math.min(...zs)<zone.maxZ&&Math.max(...zs)>zone.minZ;
+        })) continue;
+        indices.push(...triangle);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -179,6 +194,8 @@ export function buildTerrain(data, {
       ) / Math.max(0.001, cellStep);
       if (rise > 0.42) continue; // too steep to walk: visible, not standable
       const half = (cellStep * scale) / 2;
+      if (cutoutsWorld.some(zone=>centre.x+half>zone.minX&&centre.x-half<zone.maxX&&
+        centre.z+half>zone.minZ&&centre.z-half<zone.maxZ)) continue;
       grounds.push({
         minX: centre.x - half, maxX: centre.x + half,
         minZ: centre.z - half, maxZ: centre.z + half,
