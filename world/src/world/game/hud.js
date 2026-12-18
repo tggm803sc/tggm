@@ -6,6 +6,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { TRACKS } from './sequencer.js';
+import { worldClock } from '../world-clock.js';
 import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
@@ -84,11 +85,38 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const missionTitle = h('strong', { class: 'w-objective-title', text: 'Ready' });
   const missionTimer = h('span', { class: 'w-objective-timer', text: '0:00' });
   const objectiveList = h('ul', { class: 'w-objective-list' });
+  const cityClockIcon = h('span', { class: 'w-city-clock-icon', 'aria-hidden': 'true' });
+  const cityClockTime = h('time', { class: 'w-city-clock-time' });
+  const cityClock = h('div', { class: 'w-city-clock', role: 'group', 'aria-label': 'In-game clock', hidden: true },
+    cityClockIcon, cityClockTime);
+  let cityClockKey = '';
+  function setCityClock(hour, day) {
+    const clock = worldClock(hour);
+    const key = day + '/' + clock.stamp;
+    if (key === cityClockKey) return;
+    cityClockKey = key;
+    cityClock.hidden = false;
+    cityClock.dataset.phase = clock.phase;
+    cityClockIcon.textContent = clock.icon;
+    cityClockTime.textContent = clock.label;
+    cityClockTime.setAttribute('datetime', clock.stamp);
+    phoneTime.textContent = clock.time;
+    if (state.phone) {
+      state.phone.hour = hour;
+      state.phone.day = day;
+    }
+    const clockApp = state.phoneOpen && phoneHost.querySelector('.w-clock-local');
+    if (clockApp) {
+      clockApp.textContent = clock.label;
+      clockApp.setAttribute('datetime', clock.stamp);
+    }
+  }
   const objectives = h(
     'div',
     { class: 'w-objectives', 'data-roam': 'true' },
     h('div', { class: 'w-objective-head' }, missionTitle, missionTimer),
     objectiveList,
+    cityClock,
   );
 
   // Right: career stats.
@@ -1474,6 +1502,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setDecorateHouse(visible) { decorateBtn.classList.toggle('hidden', !visible); },
     setStats,
     setMission,
+    setCityClock,
     setTimer,
     setPrompt,
     showSubtitle,

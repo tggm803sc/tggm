@@ -5,6 +5,7 @@ export function applyLiveSetting({ session, audio, hud } = {}, key, value) {
     case 'profile': session?.applyProfile?.(value); break;
     case 'displayProfile': session?.applyDisplayProfile?.(value); break;
     case 'timeOfDay': session?.setTimeOfDay?.(value); break;
+    case 'skyPreview': session?.setSkyPreview?.(value); break;
     case 'weatherFx': session?.setWeatherFx?.(value); break;
     case 'realisticLighting': session?.setRealisticLighting?.(value === true); break;
     case 'touchControls': hud?.setTouchVisible?.(value); break;

@@ -9,6 +9,7 @@
  */
 import { h } from '../../ui/dom.js';
 import { DISPLAY_PROFILES, effectiveDisplayProfile } from '../display.js';
+import { SKY_PREVIEWS, skyPreview } from '../world-clock.js';
 import './settings-2027.css';
 
 const SECTIONS = [
@@ -473,6 +474,14 @@ export function openSettings({ save = null, onChange, onClose } = {}) {
           label: 'Camera shake',
           note: 'Impacts and engine vibration move the camera.',
           value: currentBool('cameraShake'),
+        }),
+        groupLabel('TIME OF DAY'),
+        segmentedRow({
+          id: 'skyPreview',
+          label: 'Sky preview',
+          note: 'Live follows the city clock. Other choices preview lighting without changing career time or schedules.',
+          choices: SKY_PREVIEWS,
+          value: skyPreview(settings.skyPreview).id,
         }),
         groupLabel('DESKTOP LIGHTING'),
         toggleRow({ id:'realisticLighting',label:'Realistic lighting',
