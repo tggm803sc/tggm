@@ -188,7 +188,7 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   } else if (section === 'convoy') {
     body.appendChild(renderBatchBConvoy({ view:data.batchBConvoy, onComplete:(receipt) => act('batchBConvoy', {receipt}) }));
   } else if (section === 'missions') {
-    body.appendChild(renderMissions({ data, act }));
+    body.appendChild(renderMissions({ data, act, nav }));
   } else if (section === 'jobs') {
     body.appendChild(renderJobs({ data, act, nav }));
   } else if (section === 'bookings') {
@@ -1014,7 +1014,7 @@ function nextAlbumsCard(board,act){
         onclick:()=>act('nextAlbums',{kind:'track',id:row.id})}):null)));
 }
 
-function renderMissions({ data, act }) {
+function renderMissions({ data, act, nav }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
@@ -1022,6 +1022,16 @@ function renderMissions({ data, act }) {
   if (music) wrap.append(music);
   if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
   if(data.nextAlbums)wrap.append(nextAlbumsCard(data.nextAlbums,act));
+  const legacy=data.actVLegacy;
+  if(legacy){
+    wrap.append(h('div',{class:'w-phone-card','aria-label':legacy.title},
+      h('h4',{text:legacy.title}),h('strong',{text:legacy.label}),
+      h('p',{class:'w-phone-sub',text:legacy.detail}),
+      legacy.programme.length?h('p',{class:'w-phone-sub',text:legacy.programme.join(' → ')}):null,
+      legacy.crew.length?h('p',{class:'w-phone-sub',text:'Crew support · '+legacy.crew.join(', ')}):null,
+      legacy.route?h('button',{class:'w-btn primary',type:'button',text:'Route to Meridian Festival',onclick:()=>nav(legacy.route)}):null,
+    ));
+  }
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
       h('h4', { text: 'YOUR NEXT CHAPTER' }),
