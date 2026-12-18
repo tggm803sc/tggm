@@ -14,6 +14,8 @@
  * LOD; the player is this figure.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { bindOpeningSurface } from './opening-character-pbr.js';
 import {
   APPEARANCE,
   avatarOutfitId,
@@ -266,99 +268,13 @@ function studioMaterial(color, options = {}) {
 
 /* ------------------------------------------------------- micro detail --- */
 
-/**
- * Skin and hair need surface detail a low-poly silhouette cannot carry.
- * A closeup of a smooth-shaded sphere reads as clay no matter how good the
- * geometry is, so both materials get small procedural maps generated once at
- * runtime: pores and fine wrinkles on the skin (normal + roughness), and a
- * tapered strand alpha mask for hair cards.
- *
- * Everything is generated deterministically and cached for the life of the
- * module. In a headless test there is no canvas; the helpers return null and
- * the character builds without the maps instead of throwing.
- */
+// Skin albedo is cached and optional in non-browser geometry tests.
 const HAS_CANVAS = typeof document !== 'undefined' && typeof document.createElement === 'function';
-
-const HAIR_TEXTURES = new Map();
 
 function hash2(x, y, seed) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/*
- * The skin pore/roughness maps were removed with the stylised pass. They were
- * the last attempt to make a head assembled from a deformed sphere and
- * primitives pass for a photographed one, and the result was neither: matte
- * geometry with a photographic micro-surface reads as a cartoon wearing skin.
- * A stylised head gets a stylised surface.
- */
-
-/**
- * A hair card's alpha mask: strands that start thick at the root and taper to
- * a point, so the silhouette breaks up instead of ending in a smooth shell.
- * The mask is white so the material's colour and the per-card tint show through.
- */
-function hairStrandTexture(style) {
-  if (HAIR_TEXTURES.has(style)) return HAIR_TEXTURES.get(style);
-  if (!HAS_CANVAS) {
-    HAIR_TEXTURES.set(style, null);
-    return null;
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    HAIR_TEXTURES.set(style, null);
-    return null;
-  }
-  ctx.clearRect(0, 0, 128, 256);
-  const random = rngFrom(`hair:${style}`);
-  const curl = style === 'curls';
-  const loc = style === 'locs';
-  const wave = style === 'waves';
-  const strands = loc ? 7 : curl ? 16 : 22;
-  for (let i = 0; i < strands; i += 1) {
-    const spread = strands > 1 ? i / (strands - 1) : 0.5;
-    const baseX = 12 + spread * 104 + (random() - 0.5) * 7;
-    if (curl) {
-      // A chain of soft beads instead of a straight tapering strand.
-      const beads = 5 + Math.round(random() * 3);
-      for (let b = 0; b < beads; b += 1) {
-        const t = b / (beads - 1);
-        const r = 12 - t * 6;
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(255,255,255,${0.92 - t * 0.18})`;
-        ctx.arc(baseX + Math.sin(t * 6 + i) * 5, 24 + t * 208, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      continue;
-    }
-    const width = (loc ? 15 : 7) * (0.7 + random() * 0.6);
-    ctx.beginPath();
-    ctx.fillStyle = `rgba(255,255,255,${0.72 + random() * 0.24})`;
-    // Draw from the root (bottom) upward, tapering and drifting to the tip.
-    const drift = (random() - 0.5) * (wave ? 30 : 12);
-    ctx.moveTo(baseX - width / 2, 252);
-    ctx.quadraticCurveTo(baseX - width * 0.3 + drift * 0.4, 150, baseX + drift, 14);
-    ctx.quadraticCurveTo(baseX + width * 0.25 + drift * 0.4, 150, baseX + width / 2, 252);
-    ctx.closePath();
-    ctx.fill();
-    // A darker core line keeps the card from reading as a flat ribbon.
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = Math.max(1, width * 0.16);
-    ctx.beginPath();
-    ctx.moveTo(baseX, 248);
-    ctx.quadraticCurveTo(baseX + drift * 0.4, 150, baseX + drift, 20);
-    ctx.stroke();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  HAIR_TEXTURES.set(style, texture);
-  return texture;
 }
 
 /** Where the hair stops and the face begins, as a function of azimuth. */
@@ -604,7 +520,7 @@ function skinToneTexture(tone) {
   return texture;
 }
 
-function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 1 }) {
+function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 1, lod = 0 }) {
   const eye = new THREE.Group();
   // Palpebral opening, not eyeball: the aperture this ring cuts is what reads
   // as an eye, and at 0.062 the face had two beads in a wide expanse of cheek.
@@ -620,7 +536,7 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   // A shallow dome, not a full ball. What shows through the lid opening is the
   // front of an eye, and a flattened sphere keeps the sclera behind the lids.
   const sclera = new THREE.Mesh(
-    new THREE.SphereGeometry(r, 18, 12),
+    new THREE.SphereGeometry(r, lod ? 12 : 18, lod ? 8 : 12),
     new THREE.MeshPhysicalMaterial({
       // Real sclera is not paper white: a warm grey with a wet coat. The old
       // #d6d0c4 read as two bright beads in every closeup.
@@ -638,8 +554,14 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   eye.add(sclera);
 
   const irisMap = irisTexture();
+  const irisGeometry = new THREE.SphereGeometry(r * 0.50, lod ? 8 : 12, lod ? 3 : 4, 0, Math.PI * 2, 0, Math.PI * 0.50).rotateX(Math.PI / 2);
+  const irisPosition = irisGeometry.getAttribute('position');
+  const irisUv = irisGeometry.getAttribute('uv');
+  for (let i = 0; i < irisUv.count; i++) {
+    irisUv.setXY(i, .5 + irisPosition.getX(i) / r, .5 + irisPosition.getY(i) / r);
+  }
   const iris = new THREE.Mesh(
-    new THREE.CircleGeometry(r * 0.5, 40),
+    irisGeometry,
     new THREE.MeshStandardMaterial({
       color: eyeColors,
       map: irisMap || null,
@@ -649,7 +571,8 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
       emissiveIntensity: 0.04,
     }),
   );
-  iris.position.z = r * 0.44;
+  iris.scale.set(1, 1, 0.24);
+  iris.position.z = r * 0.43;
   eye.add(iris);
 
   // The drawn highlight bead is gone: at gameplay distance it is sub-pixel, and
@@ -903,7 +826,7 @@ function buildHead(params, materials) {
   [-1, 1].forEach((side) => {
     const eye = buildEye({
       side,
-      eyeColors: eyeColor,
+      eyeColors: eyeColor, lod: params.skullSegments < 30 ? 1 : 0,
       skinMat: skin,
       headW,
       headD,
@@ -943,14 +866,14 @@ function buildHead(params, materials) {
     // sub-millimetre tubes are invisible as hair and visible as noise.
   });
 
-  // Hair: a hairline-shaped base plus layered cards. A sphere cap is a helmet;
-  // the base is cut to a real hairline (temples recede, nape drops) and the
-  // cards carry a tapered strand mask so the silhouette breaks up in closeup.
+  // Sculpted scalp and opaque, volumetric hair clumps. Both tiers use one
+  // instanced clump draw instead of alpha-tested flat sheets.
   const hairGroup = new THREE.Group();
   hairGroup.name = 'studio-hair';
   const style = HAIR_STYLE[hairStyle] || 'short';
   if (style !== 'none') {
-    const capGeometry = new THREE.SphereGeometry(1, 56, 36);
+    const lowHair = params.skullSegments < 30;
+    const capGeometry = new THREE.SphereGeometry(1, lowHair ? 20 : 34, lowHair ? 12 : 22);
     const capPosition = capGeometry.attributes.position;
     const lineShift = faceRig.hairline * 0.02;
     for (let i = 0; i < capPosition.count; i += 1) {
@@ -973,33 +896,21 @@ function buildHead(params, materials) {
     cap.castShadow = true;
     hairGroup.add(cap);
 
-    const strandMask = hairStrandTexture(style);
-    if (strandMask) {
-      // Stylised hair is clumps, not strands: a few hundred wide cards read as
-      // a hairstyle, where 1,150 narrow ones read as fur and cost a full
-      // instanced pass of alpha-tested geometry. Still one instanced draw.
-      const cardCount = style === 'curls' ? 380 : style === 'waves' ? 340 : style === 'locs' ? 260 : style === 'bun' ? 300 : 360;
-      const cardMaterial = new THREE.MeshStandardMaterial({
-        color: materials.hairColor,
-        map: strandMask,
-        alphaTest: 0.3,
-        side: THREE.DoubleSide,
-        roughness: 0.62,
-        metalness: 0.03,
-        envMapIntensity: 0.85,
-      });
-      const cards = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), cardMaterial, cardCount);
-      cards.name = 'studio-hair-cards';
-      cards.castShadow = true;
-      const random = rngFrom(`${seed}:cards`);
+    {
+      const count = lowHair ? (style === 'curls' ? 24 : 16) : style === 'curls' ? 64 : style === 'fade' ? 36 : 48;
+      const clump = new THREE.SphereGeometry(.5, lowHair ? 5 : 6, 3);
+      const clumps = new THREE.InstancedMesh(clump, materials.hair, count);
+      clumps.name = 'studio-hair-clumps';
+      clumps.castShadow = !lowHair;
+      const random = rngFrom(`${seed}:volumetric-hair`);
       const matrix = new THREE.Matrix4();
       const basis = new THREE.Matrix4();
       const normal = new THREE.Vector3();
       const flow = new THREE.Vector3();
       const sideAxis = new THREE.Vector3();
       const root = new THREE.Vector3();
-      const cardPosition = new THREE.Vector3();
-      const cardScale = new THREE.Vector3();
+      const clumpPosition = new THREE.Vector3();
+      const clumpScale = new THREE.Vector3();
       const worldUp = new THREE.Vector3(0, 1, 0);
       const axisZ = new THREE.Vector3(0, 0, 1);
       const axisX = new THREE.Vector3(1, 0, 0);
@@ -1010,9 +921,9 @@ function buildHead(params, materials) {
       const halfW = headW * 0.5;
       const halfH = headH * 0.5;
       const halfD = headD * 0.5;
-      const lengthBase = style === 'waves' ? 0.34 : style === 'locs' ? 0.4 : style === 'curls' ? 0.16 : 0.25;
-      const widthBase = style === 'curls' ? 0.2 : 0.18;
-      for (let i = 0; i < cardCount; i += 1) {
+      const lengthBase = style === 'waves' ? .23 : style === 'locs' ? .25 : style === 'curls' ? .18 : style === 'fade' ? .09 : .15;
+      const widthBase = style === 'curls' ? .2 : style === 'fade' ? .11 : .14;
+      for (let i = 0; i < count; i += 1) {
         const theta = (random() * 2 - 1) * Math.PI;
         const line = hairlineY(theta, headH, style);
         const crown = headH * 0.52;
@@ -1024,7 +935,7 @@ function buildHead(params, materials) {
         const px = Math.sin(theta) * horizontal * halfW * 1.02;
         const pz = Math.cos(theta) * horizontal * halfD * 1.02;
         root.set(px, y, pz);
-        // Ellipsoid gradient is the surface normal, so cards lie on the scalp.
+        // Ellipsoid gradient is the surface normal, so clumps follow the scalp.
         normal.set(px / (halfW * halfW), y / (halfH * halfH), pz / (halfD * halfD)).normalize();
         flow.copy(worldUp).addScaledVector(normal, -worldUp.dot(normal));
         if (flow.lengthSq() < 1e-4) flow.set(Math.sin(theta), 0, Math.cos(theta));
@@ -1035,26 +946,24 @@ function buildHead(params, materials) {
         basis.makeBasis(sideAxis, flow, normal);
         orientation.setFromRotationMatrix(basis);
         orientation.multiply(twist.setFromAxisAngle(axisZ, (random() - 0.5) * 0.55));
-        // A small lift: too much and every card stands off the scalp as a spike.
+        // Keep the clump shallow and aligned to the scalp.
         orientation.multiply(liftQuat.setFromAxisAngle(axisX, 0.04 + random() * 0.14));
         const sideBias = 1 - Math.pow(Math.abs(Math.sin(theta)), 2) * (style === 'fade' ? 0.4 : 0.16);
-        // Cards rooted at the hairline are kept short so they do not hang over
-        // the forehead; the crown carries the length.
-        // Hairline cards hang a little over the forehead now: at 0.18 they
-        // stopped exactly on the cap edge and the hairline read as a cut line.
+        // Keep the nape and temple clumps shorter than the crown.
         const length = headH * lengthBase * sideBias * (0.34 + spread * 0.95) * (0.7 + random() * 0.55);
         const width = headW * widthBase * (0.7 + random() * 0.6);
-        cardPosition.copy(root).addScaledVector(flow, length * 0.32);
-        cardScale.set(width, length, 1);
-        matrix.compose(cardPosition, orientation, cardScale);
-        cards.setMatrixAt(i, matrix);
+        clumpPosition.copy(root).addScaledVector(flow, length * .18).addScaledVector(normal, -width * .17);
+        clumpScale.set(width, length, width * (style === 'curls' ? 1.04 : .55));
+        matrix.compose(clumpPosition, orientation, clumpScale);
+        clumps.setMatrixAt(i, matrix);
         const shade = 0.76 + random() * 0.36;
         tint.setRGB(Math.min(1, shade * 1.03), shade, shade * 0.97);
-        cards.setColorAt(i, tint);
+        clumps.setColorAt(i, tint);
       }
-      cards.instanceMatrix.needsUpdate = true;
-      if (cards.instanceColor) cards.instanceColor.needsUpdate = true;
-      hairGroup.add(cards);
+      clumps.instanceMatrix.needsUpdate = true;
+      if (clumps.instanceColor) clumps.instanceColor.needsUpdate = true;
+      clumps.computeBoundingSphere();
+      hairGroup.add(clumps);
     }
 
     if (style === 'bun') {
@@ -1354,6 +1263,22 @@ function buildTorso({ H, build, torsoLength, shoulderW, hipW, clothing, material
   return { torso, body };
 }
 
+// Smooth contoured cross sections keep the existing hip/elbow fit while
+// allowing cuff taper, fabric fullness and flatter inner sleeve surfaces.
+function tailoredLimb(top, bottom, length, lod, fullness) {
+  const points = [];
+  const when = [0, .12, .33, .6, .82, 1];
+  for (const t of when) {
+    const r = THREE.MathUtils.lerp(bottom, top, t) * (1 + fullness * Math.sin(t * Math.PI));
+    points.push(new THREE.Vector2(r, (t - .5) * length));
+  }
+  points.unshift(new THREE.Vector2(0, -length / 2));
+  points.push(new THREE.Vector2(0, length / 2));
+  const geometry = new THREE.LatheGeometry(points, lod ? 10 : 20);
+  geometry.scale(1, 1, .91);
+  return geometry;
+}
+
 function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat, clothing, lod = 0 }) {
   const upperLength = armLength * 0.52;
   const foreLength = armLength * 0.34;
@@ -1367,7 +1292,7 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   // Tapered cylinders instead of capsules: an arm narrows from deltoid to
   // elbow and wrist, and a constant-radius tube is what reads as a toy.
   const upper = new THREE.Mesh(
-    new THREE.CylinderGeometry(H * 0.03 * build, H * 0.024 * build, upperLength, 24, 1),
+    tailoredLimb(H * 0.03 * build, H * 0.024 * build, upperLength, lod, .16),
     sleeve,
   );
   upper.position.y = -upperLength / 2;
@@ -1381,7 +1306,7 @@ function buildArm({ side, H, build, shoulderW, armLength, sleeve, skin, handMat,
   elbow.add(joint);
 
   const fore = new THREE.Mesh(
-    new THREE.CylinderGeometry(H * 0.022 * build, H * 0.016 * build, foreLength, 22, 1),
+    tailoredLimb(H * 0.022 * build, H * 0.016 * build, foreLength, lod, .12),
     sleeve === clothing.sleeve ? clothing.sleeve : sleeve,
   );
   fore.position.y = -foreLength / 2;
@@ -1444,7 +1369,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   hip.position.set(side * hipW * 0.29, legLength, 0);
 
   const thigh = new THREE.Mesh(
-    new THREE.CylinderGeometry(H * 0.052 * build, H * 0.038 * build, thighLength, 24, 1),
+    tailoredLimb(H * 0.052 * build, H * 0.038 * build, thighLength, lod, .11),
     clothing.trousers,
   );
   thigh.name = `garment-trouser-thigh-${side < 0 ? 'left' : 'right'}`;
@@ -1456,7 +1381,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   knee.position.y = -thighLength;
   hip.add(knee);
   const shin = new THREE.Mesh(
-    new THREE.CylinderGeometry(H * 0.038 * build, H * 0.022 * build, shinLength, 22, 1),
+    tailoredLimb(H * 0.038 * build, H * 0.022 * build, shinLength, lod, .14),
     clothing.trousers,
   );
   shin.name = `garment-trouser-shin-${side < 0 ? 'left' : 'right'}`;
@@ -1487,7 +1412,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   if (soleBottom < 0) ankle.position.y -= soleBottom;
 
   // Shoe: a sole, a shaped upper and a toe. Boots add a shaft.
-  const sole = new THREE.Mesh(new THREE.BoxGeometry(H * 0.076, H * 0.022, H * 0.17), shoeMat);
+  const sole = new THREE.Mesh(new RoundedBoxGeometry(H * 0.076, H * 0.022, H * 0.17, lod ? 1 : 2, H * 0.006), shoeMat);
   sole.name = `garment-shoe-sole-${side < 0 ? 'left' : 'right'}`;
   sole.position.set(0, -H * 0.016, H * 0.038);
   ankle.add(sole);
@@ -1507,12 +1432,12 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   }
   // Toe cap and heel counter: the two panels a real shoe shows first, and what
   // stops the upper from reading as one smooth pod.
-  const toeCap = new THREE.Mesh(new THREE.BoxGeometry(H * 0.072, H * 0.03, H * 0.028), shoeMat);
+  const toeCap = new THREE.Mesh(new RoundedBoxGeometry(H * 0.072, H * 0.03, H * 0.028, lod ? 1 : 2, H * 0.008), shoeMat);
   toeCap.name = `garment-shoe-toe-${side < 0 ? 'left' : 'right'}`;
   toeCap.position.set(0, -H * 0.004, H * 0.095);
   toeCap.rotation.x = -0.22;
   ankle.add(toeCap);
-  const heel = new THREE.Mesh(new THREE.BoxGeometry(H * 0.068, H * 0.036, H * 0.02), shoeMat);
+  const heel = new THREE.Mesh(new RoundedBoxGeometry(H * 0.068, H * 0.036, H * 0.02, lod ? 1 : 2, H * 0.007), shoeMat);
   heel.name = `garment-shoe-heel-${side < 0 ? 'left' : 'right'}`;
   heel.position.set(0, H * 0.006, -H * 0.028);
   ankle.add(heel);
@@ -1600,6 +1525,14 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     metalness: kind === 'suit' ? 0.08 : 0.02,
   });
 
+  // Only close-range full-quality figures run the derivative-based fabric
+  // and skin detail. Mobile still uses the same contours, matte PBR and rig.
+  if (!lod) {
+    bindOpeningSurface(skin, 'skin', true, 1);
+    for (const material of [clothing.shirt, clothing.jacket, clothing.sleeve, clothing.trousers]) {
+      bindOpeningSurface(material, 'fabric', true, 1);
+    }
+  }
   const group = new THREE.Group();
   group.name = `studio-character-${outfitId}`;
   const root = new THREE.Group();
@@ -1630,6 +1563,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
 
   const legs = [];
   const knees = [];
+  const ankles = [];
   [-1, 1].forEach((side) => {
     const leg = buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat: shoes, lod });
     // The hip pivot is already at legLength in world; the torso sits above it.
@@ -1637,6 +1571,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     root.add(leg.hip);
     legs.push(leg.hip);
     knees.push(leg.knee);
+    ankles.push(leg.ankle);
   });
 
   const arms = [];
@@ -1745,6 +1680,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     legs,
     arms,
     knees,
+    ankles,
     elbows,
     wrists,
     palms,
