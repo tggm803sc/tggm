@@ -142,9 +142,21 @@ export const NEXTGEN_DOF_SHADER = {
   `,
 };
 
-export function nextgenFocusParams(distance) {
+/** Ephemeral camera controls. Meters are scene units, and thickness is the
+ * width of the sharp depth band, not a blur over the whole screen. */
+export function normalizePhotoLens(input = {}) {
+  return {
+    enabled: input?.enabled === true,
+    focus: Number.isFinite(input?.focus) ? clamp(input.focus, MIN_FOCUS, MAX_FOCUS) : 4,
+    thickness: Number.isFinite(input?.thickness) ? clamp(input.thickness, 0.3, 12) : 1.6,
+  };
+}
+
+export function nextgenFocusParams(distance, thickness = null) {
   const focus = Number.isFinite(distance) ? clamp(distance, MIN_FOCUS, MAX_FOCUS) : 12;
-  return { focus, band: Math.max(0.55, focus * 0.11), fade: Math.max(2.1, focus * 0.44) };
+  const band = Number.isFinite(thickness) ? clamp(thickness, 0.3, 12) / 2 : Math.max(0.55, focus * 0.11);
+  const fade = Number.isFinite(thickness) ? Math.max(0.75, band * 1.6) : Math.max(2.1, focus * 0.44);
+  return { focus, band, fade };
 }
 
 /** Construct only when opted in; EffectComposer owns resizing and disposal.
@@ -156,8 +168,8 @@ export function createNextgenDofPass(camera, { depthTexture = null } = {}) {
   pass.material.depthTest = false;
   pass.material.depthWrite = false;
   const { uniforms } = pass;
-  pass.setFocusDistance = (meters) => {
-    const { focus, band, fade } = nextgenFocusParams(meters);
+  pass.setFocusDistance = (meters, thickness = null) => {
+    const { focus, band, fade } = nextgenFocusParams(meters, thickness);
     uniforms.uFocus.value = focus;
     uniforms.uFocusBand.value = band;
     uniforms.uFadeRange.value = fade;

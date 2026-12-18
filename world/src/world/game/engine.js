@@ -21,7 +21,7 @@ import { resolveSceneSky } from './sky-presentation.js';
 import { chesterVisibility } from './chester-visibility.js';
 import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './render-cadence.js';
 import { addCinematicPasses } from './cinematic-post.js';
-import { canUseNextgenDof, createNextgenDofPass, tuneNextgenBloom } from './nextgen-cinematic.js';
+import { canUseNextgenDof, createNextgenDofPass, normalizePhotoLens, tuneNextgenBloom } from './nextgen-cinematic.js';
 import { NEXTGEN_REFLECTOR_LIMIT, NextgenReflectionsPass, nextgenDesktop, reflectionPlan } from './nextgen-reflections.js';
 import { applyNextgenMaterialDetail, nextgenMaterialCacheStats, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
@@ -345,6 +345,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let nextgenDof = null;
   let nextgenContext = { reflectors:[], wetness:0, indoor:false, hint:'default' };
   let nextgenFocus = null;
+  let photoLens = null;
+  let photoLensAvailable = false;
   let nextgenOpt = readNextgenOptions(nextgenPreferences);
   let ssrPlan = { enabled:false, reason:'no post-processing', opacity:0 };
   const nextgenPixels = new THREE.Vector2();
@@ -378,18 +380,26 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     if (desktop && bloomPass) tuneNextgenBloom(bloomPass,{
       settings, enabled:nextgenOpt.bloom, sceneHint:nextgenContext.hint, reducedMotion:nextgenOpt.reducedMotion,
     });
-    if (!composer || (!nextgenOpt.depth && !nextgenDof)) return;
+    if (!composer || (!photoLens && !nextgenOpt.depth && !nextgenDof)) {
+      photoLensAvailable = false;
+      return;
+    }
     renderer.getDrawingBufferSize(nextgenPixels);
-    const allowed = canUseNextgenDof({ profile:settings.id, optedIn:nextgenOpt.depth, realisticLighting:realisticLightingEnabled,
-      webgl2, halfFloat, constrained, reducedMotion:nextgenOpt.reducedMotion, depthReady:Boolean(gtaoPass?.enabled && gtaoPass.depthTexture),
-      qualityStep:ladder.step, width:nextgenPixels.x, height:nextgenPixels.y, focusDistance:nextgenFocus });
+    const focusDistance = photoLens?.focus ?? nextgenFocus;
+    const eligible = canUseNextgenDof({ profile:settings.id, optedIn:true,
+      realisticLighting:realisticLightingEnabled || photoLens !== null,
+      webgl2, halfFloat, constrained, reducedMotion:nextgenOpt.reducedMotion,
+      depthReady:Boolean(gtaoPass?.enabled && gtaoPass.depthTexture),
+      qualityStep:ladder.step, width:nextgenPixels.x, height:nextgenPixels.y, focusDistance });
+    photoLensAvailable = photoLens !== null && eligible;
+    const allowed = eligible && (photoLens?.enabled ?? nextgenOpt.depth);
     if (allowed && !nextgenDof) {
       nextgenDof=createNextgenDofPass(camera,{depthTexture:gtaoPass.depthTexture});
       composer.insertPass(nextgenDof,composer.passes.indexOf(bloomPass));
     }
     if (nextgenDof) {
       nextgenDof.enabled=allowed;
-      if (allowed) nextgenDof.setFocusDistance(nextgenFocus);
+      if (allowed) nextgenDof.setFocusDistance(focusDistance, photoLens?.thickness);
     }
   }
 
@@ -1247,11 +1257,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
      * `preserveDrawingBuffer`, so a later `toDataURL` would return an empty
      * frame. Rendering and reading happen in the same task, before composite.
      */
-    captureFrame() {
+    captureFrame(copy = (canvas) => canvas.toDataURL('image/png')) {
       try {
         if (composer) composer.render();
         else renderer.render(scene, camera);
-        return renderer.domElement.toDataURL('image/png');
+        return copy(renderer.domElement);
       } catch (error) {
         console.warn('[world] photo capture failed', error);
         return null;
@@ -1345,7 +1355,13 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     applyProfile,
     setNextgenScene,
     setNextgenPreferences,
+    setPhotoLens(options) {
+      photoLens = options == null ? null : normalizePhotoLens(options);
+      updateNextgenPasses();
+      return { ...photoLens, available:photoLensAvailable, active:photoLensAvailable && Boolean(nextgenDof?.enabled) };
+    },
     setNextgenFocusDistance(distance) {
+      if (photoLens) return;
       const before = nextgenFocus;
       nextgenFocus = Number.isFinite(distance) ? distance : null;
       if (before === null && nextgenFocus === null) return;
