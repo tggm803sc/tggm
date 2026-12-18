@@ -851,7 +851,7 @@ function renderMap({ data, nav, state }) {
   wrap.appendChild(svg);
   if (data.map.nav) {
     wrap.appendChild(
-      h('div', { class: 'w-phone-nav-active' }, h('span', { text: `Navigating · ${data.map.nav.label}` }), h('button', { class: 'w-btn', type: 'button', text: 'Clear', onclick: () => nav('clear') })),
+      h('div', { class: 'w-phone-nav-active' }, h('span', { text: `Navigating · ${data.map.nav.label}${data.map.musicDirections ? ' · ' + data.map.musicDirections : ''}` }), h('button', { class: 'w-btn', type: 'button', text: 'Clear', onclick: () => nav('clear') })),
     );
   }
   // Destinations are journeys, not markers: picking one swaps the gates the
@@ -926,10 +926,31 @@ function renderMap({ data, nav, state }) {
 
 // ------------------------------------------------------------- missions ---
 
+function renderCustomMusic(data, act) {
+  const entries = data.customMusic;
+  if (!entries?.length) return null;
+  return h('section', { class: 'w-phone-card', 'aria-label': 'Song rollouts' },
+    h('h4', { text: 'Song rollouts' }),
+    h('p', { class: 'w-phone-sub', text: 'Finish all five stages to earn $400 and 8 REP. Releases and payouts are in-game only.' }),
+    entries.map(track => h('div', { class: 'w-mission-row ' + (track.active ? 'active' : '') },
+      h('span', {}, h('strong', { text: track.title }),
+        h('span', { class: 'w-phone-sub', text: track.completed ? '5/5 · Live set complete' :
+          (track.stage + 1) + '/5 · ' + track.step + ' · ' + track.venue }),
+        track.released ? h('span', { class: 'w-phone-sub', text: 'On 98.7 Charlotte Heat & TGG Stream in this career' }) : null),
+      track.completed ? null : h('button', { class: 'w-btn', type: 'button',
+        text: track.active ? 'Route to next step' : (track.stage ? 'Resume rollout' : 'Track rollout'),
+        onclick: () => act('customMusicTrack', { id: track.id }),
+      }),
+    )),
+  );
+}
+
 function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
+  const music = renderCustomMusic(data, act);
+  if (music) wrap.append(music);
   if (data.missions.nextStory && !active) {
     wrap.append(h('div', { class: 'w-phone-card' },
       h('h4', { text: 'YOUR NEXT CHAPTER' }),
@@ -1907,6 +1928,8 @@ function renderProfile({ data, act }) {
       h('button', { class: 'w-btn', type: 'button', text: 'Save career', onclick: () => act('save') }),
     ),
   );
+  const music = renderCustomMusic(data, act);
+  if (music) wrap.append(music);
   return wrap;
 }
 
