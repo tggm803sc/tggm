@@ -18,7 +18,7 @@ export const HOUSEHOLD_CAST = Object.freeze({
 
 /** A persistent floor transform with a synchronous fallback during lazy load. */
 export function createHouseholdVisual(id, {
-  fallback, disposeFallback, load = loadAuthoredCharacter,
+  fallback, disposeFallback, load = loadAuthoredCharacter, mobile = false,
   retryDelay = () => new Promise(resolve => setTimeout(resolve, 750)),
 } = {}) {
   const spec = HOUSEHOLD_CAST[id];
@@ -86,7 +86,7 @@ export function createHouseholdVisual(id, {
         material.roughness = Math.max(0.82, material.roughness);
       }
       if(vertexColors)material.vertexColors=true;
-      if(finish) bindOpeningSurface(material, finish);
+      if(finish && !mobile) bindOpeningSurface(material, finish);
       materials.set(key, material);
       return material;
     };
@@ -118,7 +118,7 @@ export function createHouseholdVisual(id, {
       const head=model.getObjectByName('Head');
       if(head?.isBone){
         styledHair=createNiaCoiledHair();
-        bindOpeningSurface(styledHair.material, 'hair');
+        if(!mobile) bindOpeningSurface(styledHair.material, 'hair');
         head.add(styledHair);
         originalHair.visible=false;
       }

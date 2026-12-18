@@ -128,17 +128,28 @@ function createGeometry(){
   // instead of one extruded doll. Each part is shared by all walkers.
   const torso=merged(taper(.188,.133,.396,.62,1.18),oval(0,1.372,-.012,.210,.089,.117),
     taper(.142,.146,.064,.74,.965),taper(.082,.119,.067,.82,1.434));
-  const head=merged(oval(0,1.596,.006,.094,.117,.096),oval(0,1.538,.022,.084,.061,.077),
+  const faceParts=[oval(0,1.596,.006,.094,.117,.096),oval(0,1.538,.022,.084,.061,.077),
     oval(0,1.584,.093,.021,.032,.027),oval(-.093,1.584,.004,.018,.028,.021),
-    oval(.093,1.584,.004,.018,.028,.021),taper(.048,.056,.117,.89,1.439));
+    oval(.093,1.584,.004,.018,.028,.021),taper(.048,.056,.117,.89,1.439)];
+  const tint=(geometry,r,g,b)=>{
+    const color=new Float32Array(geometry.attributes.position.count*3);
+    for(let i=0;i<color.length;i+=3){color[i]=r;color[i+1]=g;color[i+2]=b;}
+    geometry.setAttribute('color',new THREE.BufferAttribute(color,3));
+    return geometry;
+  };
+  const head=merged(...faceParts.map(g=>tint(g,1,1,1)),...[-1,1].flatMap(side=>[
+    tint(oval(side*.037,1.601,.084,.015,.007,.012),.76,.73,.68),
+    tint(oval(side*.037,1.601,.095,.006,.006,.004),.13,.11,.10),
+    tint(oval(side*.036,1.603,.098,.0025,.0025,.0018),1,.96,.91),
+  ]));
   const hair=merged(new THREE.SphereGeometry(1,9,6,0,TAU,0,Math.PI*.59).scale(.101,.116,.101).translate(0,1.602,-.016),
     oval(0,1.593,-.043,.095,.095,.072),oval(-.045,1.699,-.005,.066,.026,.074));
-  const sleeve=merged(taper(.054,.042,.247,.87,-.130),oval(0,0,0,.055,.064,.050),
-    taper(.042,.030,.205,.91,-.34),taper(.033,.035,.054,.87,-.435));
-  const mitt=oval(0,-.486,.004,.031,.050,.037);
-  const leg=merged(taper(.083,.056,.394,.86,-.196),taper(.058,.046,.376,.84,-.546),
-    oval(0,-.394,.003,.052,.068,.051));
-  const shoe=merged(oval(0,0,.048,.057,.045,.124),shiftedBox(.108,.022,.205,0,-.034,.046));
+  // Two connected sections share each dynamic instanced draw. Each section
+  // includes its own rounded joint cap so a bend never pulls a limb apart.
+  const sleeve=merged(taper(.054,.039,.239,.87,-.12),oval(0,0,0,.053,.036,.05));
+  const mitt=oval(0,0,.004,.031,.045,.034);
+  const leg=merged(taper(.082,.053,.39,.86,-.195),oval(0,0,0,.071,.045,.057));
+  const shoe=merged(oval(0,0,.048,.057,.045,.124),oval(0,-.027,.04,.054,.015,.111));
   return {torso,head,hair,sleeve,mitt,leg,shoe};
 }
 function outfitBatch(root,walkers){
@@ -146,6 +157,7 @@ function outfitBatch(root,walkers){
   const mats={
     cloth:new THREE.MeshStandardMaterial({roughness:.88,metalness:0}),
     skin:new THREE.MeshStandardMaterial({roughness:.69,metalness:0}),
+    face:new THREE.MeshStandardMaterial({roughness:.68,metalness:0,vertexColors:true}),
     hair:new THREE.MeshStandardMaterial({roughness:.76,metalness:0}),
     shoe:new THREE.MeshStandardMaterial({roughness:.74,metalness:0}),
   };
@@ -157,17 +169,20 @@ function outfitBatch(root,walkers){
     m.frustumCulled=false;
     root.add(m);return m;
   };
-  const torso=make('torso','cloth'),head=make('head','skin'),hair=make('hair','hair');
-  const sleeves=make('sleeve','cloth',2),hands=make('mitt','skin',2);
-  const legs=make('leg','cloth',2),shoes=make('shoe','shoe',2);
+  const torso=make('torso','cloth'),head=make('head','face'),hair=make('hair','hair');
+  const sleeves=make('sleeve','cloth',4),hands=make('mitt','skin',2);
+  const legs=make('leg','cloth',4),shoes=make('shoe','shoe',2);
   const meshes=[torso,head,hair,sleeves,hands,legs,shoes];
   const part=new THREE.Object3D(), base=new THREE.Object3D(), matrix=new THREE.Matrix4();
   walkers.forEach((w,i)=>{
     const t=finishProfiles[w.style];
     [[torso,t.top],[head,t.skin],[hair,t.hair]].forEach(([mesh,color])=>mesh.setColorAt(i,new THREE.Color(color)));
     for(let k=0;k<2;k++){
-      for(const [mesh,color] of [[sleeves,t.top],[hands,t.skin],[legs,t.bottom],[shoes,t.shoe]])
-        mesh.setColorAt(i*2+k,new THREE.Color(color));
+      for(const [mesh,color] of [[sleeves,t.top],[legs,t.bottom]]) {
+        mesh.setColorAt(i*4+k*2,new THREE.Color(color));
+        mesh.setColorAt(i*4+k*2+1,new THREE.Color(color));
+      }
+      hands.setColorAt(i*2+k,new THREE.Color(t.skin));shoes.setColorAt(i*2+k,new THREE.Color(t.shoe));
     }
   });
   for(const mesh of meshes)mesh.instanceColor.needsUpdate=true;
@@ -190,16 +205,21 @@ function outfitBatch(root,walkers){
       [[torso,0,1],[head,.004,1],[hair,1.60*(1-t.hairTall),t.hairTall]].forEach(([mesh,y,sy])=>
         local(mesh,i,0,y,0,0,1,sy));
       for(let k=0;k<2;k++){
-        const side=k===0?-1:1,index=i*2+k;
-        const arm=side*stride*.34, hip=-side*stride*.34;
-        local(sleeves,index,side*.205,1.367,-.005,arm);
-        local(hands,index,side*.205,1.367,-.005,arm);
-        local(legs,index,side*.084,.831,0,hip);
-        // Each shoe follows its swinging leg, then flexes up around the toe.
-        const step=Math.max(0,side*stride);
-        const footY=.049+.79*(1-Math.cos(hip))+step*.055;
-        const footZ=-.745*Math.sin(hip);
-        local(shoes,index,side*.084,footY,footZ,-step*.12);
+        const side=k===0?-1:1,index=i*2+k,bone=i*4+k*2;
+        const arm=side*stride*.34,hip=-side*stride*.34;
+        const transfer=Math.max(0,-side*Math.cos(pose.gait))*pose.pace;
+        const knee=hip+transfer*.42;
+        const elbow=arm-.16-transfer*.18;
+        const elbowY=1.367-.239*Math.cos(arm),elbowZ=-.005-.239*Math.sin(arm);
+        local(sleeves,bone,side*.205,1.367,-.005,arm);
+        local(sleeves,bone+1,side*.205,elbowY,elbowZ,elbow,.81,.86);
+        local(hands,index,side*.205,elbowY-.224*Math.cos(elbow),elbowZ-.224*Math.sin(elbow),elbow);
+        const kneeY=.831-.39*Math.cos(hip),kneeZ=-.39*Math.sin(hip);
+        local(legs,bone,side*.084,.831,0,hip);
+        local(legs,bone+1,side*.084,kneeY,kneeZ,knee,.72,.95);
+        const footY=kneeY-.392*Math.cos(knee)-bounce;
+        const footZ=kneeZ-.392*Math.sin(knee);
+        local(shoes,index,side*.084,Math.max(.042,footY),footZ,-transfer*.19);
       }
     },
     flush(){for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true;},
