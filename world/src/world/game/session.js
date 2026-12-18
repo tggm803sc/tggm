@@ -6032,7 +6032,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const source=nearestRadioSpeaker('range');
     const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
+    // An explicit private-catalog Play owns this audio moment without
+    // changing the independently saved generated-radio station.
+    const catalogState=catalogPlayer.state.state;
+    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||
+      catalogState==='playing'||catalogState==='loading';
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
