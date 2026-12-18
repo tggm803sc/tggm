@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildPalmettoMarket } from './roadside-food.js';
+import { buildPalmettoCarWash } from './palmetto-car-wash.js';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chesterFinish } from './chester-residential-materials.js';
@@ -46,7 +47,7 @@ function trees(parent,points,kind){
   }
   mesh.computeBoundingSphere();mesh.name='sc9-rural-'+kind;parent.add(mesh);
 }
-export function buildChesterRuralApproach(roadMat){
+export function buildChesterRuralApproach(roadMat,{mobile=false}={}){
   const root=new THREE.Group();root.name='chester-sc9-rural-approach';
   const half=SC9_WIDTH*.5;
   groupMesh(root,'sc9-rural-asphalt',roadMat,[band(-half,half,.06)]);
@@ -148,5 +149,9 @@ export function buildChesterRuralApproach(roadMat){
     }
     trees(root,oaks,'oak');trees(root,pines,'pine');
   }
-  return {root,grounds,colliders,buildings,milestones,roadsideFood};
+  const wash=buildPalmettoCarWash(root,{mobile});
+  grounds.push(...wash.grounds);
+  colliders.push(...wash.colliders);
+  buildings.push(wash.building);
+  return {root,grounds,colliders,buildings,milestones,roadsideFood,carWash:wash};
 }

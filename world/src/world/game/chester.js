@@ -872,7 +872,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     root.add(box(TOWN_EXIT.to.x - TOWN_EXIT.from.x,.012,.105,exitPaint,
       [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2,.071,TOWN_EXIT.from.z + side*.145]));
   }
-  const rural=buildChesterRuralApproach(roadMat);
+  const rural=buildChesterRuralApproach(roadMat,{mobile:settings.mobile||settings.detail==='low'});
   root.add(rural.root);
   const exit65=buildExit65Preview(roadMat,{mobile:settings.mobile});
   root.add(exit65.root);
@@ -985,18 +985,20 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     exitRoute: TOWN_EXIT,
     milestones:rural.milestones,
     roadsideFood:rural.roadsideFood,
+    carWash:rural.carWash.site,
+    carWashPulse:rural.carWash.pulse,
     homeAnchors: anchors,
     streetballVenues: [CHESTER_COURT],
     streetballCourtLife: streetballCourt.life,
     doors: overhead?[market.door,overhead]:[market.door],
-    weatherExclusions: [market.roof],
+    weatherExclusions: [market.roof,rural.carWash.roof],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 }],
     grounds: [...grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...streetballCourt.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
     localTraffic,
-    update: exit65.update,
+    update(delta, context) { exit65.update(delta, context); rural.carWash.update(delta); },
     sidewalkLife,
     setChartCover,
     map: {
@@ -1018,6 +1020,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...anchors.map((row) => ({ x:row.x, z:row.z, r:row.radius, label:row.label })),
         { x: CHESTER_COURT.x, z: CHESTER_COURT.z, r: CHESTER_COURT.radius, label: CHESTER_COURT.label },
         { x:lot.x, z:lot.z, r:3, label:lot.label },
+        { x:rural.carWash.site.x,z:rural.carWash.site.z,r:rural.carWash.site.radius,label:rural.carWash.site.label },
       ],
     },
   };

@@ -190,7 +190,10 @@ import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } 
 /** Serve tree for in-app deliveries: a URL prefix, not a real directory. */
 const DELIVERY_BASE = 'tgg-delivery';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
-import { activeVehicleId } from '../garage.js';
+import { activeVehicleId, detailQuote } from '../garage.js';
+import { applyOwnedVehicleFinish, advanceVehicleWipers, vehicleWiperSnapshot } from './vehicle-weather-finish.js';
+import { vehicleWeatherExposure, wetRoadTireResponse } from './wet-road-driving.js';
+import { canUsePalmettoWash } from './palmetto-car-wash.js';
 import { dealershipStock } from '../dealership.js';
 import {
   QUICK_REPLIES,
@@ -594,6 +597,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const regionalPreloader = createRegionalPreloader();
   let arrivalCommitted = false;
   let vanDistance = 0;
+  let lastWetDrive = null;
   let collisionCooldown = 0;
   // TGG RIDE: the live fare, the seconds it has been running and the hard hits
   // it has taken. The world observes all three; the phone only opens the ride.
@@ -2340,7 +2344,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // in an older save.
     const vehicle = vehicles.find((entry) => entry.id === config.id);
     const paint = vehicle?.paint || config.paint;
-    vanMesh.userData.paint.color.set(paint);
+    applyOwnedVehicleFinish(vanMesh,vehicle,paint);
     applyVehicleRim(vanMesh,vehicle?.rim);
   }
 
@@ -5000,6 +5004,50 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { on: true, colliders: solids.length, surfaces: grounds.length };
   }
 
+  function carWashContext({ parked = true } = {}) {
+    const wash = sceneInfo?.carWash;
+    const driving = mode === 'vehicle' && playerSeatId === 'driver' &&
+      playerSeated && !seatEntry && !seatExit && !currentMissionId;
+    if (!canUsePalmettoWash(wash,vanState,{ driving,parked })) return null;
+    const vehicles = save?.world?.garage?.vehicles;
+    const vehicle = Array.isArray(vehicles) ? vehicles.find(entry=>entry?.id===activeVehicleType) : null;
+    if (!vehicle) return null;
+    return { siteId:wash.id, vehicleId:vehicle.id, cost:detailQuote(vehicle) };
+  }
+
+  function carWashObjective() {
+    const access = carWashContext({ parked:false });
+    if (!access || !access.cost) return false;
+    if (!carWashContext()) {
+      setPrompt('Palmetto Car Wash · stop in the bay to wash & detail');
+      return true;
+    }
+    setPrompt('Press E to wash & detail at Palmetto · $'+access.cost);
+    if (!interactPressed) return true;
+    interactPressed = false;
+    // Finish banking the last stretch before clearing its cosmetic dirt.
+    if (vanDistance>0) {
+      const updated=callbacks.onVehicle?.({
+        vehicleId:activeVehicleId(save), meters:vanDistance, finishVehicleId:access.vehicleId,
+        roadWetness:lastWetDrive?.wetness || 0,
+      });
+      if(updated) save=updated;
+      vanDistance=0;
+    }
+    const result=callbacks.onCarDetail?.();
+    if (!result?.ok) {
+      hud.showToast?.(result?.reason || 'This car wash is unavailable.',3);
+      return true;
+    }
+    save=result.save;
+    applyVehiclePaint();
+    sceneInfo.carWashPulse?.(reducedMotion || engine.settings?.detail==='low');
+    audio.latch?.();
+    hud.setSave?.(save);
+    hud.showToast?.(result.line,3.8);
+    return true;
+  }
+
   function roadsideFoodContext() {
     return nearbyRoadsideFood(sceneInfo?.roadsideFood,{
       mode,position:mode==='vehicle'?vanState:player,speed:vanState?.speed,
@@ -7344,7 +7392,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
-      if (down && ((!furnitureSeat && !kitchenActive() && !roadsideFoodContext()) || !keyInteractHeld)) interactPressed = true;
+      if (down && ((!furnitureSeat && !kitchenActive() && !roadsideFoodContext() && !carWashContext()) || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
     }
@@ -7988,12 +8036,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
+    const exposed = weatherFxEnabled && vehicleWeatherExposure(sceneInfo,currentSceneId,vanState);
+    const wetness = exposed ? weather.wetness : 0;
+    const rain = exposed ? weather.rain : 0;
     const driveInput = {
       throttle: canDrive ? input.y : 0,
+      wetness,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
       brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
+    lastWetDrive = { wetness,rain,...wetRoadTireResponse(wetness,vanState.speed,
+      { brake:Math.max(driveInput.brake,-driveInput.throttle),steer:driveInput.steer }) };
+    advanceVehicleWipers(vanMesh,{rain,delta});
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
     // Only the vehicle's own doors are excluded: resolving those would shove
@@ -8020,9 +8075,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       collisionCooldown = 1.4;
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
-      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
+      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact,
+        finishVehicleId:currentMissionId?null:activeVehicleType });
       if (updated) {
         save = updated;
+        applyVehiclePaint();
         hud.setSave(save);
       }
     }
@@ -8151,9 +8208,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (vanDistance >= 20) {
       const meters = vanDistance;
       vanDistance = 0;
-      const updated = callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
+      const updated = callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters,
+        finishVehicleId:currentMissionId?null:activeVehicleType,roadWetness:wetness });
       if (updated) {
         save = updated;
+        applyVehiclePaint();
         hud.setSave(save);
       }
     }
@@ -10602,8 +10661,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
-    if (mode === 'foot') updateFoot(delta,mealDelta);
-    else updateVehicle(delta);
+    if (mode === 'foot') {
+      updateFoot(delta,mealDelta);
+      advanceVehicleWipers(vanMesh,{delta});
+      lastWetDrive=null;
+    } else updateVehicle(delta);
     if (currentSceneId !== movementScene) return;
     if(vanMesh?.userData.lighting){
       const pose=vanMesh.position;
@@ -10718,6 +10780,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (atAttraction) { /* keep the attraction prompt above */ }
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
+    else if (carWashObjective()) { /* the marked bay owns this interaction */ }
     else if (roadsideFoodObjectives()) { /* local counter or pickup lane owns this interaction */ }
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (darkDaysWorldObjective()) { /* chapter interaction owns only its marked spot */ }
@@ -11094,6 +11157,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     restart,
     worldPosition,
     roadsideFoodContext,
+    carWashContext,
+    debugVehicleWeather() {
+      return {
+        weather: mode==='vehicle'?lastWetDrive:null,
+        wipers:vehicleWiperSnapshot(vanMesh),
+        finish:vanMesh?.userData?.ownedFinish || null,
+        clearcoat:vanMesh?.userData?.paint?.clearcoat ?? null,
+        painted:vanMesh?.userData?.paint?.color?.getHexString(),
+        wash:sceneInfo?.carWash ? {...sceneInfo.carWash} : null,
+      };
+    },
     restoreWorldPosition,
     enterScene,
     enterCharlotteArrival,
@@ -11169,6 +11243,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
+      applyVehiclePaint();
       updateNextgenScene();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       const g = engine.graphics;
@@ -11193,6 +11268,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      applyVehiclePaint();
       updateNextgenScene();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
@@ -11530,6 +11606,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const visualSettingsChanged = save?.settings !== next.settings;
       save = next;
       if (visualSettingsChanged) engine.setNextgenPreferences?.(save.settings);
+      applyVehiclePaint();
       const items=collect?sceneInfo.openingKit.children:collectGear?[gear]:null;
       if(items&&mode==='foot') livePickup.start({actor:playerMesh,figure:playerFigure?.model,items,
         reducedMotion:reduceItemMotion()});

@@ -84,7 +84,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
-import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle } from './garage.js';
+import { activeVehicleId, addWear, applyCarDetail, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle, recordVehicleFinish } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
@@ -2785,20 +2785,37 @@ function startGame(missionId, options = {}) {
         RUNTIME.session?.syncPhone?.();
       },
       onWildTick: (payload) => handleWildTick(payload),
-      onVehicle: ({ vehicleId, meters }) => {
+      onCarDetail: () => {
+        const before=RUNTIME.save;
+        const context=RUNTIME.session?.carWashContext?.();
+        if(!context?.vehicleId) return {ok:false,reason:'Stop your owned vehicle inside the Palmetto detailing bay.'};
+        const result=applyCarDetail(before,context.vehicleId);
+        if(!result.ok) return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok) {
+          RUNTIME.save=before;
+          return {ok:false,reason:'The detail was canceled: the game could not save the receipt.'};
+        }
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return {...result,save:RUNTIME.save};
+      },
+      onVehicle: ({ vehicleId, meters, finishVehicleId, roadWetness }) => {
         // Moving Day: the first metres on the road finish the chapter.
         if (meters > 0 && !awaitingStarterGarageDeparture(RUNTIME.save)) markMovingDay('leave');
-        const next = burnFuel(RUNTIME.save, vehicleId, meters);
+        const fuelled = burnFuel(RUNTIME.save, vehicleId, meters);
+        const next = recordVehicleFinish(fuelled || RUNTIME.save,finishVehicleId,{meters,wetness:roadWetness}) || fuelled;
         if (!next) return null;
         RUNTIME.save = next;
         persistSave();
         hud.setSave(next);
         return next;
       },
-      onImpact: ({ vehicleId, impact }) => {
+      onImpact: ({ vehicleId, impact, finishVehicleId }) => {
         // A hard collision dents the body. Severity scales with the speed lost.
         const damage = impactWear(impact);
-        const next = addWear(RUNTIME.save, vehicleId, damage);
+        const worn = addWear(RUNTIME.save, vehicleId, damage);
+        const next = recordVehicleFinish(worn || RUNTIME.save,finishVehicleId,{impact}) || worn;
         if (!next) return null;
         RUNTIME.save = next;
         persistSave();

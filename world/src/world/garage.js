@@ -176,3 +176,47 @@ export function addWear(save, vehicleId, points, at = Date.now()) {
   if (condition === vehicle.condition) return null;
   return withVehicle(save, vehicleId, (entry) => ({ ...entry, condition }), { at });
 }
+
+export const PALMETTO_DETAIL_PRICE = 24;
+const finishValue = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+const roundFinish = value => Math.round(finishValue(value) * 1000) / 1000;
+function ownedFinishRecord(save, id) {
+  const vehicles=save?.world?.garage?.vehicles;
+  return Array.isArray(vehicles)?vehicles.find(entry=>entry?.id===id):undefined;
+}
+
+/** Additive save fields: an older car without a finish record is clean. */
+export function readVehicleFinish(vehicle) {
+  return { dust: finishValue(vehicle?.finish?.dust), scratches: finishValue(vehicle?.finish?.scratches) };
+}
+
+export function recordVehicleFinish(save, vehicleId, { meters = 0, wetness = 0, impact = 0 } = {}, at = Date.now()) {
+  // The garage fallback is presentation only. A service or mileage tick must
+  // never create an owned car from a mission loaner or an empty old save.
+  const owned = ownedFinishRecord(save,vehicleId);
+  if (!owned) return null;
+  const old = readVehicleFinish(owned);
+  const road = Number.isFinite(meters) ? Math.max(0, Math.min(200, meters)) : 0;
+  const hit = Number.isFinite(impact) ? Math.max(0, impact) : 0;
+  const dust = roundFinish(old.dust + road * (.0015 - .0011 * finishValue(wetness)));
+  const scratches = roundFinish(old.scratches + (hit >= 4 ? Math.min(.33, hit / 44) : 0));
+  if (dust === old.dust && scratches === old.scratches) return null;
+  return withVehicle(save, vehicleId, entry => ({ ...entry, finish:{ dust, scratches } }), { at });
+}
+
+export function detailQuote(vehicle) {
+  const finish = readVehicleFinish(vehicle);
+  return finish.dust > 0 || finish.scratches > 0 ? PALMETTO_DETAIL_PRICE : 0;
+}
+
+export function applyCarDetail(save, vehicleId, at = Date.now()) {
+  const owned = ownedFinishRecord(save,vehicleId);
+  if (!owned) return { ok:false, save, reason:'Only an owned vehicle can be washed and detailed.' };
+  const cost = detailQuote(owned);
+  if (!cost) return { ok:false, save, reason:'This finish is already clean.' };
+  if (!Number.isFinite(save?.profile?.cash) || save.profile.cash < cost) {
+    return { ok:false, save, reason:'Wash & detail costs $' + cost + ' in game cash.' };
+  }
+  const next = withVehicle(save, vehicleId, entry => ({ ...entry, finish:{ dust:0, scratches:0 } }), { cost, at });
+  return { ok:true, save:next, cost, line:`${owned.name} washed & detailed · -$${cost}` };
+}
