@@ -3,8 +3,13 @@
  */
 import './creation-2027.css';
 import './creation-controls.css';
+import './local-face-panel.css';
+import { mountLocalFacePanel } from './local-face-panel.js';
+import { BODY_SCULPT_CONTROLS, resolveBodySculpt } from '../avatar/body-sculpt.js';
+import { DRIP_CATALOG, DRIP_LABELS, normalizeDrip } from '../avatar/drip.js';
 import { h } from '../../ui/dom.js';
-import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig } from '../avatar-config.js';
+import { APPEARANCE, BACKGROUND_OPTIONS, CAREER_OPTIONS, createPlayerProfile, defaultAvatarConfig, levelForXp, validateAvatarConfig, FACE_RIG_DEFAULTS, resolveFaceRig } from '../avatar-config.js';
+import { AVATAR_FRAMES } from './avatar-viewport.js';
 import { createCreationPreview } from './creation-preview.js';
 import { CREATION_LIGHTING_OPTIONS } from './creation-lighting.js';
 import { CREATION_STYLE_PRESETS, creationStyleFor, withCreationColourway, withCreationStyle } from './creation-style.js';
@@ -151,50 +156,72 @@ export function mountCreation(root, { onCancel, onCreate }) {
   const previewHost = h('div', { class: 'w-create-preview' });
   const previewStatus = h('p', { class: 'w-fineprint', role: 'status' });
   const preview = createCreationPreview(previewHost, (message) => { previewStatus.textContent = message; });
-  const fullFrame = h('button', { type: 'button', class: 'w-stage-control', text: 'Full body', 'aria-pressed': 'true' });
-  const faceFrame = h('button', { type: 'button', class: 'w-stage-control', text: 'Close-up', 'aria-pressed': 'false' });
-  let closeUp = false;
+  const framing = AVATAR_FRAMES.map((item,index) => h('button', {
+    type:'button',class:'w-stage-control',text:item.label,'aria-pressed':String(index === 0),
+    onclick:() => { frame=item.id; updateFrame(); },
+  }));
+  let frame = 'full';
   const lightingControl = group('Lighting Preview', CREATION_LIGHTING_OPTIONS, 'sunlight', (id) => preview.setLighting(id));
   lightingControl.classList.add('w-stage-lighting');
-  function syncLightingControl() {
-    lightingControl.hidden = closeUp || state.step !== 0;
-  }
-  function frame(close) {
-    closeUp = close;
+  function syncLightingControl() { lightingControl.hidden = frame === 'face' || state.step !== 0; }
+  function updateFrame() {
     syncLightingControl();
-    fullFrame.setAttribute('aria-pressed', String(!close));
-    faceFrame.setAttribute('aria-pressed', String(close));
-    preview.frame(close);
+    framing.forEach((button,index) => button.setAttribute('aria-pressed',String(AVATAR_FRAMES[index].id === frame)));
+    preview.frame(frame);
   }
-  fullFrame.addEventListener('click', () => frame(false));
-  faceFrame.addEventListener('click', () => frame(true));
+  screen.addEventListener('tgg-avatar-orbit',({detail}) => {
+    if (state.step !== 0) return;
+    preview.orbit(detail.x,detail.y);
+    preview.zoom(detail.zoom);
+  });
   const previewCard = h('section', { class: 'w-create-preview-card', 'aria-label': 'Character stage' },
     previewHost,
     h('div', { class: 'w-stage-top' },
       h('span', { class: 'w-stage-label', text: 'LIVE 3D' }),
-      h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Camera framing' }, fullFrame, faceFrame),
+      h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Camera framing' }, ...framing),
     ),
     lightingControl,
     h('div', { class: 'w-stage-bottom' },
+      h('span',{class:'w-create-orbit-hint',text:'Right Stick orbit · LT / RT zoom · drag or scroll'}),
       previewStatus,
       h('div', { class: 'w-stage-control-group', role: 'group', 'aria-label': 'Rotate character' },
         h('button', { type: 'button', class: 'w-stage-control', text: 'Turn left', onclick: () => preview.turn(-Math.PI / 4) }),
         h('button', { type: 'button', class: 'w-stage-control', text: 'Turn right', onclick: () => preview.turn(Math.PI / 4) }),
+        h('button', { type:'button',class:'w-stage-control',text:'Zoom in',onclick:()=>preview.zoom(-.14) }),
+        h('button', { type:'button',class:'w-stage-control',text:'Zoom out',onclick:()=>preview.zoom(.14) }),
       ),
     ),
   );
   let previewFrame = 0;
+  let facePanel = null;
+  let faceDraft = null;
+  const faceAppearance = ({ faceRig, skin, hair, hairColor, facialHair }) => ({ faceRig, skin, hair, hairColor, facialHair });
+  function closeFacePanel() {
+    facePanel?.dispose();
+    facePanel = null;
+    if (faceDraft) {
+      faceDraft = null;
+      updatePreview();
+    }
+  }
   function updatePreview() {
     cancelAnimationFrame(previewFrame);
-    previewFrame = requestAnimationFrame(() => preview.update({ ...state.avatar }));
+    previewFrame = requestAnimationFrame(() => {
+      const look={ ...state.avatar, ...(faceDraft ? faceAppearance(faceDraft) : {}) };
+      const sculptedFace=!!faceDraft||look.drip?.inkFit==='ink-tank'||
+        Object.entries(resolveFaceRig(look)).some(([id,value])=>value!==FACE_RIG_DEFAULTS[id]);
+      preview.update(look,{sculptedFace});
+    });
   }
 
   function disposePreview() {
+    closeFacePanel();
     cancelAnimationFrame(previewFrame);
     preview.dispose();
   }
 
   function render() {
+    closeFacePanel();
     screen.innerHTML = '';
     const step = STEPS[state.step];
     syncLightingControl();
@@ -280,6 +307,44 @@ export function mountCreation(root, { onCancel, onCreate }) {
         stylePresets,
         colourway,
       );
+      facePanel = mountLocalFacePanel({
+        avatar: state.avatar,
+        onPreview: (draft) => { faceDraft = draft; frame='face'; updateFrame(); updatePreview(); },
+        onApply: (draft) => {
+          state.avatar = { ...state.avatar, ...faceAppearance(draft) };
+          faceDraft = draft;
+          frame='face';
+          updateFrame();
+          updatePreview();
+        },
+        onPlayLook: () => { faceDraft = null; updatePreview(); },
+      });
+      form.append(facePanel.surface);
+      const proportions=h('details',{class:'w-face-scan w-create-detail'},
+        h('summary',{text:'Body proportions'}));
+      const bodyGrid=h('div',{class:'w-face-grid'});
+      for(const [id,{label,min,max,step:increment}] of Object.entries(BODY_SCULPT_CONTROLS)){
+        const value=resolveBodySculpt(state.avatar)[id];
+        const meter=h('output',{text:value.toFixed(2)});
+        const input=h('input',{type:'range',min,max,step:increment,value,'aria-label':label,'data-body-sculpt':id});
+        input.addEventListener('input',()=>{
+          const next=Number(input.value);
+          state.avatar={...state.avatar,[id]:next};meter.value=next.toFixed(2);updatePreview();
+        });
+        bodyGrid.append(h('label',{},h('span',{text:label}),input,meter));
+      }
+      proportions.append(bodyGrid);
+      const styles=h('details',{class:'w-face-scan w-create-detail'},
+        h('summary',{text:'Hair, ink and style layers'}));
+      const layers=h('div',{class:'w-face-grid'});
+      for(const [id,rows] of Object.entries(DRIP_CATALOG)){
+        layers.append(group(DRIP_LABELS[id]||id, rows,normalizeDrip(state.avatar.drip)[id],value=>{
+          state.avatar={...state.avatar,drip:normalizeDrip({...state.avatar.drip,[id]:value})};
+          updatePreview();
+        }));
+      }
+      styles.append(layers,h('p',{class:'w-fineprint',text:'The open-collar sculpt preview reveals covered arm and chest ink. The fixed gameplay outfit retains those choices without drawing ink over clothes.'}));
+      form.append(proportions,styles);
       form.append(
         h(
           'div',
@@ -288,7 +353,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
             class: 'w-btn',
             type: 'button',
             text: 'Advanced editor',
-            onclick: () =>
+            onclick: () => {
+              if (facePanel) facePanel.surface.open = false;
               openAvatarStudio({
                 avatar: state.avatar,
                 playableOnly: true,
@@ -299,7 +365,8 @@ export function mountCreation(root, { onCancel, onCreate }) {
                   render();
                   updatePreview();
                 },
-              }),
+              });
+            },
           }),
         ),
       );
@@ -505,14 +572,16 @@ export function mountCreation(root, { onCancel, onCreate }) {
       h('span', step.id === 'look'
         ? { class: 'w-fineprint', text: 'Appearance is saved with your career.' }
         : { class: 'w-create-settings-note', text: 'You can change graphics and motion settings in the phone.' }),
+      h('span',{class:'w-create-pad-hint',text:'A Select · RB / Start Continue'}),
       h(
         'div',
         { class: 'w-create-actions' },
-        state.step > 0 ? h('button', { class: 'w-btn', type: 'button', text: 'Back', onclick: () => { state.step -= 1; render(); } }) : null,
+        state.step > 0 ? h('button', { class: 'w-btn', type: 'button', 'data-creator-back':'', text: 'Back', onclick: () => { state.step -= 1; render(); } }) : null,
         h('button', {
           class: 'w-btn primary',
           type: 'button',
           text: nextLabel,
+          'data-creator-continue':'',
           disabled: blocked,
           'aria-disabled': blocked ? 'true' : 'false',
           'aria-describedby': gated ? hintId : undefined,

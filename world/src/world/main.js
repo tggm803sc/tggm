@@ -133,6 +133,8 @@ import { isFullscreenLaunch, launchMissionId } from './launch.js';
 import { buildAutoRoute } from './auto-route.js';
 import { missionAvailable } from './progression.js';
 import { mountMenu } from './ui/menu.js';
+import { downloadUniverseProfile } from './universe-profile-export.js';
+import { confirmNewLife } from './ui/new-life-confirm.js';
 import { openMysticAdventure } from './ui/mystic.js';
 // The story's own cutscenes are the session's (`cinematic-sequences.js`); this
 // module is the authoring engine behind the timeline editor and its previews.
@@ -1218,11 +1220,21 @@ function showMenu() {
   mountMenu(root, {
     save,
     project: RUNTIME.project,
+    onExportAvatar: save ? () => {
+      try { downloadUniverseProfile(save); }
+      catch {
+        const notice=document.createElement('p');
+        notice.className='w-save-warning';
+        notice.setAttribute('role','status');
+        notice.textContent='Could not download this avatar profile.';
+        root.append(notice);
+      }
+    } : null,
     recovery: save ? recoveryState(save) : null,
     onContinue: (target) => startGame(target || continueTarget(save), {resumePosition:true}),
     onNewLife: () => {
-      if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
-      showCreation();
+      if(save)confirmNewLife(root,showCreation);
+      else showCreation();
     },
     onCampaign: (missionId) => {
       if (!save) {

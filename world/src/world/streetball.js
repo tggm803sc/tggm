@@ -65,7 +65,7 @@ function newPossession(g, team) {
   ballAt(g, actorFor(g, g.teams[team][0]));
 }
 
-export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest, recoveryBoost=0 } = {}) {
+export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest, recoveryBoost=0, bodyReach=0, bodyRecovery=0 } = {}) {
   if (!own(STREETBALL_COURTS, courtId)) throw new RangeError('Unknown streetball court');
   if (mode !== '1v1' && mode !== '3v3') throw new RangeError('Unknown pickup format');
   const random = Math.floor(finite(seed, 1)) >>> 0;
@@ -85,7 +85,9 @@ export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed =
     }))),
     playerId: 'jordan', ball: null, score: { home: 0, away: 0 }, possession: 'home',
     phase: 'playing', clock: MATCH_CLOCK, possessionClock: SHOT_CLOCK, elapsedPossession: 0, overtime: false,
-    stamina: 1, recoveryBoost:clamp(finite(recoveryBoost,0),0,.10), dribbleCooldown: 0, stealCooldown: 0,
+    stamina: 1, recoveryBoost:clamp(finite(recoveryBoost,0),0,.10),
+    bodyReach:clamp(finite(bodyReach,0),-.045,.045),bodyRecovery:clamp(finite(bodyRecovery,0),-.025,.025),
+    dribbleCooldown: 0, stealCooldown: 0,
     shot: makeShot(), flight: null, assist: null, stats: makeStats(), held: {}, result: null,
     lastEvent: { kind: 'tipoff', message: 'Your ball. Find an open look.' },
   };
@@ -274,7 +276,7 @@ function playerAction(g, keys, dt) {
     const step = speed * dt / Math.max(1, size);
     position(jordan, jordan.x + keys.moveX * step, jordan.z + keys.moveZ * step);
   }
-  g.stamina = clamp(g.stamina + dt * (size > 0.72 ? -0.0028 : 0.0045*(1+clamp(finite(g.recoveryBoost,0),0,.10))), 0.15, 1);
+  g.stamina = clamp(g.stamina + dt * (size > 0.72 ? -0.0028 : 0.0045*(1+clamp(finite(g.recoveryBoost,0),0,.10)+clamp(finite(g.bodyRecovery,0),-.025,.025))), 0.15, 1);
 
   if (keys.dribble && !g.held.dribble && onBall && g.dribbleCooldown <= 0) {
     g.dribbleCooldown = 1;
@@ -293,7 +295,7 @@ function playerAction(g, keys, dt) {
   if (keys.steal && !g.held.steal && g.possession === 'away' && g.stealCooldown <= 0) {
     g.stealCooldown = 1.15;
     const rival = actorFor(g, g.ball.ownerId);
-    if (rival && distance(jordan, rival) < 1.16 && roll(g) < 0.75) {
+    if (rival && distance(jordan, rival) < 1.16+clamp(finite(g.bodyReach,0),-.045,.045) && roll(g) < 0.75) {
       g.stats.steals += 1;
       g.stats.defensiveStops += 1;
       newPossession(g, 'home');

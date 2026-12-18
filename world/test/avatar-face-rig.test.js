@@ -15,7 +15,7 @@ import '../scripts/lib/dom-shims.mjs';
 import { FACE_RIG_CONTROLS, FACE_RIG_DEFAULTS, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { buildStudioCharacter } from '../src/world/game/character-2026.js';
 
-/** Everything a control could plausibly move: vertex positions and transforms. */
+/** Geometry, pose and visible skin color are all editable. */
 function signature(avatar) {
   const character = buildStudioCharacter(avatar, { detail: 'hero', seed: 7 });
   const root = character.group || character.root || character;
@@ -26,6 +26,7 @@ function signature(avatar) {
       + `:${node.scale.x.toFixed(4)},${node.scale.y.toFixed(4)},${node.scale.z.toFixed(4)}`
       + `:${node.rotation.x.toFixed(4)},${node.rotation.y.toFixed(4)},${node.rotation.z.toFixed(4)}`;
     parts.push(transform);
+    if(node.material?.color)parts.push(node.material.color.getHexString());
     const position = node.geometry?.attributes?.position;
     if (!position) return;
     let sum = 0;
@@ -39,9 +40,9 @@ function signature(avatar) {
 
 const BASE = defaultAvatarConfig({ name: 'Rig Test', faceRig: { ...FACE_RIG_DEFAULTS } });
 
-test('the face rig has twenty-four shape controls', () => {
+test('the face rig has twenty-nine shape and appearance controls', () => {
   // The number is part of the promise the studio makes to the player.
-  assert.equal(Object.keys(FACE_RIG_CONTROLS).length, 24);
+  assert.equal(Object.keys(FACE_RIG_CONTROLS).length, 29);
 });
 
 test('every face control changes the built character', () => {
