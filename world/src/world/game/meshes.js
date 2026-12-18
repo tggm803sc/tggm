@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { resolveAvatarPalette } from '../avatar-config.js';
 import { buildVanCockpit, updateVanInstruments } from './van-cockpit.js';
 import { attachVehicleLighting, updateVehicleLighting } from './vehicle-lighting.js';
-import { applyPedals, pedalTravel, updateVehicleMotion } from './vehicle-motion.js';
+import { applyPedals, createSteeringSync, pedalTravel, updateVehicleMotion } from './vehicle-motion.js';
 import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint, wheelRimGeometry } from './vehicle-finish.js';
 
 const cache = new Map();
@@ -349,13 +349,19 @@ const PEDAL_REST_ANGLE = -0.18;
  * deliberately a small presentation layer: no geometry, materials or event
  * listeners are created per frame.
  */
-export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0, dt = 0, lighting = null, motion = true } = {}) {
+export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, speed = 0, dt = 0, lighting = null, motion = true, roadPosition = null, roadDetail = false } = {}) {
   const controls = van?.userData?.controls;
   if (!controls) return false;
   const clampedSteer = Math.max(-1, Math.min(1, Number(steer) || 0));
   const throttleAmount = Math.max(0, Math.min(1, Number(throttle) || 0));
   const brakeAmount = Math.max(0, Math.min(1, Number(brake) || 0));
-  controls.steeringWheel.rotation.z = clampedSteer * 0.72;
+  // The same continuous rack turns the rendered rim and its two grip targets.
+  // Keep the authored ±0.72-rad reach envelope instead of crossing the arms.
+  if (controls.steeringWheel) {
+    const sync = van.userData.cockpitSteeringSync ||= createSteeringSync({ lockTurns: .72 / Math.PI, rate: 4.6, returnRate: 6.8 });
+    sync.update(dt, clampedSteer);
+    sync.apply(controls.steeringWheel);
+  }
   // The mechanical layer owns pedal throw, and this is its only writer: the
   // session does not assign a pedal rotation anywhere else. The toe contacts
   // ride the pads, so the seated feet follow the same numbers.
@@ -391,6 +397,9 @@ export function animateVanControls(van, { steer = 0, throttle = 0, brake = 0, sp
       steer: clampedSteer,
       throttle: throttleAmount,
       brake: brakeAmount,
+      suspension: Boolean(roadPosition) && van.userData.motionRig?.wheels?.length === 4,
+      roadPosition,
+      roadDetail,
     });
   }
   return true;

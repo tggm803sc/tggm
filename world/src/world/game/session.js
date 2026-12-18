@@ -88,7 +88,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import * as xboxController from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -231,7 +231,7 @@ import { readActivities } from '../life/city-activities.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
-import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
+import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision, vehicleCameraBlend } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
 import { dialogueGestures, liveDialogueShot } from './live-dialogue-camera.js';
@@ -272,6 +272,8 @@ import {
   waitingSpot,
 } from '../passenger-walk.js';
 import { createRidePassengerFigure } from './ride-figure.js';
+import { findStreetRide, findStreetDrop, PASSENGER_STOP_SPEED, PASSENGER_TIMING,
+  streetRideBusy, streetRideCarried, PASSENGER_FOOT, walkClear, passengerRadioNod, streetDropPosition, scheduledStreetRideRoster } from './street-passenger.js';
 import { activeSideHustle, nearSideHustleBay, sideHustleMarkers, sideHustlePrompt } from '../side-hustles.js';
 import { addSideHustleBays } from './side-hustle-bays.js';
 import { runQc } from './qc-supervisor.js';
@@ -396,6 +398,110 @@ function speakerName(id) {
   if (!id) return 'You';
   if (id === PRESS_HOUSE.id) return PRESS_HOUSE.name;
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
+}
+
+const { connectedGamepad, gameplayPad, isMenuSurfaceOpen, PAD } = xboxController;
+const XBOX_EXIT_HOLD_SECONDS = .55;
+const XBOX_JUMP_SPEED = 4.2;
+const XBOX_ACTIONS = [PAD.A, PAD.B, PAD.X, PAD.Y, PAD.LB, PAD.RB, PAD.LS, PAD.RS, PAD.START, PAD.BACK,
+  PAD.UP, PAD.DOWN, PAD.LEFT, PAD.RIGHT];
+const XBOX_NEUTRAL = gameplayPad(null);
+
+/** Per-session edges use a neutral barrier, so a menu click can't leak into the world. */
+export function createXboxSessionInput() {
+  let identity = '';
+  let previous = 0;
+  let neutralRequired = true;
+  let yHeld = 0;
+  let yMode = '';
+  let exitFired = false;
+
+  function block() {
+    previous = 0;
+    neutralRequired = true;
+    yHeld = 0;
+    yMode = '';
+    exitFired = false;
+  }
+
+  function update(pad, { blocked = false, mode = 'foot', delta = 0 } = {}) {
+    const activeId = pad?.connected ? `${pad.index ?? 0}:${pad.id ?? ''}` : '';
+    if (activeId !== identity) {
+      block();
+      identity = activeId;
+    }
+    if (blocked || !activeId) {
+      block();
+      return null;
+    }
+    const analog = gameplayPad(pad, .15);
+    const held = index => Boolean(pad.buttons?.[index]?.pressed);
+    let buttons = 0;
+    for (const index of XBOX_ACTIONS) if (held(index)) buttons |= 1 << index;
+    if (held(PAD.START) || held(PAD.BACK)) {
+      block();
+      return null;
+    }
+    if (neutralRequired) {
+      if (!buttons && !analog.x && !analog.y && !analog.lookX && !analog.lookY &&
+          analog.accelerate <= .05 && analog.brake <= .05) neutralRequired = false;
+      return null;
+    }
+    const edge = index => held(index) && !(previous & (1 << index));
+    const released = index => !held(index) && Boolean(previous & (1 << index));
+    const vehicle = mode === 'vehicle';
+    const phone = !vehicle && edge(PAD.Y);
+    let exit = false;
+    let camera = false;
+    if (edge(PAD.Y)) {
+      yMode = mode;
+      yHeld = 0;
+      exitFired = false;
+    }
+    if (held(PAD.Y) && vehicle && yMode === mode) {
+      yHeld += Math.max(0, Math.min(.1, delta));
+      if (!exitFired && yHeld >= XBOX_EXIT_HOLD_SECONDS) exit = exitFired = true;
+    }
+    if (released(PAD.Y)) {
+      camera = vehicle && yMode === mode && !exitFired;
+      yMode = '';
+    }
+    const controls = {
+      ...analog,
+      connected: true,
+      sprint: !vehicle && (held(PAD.LS) || held(PAD.LB)),
+      handbrake: vehicle && (held(PAD.A) || held(PAD.RB)),
+      boost: vehicle && (held(PAD.B) || held(PAD.LB)),
+      interact: !vehicle && held(PAD.A),
+      interactEdge: !vehicle && edge(PAD.A),
+      vehicleAction: edge(PAD.X),
+      vehicleActionHeld: held(PAD.X),
+      resetOrbit: edge(PAD.RS),
+      phone, exit, camera, radio: edge(PAD.RIGHT), build: !vehicle && edge(PAD.UP),
+      cancel: !vehicle && edge(PAD.B),
+    };
+    previous = buttons;
+    return controls;
+  }
+  return { update, block };
+}
+
+/** A hardware request, not a license to invent an unavailable vehicle feature. */
+export function readXboxDriveActions(controls, { canDrive = true } = {}) {
+  const ready = canDrive && !!controls?.connected;
+  return {
+    accelerate: ready ? controls.accelerate : 0,
+    brake: ready ? controls.brake : 0,
+    handbrake: ready && controls.handbrake,
+    // The current simulation consumes gas/brake/drift. Future real equipped
+    // systems can also consume these requests without adding a second poll.
+    boost: ready && !!controls.boost,
+    vehicleAction: ready && !!controls.vehicleAction,
+  };
+}
+
+export function xboxVehiclePrompt(prompt = '') {
+  return /\b(?:press\s+)?e to (?:get (?:back )?in\b|drive\b|take (?:the |your )?(?:cargo )?van\b|sit in the .* seat\b)/i.test(prompt || '');
 }
 
 export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
@@ -609,6 +715,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let crewGuest=null;
   let crewGuestKey=null;
   let ridePassenger = null;
+  let streetRide=null,streetCandidate=null,streetCandidateAt=-Infinity,streetCandidateCar=null,streetRideReceipt=null,streetRideRaceSuspended=false;
+  const dismissedStreetRiders=new Set(),streetGuests=[];
+  const streetBeltUp=new THREE.Vector3(0,1,0),streetBeltLine=new THREE.Vector3();
   let ridePassengerFigure = null;
   let driveWarningShown = false;
   let npcs = [];
@@ -688,7 +797,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let interactHeld = false;
   let keyInteractHeld = false;
   let touchInteractLatch = false;
-  let padInteractLatch = false;
+  const xboxInput = createXboxSessionInput();
+  let xboxControls = XBOX_NEUTRAL;
+  let xboxPad = null;
+  let xboxWindowFocused = true;
+  let xboxJumpCandidate = false;
+  let xboxCargoHeld = false;
+  let xboxDriftAt = -Infinity;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -828,7 +943,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- scene ---
 
-  function clearScene({ keepWalkingRig = false } = {}) {
+  function clearScene({ keepWalkingRig = false, carryStreetRide = true } = {}) {
+    detachStreetRide(carryStreetRide);
     clearCrewGuest();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
@@ -1020,7 +1136,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * keyboard use exactly the same path.
    */
   function nearestEntrySeat() {
-    const seats = currentVehicleConfig().seats || [];
+    const seats = (currentVehicleConfig().seats || []).filter(seat=>seat.id!==streetRide?.seat.id);
     if (!seats.length) return null;
     if (!vanState) return seats[0];
     const heading = Number(vanState.heading) || 0;
@@ -1349,8 +1465,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function makeNpc(data) {
     // Keep dialogue identity separate from the visual model source.
-    const character = characterById(data.id) || characterById(data.castId) || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
-    const config = castAvatarConfig(character);
+    const character = characterById(data.id) || characterById(data.castId) || data.streetCast || CHARACTERS[(data.id?.length || 0) % CHARACTERS.length] || CHARACTERS[0];
+    const config = { ...castAvatarConfig(character), ...data.rideLook };
     const formal = config.outfit === 'suit';
     const castOutfit = character.pronouns === 'she/her'
       ? (formal ? 'female-suit' : 'female-punk')
@@ -1360,6 +1476,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
+    if(data.streetRideOnly)mesh.name=`street-rider-${data.id}`;
     mesh.position.set(data.position.x, 0, data.position.z);
     mesh.rotation.y = data.heading || 0;
     engine.scene.add(mesh);
@@ -1416,8 +1533,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const hostOnShift = !venue || host.id !== venue.npc.id || isVenueOpen(venue, cityHour);
     npcs = (sceneInfo.npcs || [])
       .map((npc) => (venue && npc.id === venue.npc.id ? host : npc))
-      .filter((npc) => hostOnShift || npc.id !== host?.id)
+      .filter((npc) => (hostOnShift || npc.id !== host?.id) && npc.id!==streetRide?.npc.data.id && (currentMissionId||!dismissedStreetRiders.has(npc.id)))
       .map(makeNpc);
+    syncStreetRideRoster();
   }
 
   /** Keep the active host on the floor while the doors are open or a mission is booked. */
@@ -1516,7 +1634,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       interactPressed = false;
       setPrompt(null);
     }
-    clearScene({ keepWalkingRig });
+    clearScene({ keepWalkingRig,carryStreetRide:!missionId });
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -2047,7 +2165,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const open = Number(door.open) || 0;
         // A driver opens the garage door: the trigger follows the car when the
         // player is at the wheel, not the body left behind at the doorway.
-        const focus = mode === 'vehicle' ? vanState : player;
+        const walker=door.id==='chester-front'&&['approach','retreat'].includes(streetRide?.phase)
+          ?streetRide.npc.mesh.position:null;
+        const focus = walker || (mode === 'vehicle' ? vanState : player);
         const distanceToHinge = Math.hypot((door.hingeX || 0) - focus.x, (door.hingeZ || 0) - focus.z);
         // Carriage doors read the car, so their reach is wider than a room
         // door's. Every other door keeps the close-in rule.
@@ -2410,6 +2530,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   function switchVehicleType(id) {
     if (!isVehicleType(id)) return { ok: false, error: 'unknown-vehicle', id };
+    if(streetRide&&streetRide.phase!=='walk-off')return {ok:false,error:'passenger-on-board',id};
     if (id === activeVehicleType && vanMesh) return { ok: true, changed: false, id };
     const position = vanMesh
       ? { x: vanState.x, z: vanState.z, heading: vanState.heading }
@@ -2470,6 +2591,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.disposeScene(sceneInfo.root);
     }
     sceneInfo = null;
+    detachStreetRide();
     npcs.forEach(disposeNpc);
     npcs = [];
     // The van lives on the scene root, not on sceneInfo.root. Dropping the
@@ -6362,7 +6484,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const paused=hud.paused||document.hidden||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    const playing=worldRadio.snapshot().audible;
+    const radioState = worldRadio.snapshot();
+    const playing = radioState.audible;
+    hud.setRoadRadio?.(zone === 'car' ? radioState : null);
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -7279,6 +7403,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   // ---------------------------------------------------------------- input ---
 
+
   function key(event, down) {
     const code = event.key;
     // Release held controls even when an overlay consumes key events.
@@ -7310,11 +7435,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
        code.toLowerCase()==='r'&&!hud.phoneOpen&&(mode==='vehicle'||nearestRadioSpeaker('range'))&&showWorldRadio()){
       event.preventDefault();return;
     }
-    if(down&&code.toLowerCase()==='h'&&!event.repeat&&(sceneInfo?.localTraffic||traffic)&&mode==='vehicle'&&
-       playerSeatId==='driver'&&!seatEntry&&!seatExit&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen){
-      if(elapsed-chesterHornAt>=1.1){
-        chesterHornAt=elapsed;chesterHornPending=true;audio.cue?.('horn',{gain:.42});
-      }
+    if(down&&code.toLowerCase()==='h'&&!event.repeat&&pressRideHorn()){
       event.preventDefault();return;
     }
     if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -7398,14 +7519,82 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
+    xboxWindowFocused = false;
+    xboxInput.block();
   });
+  listen(window, 'focus', () => { xboxWindowFocused = true; });
+  listen(window, 'gamepadconnected', () => xboxInput.block());
+  listen(window, 'gamepaddisconnected', () => xboxInput.block());
+  listen(document, 'visibilitychange', () => xboxInput.block());
   listen(engine.renderer.domElement, 'pointerdown', pointerDown);
   listen(engine.renderer.domElement, 'pointermove', pointerMove);
   listen(engine.renderer.domElement, 'pointerup', pointerUp);
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
-  function inputVector(delta = 0) {
+  function updateXboxControls(delta, blocked) {
+    xboxPad = connectedGamepad();
+    const restricted = blocked || !xboxWindowFocused || document.hidden ||
+      !!(xboxPad && (isMenuSurfaceOpen(document) || isTyping(document.activeElement)));
+    xboxControls = xboxInput.update(xboxPad, { blocked: restricted, mode, delta }) || XBOX_NEUTRAL;
+    xboxJumpCandidate = false;
+    xboxCargoHeld = false;
+    if (!xboxControls.connected) return false;
+    const pad = xboxControls;
+    if (pad.radio && (mode === 'vehicle' || nearestRadioSpeaker('range')) && showWorldRadio()) {
+      xboxInput.block();
+      xboxController.playXboxRumble?.('interact', xboxPad);
+      return true;
+    }
+    if (pad.build && requestRoomBuild()) {
+      xboxInput.block();
+      return true;
+    }
+    if (pad.phone) {
+      keys.clear();
+      keyInteractHeld = false;
+      interactHeld = false;
+      interactPressed = false;
+      xboxInput.block();
+      hud.togglePhone(true);
+      xboxController.playXboxRumble?.('interact', xboxPad);
+      return true;
+    }
+    if (pad.resetOrbit) resetVehicleOrbit();
+    if (pad.lookX || pad.lookY) {
+      const sensitivity = save?.settings?.lookSensitivity ?? 1;
+      orbitYaw -= pad.lookX * delta * 1.8 * sensitivity;
+      orbitPitch = Math.min(.85, Math.max(-.12, orbitPitch + pad.lookY * delta * 1.2 * sensitivity));
+    }
+    if (mode === 'foot') {
+      if (pad.cancel && furnitureApproach) furnitureApproach = null;
+      if (pad.cancel && furnitureSeat && !familyMeal.active) interactPressed = true;
+      if (pad.interactEdge) {
+        // Let the real objectives resolve first; only an unhandled press with
+        // no contextual prompt turns into a free jump at the end of this tick.
+        xboxJumpCandidate = !liveDialogue && !furnitureSeat && !furnitureApproach;
+        interactPressed = true;
+      }
+      if (pad.vehicleAction && xboxVehiclePrompt(lastPrompt)) interactPressed = true;
+    } else {
+      if (pad.camera && !seatEntry && !seatExit) {
+        const modes = ['chase', 'hood', 'cockpit'];
+        setVehicleCamera(modes[(modes.indexOf(vehicleCamera) + 1) % modes.length], {announce:false});
+      }
+      // Holding Y only exits where the regular route already offers that
+      // action. It cannot accidentally spend the same press inviting an NPC.
+      if (pad.exit && Math.abs(vanState.speed) < 1.5 && !seatEntry && !seatExit &&
+          /\be to get out\b/i.test(lastPrompt || '')) exitVehicle();
+      const vehicleTask = /\b(?:press|hold) e (?:to|for)\b/i.test(lastPrompt || '') &&
+        !/\be to get out\b/i.test(lastPrompt || '');
+      xboxCargoHeld = pad.vehicleActionHeld && vehicleTask;
+      if (pad.vehicleAction && vehicleTask) interactPressed = true;
+      else if (pad.vehicleAction) pressRideHorn();
+    }
+    return false;
+  }
+
+  function inputVector() {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
@@ -7415,34 +7604,28 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (keys.has('d') || keys.has('arrowright')) x += 1;
     const touch = hud.touchState;
     const touchWalk = mode === 'foot' && !!touch?.active && !x && !y;
+    const pad = xboxControls;
+    const padWalk = mode === 'foot' && !x && !y && !touch?.x && !touch?.y && !!(pad.x || pad.y);
     if (touch && (touch.x || touch.y)) {
       x += touch.x;
-      // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const pad = gameplayPad(connectedGamepad());
     x += pad.x;
-    y += pad.y;
-    if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
-      y += pad.accelerate;
-      if (vanState.speed <= 0.5 && !pad.accelerate) y -= pad.brake;
-    }
-    if (delta > 0) {
-      orbitYaw -= pad.lookX * delta * 1.8;
-      orbitPitch = Math.min(0.85, Math.max(-0.12, orbitPitch + pad.lookY * delta * 1.2));
-    }
+    // On the road the triggers own the pedals. Don't normalize the steering
+    // axis together with throttle, which reduces full-turn authority at speed.
+    // Thumb-stick Y remains a walking input, not an accidental driving pedal.
+    if (mode === 'foot') y += pad.y;
     const touchInteract = !!hud.touchState.interact;
     if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
-    if (pad.interact && !padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
-    padInteractLatch = pad.interact;
-    interactHeld = keyInteractHeld || touchInteract || pad.interact;
+    interactHeld = keyInteractHeld || touchInteract || pad.interact || xboxCargoHeld;
     const length = Math.hypot(x, y);
     if (length > 1) {
       x /= length;
       y /= length;
     }
-    return { x, y, pad, touchWalk: touchWalk && !pad.x && !pad.y };
+    x = Math.max(-1, Math.min(1, x));
+    return { x, y, pad, touchWalk: (touchWalk && !pad.x && !pad.y) || padWalk };
   }
 
   // ------------------------------------------------------------- movement ---
@@ -7765,13 +7948,373 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function syncStreetRideRoster(){
+    if(currentSceneId!=='scene-district')return;
+    const schedule=scheduledStreetRideRoster({scene:currentSceneId,hour:cityHour,
+      enabled:!currentMissionId&&!streetRideRaceSuspended,hasDiner:sceneInfo?.landmarks?.some(place=>place.id==='meridian-diner')});
+    const booking=readCrewHangout(save);
+    const scripted=booking?.contactId==='dante-story'?'relay':booking?.contactId;
+    const wanted=schedule.filter(data=>data.id!==scripted&&data.id!==streetRide?.npc.data.id&&!dismissedStreetRiders.has(data.id));
+    for(const npc of npcs.filter(actor=>actor.data.streetRideOnly&&!wanted.some(data=>data.id===actor.data.id))){
+      npcs=npcs.filter(actor=>actor!==npc);
+      disposeNpc(npc);
+    }
+    for(const data of wanted)if(!npcs.some(actor=>actor.data.id===data.id))npcs.push(makeNpc(data));
+    if(streetCandidate?.npc.data.streetRideOnly&&!wanted.some(data=>data.id===streetCandidate.npc.data.id)){
+      streetCandidate=null;streetCandidateAt=-Infinity;
+    }
+  }
+
+  function streetRideContext(){
+    return !currentMissionId&&!ridePassenger&&!streetRideRaceSuspended&&!darkDaysOverlay&&!nextAlbumsOverlay&&!cinematicPlayer?.active&&!photoMode&&!sequencerOpen&&
+      !hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&!kitchenActive()&&!furnitureBuild&&!radioDialog&&
+      !seatEntry&&!seatExit&&mode==='vehicle'&&playerSeatId==='driver'&&!!vanMesh;
+  }
+
+  function streetRideGround({ planning=false }={}){
+    // The household porch leaf is actuated by the walker at runtime. Keep
+    // actual shut leaves and moving traffic for every movement step.
+    const solids=solidColliders({ownVehicle:false,doors:!planning||currentSceneId!=='scene-family-home'});
+    return [...solids,...trafficObstacleBoxes()];
+  }
+
+  function streetRideFrame(){
+    if(!sceneInfo?.connectedChester)return null;
+    const homeOffset=sceneInfo.familyPlotOffsetZ||0;
+    return {homeOffset,streetOffset:sceneInfo.streetFrame?0:CHESTER_HOUSE_SETBACK};
+  }
+
+  function streetRideOffer(fresh=false){
+    if(!streetRideContext()||streetRide||readCrewHangout(save)?.kind==='studio'||Math.abs(vanState.speed)>PASSENGER_STOP_SPEED||
+        (save?.world?.sideHustles?.active && activeSideHustle(save)))return null;
+    if(!fresh&&elapsed-streetCandidateAt<.3&&streetCandidateCar&&
+        Math.hypot(vanState.x-streetCandidateCar.x,vanState.z-streetCandidateCar.z)<.48&&
+        Math.abs(vanState.heading-streetCandidateCar.heading)<.28)return streetCandidate;
+    streetCandidateAt=elapsed;
+    streetCandidateCar={x:vanState.x,z:vanState.z,heading:vanState.heading};
+    streetCandidate=findStreetRide({scene:currentSceneId,contacts:npcs,config:currentVehicleConfig(),
+      car:vanState,occupied:[playerSeatId],doors:vanMesh.userData.doors,
+      chester:streetRideFrame(),hour:cityHour,solids:streetRideGround({planning:true})});
+    return streetCandidate;
+  }
+
+  function passengerLine(line){
+    if(!streetRide||!line)return;
+    const name=streetRide.contact.name||streetRide.npc.data.name;
+    hud.showSubtitle?.(name,line,3.2,{rideAlong:true});
+  }
+
+  function streetRideSnapshot(){
+    if(!streetRide)return streetRideReceipt;
+    const {npc,seat,phase,belt,buckled,contact}=streetRide;
+    return {id:npc.data.id,name:contact.name||npc.data.name,phase,seat:seat.id,belted:!!buckled,
+      beltVisible:!!belt?.visible,scene:currentSceneId,destination:contact.destination.label,
+      body:npc.mesh.getWorldPosition(new THREE.Vector3()).toArray(),door:seat.door,
+      doorOpen:vehicleDoorState(vanMesh)[seat.door]?.open||0,
+      reaction:streetRide.reaction||null,radioNod:streetRide.radioNod||0};
+  }
+
+  function positionRideSeat(seat){
+    const fit=currentVehicleConfig().seatFit;
+    const authored=streetRide?.npc.visual?.status==='authored';
+    return new THREE.Vector3(seat.x,seat.y+(Number(authored?fit?.bodyY:fit?.proceduralBodyY??fit?.bodyY)||0),seat.z);
+  }
+
+  function mountStreetRide(){
+    if(!streetRide||!streetRideCarried(streetRide.phase)||!vanMesh)return;
+    const seat=seatFor(streetRide.seat.id);
+    if(!seat||!vanMesh.userData.doors?.[seat.door])return;
+    const mesh=streetRide.npc.mesh;
+    if(mesh.parent===vanMesh)return;
+    vanMesh.add(mesh);
+    mesh.position.copy(positionRideSeat(seat));
+    mesh.rotation.set(0,0,0);
+  }
+
+  function makeRideBelt(npc,seat){
+    const belt=new THREE.Mesh(new THREE.BoxGeometry(.039,1,.013),new THREE.MeshStandardMaterial({
+      color:'#22272d',roughness:.96,
+    }));
+    const side=Math.sign(seat.x)||1;
+    const shoulder=new THREE.Vector3(side*.19,1.30,.085);
+    const lap=new THREE.Vector3(-side*.17,.87,.20);
+    const axis=streetBeltLine.copy(shoulder).sub(lap);
+    belt.name='tgg-street-passenger-fastened-belt';
+    belt.position.copy(lap).lerp(shoulder,.5);
+    belt.scale.y=axis.length();
+    belt.quaternion.setFromUnitVectors(streetBeltUp,axis.normalize());
+    belt.visible=false;
+    npc.mesh.add(belt);
+    return belt;
+  }
+
+  function releaseRideBelt(ride){
+    if(!ride?.belt)return;
+    ride.belt.removeFromParent();
+    ride.belt.geometry.dispose();
+    ride.belt.material.dispose();
+    ride.belt=null;
+  }
+
+  function detachStreetRide(carry=true){
+    for(const npc of streetGuests.splice(0))disposeNpc(npc);
+    streetCandidate=null;streetCandidateAt=-Infinity;
+    if(!streetRide)return;
+    if(carry&&!destroyed&&streetRide.phase==='riding'){
+      // Avoid disposing the real mesh with the old car. It will be reattached
+      // after the handoff, once the destination scene's car has spawned.
+      streetRide.npc.mesh.removeFromParent();
+      return;
+    }
+    releaseRideBelt(streetRide);
+    disposeNpc(streetRide.npc);
+    streetRide=null;
+  }
+
+  function streetRideDrop(){
+    if(!streetRideContext()||!streetRide)return null;
+    const frame=streetRideFrame(),dest=streetDropPosition(streetRide,currentSceneId,frame);
+    if(!dest||Math.abs(vanState.speed)>PASSENGER_STOP_SPEED||
+        Math.hypot(vanState.x-dest.x,vanState.z-dest.z)>dest.radius)return null;
+    return findStreetDrop({ride:streetRide,scene:currentSceneId,car:vanState,config:currentVehicleConfig(),
+      solids:streetRideGround(),chester:frame});
+  }
+
+  function tryInviteRide(){
+    if(!streetRideContext())return false;
+    if(streetRide?.phase==='riding'){
+      const drop=streetRideDrop();
+      if(!drop)return false;
+      Object.assign(streetRide,{phase:'unbelt',t:0,drop});
+      return true;
+    }
+    const candidate=streetRideOffer(true);
+    if(!candidate)return false;
+    npcs=npcs.filter(npc=>npc!==candidate.npc);
+    const mesh=candidate.npc.mesh;
+    const home=mesh.position.clone();
+    streetRideReceipt=null;
+    streetRide={...candidate,home,phase:'approach',t:0,index:0,buckled:false,belt:null,stalled:0,
+      vehicleOrigin:{x:vanState.x,z:vanState.z},previousSpeed:0,lastLine:elapsed,reaction:null};
+    streetCandidate=null;
+    passengerLine(candidate.contact.welcome);
+    return true;
+  }
+
+  function pressRideHorn(){
+    const roadHasTraffic=Boolean(sceneInfo?.localTraffic||traffic);
+    const curbsideScene=['scene-neighborhood','scene-family-home','scene-airport','scene-district'].includes(currentSceneId);
+    if(streetRideRaceSuspended||mode!=='vehicle'||playerSeatId!=='driver'||seatEntry||seatExit||hud.paused||hud.phoneOpen||hud.dialogueOpen||
+        !(roadHasTraffic||curbsideScene))return false;
+    if(elapsed-chesterHornAt>=1.1){
+      chesterHornAt=elapsed;
+      chesterHornPending=roadHasTraffic||curbsideScene;
+      audio.cue?.('horn',{gain:.42});
+      // Horn still sounds out on the road. Only quiet/stopped free drive by
+      // an eligible contact can use it to invite someone already on screen.
+      if(!streetRide)tryInviteRide();
+    }
+    return true;
+  }
+
+  function streetRideObjective(){
+    if(!streetRideContext())return false;
+    if(streetRideBusy(streetRide?.phase)){
+      setPrompt(streetRide.phase==='approach'?'Stay parked · passenger is walking over':'Stay parked · passenger at the door');
+      interactPressed=false;
+      return true;
+    }
+    if(streetRide?.phase==='riding'){
+      const destination=streetRide.contact.destination.label;
+      if(streetRideDrop()){
+        setPrompt(`Press E to let ${streetRide.contact.name||streetRide.npc.data.name} out · ${destination}`);
+        if(interactPressed){interactPressed=false;tryInviteRide();}
+        return true;
+      }
+      if(Math.abs(vanState.speed)>PASSENGER_STOP_SPEED){
+        setPrompt(`Passenger · next stop: ${destination}`);
+        return true;
+      }
+      return false;
+    }
+    const offer=streetRideOffer();
+    if(!offer)return false;
+    setPrompt(`Press E to invite ${offer.contact.name||offer.npc.data.name} · H to honk`);
+    if(interactPressed){
+      if(!tryInviteRide())return false;
+      interactPressed=false;
+    }
+    return true;
+  }
+
+  function streetRidePose(dt,{speed=0,sit=0,talking=false,buckle=0,radioNod=0}={}){
+    const {npc}=streetRide;
+    if(npc.visual?.update(dt,talking,{stride:speed>.1,seated:sit>.20,radioNod}))return;
+    const body=npc.visual?.fallback||npc.mesh;
+    animateAvatar(body,{speed,time:elapsed,delta:dt,pose:sit?'sit':null,poseWeight:sit,talking});
+    const head=body.userData.rig?.headGroup;
+    if(head&&radioNod)head.rotation.x+=radioNod;
+    const elbow=body.userData.rig?.elbows?.[1];
+    const arm=body.userData.rig?.arms?.[1];
+    if(arm&&elbow&&buckle>0){
+      arm.rotation.x-=.60*buckle;arm.rotation.z-=.38*buckle;
+      elbow.rotation.x+=.40*buckle;
+    }
+    updateStudioFace(body,{time:elapsed,talking});
+  }
+
+  function streetRideWalk(dt){
+    const r=streetRide,p=r.npc.mesh.position;
+    const target=r.path[r.index];
+    if(!target)return 'arrived';
+    const dx=target.x-p.x,dz=target.z-p.z,span=Math.hypot(dx,dz);
+    if(span<=.045){r.index++;return r.index>=r.path.length?'arrived':'moving';}
+    const stride=Math.min(span,1.45*dt);
+    const step={x:p.x+dx/Math.max(.001,span)*stride,z:p.z+dz/Math.max(.001,span)*stride};
+    if(!walkClear(p,step,streetRideGround())){
+      r.stalled+=dt;streetRidePose(dt);
+      return r.stalled>1.55?'blocked':'moving';
+    }
+    r.stalled=0;
+    const mesh=r.npc.mesh;
+    const angle=Math.atan2(dx,dz)-mesh.rotation.y;
+    mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*9);
+    p.set(step.x,groundAt(footSurfaces,step.x,step.z,{feetY:p.y,stepHeight:PASSENGER_FOOT.stepHeight})?.top??p.y,step.z);
+    streetRidePose(dt,{speed:1.45});
+    return 'moving';
+  }
+
+  function updateStreetRide(delta){
+    if(!streetRide)return;
+    const r=streetRide,mesh=r.npc.mesh, dt=Math.min(.095,Math.max(0,delta));
+    r.t+=dt;
+    const advance=(phase)=>{r.phase=phase;r.t=0;};
+    const ease=(n)=>{const t=Math.min(1,Math.max(0,n));return t*t*(3-2*t);};
+    const parked=Math.abs(vanState.speed)<.52;
+    if(r.phase==='approach'){
+      const walk=streetRideWalk(dt);
+      if(walk==='blocked'||!parked||Math.hypot(vanState.x-r.vehicleOrigin.x,vanState.z-r.vehicleOrigin.z)>.80){
+        r.path=[...r.path.slice(0,r.index).reverse().slice(1),r.home];
+        r.index=0;r.stalled=0;advance('retreat');
+        passengerLine('I’ll wait here. Pull over a little closer.');
+      }else if(walk==='arrived'){
+        if(!openVehicleDoor(vanMesh,r.seat.door)){r.path=[r.home];r.index=0;advance('retreat');return;}
+        audio.door();
+        advance('door');
+      }
+      return;
+    }
+    if(r.phase==='retreat'||r.phase==='walk-off'){
+      const walk=streetRideWalk(dt);
+      if(walk==='moving')return;
+      streetRidePose(dt);
+      if(r.phase==='retreat'){
+        npcs=[...npcs,r.npc];
+      }else{
+        dismissedStreetRiders.add(r.npc.data.id);
+        streetGuests.push(r.npc);
+      }
+      streetRideReceipt={...streetRideSnapshot(),phase:r.phase==='retreat'?'declined':'dropped'};
+      streetRide=null;
+      streetCandidateAt=-Infinity;
+      return;
+    }
+    if(r.phase==='door'){
+      if(r.t<PASSENGER_TIMING.door)return;
+      vanMesh.attach(mesh);
+      r.slideFrom=mesh.position.clone();
+      r.slideTo=positionRideSeat(r.seat);
+      advance('enter');
+      return;
+    }
+    if(r.phase==='enter'){
+      const weight=ease(r.t/PASSENGER_TIMING.enter);
+      mesh.position.copy(r.slideFrom).lerp(r.slideTo,weight);
+      mesh.rotation.y=-(Math.sign(r.seat.x)||1)*.58*(1-weight);
+      streetRidePose(dt,{sit:weight});
+      if(r.t>=PASSENGER_TIMING.enter){
+        closeVehicleDoor(vanMesh,r.seat.door);
+        r.belt=makeRideBelt(r.npc,r.seat);
+        advance('belt');
+      }
+      return;
+    }
+    if(r.phase==='belt'){
+      const p=ease(r.t/PASSENGER_TIMING.belt);
+      streetRidePose(dt,{sit:1,buckle:reduceItemMotion()?0:Math.sin(p*Math.PI)});
+      r.buckled=p>.70;r.belt.visible=r.buckled;
+      if(r.t>=PASSENGER_TIMING.belt){audio.blip?.(720,.06,'triangle',.065);advance('riding');}
+      return;
+    }
+    if(r.phase==='riding'){
+      mountStreetRide();
+      if(!vanMesh||mesh.parent!==vanMesh)return;
+      const drop=streetRideDrop();
+      if(drop){
+        r.parkedAtTarget=(r.parkedAtTarget||0)+dt;
+        if(r.parkedAtTarget>=.8){r.parkedAtTarget=0;r.phase='unbelt';r.t=0;r.drop=drop;return;}
+      }else r.parkedAtTarget=0;
+      const speed=Math.abs(vanState.speed), motion=vehicleMotionSnapshot();
+      const harsh=Math.abs(speed-r.previousSpeed)/Math.max(.016,dt)>8.1||Math.abs(motion.roll)>.095;
+      if(r.t>2&&elapsed-r.lastLine>8&&((speed>24)||harsh)){
+        r.lastLine=elapsed;r.reaction='rough';passengerLine(r.contact.rough);
+      }else if(r.t>5&&elapsed-r.lastLine>15&&speed>6&&speed<17&&Math.abs(motion.acceleration)<2){
+        r.lastLine=elapsed;r.reaction='easy';passengerLine(r.contact.easy);
+      }
+      r.previousSpeed=speed;
+      r.radioNod=passengerRadioNod(r.radioNod,vanMesh.userData.worldRadioBass,dt,reduceItemMotion());
+      streetRidePose(dt,{sit:1,talking:!!r.reaction&&elapsed-r.lastLine<2.2,radioNod:r.radioNod});
+      return;
+    }
+    if(r.phase==='unbelt'){
+      const p=ease(r.t/PASSENGER_TIMING.belt);
+      streetRidePose(dt,{sit:1,buckle:reduceItemMotion()?0:Math.sin(p*Math.PI)});
+      r.buckled=p<.28;r.belt.visible=r.buckled;
+      if(r.t>=PASSENGER_TIMING.belt){
+        if(!findStreetDrop({ride:r,scene:currentSceneId,car:vanState,config:currentVehicleConfig(),solids:streetRideGround(),chester:streetRideFrame()})||
+            !openVehicleDoor(vanMesh,r.seat.door)){
+          r.buckled=true;r.belt.visible=true;advance('riding');
+          passengerLine('Can you pull in where I have room to step out?');
+          return;
+        }
+        audio.door();advance('exit-door');
+      }
+      return;
+    }
+    if(r.phase==='exit-door'){
+      streetRidePose(dt,{sit:1});
+      if(r.t<PASSENGER_TIMING.door)return;
+      r.slideFrom=mesh.position.clone();
+      const {x,z}=r.drop.door;
+      const y=groundAt(footSurfaces,x,z)?.top??0;
+      r.slideTo=vanMesh.worldToLocal(new THREE.Vector3(x,y,z));
+      advance('exit');
+      return;
+    }
+    if(r.phase==='exit'){
+      const weight=ease(r.t/PASSENGER_TIMING.exit);
+      mesh.position.copy(r.slideFrom).lerp(r.slideTo,weight);
+      mesh.rotation.y=(Math.sign(r.seat.x)||1)*.70*weight;
+      streetRidePose(dt,{sit:1-weight});
+      if(r.t>=PASSENGER_TIMING.exit){
+        engine.scene.attach(mesh);
+        mesh.rotation.set(0,mesh.rotation.y,0);
+        closeVehicleDoor(vanMesh,r.seat.door);
+        releaseRideBelt(r);
+        r.path=r.drop.path;r.index=0;r.stalled=0;
+        passengerLine('Thanks for the ride.');
+        advance('walk-off');
+      }
+    }
+  }
+
   function trafficObstacleBoxes() {
     return sceneInfo?.localTraffic?.obstacleBoxes() || traffic?.obstacleBoxes?.() || [];
   }
 
   function updateFoot(delta, mealDelta=delta) {
     updateDoors(delta);
-    const input = inputVector(delta);
+    const input = inputVector();
     if(kitchenActive()&&(!!interactPressed||Math.hypot(input.x,input.y)>.20)){
       interactPressed=false;
       stopKitchenCooking('Moved away');
@@ -7973,8 +8516,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const fromX = vanState.x;
     const fromZ = vanState.z;
-    const input = inputVector(delta);
-    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
+    const input = inputVector();
+    const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space');
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
@@ -8002,13 +8545,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // The door slide owns the body; driving input waits until the driver is
     // actually in the seat, and an exit slide coasts to a stop under the brake.
+    const passengerAtDoor=streetRideBusy(streetRide?.phase);
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
-      && !dry && !wrecked && !seatEntry && !seatExit;
+      && !dry && !wrecked && !seatEntry && !seatExit && !passengerAtDoor;
+    const xboxDrive = readXboxDriveActions(input.pad, { canDrive });
+    const padDrift = xboxDrive.handbrake;
+    const rt = xboxDrive.accelerate;
+    const lt = xboxDrive.brake;
+    const reverse = vanState.speed <= .5 && rt <= .05;
     const driveInput = {
-      throttle: canDrive ? input.y : 0,
+      throttle: canDrive ? Math.max(-1, Math.min(1, input.y + rt - (reverse ? lt : 0))) : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
-      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+      brake: seatExit || handbrake || passengerAtDoor ? 1 : reverse ? 0 : lt,
+      handbrake: padDrift,
     };
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
@@ -8034,6 +8584,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // wall scrape cannot shred the whole body in a single second.
     if (impact >= 4 && collisionCooldown <= 0) {
       collisionCooldown = 1.4;
+      if (input.pad?.connected) xboxController.playXboxRumble?.('impact', xboxPad);
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
       const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
@@ -8044,9 +8595,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(darkDaysDrive?.status==='running' && impact>.05) darkDaysHits++;
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    if (padDrift && Math.abs(driveInput.steer) >= .4 && Math.abs(bounded.speed) >= 7 &&
+        elapsed - xboxDriftAt >= 1.1) {
+      xboxDriftAt = elapsed;
+      xboxController.playXboxRumble?.('drift', xboxPad);
+    }
     const rushRide = save?.world?.cityRush?.active && canDrive ? readRide(save).active : null;
     rushDrivingCombo.update({rideId:rushRide?.phase === 'dropoff' ? rushRide.request.id : null,
-      before:vanState,after:bounded,delta,impact,brake:handbrake,steer:driveInput.steer,trafficGroup:currentSceneId,
+      before:vanState,after:bounded,delta,impact,brake:handbrake || padDrift,steer:driveInput.steer,trafficGroup:currentSceneId,
       traffic:rushRide && Array.isArray(sceneInfo?.traffic)
         ? sceneInfo.traffic.filter(car=>car.collider).map(car=>({...car.collider,tag:`i77:${car.direction}:${car.mesh.uuid}`}))
         : trafficBoxes,footprint});
@@ -8060,9 +8616,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
-    // The grip points are children of the steering wheel, so they follow the
-    // van heading and the wheel's steering rotation. Resolve them after the van
-    // transform is written, before the arms are solved against them.
+    // Commit the wheel/pedal and sprung body transforms before reading IK
+    // anchors, regardless of the occupied seat. The later instrument update
+    // is display-only; it must not integrate suspension a second time.
+    const brakeAmount = padDrift ? 1 : driveInput.brake;
+    animateVanControls(vanMesh, {
+      steer: vanState.steer / 0.6,
+      throttle: Math.max(0, driveInput.throttle),
+      brake: brakeAmount,
+      speed: vanState.speed,
+      dt: delta,
+      roadPosition: vanState,
+      roadDetail: !engine.settings.mobile && engine.settings.detail !== 'low',
+    });
     vanMesh.updateMatrixWorld(true);
     let handTargets = null;
     const wheelGrips = vanMesh.userData.wheelGrips;
@@ -8103,19 +8669,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerSeated && playerMesh) {
       playerMesh.rotation.x = Number(currentVehicleConfig().seatFit?.bodyPitch) || 0;
     }
-    const brakeAmount = handbrake ? 1 : 0;
     driverInput.seated = playerSeated;
     driverInput.entering = !!seatEntry;
     driverInput.exiting = !!seatExit;
     driverInput.speed = vanState.speed;
-    driverInput.throttle = Math.max(0, input.y);
+    driverInput.throttle = Math.max(0, driveInput.throttle);
     driverInput.brake = brakeAmount;
     driverInput.steer = vanState.steer / 0.6;
     driverInput.delta = delta;
     const driverState = driverMachine ? driverMachine.update(driverInput) : null;
     drivingAnimator?.update({
       steer: driverState ? driverState.weights.steer : vanState.steer / 0.6,
-      throttle: driverState ? driverState.weights.throttle : Math.max(0, input.y),
+      throttle: driverState ? driverState.weights.throttle : Math.max(0, driveInput.throttle),
       brake: driverState ? driverState.weights.brake : brakeAmount,
       speed: vanState.speed,
       time: elapsed,
@@ -8126,24 +8691,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       kneePole: playerSeatId === 'driver' ? seatKneePole() : null,
       grip: 1,
     });
-    if (playerSeatId === 'driver') {
-      animateVanControls(vanMesh, {
-        steer: vanState.steer / 0.6,
-        throttle: Math.max(0, input.y),
-        brake: brakeAmount,
-        speed: vanState.speed,
-        dt: delta,
-      });
-    }
+    instrumentState.motionManaged = true;
     instrumentState.speed = vanState.speed;
     instrumentState.fuel = Number(activeVehicle?.fuel) || 0;
     instrumentState.brake = brakeAmount;
     // Suspension and cornering need the same inputs the wheels get, otherwise
     // the sedan spins its wheels but never rolls into a turn.
     instrumentState.steer = vanState.steer / 0.6;
-    instrumentState.throttle = Math.max(0, input.y);
+    instrumentState.throttle = Math.max(0, driveInput.throttle);
     instrumentState.dt = delta;
-    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
+    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: driveInput.throttle });
     instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
     vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
     // One lighting update per frame for the active vehicle — driver, passenger
@@ -8996,7 +9553,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
-      if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
+      if(showRoadInstruments) hud.updateDrivingData?.({
         speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
       });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
@@ -9005,10 +9562,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       // Driving needs a responsive follow rig: a slow chase camera trails the
       // vehicle through turns and makes the road disappear off the frame.
-      const smooth = snapCamera ? 1 : Math.min(1, delta * (resolved.hideBody ? 20 : 12));
+      const follow = vehicleCameraBlend(delta, {snap:snapCamera,cockpit:resolved.hideBody,collided:resolved.collided});
       cameraTransition = immediate ? 1 : Math.min(1, cameraTransition + delta * 2.4);
-      cameraPosition.lerp(desired, smooth);
-      cameraTarget.lerp(targetPoint, Math.min(1, delta * 14));
+      cameraPosition.lerp(desired, follow.position);
+      cameraTarget.lerp(targetPoint, follow.target);
       if (snapCamera) {
         cameraPosition.copy(desired);
         cameraTarget.copy(targetPoint);
@@ -9497,7 +10054,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function enterVehicle(seatId = 'driver', { continuing = false } = {}) {
-    if (mode === 'vehicle' || furnitureSeat) return false;
+    if (mode === 'vehicle' || furnitureSeat || seatId===streetRide?.seat.id) return false;
     // Interior scenes carry no vehicle mesh. Refusing here keeps mode on
     // foot instead of stranding the loop in vehicle mode with nothing to drive.
     if (!playerMesh || !vanMesh) return false;
@@ -9511,7 +10068,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     mode = 'vehicle';
     resetVehicleOrbit();
     cameraDistance = engine.profile === 'pc' ? 7.2 : 6.0;
-    if (!continuing) audio.door();
+    if (!continuing) {
+      audio.door();
+      if (xboxControls.vehicleAction || xboxControls.interactEdge) xboxController.playXboxRumble?.('interact', xboxPad);
+    }
+    mountStreetRide();
     audio.startEngine();
     syncPlayerToVan();
     playerSeatId = requested.id || 'driver';
@@ -9576,6 +10137,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function exitVehicle() {
     if (mode !== 'vehicle' || seatExit || seatEntry) return false;
+    if (xboxControls.exit) xboxController.playXboxRumble?.('interact', xboxPad);
     // Step out on the kerb side, then resolve against the nearest wall. The
     // local offset is vehicle configuration, so a wider vehicle exits wider.
     const config = currentVehicleConfig();
@@ -9714,7 +10276,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function syncCrewGuest(delta) {
     const plan=readCrewHangout(save);
-    const place=plan&&!currentMissionId&&!readRide(save).active?crewGuestLocation(plan):null;
+    const seatReserved=streetRide&&!['retreat','dropped'].includes(streetRide.phase);
+    const place=plan&&!currentMissionId&&!readRide(save).active&&!(plan.kind==='studio'&&seatReserved)?crewGuestLocation(plan):null;
     const inside=plan?.kind==='studio'&&plan.stage==='riding'&&currentSceneId==='scene-district'&&
       !currentMissionId&&!readRide(save).active&&vanMesh&&activeVehicleType===plan.vehicleId;
     const seat=inside?seatFor(plan.seatId):null;
@@ -9760,7 +10323,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return true;
       }
     }
-    if(plan.kind!=='studio'||currentSceneId!=='scene-district'||mode!=='vehicle'||!playerSeated||
+    if(plan.kind!=='studio'||(streetRide&&!['retreat','dropped'].includes(streetRide.phase))||currentSceneId!=='scene-district'||mode!=='vehicle'||!playerSeated||
        playerSeatId!=='driver'||seatEntry||seatExit||Math.abs(vanState.speed)>0.75)return false;
     if(plan.stage==='planned'){
       const seat=(currentVehicleConfig().seats||[]).find(s=>s.id!=='driver');
@@ -9852,7 +10415,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneId: currentSceneId, x:vanState.x, z:vanState.z, speed:vanState.speed,
       vehicleId:activeVehicleType, onDriverSeat:mode==='vehicle' && playerSeatId==='driver' && !seatEntry && !seatExit,
       freeRoam:!currentMissionId && !pendingWorldMission && !awaitingStarterGarageDeparture(save),
-      otherFare:Boolean(readRide(save).active),
+      otherFare:Boolean(readRide(save).active || streetRideBusy(streetRide?.phase) || streetRideCarried(streetRide?.phase)),
     };
   }
 
@@ -10553,13 +11116,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
     const blocked = nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
-    if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
-    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
+    const xboxOpenedPhone = updateXboxControls(delta, blocked || !!cinematicPlayer?.active || photoMode);
+    if(kitchenActive()&&(blocked||xboxOpenedPhone||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
+    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||xboxOpenedPhone||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
       if(place)applyHomeBodyCare(finishedCare,place);
     }
-    const buildUnit=blocked?null:decorateHomeUnit(true);
+    const buildUnit=(blocked||xboxOpenedPhone)?null:decorateHomeUnit(true);
     hud.setDecorateHouse?.(!!buildUnit);
     hud.setSpectrumOnline?.(activeSpectrumConnection(buildUnit));
     const cinematicSpeakerActor = cinematicSpeakerName
@@ -10624,9 +11188,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.setFocus(player.x, player.z);
       districtCast.animate(engineElapsed);
     }
-    if (blocked) {
+    if (blocked || xboxOpenedPhone) {
+      if(streetRide?.phase==='riding')streetRide.parkedAtTarget=0;
       hud.consumeTouchAction?.();
-      padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
@@ -10683,6 +11247,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
       syncStreetLife();
+      syncStreetRideRoster();
       refreshWeather({ announce: true });
     }
     sceneInfo?.laundryDisplay?.update(save, { day: cityDay, hour: cityHour }, delta);
@@ -10713,6 +11278,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateVehicleDoors(vanMesh, delta);
     updateTransportRide(delta);
     updateTransportPassenger(delta);
+    updateStreetRide(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null });
@@ -10813,6 +11379,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const beforeRoomPrompt = promptWrites;
     if (atAttraction) { /* keep the attraction prompt above */ }
+    else if (streetRideObjective()) { /* a named passenger owns this stopped interaction */ }
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
     else if (roadsideFoodObjectives()) { /* local counter or pickup lane owns this interaction */ }
@@ -10947,6 +11514,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Suppress stale objective prompts on the completion frame. The next
     // frame releases the completed run to ordinary free-roam gameplay.
     if (completed && lastPrompt !== null) setPrompt(null);
+    if (xboxJumpCandidate && interactPressed && mode === 'foot' && !lastPrompt && footState.grounded &&
+        !hud.dialogueOpen && !hud.paused && !hud.phoneOpen && !liveDialogue && !furnitureSeat &&
+        !furnitureBuild && !streetballPanel && !wardrobePanel && !cinematicPlayer?.active) {
+      footState = { ...footState, vy: XBOX_JUMP_SPEED, grounded: false };
+      xboxController.playXboxRumble?.('interact', xboxPad);
+    }
     interactPressed = false;
   }
 
@@ -11049,9 +11622,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (inPlace && !currentMissionId && sceneForMission(missionId) === currentSceneId) {
+      // Street social activity never overrides an authored in-place objective.
+      const returningActor=streetRide&&sceneInfo?.npcs?.find(npc=>npc.id===streetRide.npc.data.id);
+      detachStreetRide(false);
+      if(returningActor&&!returningActor.streetRideOnly&&!npcs.some(npc=>npc.data.id===returningActor.id)){
+        dismissedStreetRiders.delete(returningActor.id);
+        npcs=[...npcs,makeNpc(returningActor)];
+      }
       // The same physical scene, clock, car and player survive mission entry.
       mission = missionById(missionId);
       currentMissionId = missionId;
+      syncStreetRideRoster();
       run = createMissionRun({ missionId, now: Date.now() }).run;
       completed = false;
       missionElapsed = 0;
@@ -11204,7 +11785,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     phoneAction,
     suspendForRace(value) {
       keys.clear();
-      engine.suspendScene(value);
+      streetRideRaceSuspended=Boolean(value);
+      syncStreetRideRoster();
+      engine.suspendScene?.(value);
     },
     openStudioConsole,
     digitalMindsetContext: () => ({
@@ -11767,6 +12350,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugSetDoor(id, open = true) {
       return open ? openVehicleDoor(vanMesh, id) : closeVehicleDoor(vanMesh, id);
     },
+    /** Named passengers share this exact in-game context between E, horn and controller X. */
+    tryInviteRide,
+    pressRideHorn,
+    debugStreetPassenger(){return streetRideSnapshot();},
     /** Public control used by the keyboard and the mobile CAM button. */
     cycleVehicleCamera() {
       return cycleVehicleCamera();
@@ -12330,6 +12917,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lightingAccumulator = 0;
       engine.applyHour?.(cityHour);
       syncStreetLife();
+      syncStreetRideRoster();
       refreshWeather({ announce: true });
       return cityHour;
     },

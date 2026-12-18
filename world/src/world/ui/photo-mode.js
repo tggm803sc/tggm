@@ -7,6 +7,8 @@
  * same car and the same character the player was just using.
  */
 
+import { connectedGamepad, gameplayPad, PAD } from '../game/controller.js';
+
 export const PHOTO_FILTERS = Object.freeze([
   { id: 'natural', label: 'Natural', css: 'none' },
   { id: 'gold', label: 'Meridian Gold', css: 'saturate(1.16) contrast(1.08) sepia(0.12)' },
@@ -17,6 +19,30 @@ export const PHOTO_FILTERS = Object.freeze([
 ]);
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));
+
+/** Read the same standard mapping as the Live controls. Buttons must first
+ * go neutral when the panel opens/reconnects; axes are frame-rate independent. */
+export function createPhotoXboxInput(){
+ const buttons=[PAD.A,PAD.B,PAD.X,PAD.Y,PAD.START];
+ let padIndex=null,previous=0;
+ return (pad,seconds)=>{
+  const idle={yaw:0,pitch:0,distance:0,activate:false,filter:false,grid:false,exit:false};
+  if(!pad){padIndex=null;previous=0;return idle;}
+  const numeric=gameplayPad(pad);
+  let mask=0;
+  for(let n=0;n<buttons.length;n++)if(pad.buttons?.[buttons[n]]?.pressed)mask|=1<<n;
+  const index=pad.index??0;
+  const edge=padIndex===index?mask&~previous:0;
+  padIndex=index;previous=mask;
+  const dt=clamp(seconds,0,.08);
+  return {
+   yaw:(-numeric.lookX*2.1*dt)||0,pitch:(-numeric.lookY*1.5*dt)||0,
+   distance:(numeric.brake-numeric.accelerate)*5.8*dt,
+   activate:!!(edge&1),exit:!!(edge&(2|16)),filter:!!(edge&4),grid:!!(edge&8),
+  };
+ };
+}
+
 
 export function openPhotoMode({ session, hud = null, doc = typeof document !== 'undefined' ? document : null, onClose = null } = {}) {
   if (!session || !doc) return null;
@@ -41,6 +67,7 @@ export function openPhotoMode({ session, hud = null, doc = typeof document !== '
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Photo Mode');
+  root.dataset.xboxGameplay='photo';
   root.innerHTML = `
     <div class="w-photo-touch-area" aria-hidden="true"></div>
     <div class="w-photo-frame" aria-hidden="true"></div>
@@ -50,7 +77,7 @@ export function openPhotoMode({ session, hud = null, doc = typeof document !== '
         <span class="w-photo-kicker">TGG WORLD · 2027</span>
         <strong>PHOTO MODE</strong>
       </div>
-      <span class="w-photo-hint">DRAG TO ORBIT · WHEEL / PINCH TO ZOOM · C TO CAPTURE · ESC TO EXIT</span>
+      <span class="w-photo-hint">DRAG / RS FRAME · WHEEL / PINCH / LT &amp; RT ZOOM · C / A CAPTURE · ESC / B / MENU EXIT</span>
     </header>
     <div class="w-photo-tools">
       <details class="w-photo-lens">
@@ -248,8 +275,7 @@ export function openPhotoMode({ session, hud = null, doc = typeof document !== '
       return;
     }
     if (event.key === 'g' || event.key === 'G') {
-      grid = !grid;
-      root.classList.toggle('no-grid', !grid);
+      toggleGrid();
       return;
     }
     if (/^[1-6]$/.test(event.key)) {
@@ -268,10 +294,11 @@ export function openPhotoMode({ session, hud = null, doc = typeof document !== '
 
   root.querySelector('[data-action="capture"]').addEventListener('click', capture);
   root.querySelector('[data-action="exit"]').addEventListener('click', close);
-  root.querySelector('[data-action="grid"]').addEventListener('click', () => {
-    grid = !grid;
-    root.classList.toggle('no-grid', !grid);
-  });
+  function toggleGrid(){
+    grid=!grid;
+    root.classList.toggle('no-grid',!grid);
+  }
+  root.querySelector('[data-action="grid"]').addEventListener('click',toggleGrid);
   touchArea.addEventListener('pointerdown', onPointerDown);
   touchArea.addEventListener('pointermove', onPointerMove);
   touchArea.addEventListener('pointerup', onPointerUp);
@@ -280,28 +307,30 @@ export function openPhotoMode({ session, hud = null, doc = typeof document !== '
   touchArea.addEventListener('wheel', onWheel, { passive: false });
   doc.addEventListener('keydown', onKey, true);
 
-  // Controller: the right stick frames, X cycles the grade, A/Start captures,
-  // B exits. It runs beside the generic focus controller so photo mode is fully
-  // usable without a mouse.
-  let raf = 0;
-  let lastButtons = {};
-  function framePad() {
-    raf = requestAnimationFrame(framePad);
-    const pad = navigator.getGamepads?.()?.find?.((entry) => entry?.connected);
-    if (!pad) return;
-    const edge = (index) => pad.buttons?.[index]?.pressed && !lastButtons[index];
-    const x = pad.axes?.[2] || 0;
-    const y = pad.axes?.[3] || 0;
-    if (Math.abs(x) > 0.2 || Math.abs(y) > 0.2) {
-      applyPose({ yaw: pose.yaw - x * 0.035, pitch: pose.pitch - y * 0.025 });
+  // Generic navigation still focuses the filter and tool buttons. Only this
+  // view consumes action edges so standard buttons never fire twice.
+  let raf=0,lastPadTime=null;
+  const samplePad=createPhotoXboxInput();
+  samplePad(connectedGamepad(),0);
+  function framePad(ts) {
+    if(closed)return;
+    const dt=lastPadTime===null?0:(ts-lastPadTime)/1000;
+    lastPadTime=ts;
+    const action=samplePad(connectedGamepad(),dt);
+    if(action.exit){close();return;}
+    if(action.yaw||action.pitch||action.distance)applyPose({
+      yaw:pose.yaw+action.yaw,pitch:pose.pitch+action.pitch,distance:pose.distance+action.distance,
+    });
+    if(action.filter)setFilter(filterIndex+1);
+    if(action.grid)toggleGrid();
+    if(action.activate){
+      const focused=doc.activeElement?.closest?.('button:not([disabled])');
+      if(focused&&root.contains(focused))focused.click();
+      else capture();
     }
-    if (edge(2)) setFilter(filterIndex + 1);
-    if (edge(0) || edge(9)) capture();
-    if (edge(1)) close();
-    lastButtons = {};
-    pad.buttons.forEach((button, index) => { lastButtons[index] = button.pressed; });
+    if(!closed)raf=requestAnimationFrame(framePad);
   }
-  raf = requestAnimationFrame(framePad);
+  raf=requestAnimationFrame(framePad);
 
   function removeListeners() {
     cancelAnimationFrame(raf);

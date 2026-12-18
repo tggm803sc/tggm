@@ -197,6 +197,7 @@ import { replaceSequenceLiteral, sequenceToTimeline, toSequenceSource } from './
 import './ui/photo-2027.css';
 import { CINEMATIC_SEQUENCES, identSequenceFor } from './game/cinematic-sequences.js';
 import { installController } from './game/controller.js';
+import './game/xbox-controller.css';
 import { openPhotoMode } from './ui/photo-mode.js';
 import { openAvatarStudio } from './ui/avatar-studio.js';
 import { openAssetLibrary } from './ui/asset-library.js';
@@ -3809,19 +3810,25 @@ function boot() {
   document.documentElement.dataset.tggWorld = booted.restored ? 'restored' : 'created';
   // Browser gates (scripts/) drive the screens the menu opens.
   installGateHooks({ openCollection: (mode) => showVehicleCollection(mode) });
+  RUNTIME.controller = installController({
+    onStart: surface => {
+      if (!RUNTIME.session || !RUNTIME.hud || RUNTIME.session.cinematicActive) return false;
+      if (surface && !surface.root?.classList?.contains('w-pause')) return false;
+      RUNTIME.hud.setPaused(!RUNTIME.hud.paused);
+      return true;
+    },
+    onPausePhoto: () => Boolean(openPhotoModeInGame()),
+    onMap: () => {
+      if (!RUNTIME.session || !RUNTIME.save) return false;
+      showWorldMap('meridian');
+      return true;
+    },
+    onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Menu pause', 4),
+  });
   if (isFullscreenLaunch(location.pathname, location.search)) {
     showLaunch();
     return;
   }
-  RUNTIME.controller = installController({
-    onPhoto: () => openPhotoModeInGame(),
-    onMap: () => {
-      if (RUNTIME.save) showWorldMap('meridian');
-      else RUNTIME.hud?.showToast?.('Start a life before opening the map.', 3);
-    },
-    onInteract: () => RUNTIME.session?.tapInteract?.(),
-    onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
-  });
   showMenu();
   console.info('[TGG World]', booted.message, worldSummary(RUNTIME.project));
 }

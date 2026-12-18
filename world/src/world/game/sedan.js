@@ -483,7 +483,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     // Wheels, dive and roll. The instrument state carries speed and brake but
     // not steering, so the sedan rolls on its own turn rate once the session
     // forwards `steer` here as well.
-    updateVehicleMotion(vehicle, state.dt ?? 0, {
+    if (!state.motionManaged) updateVehicleMotion(vehicle, state.dt ?? 0, {
       speed: state.speed ?? 0,
       brake: state.brake ?? 0,
       steer: state.steer ?? 0,
