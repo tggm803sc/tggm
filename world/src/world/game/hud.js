@@ -823,9 +823,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   /** Blocking conversation with optional branch. Resolves to the chosen id. */
-  function playDialogue({ lines = [], branch = null, speakerFor = (id) => id } = {}) {
+  function playDialogue({ lines = [], branch = null, speakerFor = (id) => id, offstage = false } = {}) {
     return new Promise((resolve) => {
-      dialogueQueue = lines.map((line) => ({ ...line, speaker: speakerFor(line.speakerId) || 'Player' }));
+      dialogueQueue = lines.map((line) => ({ ...line, offstage: offstage || line.offstage, speaker: speakerFor(line.speakerId) || 'Player' }));
       dialogueIndex = 0;
       dialogueBranch = branch || null;
       openDialogue(resolve);
@@ -911,7 +911,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * is one action, not a pick followed by a confirmation click. Story branches
    * keep `playDialogue`: their consequence deserves the beat.
    */
-  function choose({ speaker = '', line = '', detail = '', options = [], checkout = null } = {}) {
+  function choose({ speaker = '', line = '', detail = '', options = [], checkout = null, inPersonNpcId = null } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = [];
       dialogueIndex = 0;
@@ -919,6 +919,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       openDialogue(resolve);
       dialogueSpeaker.textContent = speaker;
       dialogueLine.textContent = detail ? `${line} ${detail}` : line;
+      // A menu stays text-only unless the scene explicitly supplies its real,
+      // nearby cast member. Checkout and phone-style choices never opt in.
+      if (inPersonNpcId && !checkout) {
+        const expression = EXPRESSION_BY_SPEAKER[speaker] || 'NEUTRAL';
+        dialoguePortrait.textContent = (speaker.trim()[0] || 'T').toUpperCase();
+        dialogueRole.textContent = 'IN CONVERSATION';
+        dialogueExpression.textContent = expression.toUpperCase();
+        dialogueBeat.textContent = '01 / 01';
+        dialogueBox.dataset.speaker = speaker;
+        dialogueBox.dataset.expression = expression.toLowerCase();
+        dialoguePortrait.dataset.expression = expression.toLowerCase();
+        dialogueBox.classList.toggle('w-dialogue--cinematic', dialoguePresentation?.({
+          speakerId: inPersonNpcId, speaker, line,
+        }) === true);
+      }
       setDialogueFooter(null);
       if (checkout) {
         checkoutFocus = document.activeElement;

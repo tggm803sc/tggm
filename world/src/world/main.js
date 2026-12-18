@@ -126,7 +126,7 @@ import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
-import { buyRestaurantMeal } from './life/restaurant-meals.js';
+import { buyRestaurantMeal, restaurantMealAtScene } from './life/restaurant-meals.js';
 import {
   defaultWildRun,
   activatePedestal as wildActivatePedestal,
@@ -144,7 +144,8 @@ import {
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
 import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
-import { changeRoom, ownsBuildZone } from './life/furniture-room.js';
+import { changeRoom } from './life/furniture-room.js';
+import { canEatOwnedGroceryAtTable } from './game/owned-furniture-dining.js';
 import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
@@ -2532,10 +2533,11 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
-      onEatApartmentGrocery: itemId => {
+      onEatOwnedGrocery: (itemId,unit) => {
         const before=RUNTIME.save;
-        if(RUNTIME.session?.sceneName!=='apartments'||!ownsBuildZone(before))
-          return {ok:false,reason:'Use your own Apartment 2B dining table.'};
+        const session=RUNTIME.session;
+        if(!canEatOwnedGroceryAtTable(before,unit,{sceneName:session?.sceneName,missionId:session?.missionId}))
+          return {ok:false,reason:'Use your placed dining table outside an active mission.'};
         const result=eatChesterGrocery(before,itemId);
         if(!result.ok)return result;
         RUNTIME.save=result.save;
@@ -2547,9 +2549,10 @@ function startGame(missionId, options = {}) {
         return {...result,save:RUNTIME.save};
       },
       onPurchaseRestaurantMeal: (offerId,context) => {
-        if(RUNTIME.session?.sceneName!==`venue-${context.venueId}`)
-          return {ok:false,message:'Order this plate at the diner.'};
         const before=RUNTIME.save;
+        const session=RUNTIME.session;
+        if(!restaurantMealAtScene(before,{...context,sceneName:session?.sceneName,missionId:session?.missionId}))
+          return {ok:false,message:'Order this plate at its own dining table.'};
         const result=buyRestaurantMeal(before,offerId,context);
         if(!result.ok)return result;
         RUNTIME.save=result.save;

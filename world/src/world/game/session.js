@@ -41,7 +41,7 @@ import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RET
 import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
 const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
 import { canReachFamilyTv, canWatchFamilyTv, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
-import { restaurantMealStatus } from '../life/restaurant-meals.js';
+import { hasStaticRestaurantMenu, isLondonDiningVisit, restaurantMealStatus } from '../life/restaurant-meals.js';
 import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
@@ -195,7 +195,7 @@ import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-anima
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, SEAT_DURATION } from './furniture-seating.js';
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
 import { seatedFurnitureActions } from './furniture-seat-context.js';
-import { apartmentDiningServing } from './apartment-dining.js';
+import { ownedFurnitureDiningServing } from './owned-furniture-dining.js';
 import { readChesterGroceries } from '../life/chester-market.js';
 import { readActivities } from '../life/city-activities.js';
 import { createOccupantFit } from './occupant-fit.js';
@@ -2367,7 +2367,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       missionElapsed,
       cityHour,
       orbitYaw,
-      mealReturn:venue.id==='meridian-diner'?worldPosition():null,
+      mealReturn:hasStaticRestaurantMenu(venue.id)?worldPosition():null,
     };
     const state = markVenueVisit(readVenueState(save, venueId));
     const updated = callbacks.onVenue?.({ venueId, state });
@@ -3497,7 +3497,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           : plan.status==='played' ? 'You are already on tonight’s sheet. The next late-night slot opens tomorrow.'
             : 'Come back when the club is open.';
       const choice=await hud.choose({
-        speaker:club.promoter,line:brief,
+        speaker:club.promoter,line:brief,inPersonNpcId:club.promoterId,
         detail:ready ? `${plan.threshold}+ crowd score · $${plan.pay} if you hold the floor · two or three songs` : club.greenRoom,
         options:[...(ready?[{id:'prepare',label}]:[]),{id:'leave',label:'Step away'}],
       });
@@ -3608,6 +3608,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
+    if(!show&&open&&sceneInfo.diningSpot&&restaurantDiningObjectives(sceneInfo.diningSpot))return;
     setPrompt(open ? null : `Show floor closed · doors ${venueHoursLabel(venue)}`);
   }
 
@@ -4636,8 +4637,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { on: true, colliders: solids.length, surfaces: grounds.length };
   }
 
-  function restaurantMealContext() {
-    return {venueId:sceneInfo?.venue?.id,day:cityDay,hour:cityHour};
+  function restaurantMealContext(spot=sceneInfo?.diningSpot) {
+    return {venueId:spot?.venueId||sceneInfo?.venue?.id,hub:spot?.hub,day:cityDay,hour:cityHour};
+  }
+
+  function diningOfferStatus(spot){
+    const context=restaurantMealContext(spot);
+    const options=(spot.offerIds||[spot.offerId]).map(id=>restaurantMealStatus(save,id,context));
+    return options.find(row=>row.ok)||options[0];
   }
 
   function seatAndOrderRestaurantMeal(spot) {
@@ -4660,7 +4667,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(!footState.grounded||playerIdentityStatus==='loading')return false;
     if(distance(player,spot.order)<=spot.order.radius){
-      const status=restaurantMealStatus(save,spot.offerId,restaurantMealContext());
+      const status=diningOfferStatus(spot);
       setPrompt(status.ok?`Press E to order the ${status.menu.label.toLowerCase()} ($${status.menu.price}) · sit at the table`:status.reason);
       if(interactPressed){
         interactPressed=false;
@@ -4677,7 +4684,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function settleSeatedRestaurantMeal(spot) {
     if(sceneInfo?.diningSpot!==spot||furnitureSeat?.seat.id!==spot.seat.id||furnitureSeat.phase!=='seated')return false;
-    const result=callbacks.onPurchaseRestaurantMeal?.(spot.offerId,restaurantMealContext());
+    const status=diningOfferStatus(spot);
+    if(!status?.ok)return false;
+    const result=callbacks.onPurchaseRestaurantMeal?.(status.menu.id,restaurantMealContext(spot));
     if(!result?.ok){
       if(result?.message||result?.reason)hud.showToast(result.message||result.reason,3.8);
       return false;
@@ -4685,7 +4694,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     save=result.save;
     hud.showToast(result.message,3.8);
     familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo.root,seat:furnitureSeat.seat,
-      serving:spot.serving,label:'Eating lunch',reduced:reduceItemMotion()});
+      serving:spot.serving,drink:!!status.menu.drink,label:'Eating lunch',reduced:reduceItemMotion()});
     return true;
   }
 
@@ -5634,7 +5643,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         interactPressed=false;
         tourAction('interact');
       }
-    } else if (view.scheduling) setPrompt('Open the TGG Phone · Tours · select a venue soundcheck');
+    } else if (!currentMissionId&&isLondonDiningVisit(save)&&sceneInfo.diningSpot&&
+      restaurantDiningObjectives(sceneInfo.diningSpot)) return;
+    else if (view.scheduling) setPrompt('Open the TGG Phone · Tours · select a venue soundcheck');
     else if (view.step) setPrompt('Follow the amber floor marker to '+view.step.text);
     else setPrompt('Open the TGG Phone · Tours');
   }
@@ -6646,24 +6657,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const seat = furnitureSeat.seat;
     const spot=sceneInfo?.diningSpot;
     if(spot?.seat.id===seat.id){
-      const status=restaurantMealStatus(save,spot.offerId,restaurantMealContext());
+      const status=diningOfferStatus(spot);
       return status.ok?{kind:'restaurant-meal',label:`Order the ${status.menu.label} ($${status.menu.price})`,spot}:null;
     }
     if (onChesterLot() && movingDayBreakfastPending() && !movingDayFamilyPending() && !seatedChoices.done.has('eat') &&
         canReachFamilyBreakfast(seat.x, familyLocalZ(seat.z))) {
       return {kind:'eat', label:'Eat something'};
     }
-    // Only a real owned chair/table pair with an existing consumable makes
-    // an affordance. Never route Apartment 2B through Chester's free meal.
-    if(!seatedChoices.done.has('apartment-meal')&&decorateHomeUnit(true)==='2b'){
+    const unit=decorateHomeUnit(true);
+    // This gate also excludes active missions, studio panels and cutscenes.
+    // Only real owned dining furniture and an existing grocery qualify.
+    if(!seatedChoices.done.has('owned-grocery')&&(unit==='2b'||unit==='808')&&seat.unit===unit){
       const held=readChesterGroceries(save)[0];
       if(held&&readActivities(save).stats?.hunger!==100){
-        const setting=apartmentDiningServing(seat,sceneInfo?.playerFurnitureByUnit?.['2b']?.room,solidColliders());
-        if(setting)return {kind:'apartment-meal',label:'Eat '+held.name,itemId:held.id,...setting};
+        const setting=ownedFurnitureDiningServing(seat,sceneInfo?.playerFurnitureByUnit?.[unit]?.room,solidColliders());
+        if(setting)return {kind:'owned-grocery',unit,label:'Eat '+held.name,itemId:held.id,...setting};
       }
     }
     if(elapsed>=seatedChoices.after){
-      const unit=decorateHomeUnit(true);
       if(!unit)return null;
       const home=onChesterLot();
       const apartment=currentSceneId==='scene-apartments';
@@ -6694,13 +6705,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function performSeatedAction(choice){
     if(choice.kind==='restaurant-meal'){settleSeatedRestaurantMeal(choice.spot);return;}
-    if(choice.kind==='apartment-meal'){
-      const result=callbacks.onEatApartmentGrocery?.(choice.itemId);
+    if(choice.kind==='owned-grocery'){
+      const result=callbacks.onEatOwnedGrocery?.(choice.itemId,choice.unit);
       if(result?.ok){
         save=result.save;
         seatedChoices.done.add(choice.kind);
         familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo?.root,seat:furnitureSeat.seat,
-          serving:choice.serving,label:'Eating at the dining table',reduced:reduceItemMotion()});
+          serving:choice.serving,label:'Eating at the dining table',reduced:reduceItemMotion(),drink:choice.unit==='808'});
       }
       if(result?.line||result?.reason)hud.showToast(result.line||result.reason,3.8);
       return;
@@ -7402,9 +7413,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function presentScriptedDialogue(line) {
     if(!line){if(liveDialogue?.modal)endLiveDialogue();return false;}
+    if(line.offstage){endLiveDialogue();return false;}
     const playerSpeaking=!line.speakerId||/^(?:you|player)$/i.test(line.speaker||'');
     const npc=playerSpeaking ? liveDialogue?.modal&&liveDialogue.npc
-      : npcs.find(actor=>actor.data.id===line.speakerId||actor.data.castId===line.speakerId);
+      : npcs.find(actor=>actor.data.id===line.speakerId) ??
+        npcs.find(actor=>actor.data.castId===line.speakerId);
     return startDialogueFrame(npc,{duration:Math.min(7,Math.max(3.2,String(line.line||'').split(/\s+/).length*.26)),
       modal:true,playerSpeaking});
   }
@@ -9688,7 +9701,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!currentSceneId) loadScene('scene-airport', null, { freeRoam: true, intro: false });
     const activeScene = currentSceneId;
     const choice = await hud.playDialogue({
-      lines: GATE9_CALL.lines.map((line) => ({ ...line })),
+      lines: GATE9_CALL.lines,
+      offstage: true, // The caller stays offscreen, even beside their in-world mesh.
       branch: { id: 'gate9-call', prompt: GATE9_CALL.prompt, options: GATE9_CALL.options },
       speakerFor: speakerName,
     });

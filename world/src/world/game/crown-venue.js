@@ -13,6 +13,7 @@ import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { createCrowd } from './crowd-figures.js';
 import { dressInterior } from './interior-dressing.js';
 import { buildCrownSignature } from './signature-furniture.js';
+import { buildCrownDiningSpot } from './crown-dining.js';
 
 const STONE = '#121418';
 const STONE_LIGHT = '#1c2026';
@@ -775,6 +776,7 @@ export function buildCrownInterior(venue) {
   root.add(box(10.0, 0.08, 0.16, glow(WARM, 0.6), [-18, 5.4, -7.0]));
   const vipBar = box(0.3, 2.6, 4.4, glow(PINK, 0.3, { transparent: true, opacity: 0.72 }), [-22.6, 2.0, 3.6]);
   root.add(vipBar);
+  const diningSpot = buildCrownDiningSpot(root,colliders);
 
   // Small practical light rig. Three lights, each with a job.
   const addLight = (color, intensity, position, range) => {
@@ -939,6 +941,7 @@ export function buildCrownInterior(venue) {
     exit: venue.exit,
     activity: venue.activity,
     shift: venue.shift,
+    diningSpot,
     showPoints: {
       foh: { x: -9.2, z: 9.2, radius: 2.4, label: 'FOH desk' },
       stage: { x: venue.activity.x, z: venue.activity.z, radius: venue.activity.radius, label: 'Stage mark' },

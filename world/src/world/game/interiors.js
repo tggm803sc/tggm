@@ -15,6 +15,7 @@ import { buildInteriorDetail } from './interior-detail.js';
 import { musicRoomDressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildMeridianDiningSpot } from './meridian-dining.js';
+import { buildPublicDining } from './public-dining.js';
 import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
 
 const WIDTH = 26;
@@ -698,6 +699,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     barks: extra.barks || [],
   }));
 
+  if(club?.id==='afterline')diningSpot=buildPublicDining(root,colliders,club.id);
   const nextgenDressing=club || buildBuy ? mountNextgenSceneDressing(root,musicRoomDressing({
     kind:venue.id, ceiling:HEIGHT, north:-HALF_D+.74,
     span:6.6, trim:palette.trim,accent:palette.accent,

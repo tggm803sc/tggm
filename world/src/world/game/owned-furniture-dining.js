@@ -1,14 +1,24 @@
-import { catalogFurniture, furnitureBaseHeight } from '../life/furniture-room.js';
+import { catalogFurniture, furnitureBaseHeight, ownsBuildZone } from '../life/furniture-room.js';
 import { furniturePathClear } from './furniture-seating.js';
+
+const units=new Set(['2b','808']);
+
+export function canEatOwnedGroceryAtTable(save,unit,{sceneName,missionId}={}){
+  if(!save||missionId)return false;
+  if(unit==='2b')return sceneName==='apartments'&&ownsBuildZone(save);
+  // Studio 808 itself isn't a purchased property; only the career's placed
+  // furniture is owned. Its existing free-roam Build/Buy nook is the scope.
+  return unit==='808'&&sceneName==='venue-studio-808';
+}
 
 const inset=.16; // Room for the whole shared serving plate on the tabletop.
 const clamp=(n,limit)=>Math.max(-limit,Math.min(n,limit));
 
 /** The catalog spindle chair and drop-leaf table are original, placed meshes.
  * Convert the actual table's dimensions and rotation to a reachable world-space
- * setting. Armchairs, worktops and unrelated apartment seats never qualify. */
-export function apartmentDiningServing(seat,room,colliders=[]){
-  if(room?.unit!=='2b'||seat?.unit!=='2b'||seat.kind!=='sit'||seat.catalogId!=='tgg-build-dining-chair'||
+ * setting. Armchairs, worktops and seats from other rooms never qualify. */
+export function ownedFurnitureDiningServing(seat,room,colliders=[]){
+  if(!units.has(room?.unit)||seat?.unit!==room.unit||seat.kind!=='sit'||seat.catalogId!=='tgg-build-dining-chair'||
     ![seat.x,seat.y,seat.z,seat.heading,seat.approachY].every(Number.isFinite)||
     !room.items?.some(item=>item.id===seat.itemId&&item.catalogId===seat.catalogId))return null;
   const table=catalogFurniture('tgg-build-dining-table');

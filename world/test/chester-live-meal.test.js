@@ -24,3 +24,15 @@ test('meal presentation uses render time but bounds slow frames and suspended ga
  equal(mealPresentationDelta(.06,950),.25);
  equal(mealPresentationDelta(.06,3300),.06);
 });
+
+test('venue meal lifts a drink after the third bite and clears both props',()=>{
+  const f=t=>familyMealFrame(t,false,true);
+  ok(!f(3.70).drinking);
+  ok(f(4.17).drinking);
+  ok(f(4.17).sip>.85);
+  equal(f(4.17).chew,0);
+  equal(f(4.17).plateScale,1);
+  ok(!f(4.84).clearing);
+  ok(f(5.12).plateScale<1);
+  ok(f(5.36).done);
+});

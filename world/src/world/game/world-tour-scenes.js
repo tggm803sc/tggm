@@ -1,6 +1,7 @@
 
 import * as THREE from 'three';
 import { box, material, objectiveRing, roadMarking, signBoard } from './meshes.js';
+import { buildPublicDining } from './public-dining.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { CLT_SCENE, HUB_SCENE, TOUR_HUBS, TOUR_SPOTS } from '../world-tour.js';
 import { STADIUM_LIGHTS, stadiumVisualPolicy } from '../stadium-tour.js';
@@ -123,6 +124,10 @@ export function buildTourHub(hubId) {
   board('Return gate','Board for CLT',8,2.15,1.2,4.7);
   for (const x of [-5,-2,1,4]) stripe(x,9.4,.11,2.0);
   const scene=result(TOUR_SPOTS.hubCurb,[{x:0,z:-6,w:15,d:10,label:hub.venue}],`${hub.city} · ${hub.venue}`);
+  if(hub.id==='london'){
+    scene.diningSpot=buildPublicDining(scene.root,scene.colliders,'southbank-listening-hall');
+    scene.furnitureSeats=[scene.diningSpot.seat];
+  }
   attachStadiumStage(scene);
   return scene;
 }
