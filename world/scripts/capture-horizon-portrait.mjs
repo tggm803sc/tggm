@@ -67,7 +67,14 @@ try {
   await page.evaluate(() => window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low', {silent:true}));
   await waitFrame();
   const strip = page.locator('.w-portrait-horizon');
-  const checkStrip = prefix.startsWith('after') && width / height < 0.78;
+  // The before build can predate the strip or already have it once the
+  // original cockpit change lands in main. Do not infer capability from
+  // the capture's filename; still require it in the candidate and verify its
+  // real visibility and instrument values on every build that includes it.
+  const stripCount = await strip.count();
+  assert.ok(stripCount <= 1, 'only one Horizon instrument strip is rendered');
+  if (prefix.startsWith('after')) assert.equal(stripCount, 1, 'candidate includes the Horizon instrument strip');
+  const checkStrip = stripCount === 1 && width / height < 0.78;
   assert.equal(await strip.isVisible(), checkStrip, 'strip visibility is portrait-Horizon cockpit only');
   const idle = await record('cockpit-idle');
   assert.ok(Math.abs(idle.position.x - 9.8) < .02 && Math.abs(idle.position.z - 192) < .02);
