@@ -54,6 +54,7 @@ import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
 import { transactSideHustle } from './side-hustles.js';
+import { applyAdrenalineWallet } from './adrenaline-open-road.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -2046,6 +2047,19 @@ function startGame(missionId, options = {}) {
       onStreetballCooldown: (seconds) => {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
         return RUNTIME.save;
+      },
+      onAdrenalineWallet: (action) => {
+        const previous=RUNTIME.save;
+        const result=applyAdrenalineWallet(previous,action);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt.message||'Game cash stake could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
       },
       onStreetballStake: (game) => {
         const previous = RUNTIME.save;
