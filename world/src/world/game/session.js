@@ -1,3 +1,7 @@
+import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
+import { beginDarkDaysDrive, darkDaysDriveCue, stepDarkDaysDrive } from '../story/dark-days-drive.js';
+import { mountDarkDaysScene } from './dark-days-ui.js';
+import { mountDarkDaysUndertow } from './dark-days-undertow.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -631,6 +635,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let navTarget = null;
   let pendingWorldMission = null;
   let routedScene = null;
+  let darkDaysOverlay=null, darkDaysDrive=null, darkDaysTunnel=null, darkDaysHits=0;
   let trafficHits = 0;
   let touchingCar = false;
   let lastTrafficHit = -Infinity;
@@ -717,6 +722,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    closeDarkDays();
+    darkDaysTunnel?.dispose();
+    darkDaysTunnel=null;
+    if(darkDaysDrive?.status==='running')darkDaysDrive=null;
     familyMeal.stop();
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
@@ -5127,6 +5136,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
+      darkDays:darkDaysBoard(save),
       map: { ...sceneNavigation(opportunityBoard(view, { day: cityDay, hour: cityHour })), nav:navTarget,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
@@ -5835,7 +5845,133 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return wardrobePanel;
   }
 
+  function darkDaysPoint(beat=darkDaysScene(save)){
+    if(!beat)return null;
+    if(beat.place==='cargo')return {...(npcs.find(npc=>npc.data.id==='tariq-vaughn')?.mesh.position??{x:1.5,z:-24}),radius:2};
+    if(beat.place==='home')return sceneInfo?.homeAnchors?.find(anchor=>anchor.id==='breakfast')??null;
+    if(beat.place.endsWith('-cypher'))return ACT2_CYPHER_SPOTS.find(spot=>spot.sceneId===beat.target.sceneId)??null;
+    if(beat.place==='drive')return darkDaysDriveCue(darkDaysDrive)??darkDaysDriveCue(beginDarkDaysDrive(beat.branch?.route));
+    return beat.target.point??venueById(beat.target.venue)?.activity??null;
+  }
+
+  function darkDaysContext(beat=darkDaysScene(save), driveVerified=false){
+    const point=darkDaysPoint(beat);
+    return { sceneId:currentSceneId, day:cityDay, hour:cityHour, inMission:Boolean(currentMissionId), onFoot:mode==='foot',
+      reachable:driveVerified||Boolean(point&&distance(player,point)<=(point.radius??2)),
+      mayaAvailable:save?.progress?.missionsCompleted?.includes(MAYA_INTRO_MISSION_ID)===true,
+      driveVerified };
+  }
+
+  function writeDarkDays(action,payload={},verified=false){
+    const reply=callbacks.onDarkDays?.(action,payload,darkDaysContext(undefined,verified));
+    if(reply?.ok&&reply.save){
+      save=reply.save; hud.setSave(save); syncPhone();
+    }
+    if(reply?.line||reply?.reason)hud.showToast(reply.line??reply.reason,4);
+    return reply;
+  }
+
+  function closeDarkDays(){
+    if(darkDaysOverlay){darkDaysOverlay();darkDaysOverlay=null;keys.clear();}
+  }
+
+  function openDarkDays(){
+    const beat=darkDaysScene(save);
+    if(!hud.overlayRoot||!darkDaysCanInteract(beat,darkDaysContext(beat)))return;
+    closeDarkDays();
+    keys.clear();
+    const snapshot=save?.world?.darkDays;
+    darkDaysOverlay=mountDarkDaysScene({
+      container:hud.overlayRoot,title:beat.mission.title,chapter:'The Dark Days',
+      step:beat.step,detail:beat.line,options:beat.options,onCancel:closeDarkDays,
+      onSelect(id){
+        closeDarkDays();
+        if(snapshot!==save?.world?.darkDays)return;
+        const result=writeDarkDays('select',{id});
+        const next=darkDaysScene(save);
+        if(result?.ok&&next?.place==='drive'){
+          darkDaysDrive=beginDarkDaysDrive(next.branch.route);
+          if(darkDaysDrive)guideDarkDays();
+        }else if((next?.branch?.pattern||(!result?.ok&&beat.branch?.pattern))
+          &&darkDaysCanInteract(next,darkDaysContext(next)))openDarkDays();
+        else if(result?.ok)drawMap();
+      },
+    });
+  }
+
+  function guideDarkDays(){
+    if(currentMissionId)return false;
+    const beat=darkDaysScene(save);
+    if(!beat)return false;
+    if(beat.place==='drive'&&!darkDaysDrive)darkDaysDrive=beginDarkDaysDrive(beat.branch.route);
+    const point=darkDaysPoint(beat);
+    const target=beat.target;
+    if(currentSceneId===target.sceneId&&point){
+      navTarget={id:'dark-days',x:point.x,z:point.z,radius:point.radius??4,
+        label:target.name??venueById(target.venue)?.name??'Dark Days'};
+      hud.togglePhone(false);drawMap();syncPhone();return true;
+    }
+    if(target.venue)return navigateTo('venue:'+target.venue);
+    if(beat.place==='cargo')return navigateTo('journey:airport');
+    if(beat.place==='home'||beat.place==='chester-cypher')return navigateTo('journey:chester');
+    if(beat.place==='charlotte-cypher'||beat.place==='drive')return navigateTo('journey:meridian');
+    return false;
+  }
+
+  function darkDaysWorldObjective(){
+    if(!save?.world?.darkDays?.active||mode!=='foot'||hud.dialogueOpen||hud.phoneOpen||hud.paused)return false;
+    const beat=darkDaysScene(save);
+    if(!darkDaysCanInteract(beat,darkDaysContext(beat))||beat.place==='drive')return false;
+    if(beat.place==='home'&&((beat.branch?.proof==='meal'&&
+      (readFamilyVisits(save).mealDay!==cityDay||readFamilyVisits(save).mealDay===save.world.darkDays.mealDayAtChoice))
+        || pendingFamilyMeal || familyMeal.active))return false; // preserve the normal physical breakfast/family meal
+    if(beat.place==='studio'&&beat.mission.id==='digital-mindset'&&beat.step==='verse'&&!darkDaysContext(beat).mayaAvailable)return false;
+    setPrompt('Press E · The Dark Days: '+beat.step);
+    if(interactPressed){interactPressed=false;openDarkDays();}
+    return true;
+  }
+
+  function tickDarkDaysDrive(delta){
+    const beat=darkDaysScene(save);
+    if(beat?.place!=='drive'||currentMissionId){
+      darkDaysDrive=null;darkDaysTunnel?.dispose();darkDaysTunnel=null;return;
+    }
+    if(!darkDaysDrive)return;
+    if(currentSceneId==='scene-corridor'&&darkDaysDrive.routeId==='undertow'&&!darkDaysTunnel&&sceneInfo?.root)
+      darkDaysTunnel=mountDarkDaysUndertow(sceneInfo.root,{mobile:engine.profile==='mobile-low'||engine.settings.mobile===true});
+    const before=darkDaysDrive.next;
+    const car=currentVehicleConfig();
+    const owned=garageVehicles(save).find(entry=>entry.id===activeVehicleType||entry.id===activeVehicleId(save));
+    const condition=owned?.condition??car.garageDefaults.condition;
+    darkDaysDrive=stepDarkDaysDrive(darkDaysDrive,{sceneId:currentSceneId,mode:mode==='vehicle'&&playerSeatId==='driver'?'vehicle':'foot',
+      position:vanState,hour:cityHour,condition,hits:darkDaysHits,fines:violations,vehicleId:activeVehicleId(save)??car.id,dt:delta});
+    if(darkDaysDrive.status==='complete'||darkDaysDrive.status==='failed'){
+      const result=darkDaysDrive;
+      darkDaysDrive=null;darkDaysTunnel?.dispose();darkDaysTunnel=null;
+      if(result.status==='complete')writeDarkDays('drive-complete',{},true);
+      else hud.showToast('Night run stopped · '+result.reason.replaceAll('-',' ')+'. Route it again in Missions to retry.',6);
+      if(navTarget?.id==='dark-days')navTarget=null;
+      drawMap();syncPhone();return;
+    }
+    const cue=darkDaysDriveCue(darkDaysDrive);
+    if(currentSceneId==='scene-corridor'&&mode==='vehicle'&&cue){
+      if(before!==darkDaysDrive.next||navTarget?.id!=='dark-days')
+        navTarget={id:'dark-days',x:cue.x,z:cue.z,radius:3,label:cue.label};
+      setPrompt(`${cue.route} · ${cue.checkpoint}/${cue.total} · ${Math.ceil(cue.remaining)}s · ${cue.label}`);
+    }
+  }
+
   function phoneAction(action, payload = {}) {
+    if(action==='darkDays'){
+      if(payload.kind==='route')return guideDarkDays();
+      if(!['track','gig'].includes(payload.kind))return false;
+      if(writeDarkDays(payload.kind,{id:payload.id})?.ok){
+        if(navTarget?.id==='dark-days')navTarget=null;
+        guideDarkDays();
+        return true;
+      }
+      return false;
+    }
     if (action === 'phoneBuildBuy') {
       if (!requestRoomBuild({fromPhone:true})) {
         hud.state.phoneNote = { hubNote:'Open Build / Buy on foot at a property you can decorate.' };
@@ -7126,6 +7262,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.setSave(save);
       }
     }
+    if(darkDaysDrive?.status==='running' && impact>.05) darkDaysHits++;
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
     const rushRide = save?.world?.cityRush?.active && canDrive ? readRide(save).active : null;
     rushDrivingCombo.update({rideId:rushRide?.phase === 'dropoff' ? rushRide.request.id : null,
@@ -9414,7 +9551,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.paused||hud.phoneOpen||cinematicPlayer?.active||!liveDialogue.npc.mesh.visible||
         distance(player,liveDialogue.npc.mesh.position)>4.4)endLiveDialogue();
     }
-    const blocked = cultureOpen() || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const blocked = darkDaysOverlay || cultureOpen() || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
     const buildUnit=blocked?null:decorateHomeUnit(true);
     hud.setDecorateHouse?.(!!buildUnit);
     hud.setSpectrumOnline?.(activeSpectrumConnection(buildUnit));
@@ -9668,6 +9805,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (sceneInfo?.tourMarker) tourObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
+    else if (darkDaysWorldObjective()) { /* chapter interaction owns only its marked spot */ }
     else if (sceneInfo?.venue) {
       if (isDay4Mission(currentMissionId)) day4InteriorObjectives(delta);
       else interiorObjectives(delta);
@@ -9760,6 +9898,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       profile: engine.profile,
     });
     checkTrafficLaws();
+    tickDarkDaysDrive(delta);
     discoverLandmarks();
     // Placed assets stream by distance: the record stays, the mount does not.
     streamPlacements(delta);

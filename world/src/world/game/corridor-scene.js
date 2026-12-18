@@ -25,6 +25,7 @@ import { createTree, createGrassClump, createBush } from './vegetation.js';
 import { batchStaticScene } from './static-batch.js';
 import { exit78Dressing, mountNextgenSceneDressing } from './nextgen-scene-dressing.js';
 import { addRichburgRestroom, richburgFloor, RICHBURG_RESTROOMS } from './corridor-restroom.js';
+import { RICHBURG_NORTH_SERVICE_LANE, RICHBURG_NORTH_SERVICE_WIDTH } from './corridor-service-layout.js';
 
 import { clipCorridorPaintOutsideX, planI77Markings, SC9_DECK, SC9_NORTH_APRON, SC9_FORK_APRON } from './corridor-markings.js';
 
@@ -80,11 +81,6 @@ const ROCK_HILL_DRIVE = Object.freeze([
 const FUEL_PULL_IN = Object.freeze({ x: -36, z: 605 });
 // This is an authored rest stop in the compressed Richburg segment, not a
 // claim that a surveyed real-world rest area or exit exists at this point.
-const RICHBURG_DRIVE = Object.freeze([
-  { x: 2.6, z: 227 }, { x: -9, z: 259 }, { x: -36, z: 302 },
-  { x: -36, z: 333 }, { x: -34, z: 355 }, { x: -27, z: 377 },
-  { x: -11, z: 407 }, { x: 2.6, z: 440 },
-].map(Object.freeze));
 const RICHBURG_REST = Object.freeze({ x: -46, z: 320, label: 'Richburg Rest Area' });
 // Paired facilities use separate shoulders. The simulated van has no vertical
 // road following: forcing an overpass would only put a drawing over the car.
@@ -383,11 +379,12 @@ export function buildCorridor({ settings = {} } = {}) {
       const z = (from.z + to.z) / 2;
       const d = Math.hypot(to.x - from.x, to.z - from.z);
       const rotation = Math.atan2(to.x - from.x, to.z - from.z);
-      const deck = box(8.2, 0.07, d + 1.6, roadMat, [x, 0.04, z]);
+      const width = tag === 'richburg-ramp' ? RICHBURG_NORTH_SERVICE_WIDTH : 8.2;
+      const deck = box(width, 0.07, d + 1.6, roadMat, [x, 0.04, z]);
       deck.rotation.y = rotation;
       deck.name = name + i;
       root.add(deck);
-      serviceRoads.push({ from, to, width: 8.2, label });
+      serviceRoads.push({ from, to, width, label });
       for (const side of [-1, 1]) {
         const paint = {
           x: x + Math.cos(rotation) * side * 3.7,
@@ -413,7 +410,7 @@ export function buildCorridor({ settings = {} } = {}) {
     }
   };
   addServiceRoute(ROCK_HILL_DRIVE, 'i77-rock-hill-deck-', 'Rock Hill Fuel & Go', 'exit-ramp');
-  addServiceRoute(RICHBURG_DRIVE, 'i77-richburg-deck-', RICHBURG_REST.label, 'richburg-ramp');
+  addServiceRoute(RICHBURG_NORTH_SERVICE_LANE, 'i77-richburg-deck-', RICHBURG_REST.label, 'richburg-ramp');
   addServiceRoute(RICHBURG_SOUTH_DRIVE, 'i77-richburg-south-deck-', RICHBURG_SOUTH.label, 'richburg-south-ramp');
   signBoard(root, 'RICHBURG\nREST AREA →', { x: -4, y: 4.65, z: 216, w: 7.1, h: 2.3, rotation: Math.PI, bg: '#274a7a' });
   signBoard(root, 'I-77 NORTH\nCHARLOTTE ↑', { x: -41, y: 3.6, z: 340, w: 5.8, h: 2.0, bg: '#274a7a' });
