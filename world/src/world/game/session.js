@@ -1064,6 +1064,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playerMesh.rotation.set(0, 0, 0);
     occupantFit?.reset();
     occupantFit = null;
+    playerFigure?.setOpeningDetail?.(!engine.settings.mobile, false);
     playerSeated = true;
     // Only the driver gets the driving layer and the state machine. A rear
     // passenger keeps the authored sit clip and never solves for the rim.
@@ -1116,6 +1117,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     seatEntry = null;
     seatExit = null;
     playerSeated = false;
+    playerFigure?.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
     engine.scene.add(playerMesh);
     playerMesh.position.set(player.x, 0, player.z);
     playerMesh.rotation.set(0, player.heading, 0);
@@ -1160,6 +1162,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footLastTick = null;
   }
 
+  // The compact rig and the seated body-fit own their original bind geometry.
+  // Material detail is independent and can follow Jordan into any district.
+  const openingPlayerSculpt = scene => mode !== 'vehicle' &&
+    (scene === 'scene-family-home' || scene === 'scene-neighborhood');
+
   function spawnPlayer(config, start = null) {
     config = withStreetballGearAppearance(config || {}, save);
     plantWalkingPlayer(start || sceneInfo.spawn);
@@ -1196,7 +1203,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return;
         }
         applyFigureLook(figure, config);
-        figure.setOpeningDetail?.(currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
+        figure.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
         figure.lod.traverse((node) => {
           if (node.isMesh) node.castShadow = !!engine.settings.shadows;
         });
@@ -1362,7 +1369,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       : (formal ? 'male-suit' : 'male-hoodie');
     const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     const visual = sceneInfo?.home?.npcs?.some(actor=>actor.id===data.id)
-      ? createHouseholdVisual(data.id, { fallback, disposeFallback: figure => engine.disposeScene(figure) }) : null;
+      ? createHouseholdVisual(data.id, { fallback, mobile: !!engine.settings.mobile, disposeFallback: figure => engine.disposeScene(figure) }) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
     mesh.position.set(data.position.x, 0, data.position.z);
@@ -2159,7 +2166,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     familyTvManual = false;
     familyFurnitureAttentionUntil = -Infinity;
     currentSceneId = sceneId;
-    playerFigure?.setOpeningDetail?.(sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood');
+    playerFigure?.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
     uptownSet=null;
     plazaMelody=null;
     const storefrontId = storefrontIdFromScene(sceneId);
@@ -11370,6 +11377,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
+      playerFigure?.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
       updateNextgenScene();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       const g = engine.graphics;
@@ -11394,6 +11402,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // was between two identical frames.
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
+      playerFigure?.setOpeningDetail?.(!engine.settings.mobile, !engine.settings.mobile && openingPlayerSculpt(currentSceneId));
       updateNextgenScene();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
@@ -12471,6 +12480,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         visible: passengerVisible(ridePassenger),
         figure: !!ridePassengerFigure?.ready,
       };
+    },
+    debugChesterSidewalk() {
+      return sceneInfo?.sidewalkLife?.snapshot?.() || null;
     },
     debugCast() {
       const meshes = [];
