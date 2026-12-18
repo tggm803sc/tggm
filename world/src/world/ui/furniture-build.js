@@ -1,3 +1,4 @@
+import { registerXboxBuildDock } from '../game/xbox-menu.js';
 import { mountUnrealExport } from './unreal-export.js';
 import * as roomStyles from '../life/furniture-room.js';
 import { furnitureAdvertisements, suggestFurnitureAction } from '../life/furniture-advertisements.js';
@@ -110,7 +111,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  function stage(next){draft=history.stage({...next,format:PRO_ROOM_FORMAT});clearCandidate();render();}
  const dialog=make('dialog');dialog.className='w-build-buy-dock';
  dialog.dataset.collapsed='false';
- let collapsed=false,showFloorPlan=false;
+ let collapsed=false,showFloorPlan=false,padPlacing=false,padRevert=null;
  const sectionId='build-buy-shelf',floorId='build-buy-floor-plan';
  const shelf=make('div');shelf.className='w-build-shelf';shelf.id=sectionId;
  const floor=make('section');floor.className='w-build-floor-plan';floor.id=floorId;
@@ -123,7 +124,10 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const previewSurface=make('div');previewSurface.className='w-build-preview-surface';
  previewSurface.setAttribute('aria-label','3D furniture placement view');
  const modeBar=make('div');modeBar.className='w-build-mode-bar';
- modeBar.append(closeMode);
+ const padHint=make('span','X place selected item · LB/RB categories');
+ padHint.className='w-build-pad-hint';padHint.setAttribute('role','status');
+ Object.assign(padHint.style,{padding:'6px 8px',fontSize:'12px',color:'#e7f2ff',background:'#101b29e8',borderRadius:'5px'});
+ modeBar.append(closeMode,padHint);
  if(family||yard){
   const unreal=make('button','Export Scene / Car to Unreal (.glb)');
   unreal.type='button';unreal.className='w-build-mode-export';
@@ -191,12 +195,40 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   b.addEventListener('click',fn);return b;
  };
  function report(s){if(status.textContent!==s)status.textContent=s;}
+ function setPadPlacement(value){
+  padPlacing=value;dialog.dataset.xboxPlacing=String(value);
+  padHint.textContent=value?'Move: D-pad / left stick · A place · B catalog · LB/RB rotate':'X place selected item · LB/RB categories';
+ }
+ function beginPadPlacement(){
+  if(disposed||!dialog.open)return false;
+  if(padPlacing)return true;
+  if(!showCandidate){report('Choose furniture before starting controller placement.');return true;}
+  padRevert={x,z,rotation,activeZone};
+  stopPointerWork();setPadPlacement(true);renderHover();
+  return true;
+ }
+ function cancelPadPlacement(){
+  if(!padPlacing)return false;
+  if(padRevert){({x,z,rotation,activeZone}=padRevert);roomPick.value=activeZone.id;}
+  padRevert=null;setPadPlacement(false);render();
+  return true;
+ }
+ function movePadPlacement(dx,dz){
+  if(!padPlacing)return false;
+  const q=1/4;
+  const next={
+   x:Math.min(activeZone.maxX,Math.max(activeZone.minX,x+q*dx)),
+   z:Math.min(activeZone.maxZ,Math.max(activeZone.minZ,z+q*dz)),
+  };
+  setPointerTarget(next);renderHover();
+  return true;
+ }
  function placeDraft(){
   hoverQueue.clear();
   const next=proposed(),r=validateRoom(next,options);
   if(!r.ok){report(r.reason);return false;}
   const placed=r.room.items.at(-1);
-  stage(r.room);onPlace?.(placed);return true;
+  stage(r.room);padRevert=null;setPadPlacement(false);onPlace?.(placed);return true;
  }
  function gridPoint(event){
   if(!showFloorPlan||collapsed)return null;
@@ -593,6 +625,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
 
  function close(){stopPointerWork();dialog.close();}
  function requestClose(){
+  if(padPlacing)cancelPadPlacement();
   stopPointerWork();
   if(!hasChanges()){close();return;}
   if(collapsed)setCollapsed(false);
@@ -664,7 +697,11 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
- dialog.addEventListener('close',()=>{disposed=true;stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ const unregisterPad=registerXboxBuildDock(dialog,{
+  placing:()=>padPlacing,begin:beginPadPlacement,cancel:cancelPadPlacement,move:movePadPlacement,
+  place:()=>{placeDraft();return true;},rotate:(step)=>{if(!padPlacing)return false;rotation=(rotation+90*step+360)%360;renderHover();return true;},
+ });
+ dialog.addEventListener('close',()=>{disposed=true;unregisterPad();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.
