@@ -990,7 +990,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   function renderDripControls() {
     const selected = normalizeDrip(preview.drip);
-    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).map(([slot, items]) =>
+    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).map(([slot, rows]) => [slot, rows.filter(item => !item.id.startsWith('tgg-active-'))]).map(([slot, items]) =>
       h('fieldset', { class: 'w-drip-slot' },
         h('legend', { text: DRIP_LABELS[slot] }),
         ...items.map(item => h('button', {

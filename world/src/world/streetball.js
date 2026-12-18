@@ -65,7 +65,7 @@ function newPossession(g, team) {
   ballAt(g, actorFor(g, g.teams[team][0]));
 }
 
-export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest } = {}) {
+export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed = Date.now(), id, crewGuest, fitness } = {}) {
   if (!own(STREETBALL_COURTS, courtId)) throw new RangeError('Unknown streetball court');
   if (mode !== '1v1' && mode !== '3v3') throw new RangeError('Unknown pickup format');
   const random = Math.floor(finite(seed, 1)) >>> 0;
@@ -85,6 +85,7 @@ export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed =
     }))),
     playerId: 'jordan', ball: null, score: { home: 0, away: 0 }, possession: 'home',
     phase: 'playing', clock: MATCH_CLOCK, possessionClock: SHOT_CLOCK, elapsedPossession: 0, overtime: false,
+    fitness: {hustle:clamp(finite(fitness?.hustle,1),1,1.09),stamina:clamp(finite(fitness?.stamina,1),1,1.08),vertical:clamp(finite(fitness?.vertical,1),1,1.10)},
     stamina: 1, dribbleCooldown: 0, stealCooldown: 0,
     shot: makeShot(), flight: null, assist: null, stats: makeStats(), held: {}, result: null,
     lastEvent: { kind: 'tipoff', message: 'Your ball. Find an open look.' },
@@ -116,7 +117,8 @@ function isCorner(a) {
 function beginShot(g, shooter, meter) {
   const target = hoopFor(shooter.team);
   const distanceToRim = distance(shooter, target);
-  const pressure = contest(g, shooter);
+  const jump = shooter.id===g.playerId?(g.fitness?.vertical??1):1;
+  const pressure = contest(g, shooter) / jump;
   const corner = isCorner(shooter);
   const timing = 1 - clamp(Math.abs(meter - g.shot.sweetSpot) / 0.33, 0, 1);
   const stretch = clamp((distanceToRim - 3) / 13, 0, 1);
@@ -127,7 +129,7 @@ function beginShot(g, shooter, meter) {
   const from = point(shooter.x, shooter.z);
   g.flight = {
     kind: 'shot', shooterId: shooter.id, team: shooter.team, from, to: target,
-    remaining: 0.65, duration: 0.65, made, points, corner,
+    remaining: 0.65, duration: 0.65, made, points, corner, jump,
   };
   g.ball = { ownerId: null, ...from, height: 1.2 };
   g.shot = makeShot();
@@ -205,7 +207,7 @@ function updateFlight(g, dt) {
     ownerId: null,
     x: flight.from.x + (flight.to.x - flight.from.x) * t,
     z: flight.from.z + (flight.to.z - flight.from.z) * t,
-    height: (flight.kind === 'shot' ? 1.1 + 1.7 * t : 0.75) + Math.sin(Math.PI * t) * (flight.kind === 'shot' ? 4 : 0.55),
+    height: (flight.kind === 'shot' ? 1.1 + 1.7 * t : 0.75) + Math.sin(Math.PI * t) * (flight.kind === 'shot' ? 4*(flight.jump??1) : 0.55),
   };
   if (flight.remaining > 0) return;
   g.flight = null;
@@ -270,11 +272,11 @@ function playerAction(g, keys, dt) {
   const size = Math.hypot(keys.moveX, keys.moveZ);
   const onBall = g.ball.ownerId === jordan.id;
   if (size > 0.02) {
-    const speed = (onBall ? 4.65 : 5.15) * (0.82 + g.stamina * 0.18) * (g.shot.active ? 0.75 : 1);
+    const speed = (onBall ? 4.65 : 5.15) * (0.82 + g.stamina * 0.18) * (g.shot.active ? 0.75 : 1) * (g.fitness?.hustle??1);
     const step = speed * dt / Math.max(1, size);
     position(jordan, jordan.x + keys.moveX * step, jordan.z + keys.moveZ * step);
   }
-  g.stamina = clamp(g.stamina + dt * (size > 0.72 ? -0.0028 : 0.0045), 0.15, 1);
+  g.stamina = clamp(g.stamina + dt * (size > 0.72 ? -0.0028/(g.fitness?.stamina??1) : 0.0045*(g.fitness?.stamina??1)), 0.15, 1);
 
   if (keys.dribble && !g.held.dribble && onBall && g.dribbleCooldown <= 0) {
     g.dribbleCooldown = 1;

@@ -1,3 +1,4 @@
+import { applyActiveFit } from './life/active-fit-fitness.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2140,6 +2141,14 @@ function startGame(missionId, options = {}) {
           RUNTIME.save=previous;
           return {ok:false,reason:written?.message||'Dark Days could not save; nothing changed.'};
         }
+        return {...result,save:RUNTIME.save};
+      },
+      onActiveFit: (action,payload,context) => {
+        const previous=RUNTIME.save;
+        const result=applyActiveFit(previous,action,payload,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave().ok){RUNTIME.save=previous;return {ok:false,reason:'Active Fit progress could not be saved. Try again.'};}
         return {...result,save:RUNTIME.save};
       },
       onWorldTour: (action,payload,context) => {

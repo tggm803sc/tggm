@@ -8,6 +8,7 @@ export const PHONE_HUB_APPS = Object.freeze([
   { id:'beats', label:'Studio 808 Beats', tone:'violet', action:'studioConsole', icon:'beats' },
   { id:'build', label:'Build / Buy', tone:'gold', action:'phoneBuildBuy', icon:'build' },
   { id:'wardrobe', label:'Wardrobe / Outfits', tone:'pink', action:'openWardrobe', icon:'wardrobe' },
+  { id:'active-fit', label:'TGG Active Fit', tone:'mint', action:'activeFit', icon:'fit' },
   { id:'career', label:'Career', tone:'gold', action:'openApp', payload:{id:'profile'}, icon:'career' },
   { id:'contacts', label:'Contacts', tone:'mint', action:'openApp', payload:{id:'contacts'}, icon:'contacts' },
 ]);
@@ -20,6 +21,7 @@ const paths = {
   beats:'M3 4h18v16H3zM3 9h18m-14 4v3m5-3v3m5-3v3m-10-10h1m3 0h1',
   build:'M2 19h20M5 19v-5l5-4 5 4v5m-7 0v-4h4v4m3-12 4-4 3 3-4 4m0-6 3 3',
   wardrobe:'m8 4 4 2 4-2 6 4-3 5-3-2v9H8v-9l-3 2-3-5z',
+  fit:'M3 12h4l3-6 4 12 3-6h4',
   career:'M3 7h18v13H3z M8 7V4h8v3M3 12l9 3 9-3m-9 1v4',
   contacts:'M5 3h15v18H5z M3 7h4M3 12h4m-4 5h4m9-8a2 2 0 1 1-4 0 2 2 0 1 1 4 0m-6 8a4 3 0 0 1 8 0',
 };
