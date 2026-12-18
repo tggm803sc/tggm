@@ -14,6 +14,8 @@ import '../ui/radar-hud.css';
 import '../ui/needs-hud.css';
 import { readNeeds, needMood } from '../life/needs.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
+import { activityPrompt, activityChoice, activityIcon } from '../ui/activity-prompt.js';
+import '../ui/activity-pills.css';
 import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
@@ -153,6 +155,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   // Bottom-center: prompt, subtitles, toast.
   const promptLabel = h('span', { class: 'w-prompt-label', text: '' });
+  const activitySymbol=h('span',{class:'w-activity-symbol'});
+  const activityName=h('strong',{class:'w-activity-name'});
+  const activityPrice=h('span',{class:'w-activity-price'});
+  const activity=h('span',{class:'w-activity-pill','aria-hidden':'true'},activitySymbol,activityName,activityPrice);
+  const controllerPill=h('span',{class:'w-activity-controller','aria-hidden':'true'},
+    h('kbd',{class:'w-activity-key is-x',text:'X'}),h('span',{class:'w-activity-slash',text:'/'}),
+    h('kbd',{class:'w-activity-key is-a',text:'A'}));
+  let lastActivityType=null,lastPromptCopy='',lastPromptKind='';
   const promptFill = h('span', { class: 'w-prompt-fill' });
   const promptHint = h('span', { class: 'w-prompt-hint', 'aria-hidden': 'true', text: touch ? 'ACT' : 'E' });
   const prompt = h(
@@ -164,7 +174,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       onclick: () => state.handlers.promptTap?.(),
     },
     promptLabel,
+    activity,
     promptHint,
+    controllerPill,
     h('span', { class: 'w-prompt-bar' }, promptFill),
   );
   const subtitleSpeaker = h('strong', { class: 'w-sub-speaker', text: '' });
@@ -656,17 +668,32 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       // still the last thing anything reading the DOM sees, and it reappears
       // if a later frame shows the prompt again before writing a new label.
       promptLabel.textContent = '';
+      lastPromptCopy='';lastPromptKind='';
+      delete prompt.dataset.activity;
       prompt.querySelector('.w-prompt-bar')?.classList.remove('show');
       return;
     }
     prompt.classList.remove('hidden');
-    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
-      const kind = promptKind(text, progress);
-      promptLabel.textContent = text;
-      prompt.dataset.kind = kind;
-      prompt.setAttribute('aria-label', text);
-      prompt.tabIndex = kind === 'guide' ? -1 : 0;
-      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    const kind=promptKind(text,progress);
+    if(lastPromptCopy!==text||lastPromptKind!==kind){
+      lastPromptCopy=text;lastPromptKind=kind;
+      const visual=activityPrompt(text,{kind,progress});
+      const treatment=visual&&!visual.available?'guide':kind;
+      promptLabel.textContent=text;
+      prompt.dataset.kind=treatment;
+      if(visual){
+        prompt.dataset.activity=visual.type;
+        activityName.textContent=visual.title;
+        activityPrice.textContent=visual.price;
+        activityPrice.hidden=!visual.price;
+        if(lastActivityType!==visual.type){
+          activitySymbol.replaceChildren(activityIcon(visual.type));
+          lastActivityType=visual.type;
+        }
+      }else delete prompt.dataset.activity;
+      prompt.setAttribute('aria-label',text);
+      prompt.tabIndex=treatment==='guide'?-1:0;
+      promptHint.textContent=kind==='hold'?(touch?'HOLD':'HOLD E'):(touch?'ACT':'E');
     }
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
@@ -862,12 +889,15 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * The one branch option renderer. A story branch reports the chosen response
    * and waits for Finish; a list pick resolves on the click that picks it.
    */
-  function choiceButton(option, { confirm = true } = {}) {
+  function choiceButton(option, { confirm = true, activityContext = null } = {}) {
+    const visual=activityContext?activityChoice(option.label,activityContext):null;
     return h(
       'button',
       {
-        class: 'w-choice',
+        class: visual?'w-choice w-activity-choice':'w-choice',
         type: 'button',
+        dataset:visual?{activity:visual.type}:null,
+        'aria-label':visual?option.label:null,
         onclick: () => {
           dialogueChoice = option.id;
           state.handlers.choice?.(option.id);
@@ -877,7 +907,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
           setDialogueFooter('Finish ▸');
         },
       },
-      h('strong', { text: option.label }),
+      visual?h('span',{class:'w-activity-choice-inner','aria-hidden':'true'},
+        h('span',{class:'w-activity-symbol'},activityIcon(visual.type)),h('strong',{text:visual.title,class:'w-activity-name'}),
+        visual.price?h('span',{class:'w-activity-price',text:visual.price}):null,
+        h('kbd',{class:'w-activity-choice-pad w-activity-key is-a',text:'A'}))
+        :h('strong',{text:option.label}),
       confirm && option.response ? h('span', { text: option.response }) : null,
     );
   }
@@ -990,14 +1024,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         checkoutWallet.hidden = false;
       }
       options.forEach((option) => {
-        const button = choiceButton(option, { confirm: false });
+        const button = choiceButton(option, { confirm:false, activityContext:checkout?null:{speaker,line} });
         if (checkout) {
           button.dataset.kind = option.kind || 'buy';
-          if (option.amount) button.append(h('span', { class: 'w-checkout-amount', text: option.amount }));
+          if(option.amount)button.append(h('span',{class:'w-checkout-amount'},option.amount,
+            h('kbd',{class:'w-activity-choice-pad w-activity-key is-a','aria-hidden':'true',text:'A'})));
         }
         dialogueChoices.appendChild(button);
       });
-      if (checkout) dialogueChoices.querySelector('button')?.focus({ preventScroll: true });
+      if(checkout || document.body.classList.contains('w-controller')&&dialogueChoices.querySelector('.w-activity-choice'))
+        dialogueChoices.querySelector('button')?.focus({preventScroll:true});
     });
   }
 
