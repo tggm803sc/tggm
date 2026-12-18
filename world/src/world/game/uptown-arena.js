@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { box, material, mergeGroupByMaterial, objectiveRing, signBoard } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
 import { ARENA_LIFT, ROOF_LIFT, ROOF_VIEW, ROOF_HEIGHT, UPTOWN_PLAZA, plazaOpen, uptownLighting } from '../life/uptown-plaza.js';
+import { concertLook } from './concert-staging.js';
 import { UPTOWN_ARENA, UPTOWN_PROMOTER_DESK } from '../uptown-club-catalog.js';
 
 const rect=(x,z,w,d)=>({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
 const floor=(x,z,w,d,top,tag)=>({...rect(x,z,w,d),top,kind:'venue-floor',tag});
-const range=(v,min,max)=>Math.min(max,Math.max(min,v));
 function signed(group,title,subtitle,x,y,z,width=4) {
   const face=typeof document==='undefined'
     ? new THREE.Mesh(new THREE.PlaneGeometry(width,width*.29),new THREE.MeshBasicMaterial({color:'#192136'}))
@@ -170,6 +170,17 @@ export function buildUptownArenaInterior(venue,{settings={}}={}) {
     matrix.scale.set(1,.87+((i*7)%5)*.07,1);matrix.updateMatrix();crowd.setMatrixAt(i,matrix.matrix);
   }
   root.add(crowd);
+  // Separate from time-of-day neon, so show cues never retint the roof/lift.
+  const washMat=material('#5a98b5',{emissive:'#9fd9fa',emissiveIntensity:.20,roughness:.72});
+  const wash=box(6.9,.11,.08,washMat,[0,.47,-4.24]);
+  wash.name='uptown-arena-steady-show-wash';
+  const chorusMat=material('#a77655',{emissive:'#ffc996',emissiveIntensity:.50,roughness:.65});
+  const chorus=box(5.6,.15,.08,chorusMat,[0,2.51,-8.71]);
+  chorus.name='uptown-arena-call-and-response';
+  chorus.visible=false;
+  root.add(wash,chorus);
+  let chorusLeft=0;
+
   const stage=ring(root,venue.activity.x,venue.activity.z,0,'uptown-stage-ring');
   const exit=ring(root,venue.exit.x,venue.exit.z,0,'uptown-exit-ring');
   ring(root,UPTOWN_PROMOTER_DESK.x,UPTOWN_PROMOTER_DESK.z,0,'uptown-promoter-ring');
@@ -188,11 +199,23 @@ export function buildUptownArenaInterior(venue,{settings={}}={}) {
       zones:[{...venue.activity,r:1.5,label:'Uptown Arena Stage'},{...ARENA_LIFT,r:1.4,label:'Rooftop Lift'},{...ROOF_VIEW,r:1.4,label:'Skyline View'}],
       district:venue.name,markers:[]},
     rings:{exit,activity:stage},lights:[],
-    update(_delta,{hour}={}){ lighting=setLights(hour); },
+    update(delta,{hour}={}){
+      lighting=setLights(hour);
+      if(chorusLeft>0 && Number.isFinite(delta) && delta>0) {
+        chorusLeft=Math.max(0,chorusLeft-delta);
+        if(chorusLeft===0){chorus.visible=false;crowd.position.y=0;}
+      }
+    },
     uptown:{ arena:true, snapshot:()=>({phase:lighting.phase,glow:neon.emissiveIntensity,roofY:roof}),
-      setPerformance(phase,energy=35){
-        crowd.visible=phase==='playing'||phase==='afterglow';
-        crowd.material.emissiveIntensity=.12+range(energy,0,100)*.0013;
+      setPerformance(phase,energy=35,options={}){
+        const showLook=concertLook({phase,energy,...options});
+        crowd.visible=showLook.audience;
+        crowd.material.emissiveIntensity=showLook.crowd;
+        washMat.emissiveIntensity=showLook.wash;
+        chorusMat.emissiveIntensity=showLook.screen;
+        chorus.visible=showLook.chorus;
+        chorusLeft=showLook.chorus?1.45:0;
+        crowd.position.y=showLook.lifted?.055:0;
       },
     },
   };
