@@ -26,7 +26,7 @@ function ribbon(group,points,offset,width,y,mat,label) {
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const mesh=new THREE.Mesh(g,mat);mesh.name=label;mesh.receiveShadow=true;group.add(mesh);
 }
-function surface(group,roads,grounds,asphalt,{path,width,label,lanes=1,skipStart=0,skipEnd=0}) {
+export function addSignedRoadRibbon(group,roads,grounds,asphalt,{path,width,label,lanes=1,skipStart=0,skipEnd=0}) {
   const p=exit13Points(path),y=.092;
   const white=new THREE.MeshBasicMaterial({color:'#e8e4d2'}),yellow=new THREE.MeshBasicMaterial({color:'#dbb456'});
   ribbon(group,p,0,width,y,asphalt,label);
@@ -50,8 +50,8 @@ function sign(group,label,x,z,heading,metal) {
 export function addExit13Mouths(root,{roadMat,grounds}) {
   const rootPart=new THREE.Group(),roads=[];rootPart.name='exit13-i85-approaches';root.add(rootPart);
   const steel=material('#6f7a7e');
-  surface(rootPart,roads,grounds,roadMat,{path:EXIT13_CORRIDOR_OUT,width:7.6,label:'Exit 13 · I-85 South',skipStart:8});
-  surface(rootPart,roads,grounds,roadMat,{path:EXIT13_CORRIDOR_IN,width:7.6,label:'Exit 38 · I-77 South',skipEnd:13});
+  addSignedRoadRibbon(rootPart,roads,grounds,roadMat,{path:EXIT13_CORRIDOR_OUT,width:7.6,label:'Exit 13 · I-85 South',skipStart:8});
+  addSignedRoadRibbon(rootPart,roads,grounds,roadMat,{path:EXIT13_CORRIDOR_IN,width:7.6,label:'Exit 38 · I-77 South',skipEnd:13});
   sign(rootPart,'EXIT 13\nI-85 SOUTH · GASTONIA',-6.8,846,Math.PI,steel);
   sign(rootPart,'I-77 SOUTH\nROCK HILL',57,887,Math.PI/2,steel);
   return roads;
@@ -63,7 +63,7 @@ export function buildI85Exit13({settings={}}={}) {
   root.add(box(305,.2,155,material(grass),[-96,-.11,1]));
   grounds.push({minX:-248,maxX:56,minZ:-75,maxZ:76,y:0,top:0,tag:'i85-verge'});
   for(const [path,width,label,lanes] of [[I85_WEST,11,'I-85 South · Gastonia',2],[I85_EAST,11,'I-85 North · Charlotte',2],[I85_TURN,7,'Local turnaround',1]]){
-    surface(root,roads,grounds,asphalt,{path,width,label,lanes});
+    addSignedRoadRibbon(root,roads,grounds,asphalt,{path,width,label,lanes});
   }
   root.add(box(229,1.02,.75,cement,[-91,.51,2]));
   colliders.push({minX:-205.5,maxX:23.5,minZ:1.625,maxZ:2.375,maxY:1.02,tag:'i85-median'});
