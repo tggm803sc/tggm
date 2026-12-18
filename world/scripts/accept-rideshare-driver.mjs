@@ -44,6 +44,7 @@ try {
     cash:window.__TGG_WORLD__?.save?.profile?.cash,
     ride:window.__TGG_WORLD__?.save?.world?.tggRide,
     career:window.__TGG_WORLD__?.save?.world?.transport,
+    fines:window.__TGG_WORLD__?.save?.world?.phone?.alerts?.filter(row=>row.kind==='fine')||[],
     toast:document.querySelector('.w-toast')?.textContent,
   }));
   const wait=async (predicate,value,timeout=65000)=>{
@@ -110,7 +111,17 @@ try {
   assert.equal(complete.ride.lastRide.fromId,'the-vault');
   assert.equal(complete.career.rides,1);
   assert.equal(complete.ride.history.filter(row=>row.mode==='ride').length,1);
-  assert.equal(complete.cash-originCash,complete.ride.lastRide.total);
+  // The live city can also post an independent speeding/red-light fine.
+  // Reconcile the separately saved notices rather than disabling traffic law.
+  const priorFineIds=new Set(initial.fines.map(row=>row.id));
+  const fines=complete.fines.filter(row=>!priorFineIds.has(row.id)).map(row=>{
+    const amount=Number(/^Fined \$([0-9]+)\./.exec(row.body)?.[1]);
+    assert.ok(amount>0,'Expected a recorded traffic-fine amount');
+    return amount;
+  });
+  const fineTotal=fines.reduce((total,amount)=>total+amount,0);
+  assert.equal(complete.cash-originCash,complete.ride.lastRide.total-fineTotal);
+  assert.equal(complete.career.earnings,complete.ride.lastRide.total);
   assert.ok(complete.ride.lastRide.stars>=1&&complete.ride.lastRide.stars<=5);
   assert.ok(complete.ride.lastRide.satisfaction>=40);
   await page.reload({waitUntil:'domcontentloaded'});
@@ -119,9 +130,12 @@ try {
   assert.equal(continued.cash,complete.cash);
   assert.equal(continued.career.rides,1);
   assert.equal(continued.ride.active,null);
+  assert.equal(continued.ride.history.filter(row=>row.id===complete.ride.lastRide.id).length,1);
+  assert.equal(continued.career.rating,complete.career.rating);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({route:'The Vault → Vega Casting',mode:'regular driver dispatch',
-    drivenMetres:Math.round(complete.drive.x-pickup.drive.x),cashPayout:complete.cash-originCash,
+    drivenMetres:Math.round(complete.drive.x-pickup.drive.x),cashPayout:complete.ride.lastRide.total,
+    independentTrafficFines:fines,netCashChange:complete.cash-originCash,
     stars:complete.ride.lastRide.stars,satisfaction:complete.ride.lastRide.satisfaction,
     careerRating:continued.career.rating,continued:true,errors},null,2));
 }finally{await browser.close();}
