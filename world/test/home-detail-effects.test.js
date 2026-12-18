@@ -5,6 +5,8 @@ import {installDom} from './fixtures/headless-dom.js';
 import {createHeadlessSession} from './fixtures/world-session.js';
 import {createCareerSave} from '../src/world/save.js';
 import {skipMovingDay} from '../src/world/entry.js';
+import {finishBodyCare} from '../src/world/life/body-care.js';
+import {readNeeds} from '../src/world/life/needs.js';
 import {collectKeys,signLease,writeApartment} from '../src/world/life/apartments.js';
 import {buildFamilyHome} from '../src/world/game/family-home.js';
 import {buildApartments} from '../src/world/game/apartment-scene.js';
@@ -192,4 +194,39 @@ test('2B TV and bathroom are real owned-unit actions and double as protected fix
       assert.equal(h.live().profile.cash,career.profile.cash);
     }finally{h.session.destroy();}
   }
+});
+
+test('real shower and bed ACT restore their needs only after a completed physical action',async()=>{
+  let save=later();
+  const calls=[];
+  const h=createHeadlessSession({dom,save,displayProfile:'mobile-low',callbacks:{
+    onHomeBodyCare(context){
+      calls.push(context.kind);
+      const result=finishBodyCare(save,context);
+      if(result.ok)save=result.save;
+      return result;
+    },
+  }});
+  const {session,prompts}=h;
+  try{
+    session.start('free-roam');session.enterScene('scene-family-home');await ready(session);
+    const shower={x:-6.72,z:2.43};
+    session.debugTeleport(shower.x,shower.z,Math.PI);step(session,3);
+    assert.match(prompts.at(-1),/turn on the shower/);
+    act(h);step(session,44);
+    assert.deepEqual(calls,[]);
+    session.debugTeleport(-5.60,1.83,Math.PI);step(session,3);
+    assert.deepEqual(calls,[],'leaving the shower early does not grant hygiene');
+    session.debugTeleport(shower.x,shower.z,Math.PI);step(session,3);
+    act(h);step(session,390);
+    assert.deepEqual(calls,['shower']);
+    assert.ok(readNeeds(save).hygiene>readNeeds(later()).hygiene);
+    session.debugTeleport(CHESTER_BED_REST.approachX,CHESTER_BED_REST.approachZ,Math.PI);
+    step(session,3);act(h);step(session,61);
+    assert.deepEqual(calls,['shower']);
+    step(session,390);
+    assert.deepEqual(calls,['shower','sleep']);
+    assert.ok(readNeeds(save).energy>readNeeds(later()).energy);
+    assert.deepEqual(save.world.entry,later().world.entry);
+  }finally{session.destroy();}
 });

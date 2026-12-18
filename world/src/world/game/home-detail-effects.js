@@ -161,7 +161,7 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     if(!root?.isObject3D)return false;
     const fx=waterEffect(point,zOffset,low||reduced);
     root.add(fx.group);
-    water={point,zOffset,fx,elapsed:0,reduced,max:reduced?1.2:point.kind==='shower'?12:8};
+    water={point,zOffset,fx,elapsed:0,reduced,credited:false,max:reduced?1.2:point.kind==='shower'?12:8};
     return true;
   }
   function restoreDuvet(){
@@ -195,10 +195,15 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     }
     if(water){
       const gap=Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset);
+      if(blocked||gap>1.25){stopWater();return null;}
       water.elapsed+=dt;
-      if(blocked||gap>1.25||water.elapsed>=water.max)stopWater();
+      const completed=water.point.kind==='shower'&&!water.credited&&water.elapsed>=(water.reduced?.95:5.5);
+      if(completed) water.credited=true;
+      if(water.elapsed>=water.max)stopWater();
       else if(!water.reduced)water.fx.update(water.elapsed);
+      return completed?'shower':null;
     }
+    return null;
   }
   function reset(){stopTv();stopWater();restoreDuvet();}
   return {powerTv,powerWater,fitDuvet,restoreDuvet,reset,update,

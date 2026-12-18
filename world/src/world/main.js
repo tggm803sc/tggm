@@ -127,6 +127,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
+import { finishBodyCare } from './life/body-care.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
@@ -2561,6 +2562,18 @@ function startGame(missionId, options = {}) {
           RUNTIME.save=before;
           return {ok:false,reason:'Your meal was canceled because the game could not save it.'};
         }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onHomeBodyCare: context => {
+        const old=RUNTIME.save;
+        const sceneName=RUNTIME.session?.sceneName;
+        if(context.place==='chester-family-home'&&!['family-home','neighborhood'].includes(sceneName)||
+            context.place==='apartment-2b'&&sceneName!=='apartments')return {ok:false};
+        const result=finishBodyCare(old,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The activity could not be saved.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
