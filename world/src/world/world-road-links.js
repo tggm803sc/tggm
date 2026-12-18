@@ -1,3 +1,4 @@
+import { SOUTHERN_I77_LINKS } from './data/i77-southern.js';
 import { I85_LINKS } from './data/exit13-i85.js';
 import { I277_LINKS } from './data/i277-connector.js';
 import { TOWN_EXIT } from './life/neighborhood.js';
@@ -8,6 +9,7 @@ import { TOWN_EXIT } from './life/neighborhood.js';
 export const ROAD_LINKS = Object.freeze([
   ...I277_LINKS,
   ...I85_LINKS,
+  ...SOUTHERN_I77_LINKS,
   { id:'chester-i77', from:'scene-neighborhood', to:'scene-corridor',
     label:'SC-9 East / I-77 North', detail:'Follow Lancaster Highway to the Exit 65 ramp',
     x:TOWN_EXIT.triggerX+3,z:TOWN_EXIT.from.z,radius:6, axis:'x', edge:TOWN_EXIT.triggerX, direction:1, crossMin:TOWN_EXIT.from.z-TOWN_EXIT.width/2,crossMax:TOWN_EXIT.from.z+TOWN_EXIT.width/2,

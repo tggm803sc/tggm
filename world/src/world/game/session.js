@@ -1,3 +1,5 @@
+import { SOUTHERN_I77 } from '../data/i77-southern.js';
+import { buildSouthernI77 } from './i77-southern.js';
 import { I85_SCENE } from '../data/exit13-i85.js';
 import { buildI85Exit13 } from './exit13-i85.js';
 import { i277Unlocked } from '../data/i277-connector.js';
@@ -2455,6 +2457,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(sceneInfo.openingStudioGear) sceneInfo.openingStudioGear.visible=!save.world?.entry?.movingDay?.done?.includes('gear');
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
+    } else if (sceneId === SOUTHERN_I77) {
+      sceneInfo=buildSouthernI77({settings:engine.settings});
     } else if (sceneId === I85_SCENE) {
       sceneInfo = buildI85Exit13({settings:engine.settings});
     } else if (sceneId === 'scene-apartments') {
@@ -5170,6 +5174,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.showTutorial(link.to === 'scene-corridor'
       ? (link.destination === 'chester' ? 'I-77 South · follow the Chester exit signs' : 'I-77 North · keep driving to Charlotte · follow the arrival signs')
       : link.to === 'scene-district' ? 'Meridian · Main City · drive along the avenue to studios and venues'
+      : link.to === SOUTHERN_I77 ? 'I-77 South · Exit 62 SC-56 · Exit 55 Great Falls'
       : link.to === I85_SCENE ? 'I-85 South · Gastonia direction · signed turnaround for I-77 South'
       : link.to === 'scene-airport' ? 'Airport · follow the terminal and cargo signs · park to meet Tariq'
       : '721 East · your parking lot · E to leave the car when stopped', 8);
@@ -6095,7 +6100,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function availableRoadLinks() {
-    return roadLinksFor(currentSceneId).filter(link=>!link.feature||currentSceneId===I85_SCENE||i277Unlocked(save));
+    return roadLinksFor(currentSceneId).filter(link=>!link.feature||currentSceneId===I85_SCENE||currentSceneId===SOUTHERN_I77||i277Unlocked(save));
   }
 
   function currentRoadExit() {
@@ -9239,7 +9244,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     arcadeRace.after({before:exactVehicleBefore,after:bounded,delta});
     const chase=arcadePursuit.update(delta,{vehicle:vanState,driving:canDrive,
       enabled:arcadeAllowed&&save.settings?.trafficLaws!==false,
-      legalSpeed:currentSceneId==='scene-corridor'||currentSceneId===I85_SCENE?29:sceneInfo.connectedChester&&vanState.x>150?19:16.7,
+      legalSpeed:currentSceneId==='scene-corridor'||currentSceneId===I85_SCENE||currentSceneId===SOUTHERN_I77?29:sceneInfo.connectedChester&&vanState.x>150?19:16.7,
       solids:worldSolids,traffic:chaseTraffic});
     if(chase.contact){
       vanState=applyPursuitContact(vanState,chase.contact);
@@ -13318,16 +13323,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     // Local city links complement the existing inter-city guidance gates.
-    if (['scene-apartments', 'scene-district', 'scene-airport', 'scene-corridor', I85_SCENE].includes(currentSceneId)) {
+    if (['scene-apartments', 'scene-district', 'scene-airport', 'scene-corridor', I85_SCENE, SOUTHERN_I77].includes(currentSceneId)) {
       const link = crossedRoadLink(currentSceneId, vanState, {
         driving: mode === 'vehicle' && playerSeatId === 'driver' && !seatEntry && !seatExit,
         missionId: currentMissionId,
-        allowFeature: feature=>(feature==='i277'||feature==='i85')&&(currentSceneId===I85_SCENE||i277Unlocked(save)),
+        allowFeature: feature=>['i277','i85','i77-south'].includes(feature) &&
+          (currentSceneId===I85_SCENE||currentSceneId===SOUTHERN_I77||i277Unlocked(save)),
       });
       if (link) { transferRoadLink(link); return; }
       const lockedConnector = !i277Unlocked(save) && mode==='vehicle' && !currentMissionId &&
         roadLinksFor(currentSceneId).some(row=>row.feature==='i277'&&distance(row,vanState)<row.radius);
       if(lockedConnector) setPrompt('Uptown connector · opens after your first night at 721 East');
+      if(currentSceneId===SOUTHERN_I77&&mode==='vehicle') {
+        const north=vanState.x<16.5;
+        setPrompt(north?'I-77 North · Exit 65 / Chester':vanState.z>265?'Exit 62 · SC-56':vanState.z>115?'Exit 55 · SC-97 / Great Falls':'Great Falls local return · I-77 North');
+        if(Math.abs(vanState.speed)<1.5&&interactPressed){interactPressed=false;exitVehicle();}
+      }
       if(currentSceneId===I85_SCENE&&mode==='vehicle') {
         setPrompt(vanState.z>1?'I-85 South · local turnaround ahead':'Exit 38 · I-77 South · Rock Hill');
         if(Math.abs(vanState.speed)<1.5&&interactPressed){interactPressed=false;exitVehicle();}

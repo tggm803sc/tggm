@@ -1,3 +1,4 @@
+import { mountSouthernMouth } from './i77-southern.js';
 import { addExit13Mouths } from './exit13-i85.js';
 import { addI277Connector } from './i277-connector.js';
 import { I277_CORRIDOR_GRADING } from '../data/i277-connector.js';
@@ -383,6 +384,7 @@ export function buildCorridor({ settings = {} } = {}) {
   signBoard(root, 'I-77 NORTH\nCharlotte ↑', { x: -29, y: 3.6, z: 626, w: 5.6, h: 2.0 });
   const i277Roads = addI277Connector(root,{roadMat,grounds,colliders});
   const exit13Roads = addExit13Mouths(root,{roadMat,grounds});
+  const southernRoads = mountSouthernMouth(root,{roadMat,grounds});
   const serviceRoads = [];
   const addServiceRoute = (points, name, label, tag) => {
     for (let i = 1; i < points.length; i += 1) {
@@ -1046,7 +1048,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
-        ...serviceRoads, ...i277Roads, ...exit13Roads, oldTown.road, ...colleges.roads,
+        ...serviceRoads, ...i277Roads, ...exit13Roads, ...southernRoads, oldTown.road, ...colleges.roads,
       ],
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
