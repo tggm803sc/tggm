@@ -12559,6 +12559,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playtestContext() {
       return { profile: engine.profile, scene: currentSceneId };
     },
+    setPlaytestReview(value) {
+      // The review sits over the last rendered frame. Don't compete with the
+      // dialog for GPU time on Mobile Low or while capturing a voice note.
+      keys.clear();
+      keyInteractHeld = false;
+      interactHeld = false;
+      interactPressed = false;
+      recorder?.releaseKeyboard();
+      recorder?.pad([]);
+      engine.suspendScene?.(value);
+    },
 
     /** Select a garage vehicle in the live world, not only in the save. */
     setActiveVehicle(id) {

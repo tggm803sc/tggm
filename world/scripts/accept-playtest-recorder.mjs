@@ -3,22 +3,48 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { skipMovingDay } from '../src/world/entry.js';
+import { SAVE_KEY, createCareerSave, writeSave } from '../src/world/save.js';
+import { withWorldPosition } from '../src/world/world-position.js';
 
 const url = new URL(process.argv[2] || 'http://127.0.0.1:4173/world.html');
 assert(['127.0.0.1', 'localhost'].includes(url.hostname), 'Run against a disposable localhost game only');
 const portrait = process.env.TGG_PLAYTEST_PORTRAIT === '1';
+const save = skipMovingDay(createCareerSave({ stage:'chester', vehicleId:'family-sedan',
+  profile:{ id:'recorder-qa', name:'Jordan', careerId:'music-producer' },
+}).save).save;
+save.world.entry.starterGaragePending = false;
+// Use the actual reduced renderer budget so TV/desktop UI proof is stable
+// under software WebGL. No user save or game mechanics are changed.
+save.settings = { ...save.settings, sound:false, reducedMotion:true, displayProfile:'mobile' };
+const fixture = withWorldPosition(save, { version:1, sceneId:'scene-family-home', mode:'foot',
+  player:{ x:7.42, y:0, z:2.02, heading:Math.PI / 2 }, vehicle:null, seatId:null,
+});
+const records = new Map();
+assert(writeSave(fixture, { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) }).ok);
 const browser = await chromium.launch({
   ...(process.env.TGG_CHROME ? { executablePath:process.env.TGG_CHROME } : {}),
   args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],
 });
 const context = await browser.newContext({
   permissions:['microphone'],
+  serviceWorkers:'block',
+  storageState:{ cookies:[], origins:[{ origin:url.origin, localStorage:[
+    { name:SAVE_KEY, value:records.get(SAVE_KEY) },
+    { name:'tgg-world:qa:family-house:saves:v1', value:records.get(SAVE_KEY) },
+  ] }] },
   viewport:portrait ? { width:390, height:844 } : { width:1280, height:720 },
   hasTouch:portrait, isMobile:portrait,
 });
 try {
+  await context.route('**/*', route => {
+    const target = new URL(route.request().url());
+    return target.origin === url.origin || ['blob:','data:'].includes(target.protocol)
+      ? route.continue() : route.abort();
+  });
   const page = await context.newPage();
   const errors = [];
+  page.on('pageerror', error => process.stderr.write('page error: ' + error.message + '\n'));
   const writers = [];
   const crashPosts = [];
   if (process.env.TGG_PLAYTEST_CRASH_MODULE) {
@@ -58,27 +84,28 @@ try {
   page.setDefaultTimeout(60_000);
   await page.emulateMedia({ reducedMotion:'reduce' });
   await page.goto(url.href);
-  await page.getByRole('button', { name:/^start a new life/i }).first().click();
-  await page.getByLabel('Character name').first().fill('Jordan');
-  const next = () => page.getByRole('button', { name:/^continue$/i }).first().click();
-  await next();
-  await page.locator('.w-card-choice').first().click();
-  await next();
-  await next();
-  await page.locator('.w-card-choice').filter({ hasText:'Music Producer' }).click();
-  await next();
-  await page.getByRole('button', { name:/^start career$/i }).first().click();
-  await page.locator('.w-menu-entry:not(.is-disabled)').filter({ hasText:'Meridian Horizon' }).first().click();
-  await page.locator('.w-game canvas').waitFor();
+  await page.getByRole('button', { name:/^continue/i }).first().click();
+  await page.locator('.w-canvas-host canvas').waitFor();
+  console.log('Entered the 3D world');
   const skip = page.locator('.w-cinema:not([hidden]) .w-cinema-skip');
   if (await skip.isVisible()) await skip.click();
   await page.waitForFunction(() => !document.querySelector('.w-cinema:not([hidden])'));
   const dialog = page.getByRole('dialog', { name:'TGG Playtest' });
+  async function click(control) {
+    // Use a real compositor hit test without timing-sensitive animation/RAF
+    // stability checks while software WebGL is saturating the browser.
+    await control.evaluate(element => element.scrollIntoView({ block:'nearest' }));
+    const box = await control.boundingBox();
+    assert(box && box.width > 0 && box.height > 0, 'control is missing a clickable box');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
   await page.keyboard.press('F9');
   await dialog.waitFor();
+  console.log('Opened recorder through F9');
   assert.equal(await page.evaluate(() => window.__playtestMicRequests), 0);
-  await dialog.getByRole('button', { name:'Start trace and play' }).click();
-  await dialog.waitFor({state:'hidden'});
+  await click(dialog.getByRole('button', { name:'Start trace and play' }));
+  await dialog.waitFor({state:'hidden', timeout:20_000});
+  console.log('Started opted-in live trace');
   await page.keyboard.down('w');
   await page.waitForTimeout(250);
   await page.keyboard.up('w');
@@ -90,23 +117,26 @@ try {
   await page.evaluate(() => window.__mockPlaytestPad.axes[0] = 0);
   await page.waitForTimeout(900);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name:/TGG Playtest/ }).click();
+  await click(page.getByRole('button', { name:/TGG Playtest/ }));
   await dialog.waitFor();
-  await dialog.getByRole('button', { name:'Stop trace' }).click();
+  await click(dialog.getByRole('button', { name:'Stop trace' }));
+  console.log('Reopened through Pause and ended trace');
   await dialog.getByLabel('Report title').fill('Chair collision');
   await dialog.getByLabel('Feedback notes').fill('Local review only.');
-  await dialog.getByRole('button', { name:'Capture game screenshot' }).click();
+  await click(dialog.getByRole('button', { name:'Capture game screenshot' }));
   const capture = dialog.getByRole('img', { name:'Gameplay screenshot 1' });
   await capture.waitFor();
   assert(await capture.evaluate(img => img.naturalWidth > 0 && img.naturalHeight > 0));
   assert.equal(await page.evaluate(() => window.__playtestMicRequests), 0);
-  await dialog.getByRole('button', { name:'Record voice note' }).click();
+  console.log('Read game JPEG from live renderer');
+  await click(dialog.getByRole('button', { name:'Record voice note' }));
   await dialog.getByText('Microphone is on', { exact:false }).waitFor();
   await page.waitForTimeout(1000);
-  await dialog.getByRole('button', { name:'Stop recording voice' }).click();
+  await click(dialog.getByRole('button', { name:'Stop recording voice' }));
   await dialog.getByText('Voice note saved locally for review.').waitFor();
+  console.log('Recorded and finalized fake-mic voice');
   const received = page.waitForEvent('download');
-  await dialog.getByRole('button', { name:'Download local report' }).click();
+  await click(dialog.getByRole('button', { name:'Download local report' }));
   const download = await received;
   assert.match(download.suggestedFilename(), /^TGG-Beta-Report-[a-f0-9-]+\.json$/);
   const payload = await page.evaluate(() => window.__playtestExport.text());
@@ -126,22 +156,23 @@ try {
   assert.deepEqual(writers, []);
   assert.deepEqual(errors, []);
   if (process.env.TGG_PLAYTEST_SCREENSHOT) await page.screenshot({ path:process.env.TGG_PLAYTEST_SCREENSHOT });
-  await dialog.getByRole('button', { name:'Discard report' }).click();
+  await click(dialog.getByRole('button', { name:'Discard report' }));
   await dialog.getByText('No evidence captured yet.').waitFor();
+  console.log('Verified local report and discarded in-memory evidence');
   const simulatedCrash = () => page.evaluate(() => {
     window.dispatchEvent(new ErrorEvent('error', { message:'private debug message', filename:'https://secret.invalid/path' }));
   });
   if (process.env.TGG_PLAYTEST_CRASH_MODULE) {
     await simulatedCrash();
     assert.deepEqual(crashPosts, []);
-    await dialog.getByRole('button', { name:'Share crash counts with beta portal' }).click();
+    await click(dialog.getByRole('button', { name:'Share crash counts with beta portal' }));
     await dialog.getByText('Crash counts are shared', {exact:false}).waitFor();
     const posted = page.waitForResponse(response => response.url() === url.origin + '/api/beta/crash');
     await simulatedCrash();
     await posted;
     const revoked = page.waitForResponse(response => response.url() === url.origin + '/api/beta/crash/consent' &&
       response.request().postDataJSON().enabled === false);
-    await dialog.getByRole('button', { name:'Turn off crash sharing' }).click();
+    await click(dialog.getByRole('button', { name:'Turn off crash sharing' }));
     await revoked;
     await dialog.getByText('Crash sharing is off in this game.').waitFor();
     await simulatedCrash();

@@ -3090,11 +3090,15 @@ function startGame(missionId, options = {}) {
       width: gameRoot.clientWidth, height: gameRoot.clientHeight,
     }),
     captureFrame: (copy) => session.captureFrame(copy),
-    onClose: () => hud.setPaused(false),
+    onClose: () => {
+      session.setPlaytestReview(false);
+      hud.setPaused(false);
+    },
   });
   function openPlaytest() {
     if (RUNTIME.photo || !RUNTIME.playtest || RUNTIME.playtest.open) return;
     hud.setPaused(true);
+    session.setPlaytestReview(true);
     RUNTIME.playtest.show();
   }
   if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
