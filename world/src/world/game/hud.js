@@ -110,7 +110,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Bottom-left: minimap.
   const miniCanvas = h('canvas', { class: 'w-minimap', width: 360, height: 220, 'aria-label': 'District map' });
   const miniLabel = h('span', { class: 'w-minimap-label', text: 'THE RUNWAY' });
-  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel);
+  const heatLabel = h('div', { class:'w-district-heat', 'aria-label':'District Heat' });
+  const minimap = h('div', { class: 'w-minimap-wrap' }, miniCanvas, miniLabel, heatLabel);
+  function setDistrictHeat(district,stars) {
+    const value=Math.max(0,Math.min(5,Number(stars)||0));
+    const text=value ? `${district} · HEAT ${'★'.repeat(value)}${'☆'.repeat(5-value)}` : 'HEAT ☆☆☆☆☆';
+    if(heatLabel.textContent!==text){
+      heatLabel.textContent=text;
+      heatLabel.setAttribute('aria-label',`District Heat: ${value} of 5 stars${district?` in ${district}`:''}`);
+    }
+    heatLabel.dataset.stars=String(value);
+  }
   const driveSpeed = h('strong', { class:'w-drive-speed', text:'0' });
   const driveGear = h('span', { class:'w-drive-gear', text:'D' });
   const driveFuel = h('span', { class:'w-drive-fuel', text:'—' });
@@ -1138,7 +1148,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null, noFix = false } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -1147,6 +1157,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = '#0d1621';
     ctx.fillRect(0, 0, width, height);
+    minimap.dataset.signal=noFix?'no-fix':'ready';
+    miniCanvas.setAttribute('aria-label',noFix?'District map: no fix':'District map');
+    if(noFix){
+      ctx.fillStyle='#b8c6cd';ctx.textAlign='center';ctx.font='bold 16px sans-serif';
+      ctx.fillText('RADAR · NO FIX',width*.5,height*.5);
+      miniLabel.textContent='THE UNDERTOW · NO FIX';
+      return;
+    }
     // Bounds derived from the scene, padded.
     let minX = Infinity;
     let maxX = -Infinity;
@@ -1487,6 +1505,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     showComplete,
     hideComplete,
     drawMinimap,
+    setDistrictHeat,
     updateDrivingData,
     setRoadRadio,
     setAdrenalineReadout,

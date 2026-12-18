@@ -14,11 +14,22 @@ import { createTrafficAI } from '../traffic-ai.js';
 import { graphLaneRoute } from './nav-graph.js';
 import { pedestrianWalkRoute } from './pedestrian-routes.js';
 
-function makeCar(color, { taxi = false } = {}) {
+function makeCar(color, { taxi = false, kind = 'car' } = {}) {
   const group = new THREE.Group();
   const paint = material(color, { roughness: 0.32, metalness: 0.5 });
-  group.add(box(1.9, 0.72, 4.3, paint, [0, 0.62, 0]));
-  group.add(box(1.72, 0.52, 2.1, material('#10161d', { roughness: 0.2, metalness: 0.6 }), [0, 1.2, -0.1]));
+  const tall = kind === 'shuttle' || kind === 'delivery';
+  group.name=kind === 'shuttle' ? 'district-city-bus' : kind === 'delivery' ? 'district-delivery-van' : 'district-city-sedan';
+  group.userData.trafficKind=kind;
+  group.add(box(1.9, tall ? 1.45 : .72, 4.3, paint, [0, tall ? .93 : .62, 0]));
+  const sight=material('#344b5d',{roughness:.2,metalness:.34});
+  if(tall){
+    group.add(box(1.67, .50, kind==='shuttle'?3.95:1.28,sight,[0,1.87,kind==='shuttle'?.01:1.24]));
+    group.add(box(1.70,.07, kind==='shuttle'?3.95:1.28,paint,[0,2.11,kind==='shuttle'?.01:1.24]));
+    group.add(box(1.85,.10,4.25,new THREE.MeshBasicMaterial({color:kind==='shuttle'?'#67a9ce':'#e8b463'}),[0,.88,0]));
+    if(kind==='shuttle')for(const z of [-1.36,-.46,.46,1.36])for(const x of [-.86,.86])
+      group.add(box(.036,.50,.065,paint,[x,1.87,z]));
+    if(kind==='delivery')group.add(box(1.72,.70,2.3,paint,[0,1.68,-.83]));
+  }else group.add(box(1.72, 0.52, 2.1,sight,[0,1.2,-.1]));
   const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
   const wheelMat = material('#0d0f12', { roughness: 0.95 });
   [[-0.92, 1.3], [0.92, 1.3], [-0.92, -1.32], [0.92, -1.32]].forEach(([x, z]) => {
@@ -109,6 +120,7 @@ export function createTraffic({
   const carMeshes = ai.cars.map((car) => {
     const mesh = makeCar(CAR_COLORS[(car.laneIndex + car.index) % CAR_COLORS.length], {
       taxi: car.laneIndex === 1 && car.index === 0,
+      kind: car.index===0&&car.laneIndex===0?'shuttle':car.index===0&&car.laneIndex===2?'delivery':'car',
     });
     mesh.position.set(car.x, 0, car.z);
     mesh.rotation.y = car.heading;
@@ -132,7 +144,7 @@ export function createTraffic({
         name: CIVILIAN_NAMES[(routeIndex * 3 + i) % CIVILIAN_NAMES.length],
         role: route.label || character.role || 'Local',
         route: walked.points,
-        speed: (route.speed || 1.2) * (0.92 + i * 0.06),
+        speed: (route.speed || 1.2) * (routeIndex===3 && i===0 ? 1.71 : 0.92 + i * 0.06),
         distance: initialRouteDistance(walked, hour, i),
         schedule: route.schedule || [],
         barks: route.barks || [],

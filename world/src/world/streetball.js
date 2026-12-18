@@ -55,6 +55,7 @@ function newPossession(g, team) {
   g.possession = team;
   g.possessionClock = SHOT_CLOCK;
   g.elapsedPossession = 0;
+  g.comboUntil = null;
   g.assist = null;
   g.shot = makeShot();
   g.flight = null;
@@ -126,7 +127,10 @@ function beginShot(g, shooter, meter) {
   const corner = isCorner(shooter);
   const timing = 1 - clamp(Math.abs(meter - g.shot.sweetSpot) / 0.33, 0, 1);
   const stretch = clamp((distanceToRim - 3) / 13, 0, 1);
-  const green = Math.abs(meter - g.shot.sweetSpot) <= 0.07;
+  const green = Math.abs(meter - g.shot.sweetSpot) <= g.shot.sweetWidth/2;
+  if (shooter.id === g.playerId) {
+    g.lastRelease = green ? 'Green release' : meter < g.shot.sweetSpot ? 'Early release' : 'Late release';
+  }
   const chance = clamp(0.15 + timing * 0.76 - stretch * 0.38 - pressure * 0.46, 0.025, 0.97);
   const made = (green && distanceToRim < 8 && pressure < 0.28) || roll(g) < chance;
   const points = corner || distanceToRim >= 6.75 ? 2 : 1;
@@ -176,6 +180,7 @@ function resolveShot(g, shot) {
     if (shot.team === 'home' && g.assist?.toId === shot.shooterId && g.assist.until >= g.elapsedPossession) {
       g.stats.assists += 1;
     }
+    g.netHit = { side: Math.sign(shot.to.z), serial: (g.netHit?.serial || 0)+1 };
     event(g, 'basket', `${shot.team === 'away' ? 'Away hits' : 'Bucket'} · +${shot.points}`);
   } else {
     if (shot.team === 'away') g.stats.defensiveStops += 1;
@@ -286,6 +291,7 @@ function playerAction(g, keys, dt) {
 
   if (keys.dribble && !g.held.dribble && onBall && g.dribbleCooldown <= 0) {
     g.dribbleCooldown = 1;
+    g.comboUntil = g.clock;
     g.stamina = Math.max(0.15, g.stamina - 0.036);
     const defender = nearest(defenders(g, jordan), jordan);
     if (size > 0.15 && defender && distance(jordan, defender) < 2.25) {
@@ -296,6 +302,20 @@ function playerAction(g, keys, dt) {
     } else {
       event(g, 'dribble', 'Change of pace.');
     }
+  }
+
+  const chained = Number.isFinite(g.comboUntil) && g.comboUntil >= g.clock && g.comboUntil - g.clock < 2.2;
+  if (keys.stepBack && !g.held.stepBack && onBall && !g.flight && !g.shot.active &&
+      (g.dribbleCooldown <= .001 || chained) && g.stamina >= .21) {
+    const defensive = nearest(defenders(g,jordan),jordan);
+    const retreat = direction(jordan.team) * (chained ? -1.25 : -.9);
+    position(jordan,jordan.x+keys.moveX*.22,jordan.z+retreat);
+    if(chained && defensive && distance(jordan,defensive)<2.8)
+      defensive.stun=Math.max(.36,defensive.stun);
+    g.comboUntil = null;
+    g.dribbleCooldown = 1.25;
+    g.stamina = Math.max(.15,g.stamina-.056);
+    event(g,'dribble',chained ? 'Crossover → step-back!' : 'Step-back · space to shoot.');
   }
 
   if (keys.steal && !g.held.steal && g.possession === 'away' && g.stealCooldown <= 0) {
@@ -376,7 +396,7 @@ export function stepStreetballGame(state, input = {}, deltaSeconds = 1 / 60) {
     moveX: clamp(finite(input.moveX), -1, 1),
     moveZ: clamp(finite(input.moveZ), -1, 1),
     shoot: Boolean(input.shoot), pass: Boolean(input.pass),
-    dribble: Boolean(input.dribble), steal: Boolean(input.steal),
+    dribble: Boolean(input.dribble), stepBack: Boolean(input.stepBack), steal: Boolean(input.steal),
   };
   const g = {
     ...state, actors: state.actors.map((a) => ({ ...a })), score: { ...state.score },
