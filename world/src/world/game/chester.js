@@ -1,3 +1,4 @@
+import { MAIN_CROSSING } from './street-right-of-way.js';
 /**
  * The Chester neighbourhood, in 3D.
  *
@@ -403,7 +404,7 @@ function streetDressing(root,colliders=null) {
   // Cross Main beside the through-junction, not down the middle of East 7th.
   const stripes = [];
   for (let i = -3; i <= 3; i += 1) {
-    stripes.push({ x: 7 + i * 0.73, y: 0.091, z: main.from.z, w: 0.42, h: 0.02, d: main.width - 0.85 });
+    stripes.push({ x: MAIN_CROSSING.x + i * 0.73, y: 0.091, z: main.from.z, w: 0.42, h: 0.02, d: main.width - 0.85 });
   }
   root.add(instancedBoxes(ROAD_PAINT, stripes, 'chester-crosswalk'));
 
@@ -983,6 +984,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.triggerX+18, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: 210 },
     exitRoute: TOWN_EXIT,
     milestones:rural.milestones,
+    roadsideFood:rural.roadsideFood,
     homeAnchors: anchors,
     streetballVenues: [CHESTER_COURT],
     streetballCourtLife: streetballCourt.life,
