@@ -105,15 +105,18 @@ try {
   assert.equal(await page.evaluate(() => window.__playtestMicRequests), 0);
   await click(dialog.getByRole('button', { name:'Start trace and play' }));
   await dialog.waitFor({state:'hidden', timeout:20_000});
+  // Native dialog close and HUD unpause complete on different tasks.
+  await page.locator('.w-pause').waitFor({state:'hidden'});
+  await page.locator('.tgg-playtest-live').waitFor({state:'visible'});
   console.log('Started opted-in live trace');
   await page.keyboard.down('w');
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(600);
   await page.keyboard.up('w');
   await page.evaluate(() => {
     window.__mockPlaytestPad.connected = true;
     window.__mockPlaytestPad.axes[0] = .75;
   });
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(2200);
   await page.evaluate(() => window.__mockPlaytestPad.axes[0] = 0);
   await page.waitForTimeout(900);
   await page.keyboard.press('Escape');
