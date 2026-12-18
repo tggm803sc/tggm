@@ -220,6 +220,7 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
   board(courtScoreboard(null));update(0);
   return {
     courtId:ambient?'chester':'west-end',
+    dynamicRoot:root,
     cameraFocus:{x:parent.position.x,z:parent.position.z},
     cameraView(portrait=false){
       if(!game||!liveView)return null;

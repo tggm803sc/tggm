@@ -5,6 +5,7 @@ import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { buildDistrict } from '../src/world/game/city.js';
 import { buildSurfaceIndex, groundAt } from '../src/world/game/foot-physics.js';
 import { simulateRoute } from '../src/world/game/walkability.js';
+import { createStreetballGame } from '../src/world/streetball.js';
 import { CHESTER_COURT, TGG_BOUTIQUE, WEST_END_COURT } from '../src/world/game/streetball-venues.js';
 
 const dom = installDom();
@@ -37,4 +38,26 @@ test('West End boutique interaction stands on the sidewalk, outside the shop she
   assert.ok(west.streetballVenues.includes(TGG_BOUTIQUE));
   assert.ok(west.root.getObjectByName('streetball-venue-tgg-boutique'));
   assertRoute(west, [{ x: -103, z: 32.2 }, TGG_BOUTIQUE]);
+});
+
+
+test('West End keeps animating athletes and ball out of Midtown static batches', () => {
+  const life=west.streetballCourtLife;
+  const actors=life.dynamicRoot.children.filter(node=>node.name.startsWith('chester-court-baller-'));
+  const ball=life.dynamicRoot.getObjectByName('chester-court-basketball');
+  assert.equal(actors.length,6);
+  assert.ok(ball.children.filter(node=>node.isMesh).length>=4);
+  assert.ok(actors.every(actor=>actor.getObjectByName('chester-court-sneaker')?.parent),
+    'Midtown cannot bake the animated children at the tipoff coordinates');
+  assert.equal(life.dynamicRoot.visible,false,'West End is empty before a local match');
+  life.setGame(createStreetballGame({courtId:'west-end',mode:'3v3',seed:12}));
+  life.update(.02);
+  assert.equal(actors.filter(a=>a.visible).length,6);
+  life.setGame(createStreetballGame({courtId:'west-end',mode:'practice',seed:12}));
+  life.setExternalHero(true);
+  life.update(.02);
+  assert.equal(actors.filter(a=>a.visible).length,0,'solo practice shows only the actual Jordan body');
+  life.setExternalHero(false);
+  life.setGame(null);
+  life.update(0);
 });

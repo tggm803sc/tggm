@@ -2666,7 +2666,9 @@ export function buildDistrict({
   );
   mergeStaticProps(root, {
     chunkSize: settings.mobile ? 80 : 260,
-    skip: [venueRing, boothRing, ...signalLenses],
+    // Match actors and the ball change pose/visibility every frame. Only
+    // their dynamic subtree is excluded; the court slab and rims stay batched.
+    skip: [venueRing, boothRing, streetballCourt?.life?.dynamicRoot, ...signalLenses],
     skipMaterials: new Set(roads),
   });
   mergeAdditiveGlow(root);
