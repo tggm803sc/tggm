@@ -34,7 +34,8 @@ export function gameplayPad(pad, deadzone = 0.16) {
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
     interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
     sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
-    handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
+    handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed),
+    boost: Boolean(pad?.buttons?.[PAD.RB]?.pressed) };
 }
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

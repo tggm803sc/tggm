@@ -35,13 +35,13 @@ export const AUDIO_DEFAULTS = Object.freeze({
  * half the cylinder count on a four-stroke — not the crank speed, which is an
  * octave low and reads as a hum rather than an engine.
  */
-export function engineAudio({ speed = 0, throttle = 0, gear = 1, running = true } = {}, options = {}) {
+export function engineAudio({ speed = 0, throttle = 0, gear = 1, rpm: explicitRpm = null, running = true } = {}, options = {}) {
   const config = { ...AUDIO_DEFAULTS, ...options };
   const wheelSpeed = Math.abs(finite(speed, 0));
   const gearRatio = Math.max(0.4, finite(gear, 1));
   // A simple road-speed-to-rpm curve: 60 km/h per 1000 rpm in top, less in gear.
   const roadRpm = (wheelSpeed / gearRatio) * 1050 + config.idleRpm;
-  const rpm = clamp(running ? roadRpm : 0, 0, config.redlineRpm);
+  const rpm = clamp(running ? finite(explicitRpm, roadRpm) : 0, 0, config.redlineRpm);
   const firing = (rpm / 60) * (config.cylinders / 2);
   const load = clamp(finite(throttle, 0), 0, 1);
   const gain = clamp(

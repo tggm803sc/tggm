@@ -56,10 +56,11 @@ jobs:
           trap 'kill "$before" "$after" || true' EXIT
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4171/world.html >/dev/null
           curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:4172/world.html >/dev/null
-          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/horizon-evidence"
-          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/horizon-evidence"
-          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4171/world.html before-landscape "$RUNNER_TEMP/horizon-evidence" 844 390 idle-only
-          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4172/world.html after-landscape "$RUNNER_TEMP/horizon-evidence" 844 390 idle-only
+          # Both the published baseline and candidate implement the strip.
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4171/world.html before "$RUNNER_TEMP/horizon-evidence" 390 844 proof strip-enabled
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4172/world.html after "$RUNNER_TEMP/horizon-evidence" 390 844 proof strip-enabled
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4171/world.html before-landscape "$RUNNER_TEMP/horizon-evidence" 844 390 idle-only strip-enabled
+          node scripts/capture-horizon-portrait.mjs http://127.0.0.1:4172/world.html after-landscape "$RUNNER_TEMP/horizon-evidence" 844 390 idle-only strip-enabled
       - uses: actions/upload-artifact@v4
         if: always()
         with:

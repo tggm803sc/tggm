@@ -87,9 +87,9 @@ export function addJerseyDivider(root,from,to) {
   barrier.position.set(medianX,.08,from);g.add(barrier);
 }
 
-export function makeInterstateVehicle(kind,color) {
+export function makeInterstateVehicle(kind,color,{detail}={}) {
   if(kind!=='semi'){
-    const car=buildChesterNpcVehicle({kind,color,id:'i77-traffic-'+kind});
+    const car=buildChesterNpcVehicle({kind,color,detail,id:'i77-traffic-'+kind});
     car.traverse(node=>{if(node.isMesh)node.userData.dynamic=true;});
     return car;
   }
@@ -105,8 +105,16 @@ export function makeInterstateVehicle(kind,color) {
       const wheel=new THREE.Mesh(tyre,rubber);wheel.position.set(side*(1.1-n*.34),.49,z);group.add(wheel);
     }
   }
-  const red=new THREE.MeshBasicMaterial({color:'#b42414'});
-  for(const x of [-1.02,1.02])group.add(box(.24,.18,.09,light,[x,1.14,5.99]),box(.22,.19,.09,red,[x,1.25,-5.72]));
+  const front=light.clone(),red=new THREE.MeshBasicMaterial({color:'#b42414'});
+  for(const x of [-1.02,1.02])group.add(box(.24,.18,.09,front,[x,1.14,5.99]),box(.22,.19,.09,red,[x,1.25,-5.72]));
+  let previous=-1;
+  group.userData.syncInterstateLamps=({night,brake})=>{
+    const flags=(night?1:0)|(brake?2:0);
+    if(previous===flags)return;
+    previous=flags;
+    front.color.set(night?'#fff3d1':'#c9bd9c');
+    red.color.set(brake?'#ff2d1d':night?'#b42414':'#78231e');
+  };
   group.traverse(node=>{if(node.isMesh)node.userData.dynamic=true;});
   return group;
 }

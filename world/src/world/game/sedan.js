@@ -384,6 +384,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   [-0.52, 0.52].forEach((x) => {
     const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 14), trim);
     exhaust.rotation.x = Math.PI / 2;
+    exhaust.name = `vehicle-exhaust-${x < 0 ? 'left' : 'right'}`;
     exhaust.position.set(x, 0.34, -2.42);
     group.add(exhaust);
   });
@@ -429,6 +430,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   const rimGeometry = horizon ? null : new THREE.CylinderGeometry(0.225, 0.225, 0.25, 24);
   const wheelMat = material('#0b0c0f', { roughness: 0.96 });
   const rimMat = vehicleChrome({ color: '#8f99a2', roughness: 0.2, envMapIntensity: 1.4 });
+  group.userData.rimMaterial = rimMat;
   [
     [0.9, 1.55, true],
     [-0.9, 1.55, true],

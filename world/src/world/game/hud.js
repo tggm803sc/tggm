@@ -56,7 +56,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     phoneNote: null,
     dialogueOpen: false,
     completeOpen: false,
-    touch: { x: 0, y: 0, interact: false, brake: false, active: false },
+    touch: { x: 0, y: 0, interact: false, brake: false, boost: false, active: false },
     handlers: {},
     stats: null,
     save: null,
@@ -200,6 +200,9 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     title: 'Hold to accelerate',
     'aria-label': 'Hold to accelerate',
   });
+  const boostBtn = h('button', {
+    class: 'w-touch-btn boost hidden', type: 'button', text: 'BOOST', 'aria-label': 'Hold nitrous boost',
+  });
   const cameraBtn = h('button', {
     class: 'w-touch-btn camera hidden',
     type: 'button',
@@ -212,7 +215,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'div',
     { class: 'w-touch-controls' },
     h('div', { class: 'w-touch-left' }, stick),
-    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn),
+    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, boostBtn),
   );
 
   const fiberBadge = h('span', { class: 'w-spectrum-status', role: 'status', hidden: true,
@@ -1318,6 +1321,17 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   brakeBtn.addEventListener('pointerup', releaseBrake);
   brakeBtn.addEventListener('pointercancel', releaseBrake);
 
+  function clearBoost() {
+    state.touch.boost = false;
+    boostBtn.classList.remove('active');
+  }
+  boostBtn.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    boostBtn.setPointerCapture?.(event.pointerId);
+    state.touch.boost = true;
+    boostBtn.classList.add('active');
+  });
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) boostBtn.addEventListener(event, clearBoost);
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
@@ -1409,6 +1423,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     },
     setTouchVisible(visible) {
       touchLayer.classList.toggle('hidden', !visible);
+      if (!visible) clearBoost();
     },
     setPortraitHorizon(instruments) {
       const active = !!instruments?.horizon;
@@ -1427,6 +1442,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
       cameraBtn.classList.toggle('hidden', !active);
       gasBtn.classList.toggle('hidden', !active);
+      boostBtn.classList.toggle('hidden', !active);
+      if (!active) clearBoost();
       if (!active && gasHeld) releaseGas();
       drivingViewBtn.classList.toggle('hidden', !active);
       if (!active && drivingView) setDrivingView(false);

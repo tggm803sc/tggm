@@ -4,9 +4,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 
-const [url, prefix, out, widthArg='390', heightArg='844', mode='proof'] = process.argv.slice(2);
+const [url, prefix, out, widthArg='390', heightArg='844',mode='proof',stripFeature='strip-enabled'] = process.argv.slice(2);
 const width=Number(widthArg), height=Number(heightArg);
 assert(url && prefix && out);
+assert.ok(['strip-enabled','strip-absent'].includes(stripFeature),'choose the expected feature for the tested revision');
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
 try {
@@ -67,7 +68,7 @@ try {
   await page.evaluate(() => window.__TGG_WORLD__.session.applyDisplayProfile('mobile-low', {silent:true}));
   await waitFrame();
   const strip = page.locator('.w-portrait-horizon');
-  const checkStrip = prefix.startsWith('after') && width / height < 0.78;
+  const checkStrip = stripFeature === 'strip-enabled' && width / height < 0.78;
   assert.equal(await strip.isVisible(), checkStrip, 'strip visibility is portrait-Horizon cockpit only');
   const idle = await record('cockpit-idle');
   assert.ok(Math.abs(idle.position.x - 9.8) < .02 && Math.abs(idle.position.z - 192) < .02);
@@ -110,6 +111,6 @@ try {
   }
   assert.deepEqual(errors, []);
   const frames=mode==='idle-only' ? [idle] : [idle,forward,reverse]; 
-  await writeFile(join(out, prefix+'.json'), JSON.stringify({viewport:page.viewportSize(),stage:'I-77; preview and touch driving after staging',cycle,frames},null,2));
+  await writeFile(join(out, prefix+'.json'), JSON.stringify({viewport:page.viewportSize(),stage:'I-77; preview and touch driving after staging',stripFeature,expectedStrip:checkStrip,cycle,frames},null,2));
   console.log(JSON.stringify({prefix,cycle,frames:frames.map(({name,position,instruments,box})=>({name,position,instruments,box}))}));
 } finally { await browser.close(); }

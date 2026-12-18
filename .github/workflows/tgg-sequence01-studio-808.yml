@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'world/scripts/acceptance-continuous.mjs'
+      - 'world/src/world/game/vehicle-street-handling.js'
       - '.github/workflows/tgg-sequence01-studio-808.yml'
   workflow_dispatch:
 

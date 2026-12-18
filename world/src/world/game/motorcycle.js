@@ -58,6 +58,8 @@ export function makeMotorcycle() {
   const dark = material('#101216', { roughness: 0.82, metalness: 0.3 });
   const rubber = material('#090b0e', { roughness: 0.98 });
   const chrome = vehicleChrome({ color: '#aab3ba', roughness: 0.18, envMapIntensity: 1.5 });
+  const alloy = vehicleChrome({ color: '#aab3ba', roughness: 0.18, envMapIntensity: 1.5 });
+  group.userData.rimMaterial = alloy;
   const leather = material('#201b18', { roughness: 0.88 });
   const engine = material('#3b4249', { metalness: 0.78, roughness: 0.42 });
   const engineDark = material('#1d2227', { metalness: 0.5, roughness: 0.62 });
@@ -92,6 +94,7 @@ export function makeMotorcycle() {
   group.add(header);
   const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.62, 12), chrome);
   muffler.rotation.x = Math.PI / 2;
+  muffler.name = 'vehicle-exhaust-right';
   muffler.position.set(0.28, 0.36, -0.5);
   group.add(muffler);
 
@@ -179,11 +182,11 @@ export function makeMotorcycle() {
 
   // ---------------------------------------------------------------- wheels ---
   const frontWheel = buildWheel({
-    x: 0, y: 0.31, z: 0.88, radius: 0.31, width: 0.11, chrome, rubber,
+    x: 0, y: 0.31, z: 0.88, radius: 0.31, width: 0.11, chrome: alloy, rubber,
     name: 'motorcycle-wheel-front', front: true,
   });
   const rearWheel = buildWheel({
-    x: 0, y: 0.31, z: -0.72, radius: 0.31, width: 0.14, chrome, rubber,
+    x: 0, y: 0.31, z: -0.72, radius: 0.31, width: 0.14, chrome: alloy, rubber,
     name: 'motorcycle-wheel-rear', front: false,
   });
   group.add(frontWheel.group, rearWheel.group);

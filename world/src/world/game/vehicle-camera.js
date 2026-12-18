@@ -115,6 +115,7 @@ function orbitLocal(local, yaw) {
  * @param {number} options.streetReveal bounded live chase-cue weight (0–1)
  * @param {boolean} options.reducedMotion
  * @param {object} options.profile vehicle camera profile from vehicle-config
+ * @param {{fov?:number, shake?:number}|null} options.speedFeel optional street-drive lens kick and shake, chase only
  * @param {number|null} options.portraitCockpitAspect driver-only Horizon narrow viewport framing
  * @param {{pitch?:number, roll?:number, heave?:number}|null} options.motion body
  *   pose from `createVehicleMotion`; optional, so every existing caller and the
@@ -134,6 +135,7 @@ export function vehicleCameraPose({
   profile = DEFAULT_CAMERA,
   portraitCockpitAspect = null,
   motion = null,
+  speedFeel = null,
 } = {}) {
   const selected = vehicleCameraMode(mode);
   const reveal = selected.id === 'chase' && !reducedMotion && Number.isFinite(streetReveal)
@@ -272,12 +274,20 @@ export function vehicleCameraPose({
   // Keep the narrow-view eye under the headliner during suspension motion.
   const eyeY = position.y + responseY * (1 - portrait * 0.88);
   const cabEyeY = portrait ? Math.min(eyeY, 1.29) : eyeY;
+  // Small horizon/aim movement only; never add a positional impulse or carry
+  // the street chase FX into cockpit, authored cinematic or accessible mode.
+  const streetChase = !reducedMotion && Boolean(CHASE_PROFILE_KEYS[selected.id]) && speedFeel;
+  const vibration = streetChase ? Math.min(1, Math.max(0, Number(speedFeel.shake) || 0)) : 0;
+  const fovKick = streetChase ? Math.min(5, Math.max(0, Number(speedFeel.fov) || 0)) : 0;
+  const phase = Number.isFinite(time) ? time : 0;
+  const aimShake = vibration * (.019 * Math.sin(phase * 21.5) + .011 * Math.sin(phase * 31.1));
+  const rollShake = vibration * (.009 * Math.sin(phase * 18.1) + .003 * Math.sin(phase * 26.8));
   return {
     mode: selected.id,
     position: new THREE.Vector3(position.x, Math.max(0.45, cabEyeY), position.z),
-    target: new THREE.Vector3(target.x, target.y + responseAimY * (1 - portrait * 0.82), target.z),
-    fov: responseFov,
-    roll: body ? bodyRoll * 0.35 : 0,
+    target: new THREE.Vector3(target.x, target.y + responseAimY * (1 - portrait * 0.82) + aimShake, target.z),
+    fov: fovKick ? Math.min(88,responseFov + fovKick) : responseFov,
+    roll: (body ? bodyRoll * 0.35 : 0) + rollShake,
     hideBody: selected.id === 'cockpit',
     portraitCockpit: portrait > 0,
   };

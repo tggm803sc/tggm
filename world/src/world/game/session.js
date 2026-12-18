@@ -161,6 +161,9 @@ import { STAGING_ASSET, STAGING_BLOCK, mountStagingAsset, placementFromPlayer } 
 const DELIVERY_BASE = 'tgg-delivery';
 import { ASSET_HISTORY_KEY, ROLLED_BACK, createAssetHistory } from './asset-history.js';
 import { activeVehicleId } from '../garage.js';
+import { applyPlayerVehicleStyle } from './player-vehicle-style.js';
+import { canStreetDrift, streetTravelUpperBound, streetVehicleProfile } from './vehicle-street-handling.js';
+import { createStreetDriveEffects } from './street-drive-effects.js';
 import { dealershipStock } from '../dealership.js';
 import {
   QUICK_REPLIES,
@@ -476,6 +479,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
   let vanState = createVehicleState();
+  const streetStateByVehicle = new Map();
+  let streetSignal = 0;
+  let streetHazards = false;
+  const streetDriveFx = createStreetDriveEffects(engine.scene);
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
   let journey = createJourney('charlotte');
@@ -709,6 +716,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    streetDriveFx.reset();
     familyMeal.stop();
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
@@ -2143,6 +2151,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         signalHeads: sceneInfo.traffic.signals || [],
         density: sceneInfo.traffic.density ?? engine.settings.propDensity,
         hour: cityHour,
+        detail: engine.settings.mobile ? 'low' : engine.settings.detail,
       });
     }
     // A new scene is a new baseline: the adaptive path measures this one.
@@ -2180,6 +2189,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function spawnVan(position, typeId = activeVehicleType) {
     activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.FAMILY_SEDAN;
+    streetSignal = 0;
+    streetHazards = false;
     vanMesh = buildVehicle(activeVehicleType);
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
@@ -2188,11 +2199,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     engine.scene.add(vanMesh);
     if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(vanMesh);
     vanState = createVehicleState({ x: position.x, z: position.z, heading: position.heading });
+    const carried = streetStateByVehicle.get(activeVehicleType);
+    if (carried) vanState.street = { ...carried, slip: 0, drift: 0, boosting: false, overboost: false };
     applyVehiclePaint();
   }
 
   function applyVehiclePaint() {
-    if (!vanMesh?.userData?.paint) return;
+    if (!vanMesh?.userData) return;
     const config = currentVehicleConfig();
     const vehicles = save?.world?.garage?.vehicles || [];
     // Only a garage entry for this exact vehicle may repaint it: the van's
@@ -2200,7 +2213,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // in an older save.
     const vehicle = vehicles.find((entry) => entry.id === config.id);
     const paint = vehicle?.paint || config.paint;
-    vanMesh.userData.paint.color.set(paint);
+    vanMesh.userData.paint?.color?.set(paint);
+    applyPlayerVehicleStyle(vanMesh, vehicle?.style, config.dimensions, nextgenDesktop(engine.settings));
   }
 
   /**
@@ -2309,6 +2323,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    streetDriveFx.reset();
     if (traffic) {
       traffic.dispose();
       traffic = null;
@@ -6400,6 +6415,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
       if(requestRoomBuild()){event.preventDefault();return;}
     }
+    if (down && !event.repeat && !hud.phoneOpen && !hud.paused && !hud.dialogueOpen &&
+        mode === 'vehicle' && playerSeatId === 'driver' && ['[',']','\\'].includes(code)) {
+      if (code === '\\') {
+        streetHazards = !streetHazards;
+        streetSignal = 0;
+      } else {
+        const side = code === '[' ? -1 : 1;
+        streetSignal = streetSignal === side ? 0 : side;
+        streetHazards = false;
+      }
+      if (!streetSignal && vanMesh?.userData?.lighting?.indicator) vanMesh.userData.lighting.indicator.side = 0;
+      hud.showToast(streetHazards ? 'Hazards on' : streetSignal < 0 ? 'Left signal' : streetSignal > 0 ? 'Right signal' : 'Signals off', 1.4);
+      event.preventDefault();
+      return;
+    }
     if (down && (code === 'y' || code === 'Y')) {
       event.preventDefault?.();
       callbacks.onPhotoMode?.();
@@ -7019,11 +7049,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // actually in the seat, and an exit slide coasts to a stop under the brake.
     const canDrive = mode === 'vehicle' && playerSeatId === 'driver'
       && !dry && !wrecked && !seatEntry && !seatExit;
+    const boostTap = Boolean(hud.touchState.boost);
+    const requestedThrottle = boostTap ? Math.max(input.y, .86) : input.y;
+    const streetProfile = streetVehicleProfile(config.id);
     const driveInput = {
-      throttle: canDrive ? input.y : 0,
+      throttle: canDrive ? requestedThrottle : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
       brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+    };
+    // Straight-line BRAKE/Space remains a service stop. A deliberate steer +
+    // throttle at road speed turns the handbrake into a controlled slide.
+    const drifting = canDrive && handbrake && !(input.pad?.brake > .18)
+      && canStreetDrift(vanState, driveInput, streetProfile);
+    if (drifting) driveInput.brake = 0;
+    const boost = canDrive && condition >= 30 && !handbrake
+      && Boolean(keys.has('shift') || input.pad?.boost || boostTap);
+    if (drifting || boost || vanState.street) driveInput.street = {
+      profile: streetProfile, drift: drifting, boost, traction: 1 - (weather?.wetness || 0) * .32,
     };
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
@@ -7036,7 +7079,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     // Keep each collision sample inside half the car's width even when the
     // renderer supplies a long frame at highway speed.
-    const travel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const stockTravel = (Math.abs(vanState.speed) + wornSpec.acceleration * delta) * delta;
+    const travel = driveInput.street?.boost ? Math.max(stockTravel,streetTravelUpperBound(vanState,wornSpec,delta,streetProfile)) : stockTravel;
     const substeps = Math.max(1, Math.ceil(travel / footprint.radius), Math.ceil(delta / 0.05));
     let resolved = vanState;
     let impact = 0;
@@ -7060,6 +7104,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
     vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
+    if (vanState.street) streetStateByVehicle.set(activeVehicleType, vanState.street);
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
     // The grip points are children of the steering wheel, so they follow the
@@ -7105,19 +7150,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerSeated && playerMesh) {
       playerMesh.rotation.x = Number(currentVehicleConfig().seatFit?.bodyPitch) || 0;
     }
-    const brakeAmount = handbrake ? 1 : 0;
+    const brakeAmount = drifting ? .28 : driveInput.brake;
     driverInput.seated = playerSeated;
     driverInput.entering = !!seatEntry;
     driverInput.exiting = !!seatExit;
     driverInput.speed = vanState.speed;
-    driverInput.throttle = Math.max(0, input.y);
+    driverInput.throttle = Math.max(0, driveInput.throttle);
     driverInput.brake = brakeAmount;
     driverInput.steer = vanState.steer / 0.6;
     driverInput.delta = delta;
     const driverState = driverMachine ? driverMachine.update(driverInput) : null;
     drivingAnimator?.update({
       steer: driverState ? driverState.weights.steer : vanState.steer / 0.6,
-      throttle: driverState ? driverState.weights.throttle : Math.max(0, input.y),
+      throttle: driverState ? driverState.weights.throttle : Math.max(0, driveInput.throttle),
       brake: driverState ? driverState.weights.brake : brakeAmount,
       speed: vanState.speed,
       time: elapsed,
@@ -7131,7 +7176,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (playerSeatId === 'driver') {
       animateVanControls(vanMesh, {
         steer: vanState.steer / 0.6,
-        throttle: Math.max(0, input.y),
+        throttle: Math.max(0, driveInput.throttle),
         brake: brakeAmount,
         speed: vanState.speed,
         dt: delta,
@@ -7143,9 +7188,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Suspension and cornering need the same inputs the wheels get, otherwise
     // the sedan spins its wheels but never rolls into a turn.
     instrumentState.steer = vanState.steer / 0.6;
-    instrumentState.throttle = Math.max(0, input.y);
+    instrumentState.throttle = Math.max(0, driveInput.throttle);
     instrumentState.dt = delta;
-    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: input.y });
+    instrumentState.direction = driverState?.direction || driveDirection({ speed: vanState.speed, throttle: driveInput.throttle });
     instrumentState.engine = dry || wrecked ? 'stalled' : 'running';
     vanMesh?.userData?.updateInstruments?.(vanMesh, instrumentState);
     // One lighting update per frame for the active vehicle — driver, passenger
@@ -7154,6 +7199,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // (mobile-low) keeps the geometry beam and drops the per-fragment light.
     updateVehicleLighting(vanMesh, {
       dt: delta,
+      signal: streetSignal, hazard: streetHazards, steer: -driveInput.steer,
       brake: brakeAmount,
       speed: vanState.speed,
       engineOn: !(dry || wrecked),
@@ -7161,7 +7207,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       dynamicLights: engine.settings.dynamicLights,
       detail: engine.settings.detail,
     });
-    audio.engineSpeed(vanState.speed, true);
+    const fx = streetDriveFx.update({
+      delta, state: vanState, config, groundY: vanMesh.position.y,
+      throttle: Math.max(0, driveInput.throttle), brake: brakeAmount,
+      drift: vanState.street?.drift, boost: vanState.street?.boosting,
+      active: playerSeatId === 'driver' && playerSeated && !seatExit,
+      running: !dry && !wrecked, enabled: true,
+      mobileLow: engine.settings.detail === 'low', reducedMotion,
+      cameraShake: save?.settings?.cameraShake !== false,
+      surface: (weather?.wetness || 0) > .20 ? 'wet' : 'asphalt',
+      sampleSurface: (x,z) => groundAt(footSurfaces,x,z,{feetY:vanMesh.position.y})?.top,
+    });
+    if (audio.vehicleAudio) audio.vehicleAudio(fx.audio);
+    else audio.engineSpeed(vanState.speed, true);
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
       const meters = vanDistance;
@@ -7961,6 +8019,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         speed: vanState.speed,
         reducedMotion,
         streetReveal: streetRevealWeight,
+        speedFeel: streetDriveFx.camera,
         profile: vehicleProfile,
         portraitCockpitAspect: activeVehicleType === VEHICLE_TYPES.FAMILY_SEDAN && playerSeatId === 'driver'
           ? engine.camera?.aspect : null,
@@ -8552,6 +8611,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // when the on-foot interaction pass runs later in this same frame.
     interactPressed = false;
     standPlayer();
+    streetDriveFx.reset();
+    streetSignal = 0;
+    streetHazards = false;
     audio.stopEngine();
     cameraDistance = defaultFraming(sceneForMission(currentMissionId)).distance;
     setVehicleCamera('chase', { announce: false });
@@ -9460,6 +9522,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(vanMesh?.userData.lighting){
       const pose=vanMesh.position;
       syncVehicleContactSurface(vanMesh,groundAt(footSurfaces,pose.x,pose.z,{feetY:pose.y})?.top);
+      if (vanMesh.userData.streetNeon && vanMesh.userData.lighting?.decal) {
+        vanMesh.userData.streetNeon.position.y = vanMesh.userData.lighting.decal.position.y + .009;
+      }
     }
     const drivewayHop = preDrive && mode === 'vehicle' && crossFamilyDriveway(currentSceneId, preDrive, vanState);
     if (drivewayHop) { crossGarageMouth(drivewayHop); return; }
@@ -9889,6 +9954,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     closeCulture();
     act2Director?.dispose();
     act2Gram?.dispose();
+    streetDriveFx.dispose();
     streetballPanel?.close();
     guests.clear();
     regionalPreloader.destroy();
@@ -10002,6 +10068,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     applyProfile(profileId) {
       const applied = engine.applyProfile?.(profileId);
       updateNextgenScene();
+      applyVehiclePaint();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       const g = engine.graphics;
       hud.showToast(
@@ -10026,6 +10093,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const quality = QUALITY_PROFILES[profileId] ? profileId : null;
       const applied = engine.applyProfile?.(quality || engineProfileFor(next, save?.settings?.profile));
       updateNextgenScene();
+      applyVehiclePaint();
       districtCast?.setProfile(crowdProfileForQuality(applied?.id || engine.profile));
       if (!silent) hud.showToast(`Display: ${displayLabel(next)} · ${applied?.id || engine.profile}.`, 3);
       return applied?.id || engine.profile;
@@ -10358,6 +10426,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const visualSettingsChanged = save?.settings !== next.settings;
       save = next;
       if (visualSettingsChanged) engine.setNextgenPreferences?.(save.settings);
+      if (vanMesh) applyVehiclePaint();
       const items=collect?sceneInfo.openingKit.children:collectGear?[gear]:null;
       if(items&&mode==='foot') livePickup.start({actor:playerMesh,figure:playerFigure?.model,items,
         reducedMotion:reduceItemMotion()});
@@ -10441,6 +10510,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         x: Math.round(vanState.x * 100) / 100,
         z: Math.round(vanState.z * 100) / 100,
         heading: Math.round(vanState.heading * 100) / 100,
+        street: vanState.street ? { ...vanState.street } : null,
       };
     },
     /**

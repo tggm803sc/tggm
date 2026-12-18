@@ -6,38 +6,13 @@
  * lights the correct signal lens. Pedestrians still use the NPC behaviour layer.
  */
 import * as THREE from 'three';
-import { animateAvatar, box, castAvatarConfig, makeAvatar, material, mergeGroupByMaterial } from './meshes.js';
+import { animateAvatar, castAvatarConfig, makeAvatar } from './meshes.js';
 import { CHARACTERS } from '../data/cast.js';
 import { citizenSnapshot, createCitizen, initialRouteDistance, planConversations, stepCitizen } from '../npc-ai.js';
 import { createTrafficAI } from '../traffic-ai.js';
 import { graphLaneRoute } from './nav-graph.js';
 import { pedestrianWalkRoute } from './pedestrian-routes.js';
-
-function makeCar(color, { taxi = false } = {}) {
-  const group = new THREE.Group();
-  const paint = material(color, { roughness: 0.32, metalness: 0.5 });
-  group.add(box(1.9, 0.72, 4.3, paint, [0, 0.62, 0]));
-  group.add(box(1.72, 0.52, 2.1, material('#10161d', { roughness: 0.2, metalness: 0.6 }), [0, 1.2, -0.1]));
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
-  const wheelMat = material('#0d0f12', { roughness: 0.95 });
-  [[-0.92, 1.3], [0.92, 1.3], [-0.92, -1.32], [0.92, -1.32]].forEach(([x, z]) => {
-    const wheel = new THREE.Mesh(wheelGeo, wheelMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(x, 0.32, z);
-    group.add(wheel);
-  });
-  const head = new THREE.MeshBasicMaterial({ color: '#ffe9c4' });
-  const tail = new THREE.MeshBasicMaterial({ color: '#ff4b3a' });
-  [-0.62, 0.62].forEach((x) => {
-    group.add(box(0.32, 0.16, 0.06, head, [x, 0.7, 2.12]));
-    group.add(box(0.28, 0.14, 0.06, tail, [x, 0.7, -2.12]));
-  });
-  if (taxi) {
-    group.add(box(0.7, 0.22, 0.34, new THREE.MeshBasicMaterial({ color: '#ffe6b0' }), [0, 1.58, 0.1]));
-  }
-  mergeGroupByMaterial(group);
-  return group;
-}
+import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-fleet.js';
 
 const CAR_COLORS = ['#3d4a5a', '#6b3038', '#2f4a44', '#4a4550', '#2a3440', '#5a4a33', '#39424e'];
 
@@ -83,6 +58,7 @@ export function createTraffic({
   hour = 21,
   intersections = [],
   signalHeads = [],
+  detail = 'low',
 } = {}) {
   const peds = [];
   const root = new THREE.Group();
@@ -105,8 +81,11 @@ export function createTraffic({
 
   const ai = createTrafficAI({ lanes: routedLanes, intersections, density });
   const carMeshes = ai.cars.map((car) => {
-    const mesh = makeCar(CAR_COLORS[(car.laneIndex + car.index) % CAR_COLORS.length], {
-      taxi: car.laneIndex === 1 && car.index === 0,
+    const taxi = car.laneIndex === 1 && car.index === 0;
+    const kind = taxi || car.index % 3 === 0 ? 'sedan' : car.index % 3 === 1 ? 'suv' : 'pickup';
+    const mesh = buildChesterNpcVehicle({
+      color: taxi ? '#ba9344' : CAR_COLORS[(car.laneIndex + car.index) % CAR_COLORS.length],
+      kind, taxi, detail, halfWidth:.94, halfLength:2.16,
     });
     mesh.position.set(car.x, 0, car.z);
     mesh.rotation.y = car.heading;
@@ -148,10 +127,11 @@ export function createTraffic({
   let signalKey = '';
   const walkers = peds.map((ped) => ped.citizen);
 
-  function syncCars() {
+  function syncCars(hourNow) {
     carMeshes.forEach(({ car, mesh }) => {
       mesh.position.set(car.x, 0, car.z);
       mesh.rotation.y = car.heading;
+      syncChesterNpcLamps(mesh,{night:hourNow>=19||hourNow<7,brake:car.braking});
     });
   }
 
@@ -176,7 +156,7 @@ export function createTraffic({
       peds: walkers.map((citizen) => citizen.position),
       obstacles,
     });
-    syncCars();
+    syncCars(hourNow);
     syncSignals(ai.signalSnapshot());
 
     // Look for new sidewalk conversations a few times a second. Pairing is

@@ -1,3 +1,4 @@
+import { buildRoadCargoTruck, syncChesterNpcLamps } from './chester-traffic-fleet.js';
 import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
@@ -236,27 +237,13 @@ function lightPole(root, x, z, side = 1) {
   root.add(box(0.7, 0.12, 0.34, material('#f3e2b6', { roughness: 0.4 }), [x + side * 2.5, 9.02, z]));
 }
 
-function trafficCar(color, truck = false) {
-  const group = new THREE.Group();
-  if (truck) {
-    group.add(box(2.5, 1.1, 4.2, material(color, { roughness: 0.55, metalness: 0.25 }), [0, 0.85, 2.4]));
-    group.add(box(2.3, 2.2, 2.4, material('#d7d9da', { roughness: 0.6 }), [0, 1.5, -1.0]));
-    group.add(box(2.2, 0.7, 1.6, material('#20262c', { roughness: 0.25 }), [0, 2.3, -0.1]));
-    group.add(box(2.55, 0.5, 6.6, material('#2c3135'), [0, 0.3, 0.4]));
-  } else {
-    group.add(box(1.9, 0.62, 4.3, material(color, { roughness: 0.35, metalness: 0.4 }), [0, 0.55, 0]));
-    group.add(box(1.66, 0.58, 2.2, material('#1a2229', { roughness: 0.12, metalness: 0.2 }), [0, 1.12, -0.1]));
-    group.add(box(1.96, 0.22, 4.34, material('#14181c'), [0, 0.3, 0]));
-  }
-  return group;
-}
-
 export function buildCorridor({ settings = {} } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-corridor';
   const colliders = [];
   const grounds = [];
   const traffic = [];
+  const fleetDetail=settings.mobile?'low':settings.detail??'low';
 
   // Land either side of the road.
   root.add(box(320, 0.1, LENGTH + 240, material('#40503a', { roughness: 1 }), [10, -0.07, LENGTH / 2]));
@@ -716,7 +703,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // A maintenance truck and cones on the fuel forecourt: a stopped vehicle the
   // driver actually sees, clear of every lane and the pumps.
   {
-    const truck = trafficCar('#d8a13a', true);
+    const truck = buildRoadCargoTruck({color:'#d8a13a',detail:fleetDetail});
     truck.position.set(-62, 0.06, 620);
     truck.rotation.y = Math.PI / 2;
     truck.name = 'i77-forecourt-truck';
@@ -781,9 +768,11 @@ export function buildCorridor({ settings = {} } = {}) {
   const colors = ['#8c4a45', '#3f5f7a', '#6d7175', '#b8b3a3', '#2f4a3d', '#7a5c3e'];
   for (let i = 0; i < 9; i += 1) {
     const northbound = i % 2 === 0;
+    // Keep the three Exit 65 semis in their exact lanes/slots. Route
+    // the regular traffic through #889's same per-profile fleet materials.
     const truck = i === 2 || i === 5 || i === 7;
     const kind=truck?'semi':i%3===1?'suv':'sedan';
-    const car = makeInterstateVehicle(kind,colors[i % colors.length]);
+    const car = makeInterstateVehicle(kind,colors[i % colors.length],{detail:fleetDetail});
     root.add(car);
     let x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
     let z = [91,124,176,324,412,500,588,676,764][i];
@@ -965,6 +954,7 @@ export function buildCorridor({ settings = {} } = {}) {
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
+        const priorSpeed=car.speed;
         const lanes = car.direction > 0 ? LANES_N : LANES_S;
         const yieldToPlayer = corridorTrafficYield(car, playerVehicle, lanes, traffic);
         if (yieldToPlayer.lane != null) car.targetX = yieldToPlayer.lane;
@@ -1001,6 +991,10 @@ export function buildCorridor({ settings = {} } = {}) {
         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
         car.mesh.position.set(car.x, 0.04, car.z);
         car.mesh.rotation.y = car.direction > 0 ? 0 : Math.PI;
+        const hour=context.hour??12;
+        const night=hour>=19||hour<7;
+        const brake=(priorSpeed-car.speed)>.10||car.speed<car.baseSpeed*.36;
+        if(!syncChesterNpcLamps(car.mesh,{night,brake}))car.mesh.userData.syncInterstateLamps?.({night,brake});
         car.collider.minZ = car.z - car.halfLength;
         car.collider.maxZ = car.z + car.halfLength;
       }
