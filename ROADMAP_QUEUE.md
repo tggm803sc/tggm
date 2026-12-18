@@ -35,3 +35,6 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 
 ### Device quality (#1081)
 - [x] PC and mobile render targets, warm sodium streetlights, cutout-safe HUD and gesture-driven WebAudio. Desktop and emulated mobile Chromium verified; real-device frame rates and Safari hardware remain unmeasured.
+
+### Regional civic services (#1059, #1103)
+- [x] York County Main Library (Rock Hill): paved walk from Fountain Park, public entrance, reading room and welcome board.
