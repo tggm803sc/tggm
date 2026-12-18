@@ -12,3 +12,11 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 ## Sports
 
 - [x] Statewide 3v3 Streetball & Pro-Am Leagues at Chester and West End ([PR #968](https://github.com/tggm803sc/tggm/pull/968)).
+
+## Real-world infrastructure
+
+- [x] Chester High School / Cyclone Field: visitor drive, public lobby, field and parked school bus ([#1058](https://github.com/tggm803sc/tggm/issues/1058), first slice).
+- [ ] York Technical College, Winthrop University, and UNC Charlotte public campus areas ([#1058](https://github.com/tggm803sc/tggm/issues/1058)).
+- [ ] Regional civic services and grocery plazas ([#1059](https://github.com/tggm803sc/tggm/issues/1059)).
+- [ ] Connected multi-lane highway and interstate links ([#1060](https://github.com/tggm803sc/tggm/issues/1060)).
+- [ ] Charlotte CATS rail/buses and regional transit ([#1061](https://github.com/tggm803sc/tggm/issues/1061)).
