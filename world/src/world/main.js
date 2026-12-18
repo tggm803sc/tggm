@@ -1787,6 +1787,15 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return RUNTIME.save;
       },
+      onTruFestHeadliner: ({ save: next, positionOverride } = {}) => {
+        if(!next)return {ok:false};
+        const prior=RUNTIME.save;
+        RUNTIME.save=next;
+        const stored=persistSave({ positionOverride });
+        if(!stored.ok){RUNTIME.save=prior;return stored;}
+        hud.setSave(RUNTIME.save);
+        return {ok:true,save:RUNTIME.save};
+      },
       onCrownShow: ({ save: next, result }) => {
         if (!next || !result) return RUNTIME.save;
         const set = (result.setlist || []).map((track) => `“${track.title}”`).join(' · ');

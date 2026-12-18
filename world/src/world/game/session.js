@@ -341,6 +341,9 @@ import {
   crownSongAt,
 } from '../crown-show.js';
 
+import { TRU_FEST_CHECK_IN, TRU_FEST_MIC, TRU_FEST_TITLE, TRU_FEST_VENUE, createTruFestSet,
+  settleTruFestHeadliner, tickTruFestSet, truFestAt, truFestGate, truFestPhoneView } from '../tru-fest-headliner.js';
+
 const FREE_ROAM_MISSION = { id: 'free-roam', title: 'Free Roam', logline: 'No mission running. The street and its venues are yours.', objectives: [], rewards: {} };
 
 const PLAYER_RADIUS = 0.42;
@@ -699,6 +702,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let circuitShow = null;
   let uptownSet=null;
   let uptownOfferOpen=false;
+  let truFestSet=null,truFestCachedSave=null,truFestCachedGate=null;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -856,6 +860,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     furnitureBuild?.close();
     furnitureBuild = null;
     navTarget = null;
+    truFestSet=truFestCachedSave=truFestCachedGate=null;
     resetCrownShow();
     resetCircuitShow();
     districtCast?.dispose?.();
@@ -2518,6 +2523,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       orbitYaw,
       mealReturn:venue.id==='meridian-diner'?worldPosition():null,
       musicReturn: CUSTOM_MUSIC_TRACKS.length && customMusicActive(save) ? worldPosition() : null,
+      festReturn:venue.id===TRU_FEST_VENUE?worldPosition():null,
     };
     const state = markVenueVisit(readVenueState(save, venueId));
     const updated = callbacks.onVenue?.({ venueId, state });
@@ -2588,7 +2594,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function leaveVenue() {
     if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
-    if (crownShow || circuitShow || uptownSet) {
+    if (crownShow || circuitShow || uptownSet || truFestSet) {
+      truFestSet=null;
       uptownSet=null;
       resetCrownShow();
       resetCircuitShow();
@@ -4499,6 +4506,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
     if (!currentMissionId && sceneInfo.venue && outside?.musicReturn) return outside.musicReturn;
     if(!currentMissionId&&sceneInfo.diningSpot&&outside?.mealReturn)return outside.mealReturn;
+    if (!currentMissionId && sceneInfo.truFest && outside?.festReturn) return outside.festReturn;
     // These venues preserve the outdoor checkpoint captured on entry: Continue
     // never restores a half-played show or leaves the parked car inside the club.
     if (!currentMissionId && sceneInfo.uptown && outside?.sceneId==='scene-district') return undefined;
@@ -5081,6 +5089,86 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function truFestObjectives(delta,open) {
+    const floor=sceneInfo?.truFest;
+    if(!floor||currentMissionId)return false;
+    if(truFestCachedSave!==save){truFestCachedSave=save;truFestCachedGate=truFestGate(save);}
+    const gate=truFestCachedGate;
+    const atMic=footState.grounded&&distance(player,TRU_FEST_MIC)<=TRU_FEST_MIC.radius;
+    const atDesk=footState.grounded&&distance(player,TRU_FEST_CHECK_IN)<=TRU_FEST_CHECK_IN.radius;
+    const act=interactPressed;
+    if(!truFestSet){
+      floor.update({available:open&&gate.status==='ready',completed:gate.status==='complete'});
+      if(!atDesk)return false;
+      setPrompt(gate.status==='complete'?(gate.receipt.ownership === 'player' ? 'Tru Go Getta Fest · Headliner · masters retained' : 'Tru Go Getta Fest · ' + gate.receipt.careerLabel + ' headliner'):
+        gate.status!=='ready'?gate.line:open?'Press E to check in for Tru Go Getta Fest':'The field is closed · doors at 4 p.m.');
+      if(act){
+        interactPressed=false;
+        const opened=createTruFestSet(save,{hour:cityHour});
+        if(opened.set){
+          truFestSet=opened.set;
+          const lineup=opened.bill.label+' · '+(opened.set.ownership==='player'?'Owned masters':'Career showcase');
+          const support=opened.set.crew.map(person=>person.name).join(', ');
+          hud.showToast(lineup+(support?' · Crew support: '+support:''),6);
+          hud.showSubtitle(TRU_FEST_TITLE,'Walk to the marked microphone to start your set.',4.7);
+        }
+      }
+      return true;
+    }
+    interactPressed=false;
+    if(truFestSet.phase==='played'){
+      floor.update({set:truFestSet});
+      setPrompt(atMic?'Press E to finish the headline set':'Return to the microphone to close the set');
+      if(act&&atMic){
+        const result=settleTruFestHeadliner(save,truFestSet,{day:cityDay});
+        if(!result.ok){
+          hud.showToast(result.reason+' · Check in again for a new take.',5);
+          truFestSet=null;
+          return true;
+        }
+        const persisted=callbacks.onTruFestHeadliner?.({...result,positionOverride:outside?.festReturn||undefined});
+        if(!persisted?.ok){
+          hud.showToast('Could not save the headline receipt. Try again at the microphone.',5);
+          return true;
+        }
+        save=persisted.save;
+        truFestSet=null;
+        hud.setSave(save);
+        const owned=result.receipt.ownership==='player';
+        hud.showSubtitle(TRU_FEST_TITLE,owned?'You headlined on your own masters.':result.receipt.careerLabel+' showcase complete.',5.5);
+        hud.showToast('Headliner recorded · 3/3 cues · '+result.receipt.score+' timing',4.8);
+        audio.success();
+      }
+      return true;
+    }
+    const previous=truFestSet;
+    truFestSet=tickTruFestSet(previous,{delta,interact:act,atMic});
+    if(truFestSet.phase==='abandoned'){
+      truFestSet=null;
+      floor.update({available:open&&gate.status==='ready'});
+      hud.showToast('Set stopped when you left the microphone. Check in to try again.',4);
+      return true;
+    }
+    const {song,cue}=truFestAt(truFestSet);
+    floor.update({set:truFestSet,cue:cue?.songIndex});
+    if(truFestSet.phase==='checked-in'){
+      setPrompt(atMic?(truFestSet.ownership==='player'?'Press E to start the three-song set':'Press E to start the career showcase'):'Walk to the marked microphone for Tru Go Getta Fest');
+    }else if(truFestSet.phase==='playing'){
+      const previousSong=truFestAt(previous).song;
+      if(song&&song.index!==previousSong?.index)hud.showSubtitle(TRU_FEST_TITLE,'“'+song.title+'” · '+(song.index+1)+'/3',2.4);
+      if(truFestSet.songs.some((item,i)=>item.hit&&!previous.songs[i].hit))audio.success();
+      const cuePrompt=truFestSet.ownership==='player'
+        ?'Press E to hit the drop · “'+cue?.song.title+'” · '+cue?.song.action
+        :'Press E to take the cue · '+cue?.song.action;
+      setPrompt(cue&&!cue.song.hit?cuePrompt:
+        (song?'“'+song.title+'” · stay on the microphone mark':'Hold the room'),
+        Math.min(1,truFestSet.elapsed/truFestSet.seconds));
+    }else{
+      setPrompt('Press E to finish the headline set');
+    }
+    return true;
+  }
+
   function interiorObjectives(delta) {
     const venue = sceneInfo?.venue;
     if (!venue || mode !== 'foot') return;
@@ -5117,6 +5205,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       runChapterVenueObjectives(venue);
       return;
     }
+    if (truFestObjectives(delta, open)) return;
     if (customMusicObjective()) return;
     if (!currentMissionId && sceneInfo.uptown) { uptownClubObjectives(venue,delta); return; }
     if(!currentMissionId&&sceneInfo.diningSpot&&restaurantDiningObjectives(sceneInfo.diningSpot))return;
@@ -5499,6 +5588,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       opportunities: opportunityBoard(view, { day: cityDay, hour: cityHour }),
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
+      actVLegacy: truFestPhoneView(save,{hour:cityHour}),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
       darkDays:darkDaysBoard(save),
       nextAlbums:nextAlbumsBoard(save),
@@ -7360,6 +7450,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      if (down && truFestSet && (event.repeat || keyInteractHeld)) return;
       if (down && ((!furnitureSeat && !kitchenActive() && !roadsideFoodContext()) || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
@@ -12295,6 +12386,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         fz: Number(dir.z.toFixed(3)),
         height: Number((mesh.userData?.rig?.height || 1.8).toFixed(2)),
       };
+    },
+    debugTruFest() {
+      return {phase:truFestSet?.phase||null,elapsed:truFestSet?.elapsed||0,
+        cue:truFestAt(truFestSet).cue?.songIndex??null,hit:truFestSet?.songs.map(song=>!!song.hit)||[]};
     },
     /** QA hook: walk straight into a venue without the drive. */
     debugEnterVenue(venueId) {

@@ -23,6 +23,8 @@ const HEIGHT = 5.4;
 const HALF_W = WIDTH / 2;
 const HALF_D = DEPTH / 2;
 
+import { buildTruFestFloor } from './tru-fest-floor.js';
+
 const PALETTES = {
   club: { wall: '#181420', floor: '#241a26', trim: '#ff5f8f', light: '#ff7bb0', accent: '#8f6cff' },
   radio: { wall: '#131b1e', floor: '#1b2428', trim: '#7cf6c9', light: '#9ef7dd', accent: '#f0a35e' },
@@ -670,6 +672,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.add(activityRing);
 
   const uptown=club ? buildUptownRoom(root,colliders,club,settings) : null;
+  const truFest=venue.id==='meridian-festival'?buildTruFestFloor(root,settings):null;
 
   // Staff ring: the repeatable paid shift, once per in-game day.
   const shiftRing = venue.shift ? objectiveRing(1.7) : null;
@@ -731,11 +734,12 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
       label: `Left ${venue.name}. · the street is yours`,
     }),
     activity: venue.activity,
+    truFest,
     uptown,
     buildBuy,
     ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
-    // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
-    ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
+    // These live fixture paths need their existing rendered floor in the foot solver.
+    ...(buildBuy||truFest?{grounds:[{...bounds,top:0,y:0,tag:truFest?'meridian-festival-floor':'studio-808-floor'}]}:{}),
     shift: venue.shift,
     bounds,
     interiorDetail,
