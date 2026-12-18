@@ -5,6 +5,7 @@ import { defaultAvatarConfig, createPlayerProfile } from '../src/world/avatar-co
 import { CHAPTER_ONE_KIT, completeMovingDay } from '../src/world/entry.js';
 import { createCareerSave, SAVE_KEY, writeSave } from '../src/world/save.js';
 import { withWorldPosition } from '../src/world/world-position.js';
+import { FAMILY_GARAGE_START } from '../src/world/game/family-driveway-link.js';
 
 const url = new URL(process.argv[2]);
 const scenario = process.argv[3] || 'all';
@@ -19,7 +20,7 @@ const profile = createPlayerProfile({ avatar: defaultAvatarConfig({name:'Chester
 const save = completeMovingDay(createCareerSave({profile,now:20}).save,'wake',21).save;
 save.settings = {...save.settings,displayProfile:'performance',profile:'mobile-low',touchControls:false,sound:false};
 const pose = { version:1, sceneId:'scene-family-home', mode:'foot',
-  player:{x:4.4,y:0,z:3.6,heading:0}, vehicle:null, seatId:null };
+  player:{x:4.4,y:0,z:3.6,heading:0}, vehicle:{...FAMILY_GARAGE_START,id:'family-sedan'}, seatId:null };
 const storage = new Map();
 assert.ok(writeSave(withWorldPosition(save,pose),{
   getItem:k=>storage.get(k)??null, setItem:(k,v)=>storage.set(k,v),
@@ -128,6 +129,7 @@ try {
   if (scenario !== 'home') {
     await connect(true);
     const car = await page.evaluate(()=>window.__TGG_WORLD__.session.debugDriveState());
+    assert.ok(Math.hypot(car.x-FAMILY_GARAGE_START.x,car.z-FAMILY_GARAGE_START.z)<.1,'Starter sedan restored in the garage');
     await stage(car.x-1.45, car.z);
     await page.getByRole('button',{name:/get in your car|drive the/i}).first().waitFor({state:'visible'});
     await badge('[X]');
