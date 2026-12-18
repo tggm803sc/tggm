@@ -49,6 +49,7 @@ export function mountMenu(root, {
   onSettings,
   onAtlas,
   onLife,
+  onLostHeir,
   recovery = null,
 }) {
   const summary = save ? careerSummary(save) : null;
@@ -188,6 +189,15 @@ export function mountMenu(root, {
       sub: 'Sound, motion, text size and subtitles.',
       onclick: () => (onSettingsScreen ? onSettingsScreen() : openPanel('settings')),
     }),
+    ...(onLostHeir ? [navItem({
+      index: '07',
+      label: 'The Lost Heir',
+      ariaLabel: 'The Lost Heir Bonus Episode',
+      sub: 'A Princess’s Promise · separate four-chapter story',
+      tag: 'Bonus Episode',
+      artwork: 'chapter',
+      onclick: () => onLostHeir(),
+    })] : []),
   );
 
   const more = h(
