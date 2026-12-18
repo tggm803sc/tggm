@@ -630,6 +630,20 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       source.start();
       return;
     }
+    if (kind === 'railroad-bell') {
+      const panner = spatialNode(pan) || master;
+      const t = context.currentTime;
+      for (const [frequency, strength, decay] of [[655,.29,.41],[1078,.26,.29],[1675,.20,.18],[2384,.11,.12]]) {
+        const osc=context.createOscillator(),voice=context.createGain();
+        osc.frequency.value=frequency;
+        voice.gain.setValueAtTime(.0001,t);
+        voice.gain.exponentialRampToValueAtTime(strength*level*.35,t+.006);
+        voice.gain.exponentialRampToValueAtTime(.0001,t+decay);
+        osc.connect(voice).connect(panner);
+        osc.start(t);osc.stop(t+decay+.01);
+      }
+      return;
+    }
     if (kind === 'horn') {
       const panner = spatialNode(pan) || master;
       [0, 0.18].forEach((offset) => {

@@ -82,6 +82,17 @@ function translatedGeo(geo,dz){
   };
 }
 
+function translatedWalnut(railroad,dz) {
+  if(!railroad||!dz)return railroad;
+  return {...railroad,
+    obstacleBoxes:()=>rectRows(railroad.obstacleBoxes(),dz),
+    update(delta,context={}){
+      return railroad.update(delta,{player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),
+        onBell:context.onBell?event=>context.onBell(point(event,dz)):undefined});
+    },
+  };
+}
+
 function normalized(info,dz){
   const doors=(info.doors||[]).map(door=>shift(door,dz,['hingeZ']));
   return {...info,doors,
@@ -93,9 +104,12 @@ function normalized(info,dz){
     npcs:(info.npcs||[]).map(npc=>({...npc,position:point(npc.position,dz)})),
     homeAnchors:pointRows(info.homeAnchors,dz),
     chesterShops:(info.chesterShops||[]).map(site=>({...rect(site,dz),door:point(site.door,dz),service:point(site.service,dz)})),
+    walnutRailroad:translatedWalnut(info.walnutRailroad,dz),
+    chesterHeritage:info.chesterHeritage&&{places:pointRows(info.chesterHeritage.places,dz)},
     parkGate:point(info.parkGate,dz),motorsYard:point(info.motorsYard,dz),chesterBarber:point(info.chesterBarber,dz),
     chesterArchitecture: info.chesterArchitecture&&{...info.chesterArchitecture,
       recordsDoor:point(info.chesterArchitecture.recordsDoor,dz),studioDoor:point(info.chesterArchitecture.studioDoor,dz)},
+    eastChesterPlaces:pointRows(info.eastChesterPlaces,dz),chesterKumlerDoor:point(info.chesterKumlerDoor,dz),
     roadsideFood:pointRows(info.roadsideFood,dz),
     updatedStreetRoads:info.chesterBypass?{obstacles:()=>rectRows(info.chesterBypass.obstacleBoxes(),dz)}:null,
     update:info.update?((dt,context={})=>info.update(dt,{...context,player:point(context.player,-dz),vehicle:point(context.vehicle,-dz)})):undefined,
@@ -156,11 +170,13 @@ export function buildConnectedChester({settings={},streetFrame=false}={}){
     root,home,street,connectedChester:true,streetFrame,
     roads:street.roads,geo:street.geo,
     bounds:street.bounds,exitRoute:street.exitRoute,chesterFuelBay:street.chesterFuelBay,
+    walnutRailroad:street.walnutRailroad,chesterHeritage:street.chesterHeritage,
     localTraffic:street.localTraffic,sidewalkLife:street.sidewalkLife,chesterSocial:street.chesterSocial,
     update:street.update,parkGate:street.parkGate,chesterArchitecture:street.chesterArchitecture,motorsYard:street.motorsYard,chesterBarber:street.chesterBarber,
     carWash:street.carWash,updatedStreetRoads:street.updatedStreetRoads,roadsideFood:street.roadsideFood,
     streetballVenues:street.streetballVenues,neighbourhood:street.neighbourhood,setChartCover:street.setChartCover,
     stateParkTrail:street.stateParkTrail,
+    eastChesterPlaces:street.eastChesterPlaces,chesterKumlerDoor:street.chesterKumlerDoor,
     homeAnchors:home.homeAnchors,streetAnchors:street.homeAnchors,chesterShops:street.chesterShops,
     homeBounds:home.bounds,streetBounds:street.bounds,
     spawn:streetFrame?street.spawn:home.spawn,
