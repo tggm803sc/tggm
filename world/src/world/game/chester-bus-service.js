@@ -44,36 +44,55 @@ const path = [
   [line(CHESTER_BUS_STOPS[2], { x: LEFT }), turn(LEFT, -1), line({ x: LEFT, z: 9.3 }, CHESTER_BUS_STOPS[3])],
   [line(CHESTER_BUS_STOPS[3], CHESTER_BUS_STOPS[4])],
   [line(CHESTER_BUS_STOPS[4], { x: RIGHT }), turn(RIGHT, 1), line({ x: RIGHT, z: 14.7 }, CHESTER_BUS_STOPS[0])],
-].map(parts => ({ parts, length: parts.reduce((sum, p) => sum + p.length, 0) }));
+];
 
-export function chesterBusPose(index, distance = 0, offset = 0) {
-  const leg = path[index];
-  let remaining = Math.min(leg.length, Math.max(0, distance));
-  for (const part of leg.parts) {
-    if (remaining <= part.length) {
-      const pose = part.at(remaining / part.length);
+const CHESTER_ROUTE = Object.freeze({ id:'chester-local',label:'Chester Local',stops:CHESTER_BUS_STOPS,legs:path });
+
+function routeBusPose({ parts, length }, distance = 0, offset = 0) {
+  let remaining = Math.min(length, Math.max(0, distance));
+  for (let i=0;i<parts.length;i++) {
+    const part=parts[i];
+    // A long loop plus several fractional arcs can sum to a point a few
+    // ulps beyond its last segment. Treat that as the closed endpoint.
+    if (remaining <= part.length || i===parts.length-1) {
+      const pose = part.at(Math.max(0,Math.min(1,remaining / part.length)));
       return { ...pose, z: pose.z + offset };
     }
     remaining -= part.length;
   }
-  throw new RangeError('Chester bus distance outside route');
+  throw new RangeError('Bus leg has no segments');
 }
 
-export function chesterBusBody({ x, z, heading }) {
+const packLeg = parts => ({ parts, length:parts.reduce((sum,p)=>sum+p.length,0) });
+
+export function chesterBusPose(index, distance = 0, offset = 0) {
+  return routeBusPose(packLeg(path[index]),distance,offset);
+}
+
+export function chesterBusBody({ x, z, heading, routeId = 'chester-local' }) {
   const dx = Math.abs(Math.sin(heading)) * 3.1 + Math.abs(Math.cos(heading)) * 1.1;
   const dz = Math.abs(Math.cos(heading)) * 3.1 + Math.abs(Math.sin(heading)) * 1.1;
-  return { minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz, minY: 0, maxY: 3.05, tag: 'chester-local-bus' };
+  return { minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz, minY: 0, maxY: 3.05, tag: routeId+'-bus' };
 }
 
 const clamp = n => Math.min(1, Math.max(0, Number(n) || 0));
 
 export function makeChesterBusService(offset = 0) {
+  return makeGroundBusService(CHESTER_ROUTE,offset);
+}
+
+export function makeGroundBusService(route, offset = 0) {
+  const stops=route.stops, path=route.legs.map(packLeg);
+  if (stops.length<2 || path.length!==stops.length || path.some(leg=>!(leg.length>0))) {
+    throw new RangeError('Bus route needs one nonempty leg per stop');
+  }
+  const pose=(leg,position=0)=>({...routeBusPose(path[leg],position,offset),routeId:route.id});
   let stopIndex = 0, distance = 0, dwell = DWELL, speed = 0, role = null;
   let request = false, legs = 0, started = false;
-  const curb = (i = stopIndex) => ({ ...CHESTER_BUS_STOPS[i].curb, z: CHESTER_BUS_STOPS[i].curb.z + offset });
+  const curb = (i = stopIndex) => ({ ...stops[i].curb, z: stops[i].curb.z + offset });
   const read = () => ({
-    ...chesterBusPose(stopIndex, distance, offset),
-    stop: CHESTER_BUS_STOPS[stopIndex], next: CHESTER_BUS_STOPS[(stopIndex + 1) % path.length],
+    ...pose(stopIndex,distance),
+    stop:stops[stopIndex], next:stops[(stopIndex+1)%path.length],
     curb: curb(), atStop: dwell > 0, dwell, speed, role, request, legs, started,
   });
   const arrive = () => {
@@ -84,7 +103,7 @@ export function makeChesterBusService(offset = 0) {
   };
 
   return {
-    read, curb,
+    read, curb, stops, label:route.label, id:route.id,
     board(nextRole = 'passenger') {
       if (role || dwell <= 0 || !['passenger', 'driver'].includes(nextRole)) return false;
       role = nextRole; request = started = false; legs = 0;
@@ -98,7 +117,7 @@ export function makeChesterBusService(offset = 0) {
     },
     leave() {
       if (!role || !request || dwell <= 0) return null;
-      const receipt = { role, legs, curb: curb(), stop: CHESTER_BUS_STOPS[stopIndex] };
+      const receipt = { role, legs, curb: curb(), stop:stops[stopIndex] };
       role = null; request = started = false; legs = 0; dwell = DWELL;
       return receipt;
     },
@@ -122,7 +141,7 @@ export function makeChesterBusService(offset = 0) {
       const target = Math.min(CRUISE * (role === 'driver' ? clamp(gas) * (1 - clamp(brake)) : 1), available);
       const nextSpeed = speed + Math.max(-BRAKE * dt, Math.min(ACCEL * dt, target - speed));
       const change = Math.min(remaining, nextSpeed * dt);
-      if (!clear(chesterBusPose(stopIndex, distance + change, offset), read())) {
+      if (!clear(pose(stopIndex,distance+change), read())) {
         speed = 0; return read();
       }
       speed = nextSpeed;

@@ -1,3 +1,6 @@
+/* Transit passengers use the walking controller internally. While seated,
+ * suppress that layout's center stack; the transit panel is edge-docked. */
+.w-local-bus-cabin-active .w-center-stack { display:none; }
 .w-local-bus-status {
   position:absolute;
   z-index:12;
