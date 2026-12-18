@@ -6028,6 +6028,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       kind: 'placement',
       color: '#7cf6c9',
     }));
+    const placePins=(sceneInfo.streetballVenues||[]).filter(venue=>venue.kind==='court').map(court=>({
+      x:court.x,z:court.z,label:court.label,kind:'court',color:'#e4adff',
+    }));
+    if(Number.isFinite(sceneInfo.familyPlotOffsetZ) && sceneInfo.exitRoute?.to){
+      placePins.push({x:0,z:sceneInfo.familyPlotOffsetZ,label:'Family House',kind:'home',color:'#7dd7ff'});
+      placePins.push({x:sceneInfo.exitRoute.triggerX,z:sceneInfo.exitRoute.to.z,label:'I-77 Exit 65',kind:'exit',color:'#a2ead4'});
+    }
     hud.drawMinimap({
       map: { ...sceneInfo.map, roads: mapRoadRects(sceneInfo.map.roads || []) },
       player,
@@ -6037,6 +6044,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       heading: player.heading,
       markers: [
         ...(sceneInfo.map.markers || []),
+        ...placePins,
         ...(navTarget ? [{ x: navTarget.x, z: navTarget.z, label: navTarget.label, kind: 'nav', color: '#7cf6c9' }] : []),
         ...(homeMarker && !navTarget ? [{ ...homeMarker, label: homeLeg.label, kind: 'nav', color: '#7cf6c9' }] : []),
         ...placedMarkers,
@@ -7883,6 +7891,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function updateCamera(delta, immediate = false) {
     if (act2Director?.isOpen() && act2Director.update(delta)) return;
+    const showRoadInstruments=mode==='vehicle' && playerSeated && !photoMode && !cinematicFrame && !observePose;
+    if (!showRoadInstruments) hud.updateDrivingData?.(null);
     if (mode !== 'vehicle' || photoMode || cinematicFrame || observePose) hud.setPortraitHorizon?.(null);
     if (photoMode) {
       applyPhotoCamera(delta);
@@ -7967,6 +7977,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       easeCameraFov(delta, immediate);
       applyCameraNear(resolved.mode);
       hud.setPortraitHorizon?.(resolved.portraitCockpit ? vanMesh?.userData?.instruments : null);
+      if(showRoadInstruments) hud.updateDrivingData?.(resolved.portraitCockpit ? null : {
+        speed:vanState.speed,fuel:instrumentState.fuel,street:vanState.street,
+      });
       if (playerMesh) playerMesh.visible = !resolved.hideBody;
       if (vanMesh?.userData?.cockpitHands) {
         vanMesh.userData.cockpitHands.visible = resolved.hideBody && playerSeatId === 'driver';

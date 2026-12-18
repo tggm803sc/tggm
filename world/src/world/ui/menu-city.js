@@ -211,6 +211,12 @@ export function mountCityBackdrop(host) {
   let elapsed = 0;
   let raf = 0;
   let disposed = false;
+  const street = new THREE.Vector3(0, 13, 44);
+  const skyline = new THREE.Vector3(-1, 70, 109);
+  const streetFocus = new THREE.Vector3(0, 10, -70);
+  const skylineFocus = new THREE.Vector3(12, 24, -170);
+  const base = street.clone();
+  const focus = streetFocus.clone();
   const frame = () => {
     if (disposed) return;
     if (!canvas.isConnected) {
@@ -223,10 +229,16 @@ export function mountCityBackdrop(host) {
     const interval = reduced ? 1 / 10 : mobile ? 1 / 30 : 0;
     if (!advanceRenderCadence(cadence, tick, interval).render) return;
     const motion = reduced ? 0 : elapsed;
-    camera.position.x = Math.sin(motion * 0.07) * 4.4 + pointer.x * 2.6;
-    camera.position.y = 13 + Math.sin(motion * 0.11) * 0.9 - pointer.y * 0.8;
-    camera.position.z = 44 - Math.sin(motion * 0.045) * 14;
-    camera.lookAt(0, 10 + Math.sin(motion * 0.05) * 1.2, -70);
+    const elevated = host.dataset.view === 'skyline';
+    const ease = reduced ? 1 : 1 - Math.exp(-Math.min(.1, tick) * 4);
+    base.lerp(elevated ? skyline : street, ease);
+    focus.lerp(elevated ? skylineFocus : streetFocus, ease);
+    camera.position.set(
+      base.x + Math.sin(motion * .07) * 4.4 + (reduced ? 0 : pointer.x * 2.6),
+      base.y + Math.sin(motion * .11) * .9 - (reduced ? 0 : pointer.y * .8),
+      base.z - Math.sin(motion * .045) * 14,
+    );
+    camera.lookAt(focus.x, focus.y + Math.sin(motion * .05) * 1.2, focus.z);
     lamps.material.opacity = 0.72 + Math.sin(motion * 1.4) * 0.12;
     renderer.render(scene, camera);
   };

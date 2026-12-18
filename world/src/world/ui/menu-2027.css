@@ -1061,3 +1061,271 @@
   from { transform: translateX(34px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+/* Nextgen front end. The existing district canvas, nodes, actions and
+   accessible names stay in place; these are lightweight CSS surfaces. */
+.w-menu.w-menu-2027.w-nextgen-front {
+  --front-glass: rgba(12, 21, 34, .83);
+  --front-line: rgba(163, 194, 219, .25);
+  --front-ice: #cadef4;
+  --front-gold: #f3c785;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-vignette {
+  background:
+    linear-gradient(90deg,rgba(3,8,15,.93),rgba(5,11,20,.71) 30%,rgba(5,11,20,.04) 76%),
+    linear-gradient(0deg,rgba(4,9,18,.76),transparent 29%,transparent 81%,rgba(4,9,18,.45));
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-main {
+  grid-template-columns: minmax(290px, 460px) minmax(0, 1fr);
+  gap: clamp(12px, 4vw, 60px);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 448px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item[data-index="01"],
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item[data-index="02"] { grid-column: 1 / -1; }
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item {
+  grid-template-columns: minmax(0, 1fr) 14px;
+  gap: 8px;
+  min-height: 49px;
+  padding: 6px 10px;
+  border: 1px solid var(--front-line);
+  border-radius: 11px;
+  background: linear-gradient(115deg,rgba(51,77,108,.24),transparent), var(--front-glass);
+  box-shadow: inset 0 1px 0 rgba(226,242,255,.06);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item:has(.tgg-nav-art) {
+  grid-template-columns: 32px minmax(0, 1fr) 14px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art {
+  position: relative;
+  display: block;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(145deg,rgba(159,206,242,.17),rgba(159,206,242,.04));
+  border: 1px solid rgba(192,225,249,.17);
+  color: var(--front-ice);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art::before,
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art::after {
+  content: '';
+  position: absolute;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--chapter::before {
+  inset: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--chapter::after {
+  inset: 11px 14px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--continue::before {
+  top: 8px;
+  left: 11px;
+  border-left: 11px solid currentColor;
+  border-block: 7px solid transparent;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--load::before {
+  inset: 10px 7px 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--load::after {
+  top: 7px;
+  left: 7px;
+  width: 7px;
+  border-top: 1.5px solid currentColor;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--studio::before {
+  inset: 8px 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art--studio::after {
+  top: 7px;
+  bottom: 7px;
+  left: 14px;
+  border-left: 1.5px solid currentColor;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item.is-primary:not(:disabled) {
+  border-color: var(--front-gold);
+  background: linear-gradient(110deg, rgba(134,87,44,.63), rgba(43,33,35,.84) 72%);
+  box-shadow: inset 0 1px 0 rgba(243,199,133,.2), 0 7px 22px rgba(0,0,0,.23);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item:hover:not(:disabled),
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item:focus-visible {
+  padding-left: 10px;
+  border-color: var(--front-gold);
+  background: linear-gradient(110deg,rgba(134,87,44,.78),rgba(32,30,40,.94));
+  outline: 2px solid transparent;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item:focus-visible {
+  outline-color: #ffe7b6;
+  outline-offset: 2px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item.is-disabled {
+  opacity: .57;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-label {
+  font-family: var(--game-display, system-ui), sans-serif;
+  font-size: clamp(14px, 2vw, 19px);
+  letter-spacing: .015em;
+  line-height: 1.1;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-sub {
+  display: block;
+  color: #c7d4e2;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-nav-tag {
+  margin-inline-start: 5px;
+  border-color: rgba(255,218,160,.36);
+  color: #ffe1b5;
+  font-size: 8px;
+  white-space: nowrap;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-studio-shortcut { max-width: 448px; margin-top: 6px; }
+.w-menu.w-menu-2027.w-nextgen-front .tgg-studio-shortcut .tgg-nav-item {
+  border-color: rgba(133,191,232,.39);
+  background-color: rgba(11,36,56,.87);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-profile,
+.w-menu.w-menu-2027.w-nextgen-front .tgg-slot,
+.w-menu.w-menu-2027.w-nextgen-front .tgg-drawer {
+  border: 1px solid var(--front-line);
+  background: linear-gradient(145deg,rgba(36,51,75,.72),rgba(10,17,29,.94) 64%);
+  color: #f6f8fb;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-profile,
+.w-menu.w-menu-2027.w-nextgen-front .tgg-slot {
+  padding: 14px;
+  border-radius: 13px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-drawer {
+  backdrop-filter: blur(7px);
+  box-shadow: -16px 0 65px rgba(2,6,11,.5);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-slot-resume {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  margin: 12px 0 14px;
+  padding: 10px 0;
+  border-block: 1px solid var(--front-line);
+  color: var(--front-ice);
+  font-size: 12px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-slot-resume span:first-child {
+  font-weight: 700;
+  color: var(--front-gold);
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-slot-actions .tgg-action {
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+/* Pause keeps all current controls and scroll regions. Frost only this
+   user-opened overlay, not live HUD or the full-speed game renderer. */
+.w-game .w-overlay.w-pause {
+  place-items: center;
+  padding: clamp(8px, 3vh, 32px) clamp(8px, 3vw, 36px);
+  background: rgba(8,15,26,.65);
+}
+.w-game .w-overlay.w-pause .tgg-pause-panel {
+  width: min(1130px, 100%);
+  height: min(800px, 100%);
+  border: 1px solid rgba(163,194,219,.35);
+  border-radius: 17px;
+  background: linear-gradient(120deg, rgba(20,31,47,.94), rgba(10,19,32,.82) 62%, rgba(33,53,77,.73));
+  box-shadow: 0 20px 55px rgba(0,0,0,.46), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.w-game .w-overlay.w-pause .tgg-pause-left {
+  padding: clamp(12px, 3vw, 38px);
+}
+.w-game .w-overlay.w-pause .tgg-pause-card {
+  background: rgba(8,16,28,.44);
+}
+.w-game .w-overlay.w-pause .tgg-pause-item {
+  margin-bottom: 4px;
+  min-height: 44px;
+  border: 1px solid rgba(163,194,219,.20);
+  border-radius: 8px;
+  background: rgba(27,44,65,.51);
+}
+.w-game .w-overlay.w-pause .tgg-pause-item::before { display: none; }
+.w-game .w-overlay.w-pause .tgg-pause-item.is-primary,
+.w-game .w-overlay.w-pause .tgg-pause-item:focus-visible {
+  border-color: #f3c785;
+  background: rgba(144,91,47,.43);
+}
+.w-game .w-overlay.w-pause .tgg-pause-item:focus-visible {
+  outline: 2px solid #ffe7b6;
+  outline-offset: -3px;
+}
+.w-game .w-overlay.w-pause .tgg-pause-action {
+  min-height: 44px;
+  border-radius: 8px;
+}
+@media (max-width: 800px) {
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-main { grid-template-columns: minmax(0, 1fr); }
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-nav, .w-menu.w-menu-2027.w-nextgen-front .tgg-studio-shortcut { max-width: none; }
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-drawer,
+  .w-game .w-overlay.w-pause { backdrop-filter: none; }
+}
+@media (max-width: 360px) {
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item {
+    padding-inline: 7px;
+    grid-template-columns: minmax(0,1fr) 10px;
+  }
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item:has(.tgg-nav-art) {
+    grid-template-columns: 23px minmax(0,1fr) 10px;
+  }
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-nav-art { width: 23px; height: 27px; transform: scale(.88); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-menu.w-menu-2027.w-nextgen-front .tgg-nav-item { transition: none; }
+}
+
+.w-menu.w-menu-2027.w-nextgen-front .tgg-city-looks {
+  pointer-events: auto;
+  display: flex;
+  justify-content: end;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-look-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--front-line);
+  border-radius: 9px;
+  background: var(--front-glass);
+  color: var(--front-ice);
+  font: 700 12px var(--tgg-body, system-ui), sans-serif;
+  cursor: pointer;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-look-btn[aria-pressed="true"],
+.w-menu.w-menu-2027.w-nextgen-front .tgg-look-btn:focus-visible {
+  color: var(--front-gold);
+  border-color: currentColor;
+  outline-offset: 2px;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-side-city {
+  color: #d5e6f6;
+  text-shadow: 0 2px 12px #02060e;
+}
+.w-menu.w-menu-2027.w-nextgen-front .tgg-side-meta {
+  color: #aebdd2;
+  letter-spacing: .17em;
+  text-shadow: 0 2px 5px #02060e;
+}
