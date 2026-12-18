@@ -1,3 +1,4 @@
+import { saveVehicleLivery } from './vehicle-livery.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
 import { applyActionOpening } from './action-opening.js';
 import { settleLiveCityEvent } from './live-city-events.js';
@@ -2050,6 +2051,15 @@ function startGame(missionId, options = {}) {
           return {ok:false,reason:written?.message || 'The contract was not saved or paid.'};
         }
         return {...result,save:RUNTIME.save};
+      },
+      onVehicleLivery: ({id,livery}) => {
+        const prior=RUNTIME.save;
+        const result=saveVehicleLivery(prior,id,livery);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(persistSave()?.ok)return {...result,save:RUNTIME.save};
+        RUNTIME.save=prior;
+        return {ok:false,reason:'Could not save the wrap. Nothing was changed.'};
       },
       onProFitment: ({id,fitment}) => {
         const prior=RUNTIME.save;
