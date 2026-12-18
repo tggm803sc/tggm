@@ -194,6 +194,9 @@ import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-anima
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, SEAT_DURATION } from './furniture-seating.js';
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
 import { seatedFurnitureActions } from './furniture-seat-context.js';
+import { apartmentDiningServing } from './apartment-dining.js';
+import { readChesterGroceries } from '../life/chester-market.js';
+import { readActivities } from '../life/city-activities.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
 import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState } from './vehicle-doors.js';
@@ -6621,6 +6624,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         canReachFamilyBreakfast(seat.x, familyLocalZ(seat.z))) {
       return {kind:'eat', label:'Eat something'};
     }
+    // Only a real owned chair/table pair with an existing consumable makes
+    // an affordance. Never route Apartment 2B through Chester's free meal.
+    if(!seatedChoices.done.has('apartment-meal')&&decorateHomeUnit(true)==='2b'){
+      const held=readChesterGroceries(save)[0];
+      if(held&&readActivities(save).stats?.hunger!==100){
+        const setting=apartmentDiningServing(seat,sceneInfo?.playerFurnitureByUnit?.['2b']?.room,solidColliders());
+        if(setting)return {kind:'apartment-meal',label:'Eat '+held.name,itemId:held.id,...setting};
+      }
+    }
     if(elapsed>=seatedChoices.after){
       const unit=decorateHomeUnit(true);
       if(!unit)return null;
@@ -6653,6 +6665,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function performSeatedAction(choice){
     if(choice.kind==='restaurant-meal'){settleSeatedRestaurantMeal(choice.spot);return;}
+    if(choice.kind==='apartment-meal'){
+      const result=callbacks.onEatApartmentGrocery?.(choice.itemId);
+      if(result?.ok){
+        save=result.save;
+        seatedChoices.done.add(choice.kind);
+        familyMeal.start({actor:playerMesh,authored:playerFigure?.model,root:sceneInfo?.root,seat:furnitureSeat.seat,
+          serving:choice.serving,label:'Eating at the dining table',reduced:reduceItemMotion()});
+      }
+      if(result?.line||result?.reason)hud.showToast(result.line||result.reason,3.8);
+      return;
+    }
     seatedChoices?.done.add(choice.kind);
     if(choice.kind==='eat'||choice.kind==='talk'){
       if(choice.kind==='eat'&&isChesterDiningChair(furnitureSeat?.seat)&&readFamilyVisits(save).mealDay!==cityDay)pendingFamilyMeal=true;

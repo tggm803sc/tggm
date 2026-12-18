@@ -144,7 +144,7 @@ import {
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
 import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
-import { changeRoom } from './life/furniture-room.js';
+import { changeRoom, ownsBuildZone } from './life/furniture-room.js';
 import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
@@ -2522,6 +2522,20 @@ function startGame(missionId, options = {}) {
         if(!persistSave()?.ok){
           RUNTIME.save=old;
           return {ok:false,message:'Could not save the seated activity.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onEatApartmentGrocery: itemId => {
+        const before=RUNTIME.save;
+        if(RUNTIME.session?.sceneName!=='apartments'||!ownsBuildZone(before))
+          return {ok:false,reason:'Use your own Apartment 2B dining table.'};
+        const result=eatChesterGrocery(before,itemId);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:'Your meal was canceled because the game could not save it.'};
         }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
