@@ -1,0 +1,44 @@
+import { resolveCameraCollision } from './vehicle-camera.js';
+
+const point = value => value && [value.x, value.y, value.z].every(Number.isFinite);
+const lerp = (a,b,t) => a+(b-a)*t;
+const planar = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+
+/** Frame the actual actors on their current floor. Hold one screen side unless a
+ * wall forces the alternate; if neither face has a clear view, retain gameplay
+ * framing rather than put the camera inside a wall or teleport either actor. */
+export function liveDialogueShot({ listener, speaker, colliders = [], side = 1,
+  age = 0, portrait = false } = {}) {
+  if (!point(listener)||!point(speaker)) return null;
+  const gap=planar(listener,speaker);
+  if(gap<.42||gap>4.4) return null;
+  const dx=(speaker.x-listener.x)/gap,dz=(speaker.z-listener.z)/gap;
+  const mid={x:lerp(listener.x,speaker.x,.5),z:lerp(listener.z,speaker.z,.5)};
+  const both=age>=1.85;
+  const framing=both?.5:.76;
+  const fov=portrait?(both?68:60):(both?53:46);
+  const aim={x:lerp(listener.x,speaker.x,framing),y:lerp(listener.y,speaker.y,framing)-(both?.13:.09),
+    z:lerp(listener.z,speaker.z,framing)};
+  const frame=sign=>{
+    const lateral=both?Math.max(1.62,gap*(portrait?1.54:1.16)):portrait?.91:.77;
+    const back=both?gap*.20:gap*.50+.65;
+    const lens={x:mid.x-dx*back+dz*lateral*sign,y:Math.max(listener.y,speaker.y)+.16,
+      z:mid.z-dz*back-dx*lateral*sign};
+    const pos=resolveCameraCollision(aim,lens,colliders);
+    if(planar(pos,aim)<.76||planar(pos,listener)<.55||planar(pos,speaker)<.63) return null;
+    if(resolveCameraCollision(speaker,pos,colliders).fraction<.94) return null;
+    if(both&&resolveCameraCollision(listener,pos,colliders).fraction<.94) return null;
+    return {position:pos,aim,fov,side:sign,kind:both?'two-shot':'over-the-shoulder'};
+  };
+  return frame(side<0?-1:1)??frame(side<0?1:-1);
+}
+
+export function dialogueGestures({age=0, duration=4, speaking=false, reduced=false}={}) {
+  if(reduced) return {nod:0, jaw:0, lip:false};
+  const t=Math.max(0,age);
+  const envelope=Math.min(1,t*5,Math.max(0,(duration-t)*4));
+  const nod=(!speaking&&t>1.1&&t<1.95)?Math.sin((t-1.1)/.85*Math.PI)*.11
+    :speaking?Math.sin(t*5)*.028:0;
+  const lip=speaking&&t<duration-.32;
+  return {nod:nod*envelope,jaw:lip?(Math.sin(t*13)*.5+.5)*.14*envelope:0,lip};
+}

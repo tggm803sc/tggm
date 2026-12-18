@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from './fixtures/headless-dom.js';
 import { createHeadlessSession } from './fixtures/world-session.js';
-import { buildFamilyHome } from '../src/world/game/family-home.js';
+import { buildFamilyHome, canReachFamilyBreakfast } from '../src/world/game/family-home.js';
 import { moveCapsule } from '../src/world/game/foot-physics.js';
 import { createCareerSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
@@ -100,8 +100,23 @@ test('the Chester breakfast action wins over the dining chair at the touch walkt
     for (let i = 0; i < 8; i++) session.debugTick(1 / 60);
     assert.deepEqual(actions, ['breakfast']);
     assert.ok(career.world.entry.movingDay.done.includes('breakfast'));
-    assert.match(prompts.at(-1), /sit on the dining chair/i, 'the seat is still available after breakfast');
+    for (let i = 0; i < 65; i++) session.debugTick(1 / 60);
+    assert.match(session.debugSeating().player?.seat ?? '', /^home-dining-/,
+      'standing breakfast blends into a real dining chair');
+    assert.ok(session.debugSeating().meal?.active, 'a seated food presentation is visible');
+    for (let i = 0; i < 300; i++) session.debugTick(1 / 60);
+    assert.equal(session.debugSeating().meal?.cleared, true);
+    assert.deepEqual(actions, ['breakfast'], 'animation never re-awards the meal');
   } finally {
     session.destroy();
   }
+});
+
+test('breakfast reach stays by the table and out of Denise’s west approach', () => {
+  assert.equal(canReachFamilyBreakfast(4.4, 3.6), false);
+  assert.equal(canReachFamilyBreakfast(5.3, 2.98), false);
+  assert.equal(canReachFamilyBreakfast(5.3, 3.27), true);
+  assert.equal(canReachFamilyBreakfast(7.2, 3), true);
+  assert.equal(canReachFamilyBreakfast(7.2, 3.1), true);
+  assert.equal(canReachFamilyBreakfast(8.151, 4.7), false);
 });
