@@ -11,7 +11,7 @@ import { PHONE_HUB_APPS, phoneHubIcon } from './phone-hub.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
-import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
+import { PAINTS, TOURING_TUNE, isTouringTuned, GARAGE_RIMS } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
@@ -223,6 +223,7 @@ function renderCultureApp(act) {
     ['director', 'Film Director', 'Frame your current location with a dolly or crane. Light, record and export your take.', 'Open Film Director'],
     ['gram', 'TGG Gram', 'Watch fictional fan clips, tap a hype reaction, and replay the takes you share.', 'Open TGG Gram'],
     ['world-radio', 'World Radio', 'Four original stations on the car, home and courtside speakers.', 'Open World Radio'],
+    ['stream', 'TGG Stream', 'See the city trending chart, recent milestones and local reactions.', 'Open TGG Stream'],
     ['radio', 'TGG Live Radio', 'Tune Chester and Charlotte. Look for the cypher markers in free roam to battle in person.', 'Open TGG Live Radio'],
   ];
   for (const [app, title, description, label] of tiles) {
@@ -1917,8 +1918,8 @@ function garageTunePanel(vehicle, cash, act) {
   const installed = isTouringTuned(vehicle);
   return h('details', { class: 'w-phone-card' },
     h('summary', { text: installed ? 'Touring ECU · installed' : 'Preview Touring ECU' }),
-    h('p', { class: 'w-phone-sub', text: 'Fuel use: stock 1.5% → tuned 1.2% per 100 m (20% less before gauge rounding). Top speed and handling stay unchanged.' }),
-    h('p', { class: 'w-phone-sub', text: installed ? 'Saved on this vehicle.' : `One-time installation · ${money(TOURING_TUNE.cost)}` }),
+    h('p', { class: 'w-phone-sub', text: vehicle.id === 'sports-coupe' ? '20% less fuel per 100 m. In-game top speed only increases on the I-77 North mainline.' : 'Fuel use: stock 1.5% → tuned 1.2% per 100 m (20% less before gauge rounding). Top speed and handling stay unchanged.' }),
+    h('p', { class: 'w-phone-sub', text: installed ? (vehicle.id === 'sports-coupe' ? 'In-game high-speed tuning on the I-77 North mainline.' : 'Saved on this vehicle.') : `One-time installation · ${money(TOURING_TUNE.cost)}` }),
     installed ? null : h('button', {
       class: 'w-btn', type: 'button',
       text: `Install Touring ECU · ${money(TOURING_TUNE.cost)}`,
@@ -1963,6 +1964,19 @@ function renderGarage({ data, act, nav }) {
           ),
         ),
         garageTunePanel(vehicle, data.profile?.cash || 0, act),
+        h('details', { class:'w-phone-card' },
+          h('summary', { text:'TGG auto service · Alloy rims' }),
+          h('p', { class:'w-phone-sub', text:'Cosmetic finishes only. Owned finishes can be re-equipped for free.' }),
+          ...GARAGE_RIMS.map(rim => {
+            const cost = vehicle.ownedRims?.includes?.(rim.id) ? 0 : rim.cost;
+            const active = vehicle.rim === rim.id;
+            return h('button',{ class:'w-btn',type:'button',
+              text:rim.label+(active?' · Installed':cost?' · '+money(cost):' · Equip'),
+              disabled:active || (data.profile?.cash || 0)<cost,
+              onclick:()=>act('installGarageRim',{id:vehicle.id,rim:rim.id}),
+            });
+          }),
+        ),
         h(
           'div',
           { class: 'w-phone-actions' },

@@ -19,6 +19,10 @@ function button(text, handler, className = '') {
 
 export function createAct2Gram({ onSave = () => {}, onClose = () => {}, onPlayDirectorClip = null, normalizeDirectorTake = null } = {}) {
   let state = normalizeGramState();
+  let world = { posts: [], rank: 100 };
+  let view = 'gram';
+  let heading;
+  let description;
   let modal;
   let feed;
   let live;
@@ -79,6 +83,26 @@ export function createAct2Gram({ onSave = () => {}, onClose = () => {}, onPlayDi
     if (!feed) return;
     stopPreview();
     feed.replaceChildren();
+    heading.textContent = view === 'stream' ? 'TGG Stream' : 'TGG Gram';
+    description.textContent = view === 'stream' ? 'City trending chart · simulated · offline' : 'City feed · fictional clips · offline';
+    if (view === 'stream') {
+      const headline = element('article', 'tgg-gram-card');
+      headline.append(element('p','tgg-gram-eyebrow','CITY TRENDING'),
+        element('h3','',world.posts.length ? `#${world.rank} · Jordan` : 'Not charting yet'),
+        element('p','tgg-gram-note',world.posts.length ? 'Rank reflects recent in-game buzz, not royalty or real stream counts.' : 'Release a track or make a name around town to enter the chart.'));
+      feed.append(headline);
+    }
+    for (const post of world.posts) {
+      const card = element('article','tgg-gram-card');
+      card.dataset.worldReaction = post.kind;
+      card.append(element('p','tgg-gram-eyebrow',`${post.author} · ${post.place} · Day ${post.day}`),
+        element('h3','',post.title), element('p','',post.detail),
+        element('p','tgg-gram-note',`“${post.comment}”`));
+      if (view === 'stream') card.append(element('p','tgg-gram-note',
+        post.newRank < post.oldRank ? `Chart move: #${post.oldRank} to #${post.newRank}` : `Chart held at #${post.newRank}`));
+      feed.append(card);
+    }
+    if (view === 'stream') return;
     const posts = [
       ...state.clips.map((clip) => ({
         ...clip, author: 'Jordan', place: 'Director Desk', style: 'director', base: [0, 0, 0],
@@ -150,10 +174,11 @@ export function createAct2Gram({ onSave = () => {}, onClose = () => {}, onPlayDi
     modal = element('dialog', 'tgg-gram');
     const header = element('header', 'tgg-gram-head');
     const copy = element('div');
-    const heading = element('h2', '', 'TGG Gram');
+    heading = element('h2', '', 'TGG Gram');
     heading.id = 'tgg-gram-title';
     modal.setAttribute('aria-labelledby', heading.id);
-    copy.append(heading, element('p', '', 'City feed · fictional clips · offline'));
+    description = element('p');
+    copy.append(heading, description);
     const dismiss = button('Close', close, 'tgg-gram-close');
     dismiss.autofocus = true;
     header.append(copy, dismiss);
@@ -176,11 +201,12 @@ export function createAct2Gram({ onSave = () => {}, onClose = () => {}, onPlayDi
   }
 
   return {
-    open() {
+    open(mode = 'gram') {
       if (!modal) setup();
       if (modal.open) return;
       priorFocus = document.activeElement;
       error.hidden = true;
+      view = mode;
       render();
       modal.showModal();
     },
@@ -196,6 +222,7 @@ export function createAct2Gram({ onSave = () => {}, onClose = () => {}, onPlayDi
       state = normalizeGramState(raw, normalizeDirectorTake);
       if (modal?.open) render();
     },
+    setWorldFeed(next) { world = next; if (modal?.open) render(); },
     getState: () => normalizeGramState(state, normalizeDirectorTake),
     addDirectorClip(metadata) {
       const next = publishGramDirectorClip(state, metadata, normalizeDirectorTake);
