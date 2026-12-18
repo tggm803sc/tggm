@@ -3,6 +3,7 @@ import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/cust
 import { applyDarkDays } from './story/dark-days.js';
 import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
+import './game/crew-meet-panel.css';
 import { worldRadioStation } from './game/world-radio-program.js';
 import { applyCrewHangout } from './crew-hangouts.js';
 import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
@@ -54,6 +55,8 @@ import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
 import { transactSideHustle } from './side-hustles.js';
+import { recordCrewConvoy } from './story/crew-convoy.js';
+import { settleCrewMeetRace } from './crew-night-meets.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -2046,6 +2049,26 @@ function startGame(missionId, options = {}) {
       onStreetballCooldown: (seconds) => {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
         return RUNTIME.save;
+      },
+      onCrewMeetSettle: (run) => {
+        const previous=RUNTIME.save;
+        const result=settleCrewMeetRace(previous,run);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){RUNTIME.save=previous;return {ok:false,reason:receipt.message};}
+        hud.setSave(RUNTIME.save);hud.refreshPhone();
+        return {...result,save:RUNTIME.save};
+      },
+      onCrewConvoyFinish: (run) => {
+        const previous=RUNTIME.save;
+        const result=recordCrewConvoy(previous,run);
+        if(!result.ok||result.save===previous)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){RUNTIME.save=previous;return {ok:false,reason:receipt.message};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
       },
       onStreetballStake: (game) => {
         const previous = RUNTIME.save;
