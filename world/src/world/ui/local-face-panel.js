@@ -19,6 +19,7 @@ export function mountLocalFacePanel({ avatar, onPreview, onApply, onPlayLook }, 
   const surface = h('details', { class:'w-face-scan', 'data-face-studio':'' });
   const status = h('p', { class:'w-fineprint', role:'status', 'aria-live':'polite', text:'Manual sculpting is always available.' });
   const choices = h('div', { class:'w-face-grid' });
+  const manual = h('details', {}, h('summary',{text:'Manual controls and fine-tuning'}));
   const video = h('video',{ hidden:true, muted:true, autoplay:true, playsinline:true, 'aria-label':'Private camera preview' });
   video.muted = true;
   const button = (label, key, onclick) => h('button',{ class:'w-btn', type:'button', 'data-face-action':key, text:label, onclick });
@@ -54,6 +55,12 @@ export function mountLocalFacePanel({ avatar, onPreview, onApply, onPlayLook }, 
     return h('label',{},h('span',{text:label}),input);
   }
   function renderChoices() {
+    // Expose these fields only in the opt-in editor, not the default creator.
+    // Processed values are retained outside the DOM and restored on reopen.
+    if (disposal || !surface.open || !manual.open) {
+      choices.remove();
+      return;
+    }
     choices.replaceChildren(
       manualChoice('skin','Skin tone',APPEARANCE.skinTones),
       manualChoice('hair','Hair style',APPEARANCE.hairStyles),
@@ -70,6 +77,7 @@ export function mountLocalFacePanel({ avatar, onPreview, onApply, onPlayLook }, 
       });
       choices.append(h('label',{},h('span',{text:label}),slider,position));
     }
+    if (!choices.parentNode) manual.append(choices);
   }
   async function analyze(source, localFile = false) {
     if (!kit || cameraBusy) return;
@@ -158,7 +166,7 @@ export function mountLocalFacePanel({ avatar, onPreview, onApply, onPlayLook }, 
     h('div',{class:'w-face-actions'},check,camera,capture,stop),
     h('label',{},h('span',{text:'Use a local photo'}),file),
     video,
-    h('details',{},h('summary',{text:'Manual controls and fine-tuning'}),choices),
+    manual,
     h('div',{class:'w-face-actions'},
       button('Preview sculpted face','preview',()=>onPreview(processed)),
       button('Apply appearance','apply',()=>{
@@ -179,7 +187,7 @@ export function mountLocalFacePanel({ avatar, onPreview, onApply, onPlayLook }, 
   const closed = () => { stopCamera(); abortAnalysis(); };
   function escape(event) {
     if (event.key !== 'Escape' || !surface.open) return;
-    closed(); surface.open = false; onPlayLook();
+    closed(); surface.open = false; renderChoices(); onPlayLook();
     event.preventDefault(); event.stopImmediatePropagation();
     surface.querySelector('summary')?.focus();
   }
@@ -187,19 +195,22 @@ export function mountLocalFacePanel({ avatar, onPreview, onApply, onPlayLook }, 
   window.addEventListener('keydown',escape,true);
   window.addEventListener('pagehide',closed);
   document.addEventListener('visibilitychange',visibility);
-  surface.addEventListener('toggle',()=>{ if (!surface.open) { closed(); onPlayLook(); } });
+  manual.addEventListener('toggle',renderChoices);
+  surface.addEventListener('toggle',()=>{
+    if (!surface.open) { closed(); onPlayLook(); }
+    renderChoices();
+  });
   const observer = new MutationObserver(()=>{ if (!surface.isConnected) dispose(); });
   observer.observe(document.body,{ childList:true,subtree:true });
   function dispose() {
     if (disposal) return;
     disposal = true;
-    closed(); scope.abort(); kit = null;
+    closed(); scope.abort(); kit = null; choices.remove();
     window.removeEventListener('keydown',escape,true);
     window.removeEventListener('pagehide',closed);
     document.removeEventListener('visibilitychange',visibility);
     observer.disconnect();
   }
-  renderChoices();
   sync();
   return { surface,dispose };
 }

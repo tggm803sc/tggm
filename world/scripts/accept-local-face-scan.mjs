@@ -37,6 +37,8 @@ try {
  await page.getByRole('button',{ name:'Start a New Life',exact:true }).click();
  await page.getByLabel('Character name').first().waitFor();
  const pane=page.locator('[data-face-studio]');
+ const hair=pane.getByLabel('Hair style',{exact:true});
+ assert.equal(await hair.count(),0,'Default creator has no hidden sculpt fields');
  await pane.locator(':scope > summary').click();
  assert.equal(await page.evaluate(()=>window.__faceCameraCalls),0);
  await pane.getByRole('button',{ name:'Check local scan kit' }).click();
@@ -67,17 +69,28 @@ try {
    assert.equal(await pane.getByRole('button',{ name:'Enable camera' }).isDisabled(),true);
    assert.equal(await page.evaluate(()=>window.__faceCameraCalls),0);
  }
- await pane.getByText('Manual controls and fine-tuning',{exact:true}).click();
+ const manual=pane.getByText('Manual controls and fine-tuning',{exact:true});
+ assert.equal(await hair.count(),0,'Opening the scanner does not open the manual editor');
+ await manual.click();
+ await hair.waitFor();
  const jaw=pane.getByRole('slider',{ name:'Jaw width',exact:true });
  await jaw.focus();
  await page.keyboard.press('End');
  assert.equal(await jaw.inputValue(),'1.2');
+ await manual.click();
+ await hair.waitFor({state:'detached'});
+ await manual.click();
+ await hair.waitFor();
+ assert.equal(await jaw.inputValue(),'1.2','Closing the editor retains the current draft');
  await page.locator('[data-face-preview="sculpted"]').waitFor();
  await pane.getByRole('button',{ name:'Apply appearance' }).click();
  await pane.getByText(/Appearance applied to this profile/).waitFor();
+ await pane.locator(':scope > summary').click();
+ await hair.waitFor({state:'detached'});
  assert.deepEqual(unexpected,[]);
  assert.equal(await page.evaluate(()=>localStorage.getItem('tgg-world:saves:v1')),null,'Preview must not create a career save');
  if (privateKit) {
+   await pane.locator(':scope > summary').click();
    await pane.getByRole('button',{ name:'Enable camera' }).click();
    await page.waitForFunction(()=>window.__faceCameraStreams.length===3);
    await page.getByRole('button',{ name:'Continue',exact:true }).click();
