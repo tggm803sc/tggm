@@ -1349,6 +1349,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    wardrobePanel?.close?.();
     streetballPanel?.close();
     closeCulture();
     const porchCrossing = freeRoam && mode === 'foot' && (
@@ -5688,15 +5689,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.showToast('Open Wardrobe on foot, outside an active activity.', 3);
       return null;
     }
+    const fromPhone = hud.phoneOpen;
     hud.togglePhone(false);
     keys.clear(); keyInteractHeld = false; interactHeld = false; interactPressed = false;
     hud.consumeTouchAction?.();
-    wardrobePanel = callbacks.onWardrobe?.(() => {
-      wardrobePanel = null;
-      keys.clear(); keyInteractHeld = false; interactHeld = false; interactPressed = false;
-      hud.consumeTouchAction?.();
-      if (!destroyed) engine.renderer.domElement.focus?.();
-    }) || null;
+    try {
+      wardrobePanel = callbacks.onWardrobe?.(() => {
+        wardrobePanel = null;
+        engine.suspendScene?.(false);
+        keys.clear(); keyInteractHeld = false; interactHeld = false; interactPressed = false;
+        hud.consumeTouchAction?.();
+        if (!destroyed) engine.renderer.domElement.focus?.();
+      }) || null;
+    } catch {
+      // A failed mount leaves gameplay active; only suspend after success.
+      hud.showToast('Wardrobe could not open. Try again.', 3);
+      if (fromPhone) hud.togglePhone(true);
+      else engine.renderer.domElement.focus?.();
+    }
+    // The opaque wardrobe stage already draws the player. Do not draw all of
+    // Chester behind it on a second WebGL context, especially on Mobile Low.
+    if (wardrobePanel) engine.suspendScene?.(true);
     return wardrobePanel;
   }
 
@@ -9571,8 +9584,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
-    wardrobePanel?.close?.();
     destroyed = true;
+    wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
     stopMogulAudio();

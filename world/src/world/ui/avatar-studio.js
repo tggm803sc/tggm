@@ -168,6 +168,7 @@ function createSlider(label, min, max, step, value, onInput, ariaLabel) {
 
 export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, wardrobeOnly = false, onSave, onWardrobe = null, onClose = () => {} } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
+  const lightWardrobe = wardrobeOnly && !!window.matchMedia?.('(pointer: coarse)').matches;
   // Three saved looks ride on the same save as the avatar. They are appearance
   // only: no cash, no reputation, no career state goes into a look slot.
   let wardrobeState = normaliseWardrobe(wardrobe);
@@ -462,14 +463,14 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       h(
         'div',
         { class: 'w-studio-body' },
-        h('div', { class: 'w-studio-preview' }, canvasHost, status, looksDock),
+        h('div', { class: 'w-studio-preview' }, canvasHost, status, wardrobeOnly ? null : looksDock),
         h(
           'div',
           { class: 'w-studio-sidebar' },
           // The identity switch must stay mounted: Face, Body and Hair only
           // unlock on the Studio 2026 body, and the sidebar builder throws if
           // any section (identity included) is missing.
-          ...(wardrobeOnly ? [controlsContainer, errorLine] : buildSidebarSections(h, {
+          ...(wardrobeOnly ? [errorLine, controlsContainer, looksDock] : buildSidebarSections(h, {
             name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
             identity: identitySection(h, { sourceRow, sourceNote }),
             categories: categoryTabs,
@@ -521,12 +522,12 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   // ------------------------------------------------------------- renderer ---
 
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer = new THREE.WebGLRenderer({ antialias: !lightWardrobe, alpha: true });
+    renderer.setPixelRatio(Math.min(lightWardrobe ? 1.25 : 2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !lightWardrobe;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     canvasHost.appendChild(renderer.domElement);
   } catch (error) {
@@ -662,6 +663,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   function tick(now) {
     if (disposed) return;
+    if (lightWardrobe && now - last < 30) return;
     const delta = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     clock += delta;
@@ -793,7 +795,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       });
       turntable.add(character);
       rebuildCamera();
-      status.textContent = `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
+      status.textContent = wardrobeOnly ? `${identity.label} · ${identity.license}` :
+        `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
     } catch (error) {
       if (disposed || token !== figureToken) return;
       // A preview/network failure is not a player's decision to replace
@@ -996,7 +999,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           onclick: () => {
             if (selected[slot] === item.id) return;
             preview.drip = { ...selected, [slot]: item.id };
-            rebuildFigure();
+            scheduleRebuild();
             renderDripControls();
             controlsContainer.querySelector(`[data-drip-id="${item.id}"]`)?.focus({ preventScroll: true });
             saveToHistory();
@@ -1836,7 +1839,9 @@ const style = document.createElement('style');
 style.textContent = `
 .w-avatar-studio.is-live-wardrobe .w-studio-shell { background:#0c1120; }
 .is-live-wardrobe .w-studio-sidebar { min-height:0; padding:14px; overflow:auto; }
-.is-live-wardrobe .w-studio-controls-scroll { overflow:visible; padding:0; }
+.is-live-wardrobe .w-studio-controls-scroll { flex:none; max-height:none; overflow:visible; padding:0; }
+.is-live-wardrobe .w-studio-looks { position:static; flex:none; margin-top:12px; backdrop-filter:none; }
+.is-live-wardrobe .w-studio-status { top:8px; bottom:auto; margin:0; pointer-events:none; }
 .is-live-wardrobe #studio-builder,.is-live-wardrobe #studio-population { display:none; }
 .w-drip-slot { display:flex; flex-wrap:wrap; gap:6px; border:0; padding:8px 0 11px; margin:0 0 8px; border-bottom:1px solid #303849; min-width:0; }
 .w-drip-slot legend { font-weight:700; color:#ecdaa4; padding:0; }
@@ -1849,7 +1854,6 @@ style.textContent = `
   .is-live-wardrobe .w-studio-preview { min-height:0; }
   .is-live-wardrobe .w-studio-stage { min-height:0; }
   .is-live-wardrobe .w-studio-head-actions #studio-front { display:none; }
-  .is-live-wardrobe .w-studio-looks { scale:.75; transform-origin:bottom left; }
   .is-live-wardrobe .w-studio-foot > .w-fineprint { display:none; }
 }
 .w-character-batch-overlay {
