@@ -11345,6 +11345,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         crewGuest,
         courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
         label: spot.label, save, onClose: close,
+        onLeagueRestart: () => {
+          const result=callbacks.onProAmRestart?.();
+          if(result?.ok){save=result.save;hud.setSave(save);}
+          return result;
+        },
         onStake: game => {
           const result = callbacks.onStreetballStake?.(game);
           if (result?.ok) save = result.save;
