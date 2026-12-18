@@ -31,3 +31,4 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 
 ### Interstate and regional links (#1060)
 - [x] Rock Hill Exit 79 (SC-122 Dave Lyle Boulevard) and Fort Mill Exit 85 (SC-160), including drivable local turnaround and I-77 rejoin at each exit.
+- [x] US-321 Lowrys Highway: playable two-lane approach from Chester, signed turnaround and drive back to town.

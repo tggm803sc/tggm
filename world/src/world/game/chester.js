@@ -43,6 +43,7 @@ import { buildChesterBypass,CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING } from
 import { makeChesterWashStation } from './chester-wash-station.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { buildChesterStateParkTrail } from './chester-state-park-trail.js';
+import { buildLowrysApproach, LOWRYS_SCOPE } from './chester-us321-lowrys.js';
 import { buildChesterConnectedStreets } from './chester-connected-streets.js';
 import { buildEastChesterHeritage } from './chester-east-heritage.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
@@ -967,6 +968,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   root.add(rural.root);
   const streetLinks=buildChesterConnectedStreets({roadMat,roads:[...STREETS,...downtown.roads,...stateParkLink.roads,...bypass.roads],colliders});
   root.add(streetLinks.root);
+  const lowrys=buildLowrysApproach(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
+  root.add(lowrys.root);colliders.push(...lowrys.colliders);
   const walnut=buildWalnutRailroad({mobile:!!settings.mobile||settings.detail==='low'});
   root.add(walnut.root);
   colliders.push(...walnut.colliders);
@@ -1054,9 +1057,9 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
       clearStreetBounds: true,
-      flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
+      flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...lowrys.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
-      clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
+      clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...lowrys.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
     },
   });
 
@@ -1084,7 +1087,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     familyPlotOffsetZ:-CHESTER_HOUSE_SETBACK,
     // The east bound reaches past the SC-9 crossing point, so the car and the
     // walker can leave the block instead of meeting a wall at the last house.
-    bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.triggerX+18, minZ: CHESTER_DOWNTOWN_BOUNDS.minZ, maxZ: 210 },
+    bounds: { minX: CHESTER_DOWNTOWN_BOUNDS.minX, maxX: TOWN_EXIT.triggerX+18, minZ: LOWRYS_SCOPE.minZ, maxZ: 210 },
     exitRoute: TOWN_EXIT,
     milestones:rural.milestones,
     eastChesterPlaces:eastChester.places,chesterKumlerDoor:eastChester.kumlerDoor,
@@ -1109,7 +1112,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     chesterShops: walkIns.map(shop=>shop.site),
     weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof),...eastChester.rooms],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room),...eastChester.rooms],
-    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -1127,14 +1130,14 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
         ...downtown.roads,
         MARKET.access,
-        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,...eastChester.roads,
+        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,...eastChester.roads,...lowrys.roads,
         { from:STREETS[0].from, via:[STREETS[0].to,...CHESTER_SC9_POINTS.slice(0,-1)],
           to:CHESTER_SC9_POINTS.at(-1),width:SC9_WIDTH,label:'Main Street → SC‑9 East / Lancaster Highway' },
       ],
       buildings: [
         ...houses.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.filter((row) => row !== marketRow).map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
-        market.footprint,...eastChester.buildings,
+        market.footprint,...eastChester.buildings,...lowrys.buildings,
         ...rural.buildings,...bypass.buildings,...civic.buildings,...heritage.buildings,...(architectureDowntown.buildings||[]),...architectureBypass.buildings,...architectureResidential.buildings,
         { x: PARK.x, z: PARK.z, w: PARK.w, d: PARK.d, label: PARK.label },
       ],
