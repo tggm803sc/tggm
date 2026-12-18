@@ -93,6 +93,10 @@ import { findPath, navStats, nearestNode, WALKABLE_LAYERS } from './nav-graph.js
 import { buildInterior } from './interiors.js';
 import { uptownClub, UPTOWN_PROMOTER_DESK, UPTOWN_VIP_DOOR, UPTOWN_VIP_LOUNGE } from '../uptown-club-catalog.js';
 import { residencyBoard, residencyPlan, residencySetlist } from '../uptown-residency.js';
+import {
+  ARENA_LIFT, ARENA_LIFT_LANDINGS, BUSKER_SEQUENCES, ROOF_HEIGHT, ROOF_LIFT, ROOF_VIEW,
+  UPTOWN_PLAZA, plazaOffer, plazaOpen,
+} from '../life/uptown-plaza.js';
 import { lawViolation } from '../traffic-ai.js';
 import { studioInviteDoorActive } from '../digital-mindset.js';
 import {
@@ -688,6 +692,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let circuitShow = null;
   let uptownSet=null;
   let uptownOfferOpen=false;
+  let plazaMelody=null;
   let crownShow = null;
   let crownShowMission = null;
   let crownShowRun = null;
@@ -2136,6 +2141,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     currentSceneId = sceneId;
     playerFigure?.setOpeningDetail?.(sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood');
     uptownSet=null;
+    plazaMelody=null;
     const storefrontId = storefrontIdFromScene(sceneId);
     if (storefrontId && ownsStorefront(save, storefrontId)) {
       sceneInfo = buildStorefront(storefrontId, readStorefronts(save)[storefrontId].business);
@@ -3645,6 +3651,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
+  function rideArenaLift(target) {
+    const {x,y,z,heading}=ARENA_LIFT_LANDINGS[target];
+    player={...player,x,y,z,heading,speed:0};
+    footYaw=heading;
+    footState={x,y,z,vy:0,grounded:true};
+    playerMesh?.position.set(x,y,z);
+    if(playerMesh)playerMesh.rotation.y=heading;
+    orbitYaw=0;
+    navTarget=null;
+    audio.door?.();
+    updateCamera(1/60,true);
+    drawMap();
+    hud.showToast(target==='roof'?'Rooftop VIP Lounge · Charlotte skyline':'Uptown Arena · show floor',3);
+  }
+
   function uptownClubObjectives(venue,delta) {
     const club=uptownClub(venue.id);
     if (!club) return;
@@ -3696,7 +3717,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (distance(player,UPTOWN_VIP_LOUNGE)<=UPTOWN_VIP_LOUNGE.radius && vip) {
+    if (sceneInfo.uptown.arena) {
+      if (player.y>ROOF_HEIGHT-.45) {
+        if(distance(player,ROOF_LIFT)<=ROOF_LIFT.radius) {
+          setPrompt('Press E to ride the lift down to Uptown Arena');
+          if (interactPressed) { interactPressed=false; rideArenaLift('arena'); }
+        } else if(distance(player,ROOF_VIEW)<=ROOF_VIEW.radius) {
+          setPrompt('Press E to take in the Charlotte skyline');
+          if(interactPressed) {
+            interactPressed=false;
+            hud.showSubtitle('Rooftop VIP Lounge','The Uptown skyline looks different after every show.',4);
+          }
+        } else setPrompt(null);
+        return;
+      }
+      if(distance(player,ARENA_LIFT)<=ARENA_LIFT.radius) {
+        setPrompt(vip?'Press E to take the lift to Rooftop VIP Lounge':'Rooftop VIP Lounge · earn an Uptown Arena residency');
+        if(vip && interactPressed){interactPressed=false;rideArenaLift('roof');}
+        return;
+      }
+    }
+    if (!sceneInfo.uptown.arena && distance(player,UPTOWN_VIP_LOUNGE)<=UPTOWN_VIP_LOUNGE.radius && vip) {
       setPrompt(`Press E · ${club.greenRoom}`);
       if (interactPressed) {
         interactPressed=false;
@@ -3704,7 +3745,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (distance(player,UPTOWN_VIP_DOOR)<=UPTOWN_VIP_DOOR.radius) {
+    if (!sceneInfo.uptown.arena && distance(player,UPTOWN_VIP_DOOR)<=UPTOWN_VIP_DOOR.radius) {
       setPrompt(!vip ? 'VIP backstage · earn a residency to get on the list' :
         player.x>7.45 ? 'Press E to open the door to the dance floor' : 'Press E to unlock VIP backstage');
       if (vip && interactPressed) {
@@ -7067,6 +7108,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(code)) event.preventDefault();
     if (code === 'e' || code === 'E' || code === 'f' || code === 'F') {
+      // One deliberate press per plaza purchase, not the OS key-repeat rate.
+      if (event.repeat && sceneInfo?.uptownPlaza && mode==='foot' &&
+          UPTOWN_PLAZA.some(point=>distance(player,point)<=point.radius)) return;
       if (down && ((!furnitureSeat && !kitchenActive()) || !keyInteractHeld)) interactPressed = true;
       keyInteractHeld = down;
       return;
@@ -8756,7 +8800,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const axialPorch=nearChesterPorch&&Math.abs(player.x)<.55&&Math.abs(Math.sin(heading))<.42;
     if(axialPorch)desired.set(player.x,Math.min(2.10,(player.y||0)+1.95),
       player.z-Math.sign(Math.cos(heading))*1.35);
-    desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : 9));
+    // The arena roof is an actual elevated surface. Keep the boom above it
+    // without changing the historical street/family-house camera limits.
+    const outsideCameraTop=sceneInfo?.uptown?.arena && player.y>ROOF_HEIGHT-.45 ? ROOF_HEIGHT+9 : 9;
+    desired.y = Math.max(0.8, Math.min(desired.y, localCameraRoom ? localCameraRoom.ceiling - 0.35 : outsideCameraTop));
     if (insideFamilyFoyer) desired.z = Math.min(desired.z, foyerBackLimit);
     if (nearChesterPorch) desired.y=Math.min(desired.y,2.18);
     // Indoors the boom points straight into a wall a metre behind the player, so
@@ -9427,8 +9474,51 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function uptownPlazaObjective() {
+    if (!sceneInfo.uptownPlaza || mode!=='foot' || currentMissionId || pendingWorldMission || hud.dialogueOpen) return false;
+    const point=UPTOWN_PLAZA.find(stand=>distance(player,stand)<=stand.radius);
+    if(!point)return false;
+    const open=plazaOpen(point,cityHour);
+    const offer=plazaOffer(point.id);
+    setPrompt(!open?`${point.name} · closed`:
+      point.kind==='vendor'?`Press E · ${point.name} · ${offer.label} ($${offer.price})`:`Press E to listen to ${point.name}`);
+    if(!interactPressed)return true;
+    interactPressed=false;
+    if(!open)return true;
+    const checkout=()=>{
+      const result=callbacks.onUptownPlazaPurchase?.(point.id,{hour:cityHour});
+      if(result?.ok){save=result.save;hud.setSave(save);syncPhone();}
+      hud.showToast(result?.message || result?.reason || 'Could not save the purchase.',3);
+    };
+    if(point.kind==='vendor'){checkout();return true;}
+    const boundScene=sceneInfo;
+    plazaMelody={point,index:0,nextAt:elapsed};
+    void hud.choose({
+      speaker:point.name,
+      line:'A little music for the square.',
+      detail:'Listen for free, or leave a $3 in-game tip.',
+      options:[{id:'listen',label:'Just listen'},{id:'tip',label:'Leave $3 tip'}],
+    }).then(choice=>{
+      if(choice==='tip' && !destroyed && sceneInfo===boundScene &&
+        mode==='foot' && distance(player,point)<=point.radius) checkout();
+    });
+    return true;
+  }
+
+  function tickUptownBusker() {
+    if(!plazaMelody || elapsed<plazaMelody.nextAt)return;
+    const notes=BUSKER_SEQUENCES[plazaMelody.point.id];
+    if(!notes || mode!=='foot' || distance(player,plazaMelody.point)>8 ||
+      !plazaOpen(plazaMelody.point,cityHour) || plazaMelody.index>=notes.length){
+      plazaMelody=null;return;
+    }
+    audio.blip?.(notes[plazaMelody.index++],.21,'triangle',.04);
+    plazaMelody.nextAt=elapsed+.26;
+  }
+
   function districtObjectives(delta) {
     const step = currentStep(run)?.objectiveId;
+    if (!step && uptownPlazaObjective()) return;
     // The booking desk stands on the pavement outside Studio 808, so it is
     // checked before the door: standing at the desk is buying the room, not
     // walking into it. It never interrupts a mission beat.
@@ -10117,6 +10207,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     // Presentation-only life: shop glow, sign electricity and road steam.
     sceneInfo?.animate?.(engineElapsed, { reducedMotion, hour: cityHour });
+    tickUptownBusker();
     const lowItemMotion=reduceItemMotion();
     furnitureMotion?.tick(delta,lowItemMotion);
     updatePlacedObjects(sceneInfo,elapsed,delta,lowItemMotion||engine.settings.mobile===true||
@@ -12690,6 +12781,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         violations,
         signals: traffic?.signalSnapshot?.() || null,
         vehicles: sceneInfo?.localTraffic?.snapshot() || traffic?.vehicleSnapshot?.(8) || null,
+        uptownLighting:sceneInfo?.uptownPlaza?.snapshot?.() ?? sceneInfo?.uptown?.snapshot?.() ?? null,
         chesterSeating:sceneInfo?.chesterSocial?.snapshot?.()||null,
         chesterLaneBodies:sceneInfo?.localTraffic?.obstacleBoxes?.()||null,
         trafficLanes: traffic?.laneSnapshot?.() || null,

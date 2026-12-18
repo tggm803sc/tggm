@@ -20,7 +20,17 @@ export const UPTOWN_CLUBS = Object.freeze([
     hosts:['The room stays late for a new sound. Show me yours.','A packed room doesn’t make you a resident; bringing it back does.'],
   }),
 ]);
-export const uptownClub = id => UPTOWN_CLUBS.find(row=>row.id===id) ?? null;
+export const UPTOWN_ARENA = club({
+  id:'uptown-arena', name:'Uptown Arena', promoterId:'monique-bell', promoter:'Monique Bell',
+  open:18, close:2, x:70, z:-134, w:18, d:22, height:15,
+  color:'#52f1d6', wash:'#b6a3ff', accent:'#f798c8', auditionScore:56,
+  residencyScore:62, auditionPay:160, residencyPay:290,
+  invite:'The plaza heard your soundcheck. Bring two releases and hit the stage cues.',
+  greenRoom:'Rooftop VIP Lounge · skyline deck',
+  hosts:['Welcome to Uptown Arena. Shows start here at six.', 'Artists who earn a residency ride the lift to the skyline deck.'],
+});
+export const UPTOWN_VENUES = Object.freeze([...UPTOWN_CLUBS, UPTOWN_ARENA]);
+export const uptownClub = id => UPTOWN_VENUES.find(row=>row.id===id) ?? null;
 export const uptownDoor = club => ({x:club.x,z:club.z+club.d/2+5});
 export const UPTOWN_PROMOTER_DESK=Object.freeze({x:4.45,z:2.45,radius:1.65});
 export const UPTOWN_VIP_DOOR=Object.freeze({x:7.3,z:-2.85,radius:1.8});

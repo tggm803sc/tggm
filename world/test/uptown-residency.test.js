@@ -72,7 +72,7 @@ test('audition, earned VIP and resident payouts survive Continue without touchin
   assert.equal(readResidency(second.save,'afterline').residentSets,1);
   const clubs=residencyBoard(second.save,{day:4,hour:23.5});
   assert.deepEqual(clubs.map(row=>[row.id,row.status,row.vip]),[
-    ['afterline','played',true],['violet-switch','ready',false],
+    ['afterline','played',true],['violet-switch','ready',false],['uptown-arena','ready',false],
   ]);
 });
 test('mismatch, daytime, abandoned and all-missed sets cannot grant VIP or payment',()=>{

@@ -5,7 +5,7 @@ import {
   crownCrowdRating, crownCueAt, crownPerformanceTimeline, crownSetlistCheck, crownSetlistOptions, crownSetQuality,
 } from './crown-show.js';
 import { isVenueOpen, readVenueState, venueById, venueHoursLabel } from './venues.js';
-import { UPTOWN_CLUBS, uptownClub } from './uptown-club-catalog.js';
+import { UPTOWN_VENUES, uptownClub } from './uptown-club-catalog.js';
 
 const count = value => Number.isSafeInteger(value) && value>=0 ? Math.min(100000,value) : 0;
 const dayStamp = value => Number.isSafeInteger(value) && value>0 ? value : null;
@@ -52,7 +52,7 @@ export function residencySetlist(save,trackIds) {
 }
 
 export function residencyBoard(save,{day,hour}={}) {
-  return UPTOWN_CLUBS.map(club=>{
+  return UPTOWN_VENUES.map(club=>{
     const plan=residencyPlan(save,{venueId:club.id,day,hour});
     return {
       id:club.id,name:club.name,promoter:club.promoter,hours:venueHoursLabel(venueById(club.id)),

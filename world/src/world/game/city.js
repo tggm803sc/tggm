@@ -37,6 +37,7 @@ import { buildStreetFurniture, subtractRectHoles } from './street-furniture.js';
 import { applyReality, pbrMaterial } from '../reality/index.js';
 import { mountNextgenSceneDressing, studioRowDressing } from './nextgen-scene-dressing.js';
 import { UPTOWN_CLUBS } from '../uptown-club-catalog.js';
+import { buildUptownPlaza } from './uptown-arena.js';
 /**
  * Shared surface materials.
  *
@@ -2744,6 +2745,7 @@ export function buildDistrict({
       studioStreet?.setLighting?.(hour);
       studioRow?.setLighting?.(hour);
     }
+    uptownPlaza?.update(time,{reducedMotion,hour});
     if (!reducedMotion) studioStreet?.animate(1 / 60);
     if (!reducedMotion) studioRow?.animate(1 / 60);
     const breathe = reducedMotion ? 1 : 0.94 + Math.sin(time * 1.5) * 0.06;
@@ -2904,6 +2906,8 @@ export function buildDistrict({
   // triangle nobody can see and hid the swap from the code that owns the
   // camera.
   const detailLod = createDetailLod({ meshes: detailMeshes });
+  const uptownPlaza=plan.id===MIDTOWN_DISTRICT.id ? buildUptownPlaza({settings,hour}) : null;
+  if(uptownPlaza)root.add(uptownPlaza.group);
 
   // Walkable surfaces for the on-foot solver. Built from the same rectangles the
   // slabs are cut from, so a surface can never disagree with the mesh it stands
@@ -2963,9 +2967,10 @@ export function buildDistrict({
     nextgenDressing,
     nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,
+    uptownPlaza,
     grounds: [...grounds, ...(streetballCourt?.grounds ?? [])],
     streetballVenues,
-    colliders: [...plan.colliders, ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || [])],
+    colliders: [...plan.colliders, ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || [])],
     street2026: studioStreet,
     studioRow,
     sky,
