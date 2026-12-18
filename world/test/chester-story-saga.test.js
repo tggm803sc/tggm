@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHESTER_SAGA, CHESTER_SAGA_OPENING, applyChesterSaga, chesterSagaView, sagaPoint, sagaNotesForCue } from '../src/world/chester-story-saga.js';
+import { CHESTER_SAGA, CHESTER_SAGA_OPENING, CHESTER_SAGA_SEQUEL, CHESTER_SAGA_FINALE, applyChesterSaga, chesterSagaView, sagaPoint, sagaNotesForCue } from '../src/world/chester-story-saga.js';
 import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
 import { CHESTER_CAREER_STAGES, chesterCareerPoint } from '../src/world/chester-career-route.js';
 import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
@@ -14,7 +14,7 @@ const steps=CHESTER_SAGA.flatMap(row=>row.steps);
 const request=(save,step)=>({id:step.id,choice:step.answer,profileId:save.profile.id});
 const settle=(save,step)=>applyChesterSaga(save,request(save,step),contexts(step));
 
-test('all fourteen episodes serialize on the ordinary career path; checkout charges once and no existing loop state changes',()=>{
+test('all twenty episodes serialize on the ordinary career path; checkout charges once and no existing loop state changes',()=>{
   let save=seed();
   save.world.chesterCareerRoute={receipts:{sample:{id:'sample'}}};
   save.world.crewHangout={contactId:'maya-osei'};
@@ -30,7 +30,7 @@ test('all fourteen episodes serialize on the ordinary career path; checkout char
     assert.equal(save.profile.cash,i>=1?80:120);
   }
   const view=chesterSagaView(save,'scene-family-home');
-  assert.equal(view.completed,14); assert.equal(view.next,null); assert.equal(view.notes.length,18);
+  assert.equal(view.completed,20); assert.equal(view.next,null); assert.equal(view.notes.length,27);
   assert.deepEqual(save.progress,progress);assert.deepEqual(save.world.garage,garage);
   assert.deepEqual(save.world.chesterCareerRoute,chesterCareerRoute);assert.deepEqual(save.world.crewHangout,crewHangout);
   assert.equal(sagaNotesForCue(2).length,4);
@@ -87,7 +87,7 @@ test('each native Chester episode marker stands on real geometry without forcing
 });
 
 test('saga square and park prompts do not shadow the existing Local Set prompts',()=>{
-  for(const [saga,route] of [['square-listen','square-show'],['park-playback','court-relay'],['park-a-b','court-relay'],['saluda-invite','saluda-board'],['square-legacy','square-show']]){
+  for(const [saga,route] of [['square-listen','square-show'],['park-playback','court-relay'],['park-a-b','court-relay'],['saluda-invite','saluda-board'],['square-legacy','square-show'],['square-close-ledger','square-show'],['saluda-open-chair','saluda-board']]){
     const story=sagaPoint(steps.find(step=>step.id===saga).site,'scene-neighborhood');
     const original=chesterCareerPoint(CHESTER_CAREER_STAGES.find(step=>step.id===route).site,'scene-neighborhood');
     assert.ok(Math.hypot(story.x-original.x,story.z-original.z)>story.radius+original.radius);
@@ -105,4 +105,24 @@ test('original v1 Episodes 01–06 receipts unlock Episode 07 without migrating 
   for(const step of steps.slice(prefix.receipts.length))old=settle(old,step).save;
   assert.deepEqual(old.world.chesterStorySaga.receipts.slice(0,8),prefix.receipts);
   assert.equal(old.profile.cash,80);
+});
+
+test('the Episode 14 hook reads the original v1 receipts verbatim and the finale adds no next projects, cash, or releases',()=>{
+  let old=seed();
+  const earlier=[...CHESTER_SAGA_OPENING,...CHESTER_SAGA_SEQUEL].flatMap(ep=>ep.steps);
+  const finale=CHESTER_SAGA_FINALE.flatMap(ep=>ep.steps);
+  assert.equal(settle(old,finale[0]).ok,false);
+  for(const step of earlier)old=settle(old,step).save;
+  const receipt=structuredClone(old.world.chesterStorySaga);
+  const {profile,progress,releases}=old;
+  assert.equal(receipt.version,1);
+  assert.equal(chesterSagaView(old,'scene-family-home').completed,14);
+  assert.equal(chesterSagaView(old,'scene-family-home').next.id,'spin-loan-card');
+  for(const step of finale)old=settle(old,step).save;
+  assert.deepEqual(old.world.chesterStorySaga.receipts.slice(0,receipt.receipts.length),receipt.receipts);
+  assert.deepEqual(old.profile,profile);
+  assert.deepEqual(old.progress,progress);
+  assert.deepEqual(old.releases,releases);
+  assert.equal(chesterSagaView(old,'scene-family-home').next,null);
+  assert.ok(sagaNotesForCue(4).at(-1)>sagaNotesForCue(3).at(-1),'Final reference has a separate longer pause');
 });

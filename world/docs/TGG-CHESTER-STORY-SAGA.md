@@ -60,3 +60,34 @@ still available.
 ```sh
 node scripts/accept-chester-story-saga.mjs 'http://127.0.0.1:48817/world.html?qa=family-house' /your/proof/folder sequel
 ```
+
+## Episodes 15–20 · close the private ledger
+
+The finale depends on non-production #965, which already depends on #960.
+It extends the same ordered v1 receipts. It does not replace saves, publicize
+a track, change career cash, or start either preservation project. The
+titles and beats are authored here because no canonical titles were supplied.
+
+| Episode | Native visit and player action |
+|---|---|
+| 15 · One Copy Only | Enter Second Spin and write the return-only card for the private listening sleeve. |
+| 16 · The Case Comes Back | Match the tag and record the borrowed case return at Eastside Hardware’s Main Street frontage. |
+| 17 · The Tape Has Names | Use the Chester Annex doors, choose honest production/listening credits, and audition the longer private reference. |
+| 18 · Walk the Quiet Route | File two ordered listening notes on foot at Pine Bend and the Chester State Park lakeside lookout. |
+| 19 · One More Chair on Saluda | Add an open chair to the free invitation and record a neighbor’s memory at the family yard without promising work. |
+| 20 · The Chester Ledger | Close and file the private ledger at the courthouse square. The hall and service station are notes for future decisions only. |
+
+This draft changes the story lane only. Use the native Annex entrance on
+Gadsden Street before pinning the indoor stop. The Mission tracker’s numeric
+20/20 is the authoritative completion indicator; the shared footer still
+uses earlier copy. Captions work without a voice pack. An optional local
+English system voice can read them; no owner audio or remote voice is used.
+
+The finale browser acceptance seeds Episodes 01–14 only and checks their
+receipts are identical at the end. It stages approach positions but uses each
+physical site and both existing world doors. It finishes through normal
+Continue without touching the regular save.
+
+```sh
+node scripts/accept-chester-story-saga.mjs 'http://127.0.0.1:48819/world.html?qa=family-house' /your/proof/folder finale
+```
