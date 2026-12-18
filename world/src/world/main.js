@@ -1,3 +1,4 @@
+import { finishChesterCooking } from './life/home-cooking.js';
 import './game/world-radio.css';
 import { worldRadioStation } from './game/world-radio-program.js';
 import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
@@ -13,6 +14,8 @@ import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.j
 import "../act2-director.css";
 import "../act2-gram.css";
 import "../act2-radio.css";
+import "../act2-cypher-battle.css";
+import { settleCypherBattle } from '../act2-cypher-battle-state.js';
 import './ui/streetball-court.css';
 import './ui/streetball-boutique.css';
 import { mountMindset } from './game/digital-mindset-panel.js';
@@ -104,6 +107,7 @@ import {
   serviceVehicle as serviceTransportVehicle,
 } from './transport-empire.js';
 import { applyAvatarToSave, levelForXp } from './avatar-config.js';
+import { isHomeWardrobeOutfit, nextHomeOutfit } from './game/home-physical-controls.js';
 import {
   acceptOpportunity,
   declineOpportunity,
@@ -126,6 +130,7 @@ import { openMysticAdventure } from './ui/mystic.js';
 import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
+import { finishBodyCare } from './life/body-care.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
@@ -1986,6 +1991,20 @@ function startGame(missionId, options = {}) {
         }
         return { ok: true, save: RUNTIME.save };
       },
+      onCypherDuelFinish: battle => {
+        const previous=RUNTIME.save;
+        const result=settleCypherBattle(previous,battle);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt.message};
+        }
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return result;
+      },
       onI77Milestone: (event) => {
         const previous = RUNTIME.save;
         const next = recordI77Milestone(previous, event);
@@ -2593,6 +2612,32 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
+      onHomeBodyCare: context => {
+        const old=RUNTIME.save;
+        const sceneName=RUNTIME.session?.sceneName;
+        if(context.place==='chester-family-home'&&!['family-home','neighborhood'].includes(sceneName)||
+            context.place==='apartment-2b'&&sceneName!=='apartments')return {ok:false};
+        const result=finishBodyCare(old,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,reason:'The activity could not be saved.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onFinishChesterCooking: context => {
+        const before=RUNTIME.save;
+        if(!['family-home','neighborhood'].includes(RUNTIME.session?.sceneName))
+          return {ok:false,reason:'Finish this meal in the Chester family kitchen.'};
+        const result=finishChesterCooking(before,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,reason:'The meal finished but its save was not written.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
       onPurchaseRestaurantMeal: (offerId,context) => {
         if(RUNTIME.session?.sceneName!==`venue-${context.venueId}`)
           return {ok:false,message:'Order this plate at the diner.'};
@@ -2616,6 +2661,19 @@ function startGame(missionId, options = {}) {
         if(!receipt?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the furniture activity.'};}
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
+      },
+      onHomeWardrobe: (outfit) => {
+        const old=RUNTIME.save;
+        const look=nextHomeOutfit(old?.profile?.avatar);
+        if(!isHomeWardrobeOutfit(outfit)||outfit!==look?.id||!old?.profile?.avatar)
+          return {ok:false,message:'This look is no longer available.'};
+        const result=applyAvatarToSave(old,{...old.profile.avatar,outfit});
+        if(!result.ok)return {ok:false,message:result.errors?.[0]||'This look could not be applied.'};
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){RUNTIME.save=old;return {ok:false,message:'Could not save the new outfit.'};}
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return {ok:true,save:RUNTIME.save,message:'Now wearing '+look.label+'.'};
       },
       onWardrobe: (onClose) => openAvatarStudio({
         avatar: RUNTIME.save?.profile?.avatar,
