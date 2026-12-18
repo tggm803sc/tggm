@@ -17,7 +17,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, onBoomboxPlaying, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -28,7 +28,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const zone=node('span','',{class:'s4-shot-zone','aria-hidden':'true'});
   shotTrack.append(meter,zone);
   const releaseReadout = node('span','',{class:'s4-release-readout'});
-  const boombox=createCourtBoombox({enabled:save?.settings?.sound!==false});
+  const boombox=createCourtBoombox({enabled:save?.settings?.sound!==false,onPlaying:onBoomboxPlaying});
   const beats=node('button','Boombox: off',{type:'button','aria-pressed':'false'});
   beats.disabled=save?.settings?.sound===false;
   beats.onclick=async()=>{const playing=await boombox.toggle();if(closed)return;

@@ -1,5 +1,5 @@
 // Original synth rhythm: no recordings, external requests or auto-play.
-export function createCourtBoombox({enabled=true}={}) {
+export function createCourtBoombox({enabled=true,onPlaying}={}) {
   let ctx, master, timer, beat=0, disposed=false;
   const tones=new Set();
   function note(freq,length,volume,type='sine',target=freq,when=0) {
@@ -20,7 +20,12 @@ export function createCourtBoombox({enabled=true}={}) {
     note(i%2?3300:4200,.035,i%2?.032:.05,'triangle',1600);
     if(i%4===0)note([82.4,98,73.4,65.4][i/4],.34,.11,'triangle');
   }
-  function stop() {clearInterval(timer);timer=null;for(const tone of tones)try{tone.stop();}catch{} }
+  function stop() {
+    const wasPlaying=timer!=null;
+    clearInterval(timer);timer=null;
+    for(const tone of tones)try{tone.stop();}catch{}
+    if(wasPlaying)onPlaying?.(false);
+  }
   async function enable(){
     if(!enabled||disposed)return false;
     try{
@@ -38,7 +43,7 @@ export function createCourtBoombox({enabled=true}={}) {
       if(timer){stop();return false;}
       try {
         if(!await enable())return false;
-        if(!timer){play();timer=setInterval(play,164);}
+        if(!timer){timer=setInterval(play,164);onPlaying?.(true);play();}
         return true;
       } catch {return false;}
     },

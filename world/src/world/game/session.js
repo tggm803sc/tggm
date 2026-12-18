@@ -442,6 +442,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let wardrobePanel = null;
   let openingDressHeld = false;
   let streetballLiveCourt = null;
+  let courtBoomboxPlaying = false;
   let districtHeat = readDistrictHeat(save?.world?.districtHeat);
   let heatSeconds = 0;
   let heatDirty = false;
@@ -6006,16 +6007,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const p=mode==='vehicle'?vanState:player;
     return radioSpeakers.find(speaker=>distance(p,speaker)<=speaker[range])||null;
   }
-  function updateSharedWorldRadio(delta){
+  function updateSharedWorldRadio(delta, immediate=false){
     radioTick+=delta;
-    if(radioTick<.2)return;
+    if(!immediate&&radioTick<.2)return;
     radioTick=0;
     const source=nearestRadioSpeaker('range');
-    const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
-    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
+    const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel)||courtBoomboxPlaying;
     const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
+    const playing=worldRadio.snapshot().audible;
     for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
@@ -9053,6 +9054,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return result;
         },
         live3d: Boolean(courtLife),
+        onBoomboxPlaying: playing => {
+          // An explicit local court beat takes precedence without resetting the
+          // shared station, its clock, or any environmental one-shots.
+          courtBoomboxPlaying=playing;
+          updateSharedWorldRadio(0,true);
+        },
         onMatch: game => {
           courtLife?.setGame(game);
           streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
