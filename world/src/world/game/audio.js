@@ -8,6 +8,7 @@
 
 import { ambienceFor, ambienceRain } from '../ambience.js';
 import { vehicleAudioState as describeVehicleAudio } from './vehicle-audio.js';
+import { FOLEY_VOICES, isWorldFoley, renderWorldFoley } from './world-foley.js';
 
 const AMBIENCE_BLEND_SECONDS = 0.42;
 
@@ -42,6 +43,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
   let scoreMode = null;
   let scoreTimer = null;
   let scorePulseTimer = null;
+  const foleyBuffers=new Map();
+  const foleyVoices=new Set();
 
   const SCORE_MODES = {
     intro: { root: 55, chord: [220, 261.63, 329.63], cutoff: 520, pulse: 1.9, level: 0.9 },
@@ -524,10 +527,58 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     return started;
   }
 
+  function stopFoleyVoices(){
+    for(const entry of foleyVoices){
+      try{entry.source.stop();}catch{ /* already ended */ }
+      entry.finish();
+    }
+  }
+
+  function playWorldFoley(context,kind,pan,gain,variation){
+    if(gain<=0)return;
+    const recordedVariant=variation===1?1:0;
+    const key=kind+':'+recordedVariant;
+    let buffer=foleyBuffers.get(key);
+    if(!buffer){
+      const wave=renderWorldFoley(kind,{variation:recordedVariant});
+      if(!wave)return;
+      buffer=context.createBuffer(1,wave.samples.length,wave.sampleRate);
+      buffer.getChannelData(0).set(wave.samples);
+      foleyBuffers.set(key,buffer);
+    }
+    // Explicit feature-local budget. Ordinary engine, dialogue, radio and
+    // score nodes are unaffected by a burst of events.
+    if(foleyVoices.size>=FOLEY_VOICES){
+      const oldest=foleyVoices.values().next().value;
+      try{oldest.source.stop();}catch{ /* already ended */ }
+      oldest.finish();
+    }
+    const source=context.createBufferSource();
+    const voice=context.createGain();
+    const panner=spatialNode(pan)||master;
+    const finish=()=>{
+      if(!foleyVoices.delete(entry))return;
+      source.onended=null;
+      try{source.disconnect();voice.disconnect();if(panner!==master)panner.disconnect();}catch{ /* context closed */ }
+    };
+    const entry={source,finish};
+    source.buffer=buffer;
+    voice.gain.value=.57*gain;
+    source.connect(voice).connect(panner);
+    source.onended=finish;
+    foleyVoices.add(entry);
+    try{source.start();}catch{finish();}
+  }
+
   /** One-shot diegetic cue used by cinematics and interactions. */
-  function cue(kind, { pan = 0, gain = 1 } = {}) {
+  function cue(kind, { pan = 0, gain = 1, variation = 0 } = {}) {
     const context = ensure();
     if (!context) return;
+    if(isWorldFoley(kind)){
+      const foleyGain=Number.isFinite(gain)?Math.max(0,Math.min(1.5,gain)):1;
+      playWorldFoley(context,kind,pan,foleyGain,variation);
+      return;
+    }
     const level = Math.max(0.05, Math.min(1.5, Number(gain) || 1));
     if (kind === 'engine') {
       startEngine();
@@ -760,6 +811,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     setMuted(value) {
       muted = !!value;
       if (master) master.gain.value = muted ? 0 : 0.5;
+      if(muted)stopFoleyVoices();
       // Audio created while muted never built its nodes. Restore the room bed
       // on unmute instead of waiting for the next door transition.
       if (!muted && !ambience && ambienceRequest) startAmbience(ambienceRequest);
@@ -772,6 +824,8 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
       stopEngine();
       stopAmbience();
       stopScoreNodes();
+      stopFoleyVoices();
+      foleyBuffers.clear();
       try {
         ctx?.close();
       } catch {

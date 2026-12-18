@@ -221,13 +221,15 @@ function renderCultureApp(act) {
   const tiles = [
     ['director', 'Film Director', 'Frame your current location with a dolly or crane. Light, record and export your take.', 'Open Film Director'],
     ['gram', 'TGG Gram', 'Watch fictional fan clips, tap a hype reaction, and replay the takes you share.', 'Open TGG Gram'],
+    ['world-radio', 'World Radio', 'Four original stations on the car, home and courtside speakers.', 'Open World Radio'],
     ['radio', 'TGG Live Radio', 'Tune Chester and Charlotte. Look for the cypher markers in free roam to battle in person.', 'Open TGG Live Radio'],
   ];
   for (const [app, title, description, label] of tiles) {
     wrap.append(h('article', { class: 'w-home-now' },
       h('strong', { class: 'w-home-now-title', text: title }),
       h('p', { class: 'w-home-now-sub', text: description }),
-      h('button', { type: 'button', class: 'w-home-now-btn', text: label, onclick: () => act('act2Culture', { app }) })));
+      h('button', { type: 'button', class: 'w-home-now-btn', text: label, onclick: () =>
+        app === 'world-radio' ? act('worldRadio') : act('act2Culture', { app }) })));
   }
   return wrap;
 }

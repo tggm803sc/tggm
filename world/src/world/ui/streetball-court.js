@@ -1,4 +1,5 @@
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS } from '../streetball.js';
+import { pickupMadeShot } from '../game/world-foley.js';
 
 const node = (tag, text, attrs = {}) => {
   const el = document.createElement(tag);
@@ -13,7 +14,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onMatch, live3d=false }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onMatch, onMadeShot, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -98,12 +99,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     if (closed) return;
     const dt = last == null ? 0 : Math.min(.08, (ts-last)/1000); last = ts;
     if (dt > 0) {
+      const scoreBefore=game.score;
       game = stepStreetballGame(game, {
         moveX: Number(pressed('down'))-Number(pressed('up')),
         moveZ: Number(pressed('right'))-Number(pressed('left')),
         shoot: pressed('shoot'), steal: pressed('steal') || pending.steal, pass: pressed('pass') || pending.pass, dribble: pressed('dribble') || pending.dribble,
       }, dt);
       pending = {};
+      if(onMadeShot){
+        const basket=pickupMadeShot(scoreBefore,game.score,courtId);
+        if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
+      }
       draw();
       if (game.result) { controls.hidden = true; submit(); return; }
       if (game.lastEvent) message(typeof game.lastEvent === 'string' ? game.lastEvent : game.lastEvent.label || game.lastEvent.message || game.lastEvent.type);
