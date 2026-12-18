@@ -113,3 +113,26 @@ test('MyCareer rep and badges settle once and survive career serialization', () 
   assert.ok(proBadgeCard(rep).badges.every(b=>b.earned));
   assert.equal(settleStreetballGame(recovered.save,g).already,true);
 });
+
+test('normal player inputs complete a Pro match, earn rep, and call for a cutting teammate', () => {
+  let solo=newGame();
+  const axis=amount=>Math.max(-1,Math.min(1,amount*5));
+  for(let i=0;i<5000&&solo.phase==='playing';i+=1) {
+    const me=player(solo);
+    const dx=5.8-me.x,dz=-10-me.z;
+    const near=Math.abs(dx)<.16&&Math.abs(dz)<.16;
+    const input=solo.ball.ownerId!==me.id ? {guard:true}
+      : solo.shot.active||near ? {shoot:solo.shot.meter<solo.shot.sweetSpot} : {moveX:axis(dx),moveZ:axis(dz)};
+    solo=step(solo,input);
+  }
+  assert.equal(solo.phase,'finished');
+  assert.equal(solo.result.won,true);
+  assert.ok(solo.result.stats.greens>=3 && solo.result.stats.cornerMakes>=2);
+  const settled=settleStreetballGame({world:{}},solo);
+  assert.equal(readStreetball(settled.save).rep,6);
+  let team=newGame({mode:'3v3'});
+  team=advance(team,1.05,{moveZ:-1});
+  team=step(team,{lob:true});
+  assert.equal(team.lastEvent.kind,'cut');
+  assert.equal(advance(team,2.4).stats.alleyOops,1);
+});
