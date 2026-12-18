@@ -1,3 +1,4 @@
+import { crossingOccupied, pedestrianDriverCue } from './street-right-of-way.js';
 /**
  * Ambient city life: signal-aware traffic and pedestrians on sidewalk routes.
  *
@@ -83,6 +84,7 @@ export function createTraffic({
   hour = 21,
   intersections = [],
   signalHeads = [],
+  crossings = [],
 } = {}) {
   const peds = [];
   const root = new THREE.Group();
@@ -147,6 +149,41 @@ export function createTraffic({
   let pairTimer = 0;
   let signalKey = '';
   const walkers = peds.map((ped) => ped.citizen);
+  const crossingWalkers=crossings.map((zone,index)=>{
+    const mesh=makeAvatar(castAvatarConfig(avatarPool[index]??CHARACTERS[0]),{ scale:.96,simple:true });
+    root.add(mesh);
+    return { zone,mesh,x:zone.x,z:zone.nearZ,dir:1,active:false,pause:3,attentionUntil:0 };
+  });
+
+  function updateCrossings(delta,context){
+    if(!crossingWalkers.length)return;
+    const boxes=ai.obstacleBoxes(), dt=Math.min(.1,Math.max(0,delta));
+    const signals=ai.signalSnapshot();
+    for(const walker of crossingWalkers){
+      const {zone,mesh}=walker;
+      const cue=pedestrianDriverCue(walker,context.streetDriver,context.horn);
+      if(cue){walker.attention=cue;walker.attentionUntil=time+(cue.reason==='horn'?1.4:.18);}
+      const payingAttention=walker.attentionUntil>time;
+      const van=context.van;
+      const vanAtCrossing=van&&Math.abs(van.x-zone.x)<zone.halfWidth+2.5&&
+        van.z>zone.nearZ-1.1&&van.z<zone.farZ+1.1;
+      if(!walker.active){
+        walker.pause=Math.max(0,walker.pause-dt);
+        const signal=signals.find(signal=>signal.id===zone.intersectionId);
+        // Only begin on the opposing green; wait at the curb if someone
+        // is still driving across the marked lane.
+        walker.active=walker.pause<=0&&signal?.x==='red'&&signal?.z==='green'&&
+          !payingAttention&&!vanAtCrossing&&!crossingOccupied(boxes,zone);
+      }else{
+        const end=walker.dir>0?zone.farZ:zone.nearZ;
+        walker.z+=walker.dir*Math.min(Math.abs(end-walker.z),dt*1.78);
+        if(Math.abs(end-walker.z)<1e-5){walker.dir*=-1;walker.active=false;walker.pause=10;}
+      }
+      mesh.position.set(walker.x,walker.active?.035:.11,walker.z);
+      mesh.rotation.y=payingAttention&&!walker.active?walker.attention.heading:walker.dir>0?0:Math.PI;
+      animateAvatar(mesh,{speed:walker.active?2.6:0,time});
+    }
+  }
 
   function syncCars() {
     carMeshes.forEach(({ car, mesh }) => {
@@ -169,11 +206,17 @@ export function createTraffic({
     // In rain the sidewalk hurries and fewer pairs stop to chat.
     const rain = Math.max(0, Math.min(1, Number(context.weather?.rain) || 0));
     const pace = 1 + rain * 0.18;
+    updateCrossings(delta, context);
+    const activeCrossings=crossingWalkers.filter(walker=>walker.active);
+    const streetSignals=ai.signalSnapshot();
+    const protectedCrossings=crossingWalkers.filter(walker=>walker.active||
+      streetSignals.some(signal=>signal.id===walker.zone.intersectionId&&signal.x==='red'));
     ai.update(delta, {
       van: context.van || null,
       // Only on foot: while driving, the van itself is the solid body.
       player: context.playerOnFoot ? context.player || null : null,
-      peds: walkers.map((citizen) => citizen.position),
+      peds: [...walkers.map((citizen) => citizen.position), ...activeCrossings],
+      crossings:protectedCrossings.map(walker=>walker.zone),
       obstacles,
     });
     syncCars();
@@ -203,8 +246,14 @@ export function createTraffic({
         speedScale: pace,
       });
       const citizen = ped.citizen;
+      const cue=pedestrianDriverCue(citizen.position,context.streetDriver,context.horn);
+      if(cue)ped.driverReaction={...cue,until:time+(cue.reason==='horn'?1.4:.18)};
+      const reaction=ped.driverReaction?.until>time?ped.driverReaction:null;
+      // Keep to the established graph lane while reacting: someone already
+      // crossing should finish crossing, not stop in front of the car.
+      const look=reaction?Math.atan2(Math.sin(reaction.heading-citizen.yaw),Math.cos(reaction.heading-citizen.yaw)):0;
       ped.mesh.position.set(citizen.position.x, 0, citizen.position.z);
-      ped.mesh.rotation.y = citizen.yaw;
+      ped.mesh.rotation.y = citizen.yaw+Math.max(-.5,Math.min(.5,look));
       animateAvatar(ped.mesh, {
         speed: citizen.state === 'walk' ? citizen.speed * 2.4 * pace : 0,
         time: time + ped.phase,
@@ -272,12 +321,14 @@ export function createTraffic({
     snapshot() {
       // Each pedestrian reports which route it walks, so QA can tell a graph
       // walk from an authored fallback without reading the scene.
-      return peds.map((ped) => ({
+      return [...peds.map((ped) => ({
         ...citizenSnapshot(ped.citizen),
+        driverReaction:ped.driverReaction?.until>time?ped.driverReaction.reason:null,
         route: ped.route.id,
         routeSource: ped.route.source,
         routeLength: Number(ped.route.length.toFixed(2)),
-      }));
+      })),...crossingWalkers.map(w=>({id:w.zone.id,x:w.x,z:w.z,state:w.active?'crossing':'curb',
+        route:w.zone.id,routeSource:'marked-crosswalk',routeLength:w.zone.farZ-w.zone.nearZ}))];
     },
   };
 }
