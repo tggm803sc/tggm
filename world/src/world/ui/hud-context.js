@@ -20,3 +20,11 @@ export function tutorialForControls(text, touch) {
     .replace(/\bE to\b/g, 'Tap ACT to')
     .replace(/\bP for the phone\b/g, 'Tap the phone button');
 }
+
+// Only translate authored interaction key hints; leave names and other controls alone.
+export function xboxInteractionCopy(text) {
+  return text.replace(/\[E\]/g, '[X]')
+    .replace(/(\b(?:press|hold|tap) )e\b/gi, '$1X')
+    .replace(/(^|[ ·])E(?= (?:to|for)\b)/g, '$1X')
+    .replace(/^E(?= [·—–]|[.:])/g, 'X');
+}

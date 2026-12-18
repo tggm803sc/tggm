@@ -1,7 +1,7 @@
 /**
  * Controller support for every surface, not only the walking controls.
  *
- * The session already reads the left stick and A for movement and interaction.
+ * The session already reads the left stick and X/A for movement and interaction.
  * This layer owns everything a console player expects around that: Start for
  * pause, B for back, Y for photo mode, Back for the map, and a focus cursor for
  * menus, the phone, settings, the map, cinematics and photo mode.
@@ -30,9 +30,11 @@ export function gameplayPad(pad, deadzone = 0.16) {
     return Math.abs(value) > deadzone ? Math.max(-1, Math.min(1, value)) : 0;
   };
   const trigger = index => Math.max(0, Math.min(1, Number(pad?.buttons?.[index]?.value) || (pad?.buttons?.[index]?.pressed ? 1 : 0)));
+  const interactButtons = (pad?.buttons?.[PAD.A]?.pressed ? 1 : 0) |
+    (pad?.buttons?.[PAD.X]?.pressed ? 2 : 0);
   return { x: axis(0), y: -axis(1), lookX: axis(2), lookY: axis(3),
     accelerate: trigger(PAD.RT), brake: trigger(PAD.LT),
-    interact: Boolean(pad?.buttons?.[PAD.A]?.pressed),
+    interact: interactButtons !== 0, interactButtons,
     sprint: Boolean(pad?.buttons?.[PAD.LS]?.pressed),
     handbrake: Boolean(pad?.buttons?.[PAD.LB]?.pressed) };
 }
@@ -222,7 +224,9 @@ export function installController({
         fireEscape();
       }
       if (edge(PAD.X)) fireKey('Enter', 'Enter');
-    } else if (menuOpen === false && onInteract && edge(PAD.X)) {
+    } else if (onInteract && edge(PAD.X) && !doc.querySelector('.w-game')) {
+      // A live World session owns X down/up at simulation cadence. Sending a
+      // second tap here can make the same press open and immediately close a door.
       onInteract();
     }
 

@@ -692,7 +692,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let interactHeld = false;
   let keyInteractHeld = false;
   let touchInteractLatch = false;
-  let padInteractLatch = false;
+  let padInteractLatch = 0;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -7449,7 +7449,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   listen(engine.renderer.domElement, 'pointercancel', pointerUp);
   listen(engine.renderer.domElement, 'wheel', wheel, { passive: false });
 
-  function inputVector(delta = 0) {
+  function inputVector(delta, pad) {
     let x = 0;
     let y = 0;
     if (hud.phoneOpen) return { x, y };
@@ -7464,7 +7464,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const pad = gameplayPad(connectedGamepad());
     x += pad.x;
     y += pad.y;
     if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
@@ -7477,9 +7476,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const touchInteract = !!hud.touchState.interact;
     if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
-    if (pad.interact && !padInteractLatch) interactPressed = true;
+    if (pad.interactButtons & ~padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
-    padInteractLatch = pad.interact;
+    padInteractLatch = pad.interactButtons;
     interactHeld = keyInteractHeld || touchInteract || pad.interact;
     const length = Math.hypot(x, y);
     if (length > 1) {
@@ -7813,9 +7812,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return sceneInfo?.localTraffic?.obstacleBoxes() || traffic?.obstacleBoxes?.() || [];
   }
 
-  function updateFoot(delta, mealDelta=delta) {
+  function updateFoot(delta, mealDelta, pad) {
     updateDoors(delta);
-    const input = inputVector(delta);
+    const input = inputVector(delta, pad);
     if(kitchenActive()&&(!!interactPressed||Math.hypot(input.x,input.y)>.20)){
       interactPressed=false;
       stopKitchenCooking('Moved away');
@@ -7992,7 +7991,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     advanceKitchenCooking(mealDelta,kitchenMovement);
   }
 
-  function updateVehicle(delta) {
+  function updateVehicle(delta, pad) {
     // Vehicle mode without its mesh (an entry that raced a scene load) must
     // never dereference null every frame: recover to foot mode instead.
     if (!vanMesh) {
@@ -8017,7 +8016,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const fromX = vanState.x;
     const fromZ = vanState.z;
-    const input = inputVector(delta);
+    const input = inputVector(delta, pad);
     const handbrake = keys.has(' ') || hud.touchState.brake || keys.has('space') || input.pad?.handbrake;
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
@@ -10643,6 +10642,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateSharedWorldRadio(delta);
     if(vanMesh)vanMesh.userData.worldRadioBass=worldRadio.bassLevel?.()||0;
     const blocked = nextAlbumsOverlay || darkDaysOverlay || cultureOpen() || radioDialog || furnitureBuild || streetballPanel || wardrobePanel || hud.dialogueOpen || hud.paused || hud.phoneOpen || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen;
+    const controller = connectedGamepad();
+    const pad = gameplayPad(controller);
+    hud.setControllerInteraction?.(!!controller);
+    if (blocked || photoMode || cinematicPlayer?.active) {
+      // Ignore a press under an overlay, including on the frame it goes away.
+      padInteractLatch = pad.interactButtons;
+      interactHeld = false;
+      interactPressed = false;
+    }
     if(kitchenActive()&&(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'))stopKitchenCooking('Another activity took over');
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
     if(finishedCare&&sceneInfo){
@@ -10717,7 +10725,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (blocked) {
       hud.consumeTouchAction?.();
-      padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);
@@ -10790,8 +10797,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
-    if (mode === 'foot') updateFoot(delta,mealDelta);
-    else updateVehicle(delta);
+    if (mode === 'foot') updateFoot(delta,mealDelta,pad);
+    else updateVehicle(delta,pad);
     if (currentSceneId !== movementScene) return;
     if(vanMesh?.userData.lighting){
       const pose=vanMesh.position;
