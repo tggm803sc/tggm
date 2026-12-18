@@ -10,6 +10,7 @@
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { captureCinematicEvidence } from './browser/cinematic-evidence.mjs';
 import { createCinematicCareer } from './browser/create-cinematic-career.mjs';
 import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
@@ -39,7 +40,7 @@ const check = (condition, label, detail = '') => {
   steps.push({ label, ok: Boolean(condition), detail });
   if (!condition) failures.push(`${label}${detail ? ` — ${detail}` : ''}`);
 };
-const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
+const shot = (name) => captureCinematicEvidence(page, `${out}/${name}.png`);
 
 const editor = page.locator('.tgg-timeline');
 const status = page.locator('.tgg-timeline-status');

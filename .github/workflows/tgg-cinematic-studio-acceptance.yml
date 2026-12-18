@@ -23,6 +23,8 @@ on:
       - 'world/src/world/main.js'
       - 'world/scripts/accept-cinematic-studio.mjs'
       - 'world/scripts/accept-cinematics-2027.mjs'
+      - 'world/scripts/browser/cinematic-evidence.mjs'
+      - 'world/test/cinematic-evidence.test.js'
       # The acceptances launch a browser through this helper, and serve the game
       # through the dev server: either can break both scripts without a single
       # cinematic file changing.
@@ -78,7 +80,7 @@ jobs:
         # The round-trip and paste-parser tests are cheap and name the exact
         # field that was lost; run them before the browser so a data bug is not
         # reported as a UI timeout.
-        run: node --test test/cinematic-authoring.test.js test/cinematic-editor-loop.test.js test/world-cinematics.test.js
+        run: node --test test/cinematic-authoring.test.js test/cinematic-editor-loop.test.js test/world-cinematics.test.js test/cinematic-evidence.test.js
 
       - name: Start the World dev server
         run: |
