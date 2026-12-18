@@ -20,12 +20,12 @@ const segments = loop.slice(1).map(([x,z],i)=>({ x:loop[i][0],z:loop[i][1],dx:x-
   .map(s=>({...s,n:Math.hypot(s.dx,s.dz)}));
 const lotCars=Object.freeze([
   {kind:'saloon',color:'#7e4c38',x:862.0,z:20.0},
-  {kind:'pickup',color:'#294747',x:862.0,z:12.5},
+  {kind:'pickup',color:'#294747',x:862.0,z:16.0},
 ]);
 const lotCrew=Object.freeze([
-  {x:857.8,z:18.0,heading:1.1,coat:'#956043',skin:'#b67954'},
-  {x:864.2,z:16.4,heading:-1.1,coat:'#526e77',skin:'#986143'},
-  {x:860.3,z:16.2,heading:1.8,coat:'#687050',skin:'#714a3c'},
+  {x:857.8,z:19.4,heading:1.1,coat:'#956043',skin:'#b67954'},
+  {x:865.4,z:18.3,heading:-1.1,coat:'#526e77',skin:'#986143'},
+  {x:860.3,z:23.5,heading:1.8,coat:'#687050',skin:'#714a3c'},
 ]);
 
 function buildMotorsMeet(root, mobile) {
@@ -179,9 +179,11 @@ export function buildChesterBypass(roadMat,{mobile=false}={}) {
     {id:'chester-motors-yard',label:'TGG Motors Yard',x:848,z:17,service:'REPAIRS  ·  RIMS',color:'#353f48'},
   ];
   for(const {id,label,x,z,service,color} of business){
-    const w=15,d=9; const front=z+d/2;
-    solid(id+'-building',w,3.7,d,brick,x,1.85,z);
-    piece(id+'-parapet',w+.25,.29,d+.24,dark,x,3.82,z);
+    const w=15,d=6; const front=z+4.5;
+    // Keep the rear through-clearance without moving the storefront/threshold.
+    const buildingZ=front-d/2;
+    solid(id+'-building',w,3.7,d,brick,x,1.85,buildingZ);
+    piece(id+'-parapet',w+.25,.29,d+.24,dark,x,3.82,buildingZ);
     piece(id+'-canopy',w+.05,.16,1.26,trim,x,2.5,front+.53);
     for(const offset of [-4.5,4.5]) {
       piece(id+'-window-frame',3.3,1.45,.07,trim,x+offset,1.47,front+.052);
@@ -191,12 +193,12 @@ export function buildChesterBypass(roadMat,{mobile=false}={}) {
     piece(id+'-door-handle',.094,.12,.1,yellow,x+.38,1.05,front+.15);
     sign(id+'-fascia',label.toUpperCase()+'\n'+service,13,1.03,x,3.12,front+.073,0,color);
     surface(id+'-frontage',x,(front+29.1)/2,w+.6,29.1-front,sidewalk,.082);
-    buildings.push({x,z,w,d,label});
+    buildings.push({x,z:buildingZ,w,d,label});
     landmarks.push({id,name:label,entrance:{x,z:front+1.15,radius:1.28},opportunity:service});
   }
   surface('chester-motors-meet-pad',861.2,16.9,10.8,18.1,sidewalk,.084);
   surface('chester-motors-meet-apron',866.0,27.35,2.7,4.1,sidewalk,.080);
-  for(const z of [10.7,14.2,18.3,21.7])piece('chester-motors-stall-stripe',5.5,.007,.072,white,862,.091,z);
+  for(const z of [14.4,18.0,21.9,24.7])piece('chester-motors-stall-stripe',5.5,.007,.072,white,862,.091,z);
   const meet=buildMotorsMeet(root,mobile);
   colliders.push(...meet.collision);
   // Chester branch uses the same pickup offer and save transaction as
