@@ -16,6 +16,7 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TIME_OF_DAY, lightingAtHour } from '../lighting.js';
+import { chesterLightingPreset } from './chester-night-lighting.js';
 import { resizePostChain, disposePostChain, inspectWebGlRenderer, createWebGlSupportProbe } from './render-resources.js';
 import { resolveSceneSky } from './sky-presentation.js';
 import { chesterVisibility } from './chester-visibility.js';
@@ -622,6 +623,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   let elapsed = 0;
   let activeProfile = profileId;
   let activePreset = TIME_OF_DAY[activeTimeOfDay];
+  let chesterPracticals = null;
+  const renderedHour = preset => preset.hour ?? (preset === TIME_OF_DAY.day ? 12 : preset === TIME_OF_DAY.dusk ? 18.5 : 22);
+  const sceneFill = preset => chesterPracticals ? chesterLightingPreset(preset,renderedHour(preset)) : preset;
   let weatherState = null;
   const weatherSky = new THREE.Color();
   const weatherTint = new THREE.Color();
@@ -745,8 +749,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     }
   }
 
-  function applyPreset(preset) {
-    activePreset = preset;
+  function applyPreset(base) {
+    activePreset = base;
+    chesterPracticals?.(renderedHour(base));
+    const preset=sceneFill(base);
     // The mobile lift used to be 1.55. On a cream interior under a 2.75 hemi
     // and a 4.2 sun that clipped every wall to white: the washed-out room.
     // A small lift keeps phones readable without blowing the highlights.
@@ -804,7 +810,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     weatherState = weather || null;
     if (!activePreset) return weatherState;
     if (!weatherState) { applyPreset(activePreset); return null; }
-    applyWeatherLighting({ sun: moon, hemisphere: hemi, preset: activePreset, weather: weatherState, mobile: settings.mobile });
+    applyWeatherLighting({ sun: moon, hemisphere: hemi, preset: sceneFill(activePreset), weather: weatherState, mobile: settings.mobile });
     const fogFactor = weatherState.fog || 1;
     const far = settings.drawDistance * adaptiveScale * (activePreset.fogScale || 1) * fogFactor;
     applyVisibility(far);
@@ -897,7 +903,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     teardownPost();
     setupPost();
     updateNextgenPasses();
-    applyTimeOfDay(activeTimeOfDay);
+    applyPreset(activePreset);
     // Keep profile switches inside the active scene's visibility envelope.
     const fogFar = Math.min(scene.fog.far, settings.drawDistance * (weatherState?.fog || 1));
     applyVisibility(fogFar,.42,settings.drawDistance+80);
@@ -1309,7 +1315,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       budgetBaseline = null;
       // Scene attachment owns this boundary. Do not paint the old disposed dome.
       skyDome = null;
-      if (weatherState) applyWeather(weatherState);
+      const next=scene.children.find(child=>child.userData.chesterNightLighting)?.userData.chesterNightLighting || null;
+      if(next!==chesterPracticals){
+        chesterPracticals=next;
+        applyPreset(activePreset);
+      } else if (weatherState) applyWeather(weatherState);
       else if (activePreset) syncSky(activePreset);
     },
     /**
