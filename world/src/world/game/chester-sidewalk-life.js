@@ -6,6 +6,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SIDEWALKS, HOUSES, chesterResidentialLot } from '../life/neighborhood.js';
 import { buildChesterNpcVehicle } from './chester-traffic-fleet.js';
 
+import { MAIN_CROSSING, crossingOccupied, pedestrianDriverCue } from './street-right-of-way.js';
+
 const walkways=Object.fromEntries(SIDEWALKS.filter(x=>x.along==='main').map(x=>[x.id,x]));
 const WALK_HEIGHT=.121;
 const TURN_TIME=.92;
@@ -289,32 +291,82 @@ export function buildChesterSidewalkLife({settings={},makeParkedVehicle=buildChe
   const root=new THREE.Group(),walk=new THREE.Group();
   root.name='chester-sidewalk-life';walk.name='chester-sidewalk-ambient-walkers';root.add(walk);
   const parkedRoot=parkedFleet(root,parkedCars,makeParkedVehicle);
-  const actor=outfitBatch(walk,walkers);
+  const crossSpec={id:'chester-main-crossing-walker',style:3};
+  const actor=outfitBatch(walk,[...walkers,crossSpec]);
+  const crossing={phase:'curb',pause:5.5,z:MAIN_CROSSING.nearZ,dir:1,request:false};
+  const reactions=new Map();
+  function driverReaction(id,pose,context,dt,inRoad=false){
+    const cue=pedestrianDriverCue(pose,context.vehicle,context.horn);
+    if(cue)reactions.set(id,{...cue,left:cue.reason==='horn'?1.4:.18});
+    const response=reactions.get(id);
+    if(!response)return pose;
+    response.left-=dt;
+    if(response.left<=0){reactions.delete(id);return pose;}
+    // A pedestrian already on the zebra keeps moving out of the carriageway.
+    return inRoad?{...pose,reaction:response.reason}:
+      {...pose,heading:response.heading,pace:0,walking:false,reaction:response.reason};
+  }
+  function stepCrossing(dt,context){
+    crossing.pause=Math.max(0,crossing.pause-dt);
+    const {nearZ,farZ,x,halfWidth}=MAIN_CROSSING;
+    const vehicle=context.vehicle;
+    const cue=pedestrianDriverCue({x,z:crossing.z},vehicle,context.horn);
+    const playerInZebra=vehicle && Math.abs(vehicle.x-x)<halfWidth+2.65 &&
+      vehicle.z>nearZ-1.2&&vehicle.z<farZ+1.2;
+    if(crossing.phase==='curb'){
+      crossing.request=crossing.pause<=0;
+      if(crossing.request&&!cue&&!playerInZebra&&!crossingOccupied(context.trafficBoxes??[]))
+        crossing.phase='crossing';
+    }else{
+      const finish=crossing.dir>0?farZ:nearZ;
+      crossing.z+=crossing.dir*Math.min(Math.abs(finish-crossing.z),dt*1.58);
+      if(Math.abs(finish-crossing.z)<1e-5){
+        crossing.dir*=-1;crossing.phase='curb';crossing.pause=12;crossing.request=false;
+      }
+    }
+    const moving=crossing.phase==='crossing';
+    return driverReaction(crossSpec.id,{x,z:crossing.z,heading:crossing.dir>0?0:Math.PI,
+      gait:(crossing.z-nearZ)*TAU/.97,pace:moving?1:0,walking:moving,phase:crossing.phase,
+      height:moving?.077:WALK_HEIGHT},context,dt,moving);
+  }
+
   const life=new THREE.Group();life.name='chester-yard-ambient-life';root.add(life);
   const dogs=walkers.filter(w=>DOG_WALKERS[w.id]).map(w=>({w,...dogActor(life,DOG_WALKERS[w.id])}));
   const patches=CHESTER_YARD_PLAY.slice(0,low?1:2);
   const yard=yardPlayBatch(life,patches);
   let elapsed=0,updates=0,pending=0;
   const threshold=1/(low?15:24);
+  let crossPose=stepCrossing(0,{}), poses=walkers.map(spec=>sampleChesterWalker(spec,0));
+  const pathTime=walkers.map(()=>0);
   function flush(){
-    walkers.forEach((spec,i)=>actor.lay(spec,i,sampleChesterWalker(spec,elapsed)));
+    walkers.forEach((spec,i)=>actor.lay(spec,i,poses[i]));
+    actor.lay(crossSpec,walkers.length,crossPose);
     actor.flush();
-    dogs.forEach(d=>d.lay(sampleChesterWalker(d.w,elapsed),sampleChesterDog(d.w,elapsed)));
+    dogs.forEach(d=>{const i=walkers.indexOf(d.w);d.lay(poses[i],sampleChesterDog(d.w,pathTime[i]));});
     yard.update(elapsed);
     updates++;
   }
   flush();
   return {
     root,walkers,parkedCars,parkedRoot,
-    update(delta){
+    crossingTraffic:()=>({crossing:crossing.request,
+      pedestrians:crossing.phase==='crossing'?[crossPose]:[]}),
+    update(delta,context={}){
       if(!Number.isFinite(delta)||delta<=0)return;
       const dt=Math.min(delta,.25);
       pending+=dt;elapsed+=dt;
+      crossPose=stepCrossing(dt,context);
+      poses=walkers.map((spec,i)=>{
+        const pose=driverReaction(spec.id,sampleChesterWalker(spec,pathTime[i]),context,dt);
+        if(!pose.reaction)pathTime[i]+=dt;
+        return pose;
+      });
       if(pending<threshold)return;
       pending%=threshold;flush();
     },
-    snapshot:()=>({elapsed,updates,walkers:walkers.map(w=>({id:w.id,label:w.label,...sampleChesterWalker(w,elapsed)})),
-      dogs:dogs.map(d=>({id:DOG_WALKERS[d.w.id].id,...sampleChesterDog(d.w,elapsed)})),
+    snapshot:()=>({elapsed,updates,walkers:walkers.map((w,i)=>({id:w.id,label:w.label,...poses[i]})),
+      crossing:{...crossPose,request:crossing.request},
+      dogs:dogs.map(d=>({id:DOG_WALKERS[d.w.id].id,...sampleChesterDog(d.w,pathTime[walkers.indexOf(d.w)])})),
       yardPlay:patches.map(p=>({id:p.id,...sampleChesterYardPlay(p,elapsed)}))}),
   };
 }
