@@ -1,3 +1,6 @@
+import { prepareRockHillReturnHandoff, ROCK_RETURN_ARRIVAL, ROCK_RETURN_CHARLOTTE, ROCK_RETURN_GATE,
+  ROCK_RETURN_LINE, rockReturnFootprint, rockReturnStandableCurb } from './rock-hill-return-frontage.js';
+import { boardRockHillReturn, carryRockHillReturn, stepRockHillReturn } from './rock-hill-return-service.js';
 import { advanceExpress, boardExpress, commitExpressHandoff, disembarkExpress, expressCoachBounds,
   EXPRESS_CHARLOTTE, EXPRESS_LINE, EXPRESS_ROCK_HILL, preflightExpressArrival, requestExpressStop } from './carolinas-express-road.js';
 import { localBusRouteForScene } from './carolinas-bus-routes.js';
@@ -307,9 +310,9 @@ import { findVehicleRecovery } from './vehicle-recovery.js';
 import { auditEnvironment } from './walkability-gate.js';
 import { DOOR_SOLID_BELOW, advancePassageLeaf, doorPanels } from './door-collision.js';
 import { advanceOverhead, fullTravel, GARAGE_OVERHEAD, overheadBarrier, openClearance, sillOccupied } from './garage-overhead.mjs';
-import { DROPOFF_RADIUS, PICKUP_RADIUS, TRANSPORT_STOPS, stopById } from '../transport-data.js';
-import { quoteFare, showroomRows, transportSummary } from '../transportation.js';
-import { RIDE_BOARD_LIMIT, readRide, rideSummary } from '../tgg-ride.js';
+import { DROPOFF_RADIUS, PICKUP_RADIUS, stopById } from '../transport-data.js';
+import { showroomRows, transportSummary } from '../transportation.js';
+import { RIDE_BOARD_LIMIT, driverFareScene, driverView, readRide, rideSummary } from '../tgg-ride.js';
 import { dispatchBoard } from '../transport-ai.js';
 import { readRush, rushSummary } from '../city-rush.js';
 import { availableContracts, empireSummary } from '../transport-empire.js';
@@ -321,6 +324,8 @@ import {
   spawnPassenger,
   waitingSpot,
 } from '../passenger-walk.js';
+import { advanceCurbDistance, planCurbTrips, RIDESHARE_CLASSES, rideshareFare } from './rideshare-route.js';
+import { updateVehicleMotion as animateRideshareWheels } from './vehicle-motion.js';
 import { createRidePassengerFigure } from './ride-figure.js';
 import { activeSideHustle, nearSideHustleBay, sideHustleMarkers, sideHustlePrompt } from '../side-hustles.js';
 import { addSideHustleBays } from './side-hustle-bays.js';
@@ -894,6 +899,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let elapsed = 0;
   let missionElapsed = 0;
   let holdProgress = 0;
+  let cabinRide=null, cabinPadB=false, cabinQuoteCache=null;
+  const cabinEye=new THREE.Vector3(), cabinTarget=new THREE.Vector3(), cabinHip=new THREE.Vector3();
   let interactPressed = false;
   let interactHeld = false;
   let keyInteractHeld = false;
@@ -913,6 +920,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let localBusDriveHeld = false;
   let expressRuntime = null;
   let expressBoardPressed = false;
+  let southboundStandby = null;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -1056,7 +1064,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    releaseSouthboundStandby();
     releaseExpressRuntime();
+    clearCabinRide();
     actionOpeningScene=null;
     releaseChesterRace();
     releaseLocalBus();
@@ -2257,9 +2267,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * a shut leaf shoves the body sideways the moment it spawns.
    */
   function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
-    const baseWorld = placedColliders.size
-      ? mergeColliders(sceneInfo?.colliders || [], placedColliders.values())
-      : (sceneInfo?.colliders || []);
+    const worldSolids=southboundStandby
+      ? [...(sceneInfo?.colliders||[]),chesterBusBody({...ROCK_RETURN_CHARLOTTE.coach,routeId:'southbound-standby'})]
+      : sceneInfo?.colliders||[];
+    const baseWorld=placedColliders.size ? mergeColliders(worldSolids,placedColliders.values()) : worldSolids;
     const railroad = sceneInfo?.walnutRailroad?.obstacleBoxes() || [];
     const base = railroad.length ? [...baseWorld,...railroad] : baseWorld;
     if (!doors) return base;
@@ -2445,7 +2456,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo.openingKit = addChapterOneShelf(sceneInfo.home.root, save.world?.entry?.chapterOneKit===true);
       if(sceneInfo.openingStudioGear) sceneInfo.openingStudioGear.visible=!save.world?.entry?.movingDay?.done?.includes('gear');
     } else if (sceneId === 'scene-corridor') {
-      sceneInfo = buildCorridor({ settings: engine.settings });
+      sceneInfo = preparedExpressScene || buildCorridor({ settings: engine.settings });
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = preparedExpressScene || buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
@@ -2777,6 +2788,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    releaseSouthboundStandby();
     if(!next.preparedExpressScene)releaseExpressRuntime();
     actionOpeningScene=null;
     hideLiveEvent();
@@ -4932,6 +4944,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   /** Capture only stable, supported free-roam states. Transient poses and
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
+    if(cabinLocked())return cabinRide.initial||undefined;
     if (!sceneInfo || destroyed) return undefined;
     if(expressRuntime)return expressRuntime.ride.checkpoint;
     if(sceneInfo.chesterArchitectureInterior)return chesterArchitectureReturn||undefined;
@@ -6270,15 +6283,307 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
   }
 
-  /** The stop the player would be collected from right now. */
-  function nearestTransportStop() {
-    const origin = mode === 'vehicle' ? { x: vanState.x, z: vanState.z } : player;
-    let best = null;
-    TRANSPORT_STOPS.forEach((stop) => {
-      const metres = Math.hypot(stop.x - origin.x, stop.z - origin.z);
-      if (!best || metres < best.metres) best = { ...stop, metres: Math.round(metres) };
-    });
-    return best;
+  function cabinEligibility() {
+    if (!sceneInfo || !['scene-family-home','scene-neighborhood','scene-corridor','scene-apartments','scene-district'].includes(currentSceneId))
+      return 'TGG Ride dispatches from Chester, Rock Hill and Charlotte curbs.';
+    if (mode !== 'foot' || !footState.grounded || inFamilyInterior() || sceneInfo.venue || currentMissionId ||
+        furnitureSeat || furnitureApproach || readRide(save).active)
+      return 'Finish the current activity and step out to a street curb.';
+    return '';
+  }
+
+  function cabinCanStand(p) {
+    const bounds=sceneInfo?.bounds;
+    if(bounds&&(p.x<bounds.minX+.55||p.x>bounds.maxX-.55||p.z<bounds.minZ+.55||p.z>bounds.maxZ-.55))return false;
+    const ground = groundAt(footSurfaces,p.x,p.z,{feetY:0});
+    return !!ground && ground.top < .5 && !blockedByCapsule(solidColliders(),p.x,p.z,ground.top);
+  }
+
+  function cabinVehicleClear(p, obstacles = []) {
+    const bounds=sceneInfo?.bounds;
+    if(bounds&&(p.x<bounds.minX+2||p.x>bounds.maxX-2||p.z<bounds.minZ+2||p.z>bounds.maxZ-2))return false;
+    if(vanMesh&&distance(p,vanState)<4)return false;
+    const resolved=resolveVehicleFootprint({...p,speed:1},obstacles,{radius:1.24,halfLength:1.35});
+    return distance(p,resolved)<.04;
+  }
+
+  function cabinTripOptions({ fresh = false } = {}) {
+    if(cabinRide||cabinEligibility())return [];
+    const key=[currentSceneId,Math.floor(player.x/1.5),Math.floor(player.z/1.5),
+      vanMesh?Math.floor(vanState.x):'',vanMesh?Math.floor(vanState.z):''].join(':');
+    if(!fresh&&cabinQuoteCache?.key===key)return cabinQuoteCache.trips;
+    const map=sceneInfo.map||{};
+    // The apartment HUD's diagram shows a street through the building. Its
+    // actual drivable pickup lane is the paved 721 East parking apron.
+    const roads=currentSceneId==='scene-apartments'
+      ? [{from:{x:-14.8,z:22.8},to:{x:14.8,z:22.8},width:8.2,label:'721 East parking apron'}]
+      : currentSceneId==='scene-corridor'
+        ? (map.roads||[]).filter(r=>r.label==='Rock Hill Fuel & Go') : map.roads||[];
+    const obstacles=solidColliders({doors:false});
+    // The 721 East map zones include bedroom, shower and other indoor
+    // affordances. A curb receipt should name the exterior place it reaches.
+    const places=currentSceneId==='scene-apartments'
+      ? [{x:-14.8,z:18.05,label:'721 East · west parking curb'},
+        {x:14.8,z:18.05,label:'721 East · east parking curb'}]
+      : [...(map.zones||[]),...(map.markers||[])].filter(row=>!/^get in|^wait for|checkout$/i.test(row.label||''));
+    const trips=planCurbTrips({origin:player,roads,places,
+      canStand:cabinCanStand,canDrive:p=>cabinVehicleClear(p,obstacles)});
+    cabinQuoteCache={key,trips};
+    return trips;
+  }
+
+  const cabinLocked=()=>!!cabinRide&&['boarding','aboard','alighting'].includes(cabinRide.phase);
+  function clearCabinRide() {
+    const ride=cabinRide;
+    cabinQuoteCache=null;
+    if(!ride)return;
+    cabinRide=null;
+    if(navTarget?.id==='tgg-ride-curb')navTarget=null;
+    hud.setCabinRide?.(null);
+    ride.driver?.dispose();
+    disposeVehicle(engine,ride.mesh);
+    if(playerMesh)playerMesh.visible=true;
+  }
+
+  function summonCabinRide({id,kind,label}={}) {
+    if(cabinRide)return false;
+    const denied=cabinEligibility();
+    const car=Object.hasOwn(RIDESHARE_CLASSES,kind)?RIDESHARE_CLASSES[kind]:null;
+    const trip=!denied&&car&&cabinTripOptions({fresh:true}).find(row=>row.id===id&&row.label===label);
+    if(!trip){hud.showToast(denied||'No clear pickup for that route. Move closer to a curb.',4);syncPhone();return false;}
+    const fare=rideshareFare(trip.metres,kind);
+    if((Number(save.profile?.cash)||0)<fare){hud.showToast('This ride needs $'+fare+' cash. Nothing was charged.',4);return false;}
+    const mesh=buildVehicle(car.vehicle,{paint:car.paint});
+    mesh.name='tgg-rideshare-cabin';
+    sceneInfo.root.add(mesh);
+    const seat=vehicleConfig(car.vehicle).seats.find(s=>s.id==='passenger');
+    cabinRide={id:'cabin-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2)),
+      phase:'dispatch',mesh,seat,trip,kind,fare,travelled:0,phaseAge:0,look:0,pitch:0,initial:null,
+      coords:{...trip.start},stop:null,startedAt:elapsed};
+    const liveCabin=cabinRide;
+    loadAuthoredCharacter('male-hoodie').then(resource=>{
+      if(cabinRide!==liveCabin||!resource)return;
+      const driver=createAuthoredFigure({resource,proxySeed:79});
+      const d=vehicleConfig(car.vehicle).seats.find(row=>row.id==='driver');
+      const fit=vehicleConfig(car.vehicle).seatFit;
+      driver.lod.position.set(d.x,d.y+(Number(fit?.bodyY)||0),d.z);
+      driver.lod.scale.set(1/mesh.scale.x,1/mesh.scale.y,1/mesh.scale.z);
+      driver.setRole('sit');driver.mixer.update(.12);
+      mesh.add(driver.lod);
+      liveCabin.driver=driver;
+    }).catch(()=>{/* Dispatch still works if optional cast art is unavailable. */});
+    positionCabinCar(cabinRide,trip.start);
+    hud.togglePhone(false);
+    navTarget={...trip.pickup.walk,id:'tgg-ride-curb',label:'TGG Ride pickup',radius:2};
+    hud.showToast(car.label+' on the way · no charge until drop-off.',4);
+    syncPhone();
+    return true;
+  }
+
+  function positionCabinCar(ride,point){
+    ride.coords={...point};
+    const ground=groundAt(footSurfaces,point.x,point.z,{feetY:0});
+    ride.mesh.position.set(point.x,ground?.top||0,point.z);
+    ride.mesh.rotation.y=point.heading;
+    ride.mesh.updateMatrixWorld(true);
+  }
+
+  function updateCabinPlayer(ride,delta){
+    if(!playerMesh)return;
+    const seat=ride.seat, y=ride.mesh.position.y;
+    const side=Math.cos(ride.coords.heading), ahead=Math.sin(ride.coords.heading);
+    const fit=vehicleConfig(RIDESHARE_CLASSES[ride.kind].vehicle).seatFit;
+    const hip=cabinHip.set(ride.coords.x+side*seat.x+ahead*seat.z,
+      y+seat.y+(Number(fit?.bodyY)||0),ride.coords.z-ahead*seat.x+side*seat.z);
+    const board=Math.max(0,Math.min(1,(ride.phaseAge-.38)/.6));
+    const fraction=ride.phase==='boarding'?board:ride.phase==='alighting'?1-board:1;
+    const f=fraction*fraction*(3-2*fraction);
+    const from=ride.phase==='boarding'?ride.boardFrom:ride.stop?.walk;
+    const footY=from?(groundAt(footSurfaces,from.x,from.z,{feetY:0})?.top||0):y;
+    player.x=from?from.x+(hip.x-from.x)*f:hip.x;
+    player.y=from?footY+(hip.y-footY)*f:hip.y;
+    player.z=from?from.z+(hip.z-from.z)*f:hip.z;
+    player.heading=ride.coords.heading;
+    player.speed=0;
+    playerMesh.position.set(player.x,player.y,player.z);
+    playerMesh.rotation.y=player.heading;
+    // Keep the first-person passenger out of their own view. During
+    // alighting, wait for the camera to clear the body before revealing it.
+    playerMesh.visible=ride.phase!=='aboard'&&(ride.phase!=='alighting'||ride.phaseAge>.5);
+    if(playerFigure){
+      const role=f>.65?'sit':f>.01?'walk':'idle';
+      if(playerFigure.role!==role)playerFigure.setRole(role,{fade:.16});
+      playerFigure.mixer.update(delta);
+    }else animateAvatar(playerMesh,{speed:0,time:elapsed,delta,pose:'sit',poseWeight:f});
+  }
+
+  function cabinDropoff(ride){
+    const p=ride.stop.walk;
+    const ground=groundAt(footSurfaces,p.x,p.z,{feetY:0});
+    player.x=p.x;player.y=ground?.top||0;player.z=p.z;
+    footYaw=player.heading;
+    footState={x:player.x,y:player.y,z:player.z,vy:0,grounded:true};
+    standPlayer();
+    playerMesh?.position.set(player.x,player.y,player.z);
+    ride.phase='dropped-off';
+    const metres=ride.stop.travelled??ride.trip.metres;
+    ride.receipt={id:ride.id,phase:ride.phase,fromId:'curb:'+currentSceneId,toId:'dropoff:'+currentSceneId,
+      fromName:'Pickup curb',toName:ride.stop.travelled==null?ride.trip.label:'Requested curb stop',
+      classId:ride.kind,className:RIDESHARE_CLASSES[ride.kind].label,metres,
+      minutes:Math.max(.1,Math.round((elapsed-ride.startedAt)/6)/10),fare:rideshareFare(metres,ride.kind),day:cityDay};
+    const updated=callbacks.onPhone?.('rideCabinSettle',{id:ride.id});
+    if(updated){save=updated;hud.setSave(save);}
+    ride.phaseAge=0;
+    hud.setCabinRide?.(null);
+    syncPhone();
+  }
+
+  function cabinTrafficBox(){
+    if(!cabinRide)return null;
+    const {x,z,heading}=cabinRide.coords;
+    const sin=Math.abs(Math.sin(heading)),cos=Math.abs(Math.cos(heading));
+    const dx=2.5*sin+1.15*cos,dz=2.5*cos+1.15*sin;
+    return {minX:x-dx,maxX:x+dx,minZ:z-dz,maxZ:z+dz,minY:0,maxY:1.6,tag:'tgg-ride-taxi'};
+  }
+
+  function cabinTrafficClear(p){
+    return cabinVehicleClear(p,(sceneInfo?.localTraffic?.obstacleBoxes?.()||[])
+      .concat(traffic?.obstacleBoxes?.()||[],sceneInfo?.walnutRailroad?.obstacleBoxes?.()||[]));
+  }
+
+  function updateCabinRide(delta,backPressed) {
+    const r=cabinRide;
+    if(!r)return false;
+    r.phaseAge+=delta;
+    updateVehicleDoors(r.mesh,delta);
+    updateVehicleLighting(r.mesh,{dt:delta,engineOn:cityHour>=19.25||cityHour<6.75,shadows:false,
+      dynamicLights:0,detail:engine.settings.detail,brake:r.speed?0:1,speed:r.speed||0});
+    r.driver?.mixer.update(delta);
+
+    const pickup=r.trip.pickup;
+    if(r.phase==='dropped-off'){
+      if(r.phaseAge>=.65)clearCabinRide();
+      return false;
+    }
+    if(r.phase==='dispatch'||r.phase==='waiting'){
+      if(r.phase==='dispatch'){
+        const next=advanceCurbDistance(r.travelled,3.5,delta,3.8,false);
+        const point={x:r.trip.start.x+(pickup.car.x-r.trip.start.x)*next/3.5,
+          z:r.trip.start.z+(pickup.car.z-r.trip.start.z)*next/3.5,heading:pickup.car.heading};
+        if(cabinTrafficClear(point)){
+          r.travelled=next;
+          positionCabinCar(r,point);
+          animateRideshareWheels(r.mesh,delta,{speed:3.8});
+        }
+        if(r.travelled>=3.5){r.phase='waiting';r.phaseAge=0;}
+      }
+      if(mode!=='foot'||currentMissionId||!cabinCanStand(pickup.walk)||backPressed||r.phaseAge>90){
+        hud.showToast('TGG Ride cancelled · no charge.',3);clearCabinRide();syncPhone();return false;
+      }
+      const canBoard=r.phase==='waiting'&&distance(player,pickup.walk)<1.5&&footState.grounded&&
+        !furnitureSeat&&Math.abs(player.y-(groundAt(footSurfaces,pickup.walk.x,pickup.walk.z,{feetY:0})?.top||0))<.45;
+      hud.setCabinRide?.(canBoard?(livePad?'[X] Board TGG Ride':'[E] Board TGG Ride'):
+        (r.phase==='dispatch'?'TGG Ride is pulling up':'Meet your ride at the pinned curb'));
+      if(canBoard&&interactPressed){
+        interactPressed=false;
+        if((Number(save.profile?.cash)||0)<r.fare||!worldPosition()||!callbacks.onPhone?.('rideCabinCheckpoint',{})){
+          hud.showToast('Could not reserve this ride. No fare charged.',4);clearCabinRide();return true;
+        }
+        r.initial=worldPosition();
+        r.boardFrom={x:player.x,z:player.z};
+        r.phase='boarding';r.phaseAge=0;r.travelled=0;
+        keys.clear();endLiveDialogue();openVehicleDoor(r.mesh,r.seat.door||'front-right');
+        return true;
+      }
+      return canBoard;
+    }
+    if(r.phase==='boarding'){
+      hud.setCabinRide?.('Boarding TGG Ride');updateCabinPlayer(r,delta);
+      if(r.phaseAge>=1){
+        closeVehicleDoor(r.mesh,r.seat.door||'front-right');
+        r.phase='aboard';r.phaseAge=0;r.startedAt=elapsed;
+        if(playerMesh)playerMesh.visible=false; // Do not render one frame from inside Jordan's head.
+      }
+      return true;
+    }
+    if(r.phase==='alighting'){
+      updateCabinPlayer(r,delta);
+      if(r.phaseAge>=1){closeVehicleDoor(r.mesh,r.seat.door||'front-right');cabinDropoff(r);}
+      return true;
+    }
+    if(interactPressed||backPressed){
+      const candidate=r.trip.stops.find(({travelled,walk})=>travelled>r.travelled+2&&cabinCanStand(walk));
+      if(candidate&&!r.stop)r.stop=candidate;
+      interactPressed=false;
+    }
+    const end=r.stop||r.trip.dropoff, length=end.travelled??r.trip.metres;
+    const remaining=Math.max(0,length-r.travelled);
+    const speed=Math.min(10,Math.max(1.3,remaining*2),2+r.phaseAge*5);
+    const positionAt=(m)=>({x:pickup.car.x+(end.car.x-pickup.car.x)*m/length,
+      z:pickup.car.z+(end.car.z-pickup.car.z)*m/length,heading:pickup.car.heading});
+    const next=advanceCurbDistance(r.travelled,length,delta,speed,false);
+    const blocked=!cabinTrafficClear(positionAt(Math.min(length,next+1.6)));
+    r.speed=blocked?0:speed;
+    if(!blocked)r.travelled=next;
+    else if((r.stop||r.phaseAge>27)&&r.travelled>0){
+      // If a traffic queue will not clear, use the curb beside this stopped
+      // car rather than holding the player captive. Never open into traffic.
+      const car=positionAt(r.travelled);
+      const {x:ox,z:oz}=pickup.walk;
+      const walk={x:car.x+(ox-pickup.car.x),z:car.z+(oz-pickup.car.z)};
+      if(cabinCanStand(walk)){
+        r.stop={car,walk,travelled:r.travelled};r.phase='alighting';r.phaseAge=0;
+        openVehicleDoor(r.mesh,r.seat.door||'front-right');
+        return true;
+      }
+    }
+    positionCabinCar(r,positionAt(r.travelled));
+    r.mesh.userData.updateInstruments?.(r.mesh,{speed:r.speed,engine:'running',direction:'D',dt:delta});
+    animateRideshareWheels(r.mesh,delta,{speed:blocked?0:speed});
+    updateCabinPlayer(r,delta);
+    const charge=rideshareFare(length,r.kind);
+    hud.setCabinRide?.('TGG Ride · '+r.trip.label+' · '+Math.ceil(remaining)+' m · $'+charge+
+      (r.stop?' · stopping':blocked?' · yielding':livePad?' · [B] Request stop':' · [E] Request stop'),true);
+    if(r.travelled>=length&&cabinCanStand(end.walk)){
+      r.stop=end;r.phase='alighting';r.phaseAge=0;openVehicleDoor(r.mesh,r.seat.door||'front-right');
+    }
+    return true;
+  }
+
+  function rideshareSnapshot(){
+    return cabinRide?{phase:cabinRide.phase,car:{...cabinRide.coords},travelled:cabinRide.travelled,
+      pickup:{...cabinRide.trip.pickup.walk},dropoff:{...cabinRide.trip.dropoff.walk},
+      seat:cabinRide.seat?.id,camera:cabinRide.cameraStarted?'passenger-window':null}:null;
+  }
+
+  function updateCabinCamera(delta,immediate) {
+    const r=cabinRide;
+    if(r?.phase!=='aboard'&&r?.phase!=='alighting')return false;
+    const heading=r.coords.heading;
+    const x=r.coords.x,z=r.coords.z,y=r.mesh.position.y;
+    r.look=Math.max(-1.1,Math.min(1.2,r.look+(livePad?.lookX||0)*delta*1.8));
+    r.pitch=Math.max(-.28,Math.min(.3,r.pitch-(livePad?.lookY||0)*delta));
+    const sx=Math.sin(heading),cz=Math.cos(heading);
+    const {x:side,z:fore}=r.seat;
+    const cockpit=vehicleConfig(RIDESHARE_CLASSES[r.kind].vehicle).camera.cockpit;
+    cabinEye.set(x+side*cz+(fore-.08)*sx,y+(cockpit?.eye?.y||1.3),z-side*sx+(fore-.08)*cz);
+    cabinTarget.set(cabinEye.x+Math.sin(heading+r.look)*6,cabinEye.y+r.pitch*5-.08,cabinEye.z+Math.cos(heading+r.look)*6);
+    if(r.phase==='aboard'&&playerMesh)playerMesh.visible=false;
+    if(r.phase==='alighting'){
+      // Pull the lens outside on the curb side before the actor stands. The
+      // usual foot camera then resumes from a shot already behind Jordan.
+      const curb=r.stop.walk;
+      const t=Math.max(0,Math.min(1,(r.phaseAge-.08)/.76));
+      const ease=t*t*(3-2*t);
+      cabinEye.lerp(cabinHip.set(curb.x+cz*.65-sx*2.35,y+1.87,curb.z-sx*.65-cz*2.35),ease);
+      cabinTarget.lerp(cabinHip.set(curb.x,y+1.05,curb.z),ease);
+    }
+    const mix=immediate||reducedMotion||!r.cameraStarted?1:1-Math.exp(-delta*15);
+    cameraPosition.lerp(cabinEye,mix);cameraTarget.lerp(cabinTarget,mix);
+    applyCameraFov(67);easeCameraFov(delta,immediate);
+    engine.camera.position.copy(cameraPosition);engine.camera.lookAt(cameraTarget);engine.camera.updateMatrixWorld();
+    r.cameraStarted=true;
+    return true;
   }
 
   function canStartAirportHustle() {
@@ -6287,25 +6592,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   /** Everything the TGG RIDE app renders, read from the save in one place. */
   function transportPhoneView(current) {
-    const here = nearestTransportStop();
-    const trips = here
-      ? TRANSPORT_STOPS.filter((stop) => stop.id !== here.id)
-          .map((stop) => ({
-            id: stop.id,
-            name: stop.name,
-            kind: stop.kind,
-            quote: quoteFare({ fromId: here.id, toId: stop.id, classId: 'city-taxi', hour: cityHour }),
-          }))
-          .filter((row) => row.quote.ok)
-          .sort((a, b) => a.quote.metres - b.quote.metres)
-          .slice(0, 3)
-      : [];
+    const trips=cabinTripOptions().map(({id,label,metres})=>({id,label,metres,
+      sedan:rideshareFare(metres,'sedan'),suv:rideshareFare(metres,'suv')}));
     return {
       airportHustleReady: canStartAirportHustle() && !readRush(current).active,
       career: transportSummary(current),
       driver: rideSummary(current),
-      here,
+      offers: driverView(current).board,
       trips,
+      cabinStatus:cabinRide?.phase||null,
+      cabinAvailability:cabinEligibility(),
       board: dispatchBoard({ save: current, day: cityDay, hour: cityHour, count: RIDE_BOARD_LIMIT }),
       rush: rushSummary(current),
       empire: empireSummary(current),
@@ -6335,13 +6631,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
-    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+    if (currentSceneId !== driverFareScene(active.request)) {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
     }
     // A fare belongs to the street: an interior scene has no road to drive.
-    if (sceneInfo?.venue || mode !== 'vehicle') return;
+    if (sceneInfo?.venue || mode !== 'vehicle' || playerSeatId !== 'driver') return;
     if (ridePassenger && ridePassenger.fareId === active.request.id) return;
     const spot = stopById(active.request.fromId);
     if (!spot) return;
@@ -6378,14 +6674,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ridePassengerFigure?.apply(null, 0);
       return;
     }
-    if (active.request.airportHustle && currentSceneId !== 'scene-airport') {
+    if (currentSceneId !== driverFareScene(active.request)) {
       ridePassenger = null;
       ridePassengerFigure?.apply(null, 0);
       return;
     }
     const step = advancePassenger(ridePassenger, delta);
     ridePassenger = step.state;
-    const street = !sceneInfo?.venue && mode === 'vehicle';
+    const street = !sceneInfo?.venue && mode === 'vehicle' && playerSeatId === 'driver';
     const near = (stop, radius) =>
       !!stop && Math.hypot(vanState.x - stop.x, vanState.z - stop.z) <= radius;
     if (street && ridePassenger.phase === 'waiting' && near(stopById(active.request.fromId), PICKUP_RADIUS)) {
@@ -7252,6 +7548,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if(action==='rideshareSummon')return summonCabinRide(payload);
+    if(action==='rideshareCancel'&&['dispatch','waiting'].includes(cabinRide?.phase)){
+      clearCabinRide();hud.showToast('TGG Ride cancelled · no charge.',3);syncPhone();return true;
+    }
+    if(cabinRide&&['rideAccept','airportHustleStart','rushStart'].includes(action)){
+      hud.showToast('Finish your current passenger trip first.',3);return false;
+    }
     if(action==='routeChesterCareer')return pinChesterCareerRoute();
     if(action==='lifetimeAspiration'){
       const result=callbacks.onLifetimeAspiration?.(payload.id);
@@ -8041,7 +8344,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       event.preventDefault();return;
     }
     if (down && !event.repeat && !event.defaultPrevented && code.toLowerCase()==='b' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if(requestRoomBuild()){event.preventDefault();return;}
+      if(!cabinLocked()&&requestRoomBuild()){event.preventDefault();return;}
     }
     if (down && (code === 'y' || code === 'Y')) {
       event.preventDefault?.();
@@ -9801,6 +10104,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       applyCinematicCamera(delta);
       return;
     }
+    if (updateCabinCamera(delta, immediate)) return;
     if(expressRuntime?.view){
       if(playerMesh)playerMesh.visible=false;
       if(engine.camera.fov!==70){engine.camera.fov=70;engine.camera.updateProjectionMatrix();}
@@ -12368,20 +12672,25 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function mountExpressRuntimeView() {
     if(!expressRuntime)return;
+    const south=expressRuntime.direction==='southbound';
     expressRuntime.view=mountChesterBus(sceneInfo.root,0,
       engine.settings.mobile||engine.settings.quality==='low',
       (x,z)=>groundAt(footSurfaces,x,z,{feetY:.35})?.top ?? 0,
       hud.el?.parentElement || container,
       ()=>{ if(expressRuntime)expressRuntime.ride=requestExpressStop(expressRuntime.ride); },
-      {id:EXPRESS_LINE,label:'Northbound Coach',stops:[]});
+      {id:south?ROCK_RETURN_LINE:EXPRESS_LINE,label:south?'Southbound Coach':'Northbound Coach',stops:[]});
     expressRuntime.view.sync(expressVisualState(),0);
   }
 
   function releaseExpressRuntime() {
     if(!expressRuntime)return;
     expressRuntime.view?.dispose();
+    if(expressRuntime.direction==='southbound'){
+      sceneInfo?.rockHillReturnFrontage?.setTrafficHold(null);
+      sceneInfo?.rockHillReturnFrontage?.setGateFor({});
+    }
     if(expressRuntime.arrival){
-      expressRuntime.arrival.geo?.dispose?.();
+      for(const geo of expressRuntime.arrival.geoPlaces||[expressRuntime.arrival.geo])geo?.dispose?.();
       engine.disposeScene(expressRuntime.arrival.root);
     }
     expressRuntime=null;
@@ -12412,6 +12721,139 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function releaseSouthboundStandby() {
+    southboundStandby?.view?.dispose();
+    southboundStandby=null;
+  }
+
+  function overlapCoachBody(a,b) {
+    return a.minX<b.maxX-.0001&&a.maxX>b.minX+.0001&&a.minZ<b.maxZ-.0001&&a.maxZ>b.minZ+.0001&&
+      (b.maxY??b.top??10)>0&&(b.minY??b.y??0)<3.2;
+  }
+
+  function parkedCarObstruction() {
+    return vanMesh?chesterBusBody({...vanState,routeId:'parked-vehicle'}):null;
+  }
+
+  function updateSouthboundStandby(delta) {
+    if(currentSceneId!==ROCK_RETURN_CHARLOTTE.scene||currentMissionId||expressRuntime)return;
+    const curbDistance=distance(player,ROCK_RETURN_CHARLOTTE.curb);
+    if(southboundStandby && curbDistance>12){releaseSouthboundStandby();return;}
+    // The optional boarding vehicle is staged only on an on-foot approach.
+    // Do not occupy this driveway merely because someone drove into 721 East.
+    if(!southboundStandby&&(mode!=='foot'||curbDistance>7))return;
+    const coach=ROCK_RETURN_CHARLOTTE.coach;
+    const body=rockReturnFootprint(coach);
+    const parked=parkedCarObstruction();
+    const pedestrian={minX:player.x-.4,maxX:player.x+.4,minZ:player.z-.4,maxZ:player.z+.4};
+    if(!southboundStandby){
+      if((parked&&overlapCoachBody(body,parked))||overlapCoachBody(body,pedestrian)||
+        (sceneInfo.colliders||[]).some(box=>overlapCoachBody(body,box)))return;
+      southboundStandby={view:mountChesterBus(sceneInfo.root,0,
+        engine.settings.mobile||engine.settings.quality==='low',()=>.04,hud.el?.parentElement || container,
+        ()=>{if(expressRuntime)expressRuntime.ride=requestExpressStop(expressRuntime.ride);},
+        {id:ROCK_RETURN_LINE,label:'Southbound Coach',stops:[]})};
+    }
+    southboundStandby.view.sync({...coach,atStop:true,speed:0,role:null},Math.max(delta,.08));
+  }
+
+  function southboundBoardObjective() {
+    if(!southboundStandby||mode!=='foot'||currentMissionId||!footState.grounded||furnitureSeat||
+       livePickup.active||cabinLocked()||readRide(save).active||
+       distance(player,ROCK_RETURN_CHARLOTTE.curb)>1.65)return false;
+    setPrompt('E · Board Southbound Coach · Rock Hill Old Town');
+    if(!interactPressed)return true;
+    interactPressed=false;
+    const checkpoint=worldPosition();
+    if(!checkpoint||!safeWorldCheckpoint(checkpoint))return true;
+    const lease={line:ROCK_RETURN_LINE,destination:ROCK_RETURN_ARRIVAL.id,
+      held:true,token:'southbound-local-'+(Math.round(elapsed*1000))};
+    const ride=boardRockHillReturn({coach:{atStop:true,pose:ROCK_RETURN_CHARLOTTE.coach},curb:player,checkpoint,lease});
+    if(!ride)return true;
+    const arrival=buildCorridor({settings:engine.settings});
+    dressRoadLinks(ROCK_RETURN_ARRIVAL.scene,arrival);
+    if(!rockReturnStandableCurb(arrival)){
+      for(const geo of arrival.geoPlaces||[arrival.geo])geo?.dispose?.();
+      engine.disposeScene(arrival.root);
+      hud.showToast('Southbound coach unavailable: Old Town arrival is not clear.',4);
+      return true;
+    }
+    const mounted=southboundStandby.view;
+    southboundStandby=null;
+    expressRuntime={direction:'southbound',ride,arrival,view:mounted,boarding:1.25,lease,redAge:0};
+    keys.clear();endLiveDialogue();hud.hideSubtitle?.();
+    if(playerMesh)playerMesh.visible=false;
+    updateCamera(0,true);
+    return true;
+  }
+
+  function tickSouthboundCoach(active,delta) {
+    const boxes=expressDynamicObstacles();
+    const connector=sceneInfo.rockHillReturnFrontage;
+    const hold=active.ride.phase==='wait-cross'||active.ride.phase==='crossing';
+    connector?.setTrafficHold(hold?active.lease:null);
+    active.redAge=hold?active.redAge+delta:0;
+    const clear=proposed=>{
+      if(boxes.some(o=>overlapCoachBody(proposed,o)))return false;
+      return !(sceneInfo.colliders||[]).some(o=>{
+        // The traffic signal yields actual live cars. Its only occupancy
+        // exception is the one service gate collider for the leased coach.
+        if(o.tag===ROCK_RETURN_GATE&&active.ride.phase==='crossing'&&active.ride.permit?.token===active.lease.token)return false;
+        return overlapCoachBody(proposed,o);
+      });
+    };
+    active.ride=stepRockHillReturn(active.ride,delta,{clear,lease:active.lease,
+      trafficClear:({area,minimumGapSeconds})=>Boolean(
+        connector?.holdTraffic&&active.redAge>=.75&&minimumGapSeconds>=10&&
+        // The corridor signal physically holds upcoming northbound traffic
+        // before this area until the coach has cleared. Cars already inside
+        // have to drive out first; none are dropped from occupancy checks.
+        !boxes.some(o=>overlapCoachBody({...area,minZ:area.minZ-1.25,maxZ:area.maxZ+1.25},o))
+      ),
+    });
+    if(active.ride.phase==='gate'){
+      active.arrival.update?.(delta,{vehicle:null,hour:cityHour});
+      const handoff=prepareRockHillReturnHandoff({previous:active.ride.gateSource,current:active.ride.pose,
+        ride:active.ride,lease:active.lease,destination:active.arrival});
+      const carried=carryRockHillReturn(active.ride,handoff);
+      if(carried!==active.ride){
+        const preparedExpressScene=active.arrival;
+        active.arrival=null;
+        active.view.dispose();
+        active.view=null;
+        active.ride=carried;
+        swapScene(ROCK_RETURN_ARRIVAL.scene,{player:{...carried.pose,y:0},vanState:null,mode:'foot',preparedExpressScene});
+        sceneChangeListener?.({sceneId:currentSceneId,missionId:null,freeRoam:true});
+        updateCamera(0,true);
+        return true;
+      }
+    }
+    const running=active.ride;
+    connector?.setGateFor({pose:running.pose,lease:active.lease,permit:running.permit,distance:running.distance});
+    if(running.phase==='frontage'||running.phase==='terminal')connector?.setTrafficHold(null);
+    active.view.sync(expressVisualState(),delta);
+    if(running.phase==='terminal'&&running.stopQueued){
+      const curb=rockReturnStandableCurb(sceneInfo,{obstacles:boxes});
+      if(curb){
+        releaseExpressRuntime();
+        plantWalkingPlayer(curb);
+        playerMesh.position.set(player.x,player.y,player.z);
+        playerMesh.rotation.y=player.heading;
+        playerMesh.visible=true;
+        orbitYaw=0;setPrompt(null);updateCamera(0,true);
+        callbacks.onChesterBusSettlement?.({role:'passenger-arrival'});
+        hud.showTutorial('Rock Hill · Old Town · walk to Fuel & Go for the northbound connection',6);
+        return true;
+      }
+    }
+    const controls=liveController?'B · Request stop':'E · Request stop';
+    const status=running.phase==='wait-cross'?'Waiting for protected I-77 crossing':
+      running.phase==='terminal'?'Doors open · Rock Hill Old Town':'Next: Rock Hill Old Town';
+    active.view.status(status,running.stopQueued?(running.phase==='terminal'?'Waiting for a clear curb':'Stop requested'):controls,
+      running.stopQueued);
+    return true;
+  }
+
   function expressDynamicObstacles() {
     const boxes=[
       ...(sceneInfo?.traffic||[]).flatMap(other=>other.collider?[other.collider]:[]),
@@ -12437,9 +12879,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(active.boarding>0){
       active.boarding=Math.max(0,active.boarding-delta);
       active.view.sync(expressVisualState(),delta);
-      active.view.status('Boarding · Rock Hill','Charlotte · 721 East');
+      active.view.status(active.direction==='southbound'?'Boarding · 721 East':'Boarding · Rock Hill',
+        active.direction==='southbound'?'Rock Hill Old Town':'Charlotte · 721 East');
       return true;
     }
+    if(active.direction==='southbound')return tickSouthboundCoach(active,delta,pad);
     const boxes=expressDynamicObstacles();
     const overlap=(a,b)=>Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX))*
       Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));
@@ -12661,6 +13105,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       window.__TGG_WORLD__.vehicleMotion = vehicleMotionSnapshot;
       window.__TGG_WORLD__.character = characterSnapshot;
       window.__TGG_WORLD__.loading = () => loadingScreen.state;
+      window.__TGG_WORLD__.rideshare = rideshareSnapshot;
     }
     if (playerCharacter?.update) {
       playerCharacter.update(delta, engine.camera.position.distanceTo(playerMesh?.position || engine.camera.position));
@@ -12707,6 +13152,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     liveController = padBlocked ? null : connectedPad;
     gamepadXActFrame = sampleWorldX(connectedPad,{ accept:!padBlocked&&(mode==='foot'||Boolean(chesterRaceStartCandidate())), consumed:actUsedByMenu });
     hud.setChesterFootLayout?.(mode==='foot'&&onChesterLot());
+    const cabinBack=Boolean(connectedPad?.buttons?.[PAD.B]?.pressed);
+    const cabinBackPressed=cabinBack&&!cabinPadB&&!padBlocked&&!backUsedByMenu;
+    cabinPadB=cabinBack;
     if (vehiclePadExit.sample(padFrame, {
       driving: mode === 'vehicle' && !!vanMesh, blocked: padBlocked || backUsedByMenu,
       entering: !!seatEntry, exiting: !!seatExit,
@@ -12889,14 +13337,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
-    const aboardLocalBus = expressRuntime ? tickExpressRuntime(delta,livePad,busBackEdge) : advanceLocalBus(delta,livePad,busBackEdge);
-    if (!aboardLocalBus && mode === 'foot') {
+    updateSouthboundStandby(delta);
+    const activeCabin=cabinLocked();
+    const aboardLocalBus = !activeCabin && (expressRuntime
+      ? tickExpressRuntime(delta,livePad,busBackEdge) : advanceLocalBus(delta,livePad,busBackEdge));
+    if(activeCabin){inputVector(0);updateCabinRide(delta,cabinBackPressed);}
+    else if (!aboardLocalBus && mode === 'foot') {
       arcadeWasPadX=Boolean(connectedPad?.buttons?.[PAD.X]?.pressed);
       const chase=arcadePursuit.update(delta,{driving:false});
       arcadeView?.update(null,arcadeStunts.view(),delta,{pursuit:chase,tunnelAlreadyMounted:!!darkDaysTunnel});
       updateFoot(delta,mealDelta);
     }
-    else if (!aboardLocalBus) updateVehicle(delta);
+    else if (!aboardLocalBus && !activeCabin) updateVehicle(delta);
     if (currentSceneId !== movementScene) return;
     if (mode === 'vehicle' && vehiclePadExit.stopping) {
       interactPressed = false;
@@ -12947,7 +13399,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         player: mode === 'foot' ? player : null,
         night: cityHour>=19.25||cityHour<6.75,
         horn: streetHorn,
-        raceRival: chesterRivalBox(chesterRace),
+        raceRival: chesterRivalBox(chesterRace) || cabinTrafficBox(),
         localBus: localBus?chesterBusBody(localBus.read()):null,
         ...sceneInfo?.sidewalkLife?.crossingTraffic?.(),
         onHorn: ({x,z})=>{
@@ -12975,10 +13427,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       updateCamera(delta);
       return;
     }
-    const atCurbOpening = actionOpeningObjective(delta);
+    const atCurbOpening = !activeCabin && actionOpeningObjective(delta);
     tickChesterRoute(delta,engineElapsed);
     tickLiveCityEvent(delta,engineElapsed);
-    const atAttraction = atCurbOpening || localBusStopObjective(busDriveEdge) || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
+    const atAttraction = activeCabin || updateCabinRide(delta,cabinBackPressed) || atCurbOpening || southboundBoardObjective() || localBusStopObjective(busDriveEdge) || chesterRaceObjectives(delta) || chesterValetObjectives() || crewMeetObjective() ||
       chesterArchitectureObjectives() || chesterHeritageObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     localBusOperatorPressed = expressBoardPressed = false;
@@ -13125,7 +13577,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerOnFoot: mode === 'foot',
       // The parked cargo van is an obstacle too, not only while being driven.
       van: vanMesh ? { x: vanState.x, z: vanState.z, heading: vanState.heading, speed: vanState.speed } : null,
-      obstacles: localBus?[...(sceneInfo.colliders||[]),chesterBusBody(localBus.read())]:sceneInfo.colliders||[],
+      obstacles: [...(sceneInfo.colliders||[]),
+        ...(localBus?[chesterBusBody(localBus.read())]:[]), ...(cabinRide?[cabinTrafficBox()]:[])].filter(Boolean),
       onGreeting: onCitizenGreeting,
       streetDriver: mode === 'vehicle' ? vanState : null,
       horn: streetHorn,
@@ -13171,7 +13624,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       drawMap();
       syncPhone();
     }
-    if (navTarget && !['custom-music:', 'side-hustle:', 'chester-career:'].some(prefix=>navTarget.id?.startsWith(prefix)) && distance(player, navTarget) <= (navTarget.radius || 6)) {
+    if (navTarget && !['custom-music:', 'side-hustle:', 'chester-career:', 'tgg-ride-curb'].some(prefix=>navTarget.id?.startsWith(prefix)) && distance(player, navTarget) <= (navTarget.radius || 6)) {
       hud.showToast(`${navTarget.label} — arrived.`, 3);
       navTarget = null;
       drawMap();
@@ -13437,6 +13890,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const publicApi = {
     start,
     restart,
+    cabinReceipt:(id)=>cabinRide?.id===id?cabinRide.receipt:null,
+    rideshareSnapshot,
     worldPosition,
     roadsideFoodContext,
     restoreWorldPosition,
@@ -14288,10 +14743,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugHomeDetails:()=>homeDetails.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
     debugLocalBus:()=>localBus?.read()||null,
+    debugSouthboundStandby:()=>Boolean(southboundStandby),
     debugExpressCoach:()=>expressRuntime?{
       phase:expressRuntime.ride.phase,scene:expressRuntime.ride.scene,seat:expressRuntime.ride.seat,look:expressRuntime.ride.look,
       pose:{...expressRuntime.ride.pose},speed:expressRuntime.ride.speed,stopQueued:expressRuntime.ride.stopQueued,
-      visiblePlayer:!!playerMesh?.visible,hasPersonalCar:!!vanMesh,
+      visiblePlayer:!!playerMesh?.visible,hasPersonalCar:!!vanMesh,direction:expressRuntime.direction||'northbound',
+      signal:!!sceneInfo?.rockHillReturnFrontage?.holdTraffic,
     }:null,
     debugCypherBattle() {
       const match=act2Radio?.snapshot?.();
