@@ -86,6 +86,8 @@ import {
 } from './bookings.js';
 import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
+import { exoticShowroomAction, SONATA_GT } from './exotic-dealership.js';
+import { EXOTIC_RIVAL_COURSES, exoticRaceOffers, beginExoticRace, settleExoticRace } from './exotic-races.js';
 import {
   acceptRequest as acceptRideRequest,
   startAirportHustle,
@@ -2140,7 +2142,43 @@ function startGame(missionId, options = {}) {
         return {...result,save:RUNTIME.save};
       },
       onPhone: (action, payload = {}) => {
-        if (action === 'exit78Trial') {
+        if (action === 'openExoticShowroom') {
+          const session = RUNTIME.session, focus = document.activeElement;
+          if (session?.missionId) {hud.showToast('Finish the current mission before visiting the showroom.',4);return RUNTIME.save;}
+          import('./game/exotic-showroom.js').then(({openExoticShowroom})=>{
+            if (session !== RUNTIME.session || (!payload.walkup && !hud.phoneOpen) || document.querySelector('.w-exotic-showroom,.w-exit78')) return;
+            session.suspendForRace(true);
+            const opened=openExoticShowroom({
+              container:document.body,save:RUNTIME.save,
+              onAction:(subAction,selection)=>{
+                if (session!==RUNTIME.session) return {ok:false,reason:'The career changed.'};
+                const previous=RUNTIME.save;
+                const result=exoticShowroomAction(previous,subAction,selection,{missionId:session.missionId});
+                if (!result.ok || result.unchanged) return result;
+                RUNTIME.save=result.save;
+                const written=persistSave();
+                if(!written.ok){RUNTIME.save=previous;return {ok:false,save:previous,reason:written.message||'Nothing was charged.'};}
+                Object.assign(previous,RUNTIME.save);
+                RUNTIME.save=previous;
+                session.applyCurrentExoticStyle();
+                hud.setSave(previous);
+                session.syncPhone();
+                return {...result,save:previous};
+              },
+              onClose:()=>{
+                session.suspendForRace(false);
+                session.syncPhone();
+                if (focus?.isConnected) focus.focus();
+              },
+            });
+            if(!opened)session.suspendForRace(false);
+          }).catch(()=>{session?.suspendForRace(false);hud.showToast('The showroom could not open. Your career is unchanged.',4);});
+          return RUNTIME.save;
+        }
+        if (action === 'exit78Trial' || action === 'exoticRivalTrial') {
+          const course = action==='exoticRivalTrial' && Object.hasOwn(EXOTIC_RIVAL_COURSES,payload.courseId)
+            ? EXOTIC_RIVAL_COURSES[payload.courseId] : null;
+          if(action==='exoticRivalTrial' && !course)return RUNTIME.save;
           const session = RUNTIME.session;
           const focus = document.activeElement;
           import('./game/exit78-panel.js').then(({ openExit78Trial }) => {
@@ -2156,20 +2194,21 @@ function startGame(missionId, options = {}) {
                 bloom:RUNTIME.save.settings?.nextgenBloom !== false,
                 reducedMotion:RUNTIME.save.settings?.reducedMotion === true,
               },
-              getRivalOffers: () => rivalRaceOffers(RUNTIME.save),
+              ...(course?{course,exotic:true}:{}),
+              getRivalOffers: () => course?exoticRaceOffers(RUNTIME.save,payload.courseId):rivalRaceOffers(RUNTIME.save),
               getRivalBackup: () => readRivalBackup(RUNTIME.save, raceStorage()),
               onRivalBegin: (request) => {
                 if (session !== RUNTIME.session || !globalThis.crypto?.randomUUID)
                   return { ok: false, reason: 'A protected career session is required for this wager.' };
-                return beginRivalRace(RUNTIME.save, request, {
-                  storage: raceStorage(), id: globalThis.crypto.randomUUID(),
-                });
+                const options={storage:raceStorage(),id:globalThis.crypto.randomUUID()};
+                return course ? beginExoticRace(RUNTIME.save,{...request,courseId:payload.courseId},options)
+                  : beginRivalRace(RUNTIME.save,request,options);
               },
               onRivalSettle: (ticket, race) => {
                 if (session !== RUNTIME.session)
                   return { ok: false, reason: 'The career session changed. No transfer was made.' };
                 const previous = RUNTIME.save;
-                const result = settleRivalRace(previous, ticket, race);
+                const result = course ? settleExoticRace(previous,ticket,race) : settleRivalRace(previous,ticket,race);
                 if (!result.ok || result.already) return result;
                 RUNTIME.save = result.save;
                 const receipt = persistSave();
@@ -2192,7 +2231,7 @@ function startGame(missionId, options = {}) {
             });
           }).catch(() => {
             session?.suspendForRace(false);
-            hud.showToast('Exit 78 could not open on this device. Your career is unchanged.', 4);
+            hud.showToast('The closed course could not open on this device. Your career is unchanged.', 4);
           });
           return RUNTIME.save;
         }
@@ -2330,6 +2369,10 @@ function startGame(missionId, options = {}) {
             section: 'jobs',
           });
         } else if (action === 'buyVehicle' || action === 'sellVehicle') {
+          if (action==='buyVehicle' && payload.id===SONATA_GT) {
+            hud.showToast('The Sonata GT is sold exclusively in the Uptown Exotic Showroom.',4);
+            return save;
+          }
           const result = dealershipAction(save, action, payload.id, { missionId: session.missionId });
           if (result.ok) {
             next = result.save;

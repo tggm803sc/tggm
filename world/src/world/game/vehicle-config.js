@@ -22,6 +22,7 @@ export const VEHICLE_TYPES = Object.freeze({
   PICKUP: 'pickup',
   ELECTRIC_SEDAN: 'electric-sedan',
   MOTORCYCLE: 'motorcycle',
+  SONATA_GT: 'sonata-gt',
 });
 
 const VAN_DRIVER_SEAT = Object.freeze({ x: -0.55, y: 0.14, z: 1.18 });
@@ -555,6 +556,17 @@ const VARIANTS = [
     paint: '#b23a2e',
     plate: 'TGG 33',
     tuning: { maxSpeed: 40, acceleration: 17, maxSteer: 0.5, grip: 1.0 },
+  },
+  {
+    id: VEHICLE_TYPES.SONATA_GT,
+    name: 'Sonata GT',
+    body: VEHICLE_TYPES.PERFORMANCE_SEDAN,
+    bodyId: 'coupe',
+    scale: [1.03, 0.81, 0.99],
+    seats: 2,
+    paint: '#654d84',
+    plate: 'TGG EXO',
+    tuning: { maxSpeed: 43, acceleration: 18, maxSteer: 0.48, grip: 1.04 },
   },
   {
     id: VEHICLE_TYPES.MUSCLE_CAR,

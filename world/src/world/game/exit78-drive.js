@@ -6,29 +6,30 @@ export const TRIAL_CONTEXT = Object.freeze({ scene: EXIT78_TRIAL.scene, seated: 
 
 export const ROLLING_SPEED = Object.freeze({ min: 2.1, max: 7.6 });
 
-export function startTrial({ tuned = false, nitrous = false, rolling = false, vehicleId = null } = {}) {
-  const { x, z } = EXIT78_TRIAL.start;
-  const car = createVehicleState({ x, z, heading: Math.PI });
-  return { car, race: armExit78({ ...TRIAL_CONTEXT, storyActive: false, x, z }), tuned, nitrous, rolling, vehicleId };
+export function startTrial({ tuned = false, nitrous = false, rolling = false, vehicleId = null, course = EXIT78_TRIAL } = {}) {
+  const { x, z } = course.start;
+  const car = createVehicleState({ x, z, heading: course.heading ?? Math.PI });
+  const context = course === EXIT78_TRIAL ? TRIAL_CONTEXT : { ...TRIAL_CONTEXT, scene: course.scene };
+  return { car, race: armExit78({ ...context, storyActive: false, x, z }, course), tuned, nitrous, rolling, vehicleId, course, context };
 }
 
 export function driveTrial(attempt, controls, elapsed) {
-  const { car, race, tuned, nitrous, rolling, vehicleId } = attempt;
+  const { car, race, tuned, nitrous, rolling, vehicleId, course, context } = attempt;
   if (!Number.isFinite(elapsed) || elapsed <= 0 || elapsed > 0.1) return attempt;
   if (race.phase === 'armed') {
     if (!rolling) {
       if (!controls.flash) return attempt;
-      return { ...attempt, race: tickExit78(race, { ...TRIAL_CONTEXT, x: car.x, z: car.z, dt: elapsed, flash: true }) };
+      return { ...attempt, race: tickExit78(race, { ...context, x: car.x, z: car.z, dt: elapsed, flash: true }, course) };
     }
     const next = stepVehicle(car, {
       throttle: controls.brake ? 0 : controls.accelerate ? 0.65 : 0,
       brake: controls.brake ? 1 : 0,
     }, elapsed, { ...SEDAN_SPEC, maxSpeed: ROLLING_SPEED.max });
-    if (Math.hypot(next.x - EXIT78_TRIAL.start.x, next.z - EXIT78_TRIAL.start.z) > EXIT78_TRIAL.start.radius)
+    if (Math.hypot(next.x - course.start.x, next.z - course.start.z) > course.start.radius)
       return { ...attempt, car: { ...car, speed: 0 }, race: { ...race, phase: 'aborted', rollingStarted: false } };
     const rollingStarted = !!controls.flash && next.speed >= ROLLING_SPEED.min;
     return { ...attempt, car: next, race: {
-      ...tickExit78(race, { ...TRIAL_CONTEXT, x: next.x, z: next.z, dt: elapsed, flash: rollingStarted }),
+      ...tickExit78(race, { ...context, x: next.x, z: next.z, dt: elapsed, flash: rollingStarted }, course),
       rollingStarted,
     } };
   }
@@ -42,10 +43,10 @@ export function driveTrial(attempt, controls, elapsed) {
     brake: controls.brake ? 1 : 0,
     steer: Number(!!controls.left) - Number(!!controls.right),
   }, elapsed, spec);
-  if (Math.abs(next.x - EXIT78_TRIAL.laneX) > 7 || next.z < 95 || next.z > 204) {
+  if (Math.abs(next.x - course.laneX) > 7 || next.z < (course.minZ ?? 95) || next.z > (course.maxZ ?? 204)) {
     return { ...attempt, car: { ...car, speed: 0 }, race: { ...race, phase: 'aborted', boosting: false } };
   }
   return { ...attempt, car: next, race: tickExit78(race, {
-    ...TRIAL_CONTEXT, x: next.x, z: next.z, dt: elapsed, nitrous: !!boosting,
-  }) };
+    ...context, x: next.x, z: next.z, dt: elapsed, nitrous: !!boosting,
+  }, course) };
 }
