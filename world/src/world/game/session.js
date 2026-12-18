@@ -5872,12 +5872,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(radioTick<.2)return;
     radioTick=0;
     const source=nearestRadioSpeaker('range');
-    const playing=worldRadio.snapshot().audible;
     const mute=audio.muted===true||save.settings?.sound===false;
     const paused=hud.paused||cinematicPlayer?.active||cultureOpen()||Boolean(wardrobePanel);
-    const zone=mode==='vehicle'?'car':source?.zone||(streetballPanel?'court':'outside');
+    // The same station can be heard beside the open trunk after exiting. An
+    // authored room/court source wins over a car that may be outside a wall.
+    const trunk=vanMesh?.userData.doorController?.states?.get('trunk');
+    const nearOpenTrunk=!source&&trunk?.open>.035&&Math.abs(vanState.speed)<.4&&distance(player,vanState)<5;
+    const zone=mode==='vehicle'||nearOpenTrunk?'car':source?.zone||(streetballPanel?'court':'outside');
     worldRadio.setMix({zone,muted:mute,paused});
-    for(const speaker of radioSpeakers)speaker.setPlaying(playing&&!mute&&!paused&&speaker.zone===zone);
+    const playing=worldRadio.snapshot().audible;
+    for(const speaker of radioSpeakers)speaker.setPlaying(playing&&speaker.zone===zone);
   }
   function nearbySoundInteraction() {
     if(mode!=='foot'||currentMissionId||furnitureSeat||radioDialog||awaitingStarterGarageDeparture(save))return false;
@@ -6061,7 +6065,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function tapInteract() {
-    if (motorsPanel || wardrobePanel) return false;
+    if (motorsPanel || wardrobePanel || radioDialog) return false;
     interactPressed = true;
     // A tap is a deliberate action on this beat, so act now instead of hoping
     // the next frame still sees the press.
@@ -6539,7 +6543,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const vehicleStreetKeys=Object.freeze({j:'mode','[':'left',']':'right','\\':'hazard',u:'hood',i:'trunk',r:'radio',k:'hydraulics'});
   function streetActionsAvailable(){
     return Boolean(vanMesh&&!hud.phoneOpen&&!hud.paused&&!hud.dialogueOpen&&!currentMissionId&&
-      !awaitingStarterGarageDeparture(save)&&!readRide(save).active&&!motorsPanel&&!wardrobePanel&&!furnitureBuild&&!streetballPanel&&
+      !awaitingStarterGarageDeparture(save)&&!readRide(save).active&&!motorsPanel&&!radioDialog&&!wardrobePanel&&!furnitureBuild&&!streetballPanel&&
       !cinematicPlayer?.active&&!photoMode&&!cultureOpen()&&!studioConsoleOpen&&!sequencerOpen&&!recordingOpen&&!stadiumDirector);
   }
   function canUseStreetPower(){
@@ -7501,7 +7505,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     streetMode.appliedSignal=vanMesh.userData.lighting?.indicatorState?.side||0;
     audio.engineSpeed(vanState.speed, true);
     // The sound has no made-up boost event on unmodified stock cars.
-    foley.turbo({delta,boosting:vanState.street?.boosting===true,
+    foley.turbo({delta,boosting:streetMode.control.boost===true,
       throttle:driveInput.throttle,speed:vanState.speed,active:canDrive});
     // Bank the tank in 20 m steps instead of persisting every frame.
     if (vanDistance >= 20) {
