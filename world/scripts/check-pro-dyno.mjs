@@ -6,10 +6,11 @@ import { MOTORS_YARD } from '../src/world/game/motors-yard.js';
 
 const url=new URL(process.argv[2]);
 assert.equal(url.hostname,'127.0.0.1','Use a disposable loopback game only');
-const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader',
-  ...(process.env.TGG_CHROMIUM_SINGLE_PROCESS==='1'?['--no-zygote','--single-process']:[])]});
-try{
-  for(const mobile of [false,true]){
+const views=process.env.TGG_DYNO_VIEW==='portrait'?[true]:process.env.TGG_DYNO_VIEW==='desktop'?[false]:[false,true];
+for(const mobile of views){
+  const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader',
+    ...(process.env.TGG_CHROMIUM_SINGLE_PROCESS==='1'?['--no-zygote','--single-process']:[])]});
+  try{
     const {save}=createCareerSave({profile:{
       id:'dyno-qa',name:'Jordan Dyno QA',careerId:'music-producer',avatar:defaultAvatarConfig(),cash:721
     },stage:'chester'});
@@ -66,13 +67,15 @@ try{
     assert.equal(await panel.getByLabel('Nitrous kit').inputValue(),'violet');
     const cash=await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash);
     assert.equal(cash,721);
-    if(process.env.TGG_DYNO_SHOTS)await page.screenshot({path:`${process.env.TGG_DYNO_SHOTS}/dyno-${mobile?'portrait':'desktop'}.png`});
+    if(process.env.TGG_DYNO_SHOTS){
+      await panel.getByRole('img').scrollIntoViewIfNeeded();
+      await page.screenshot({path:`${process.env.TGG_DYNO_SHOTS}/dyno-${mobile?'portrait':'desktop'}.png`});
+    }
     const reset=panel.getByRole('button',{name:'Restore factory fitment'});
     mobile?await reset.tap():await reset.click();
     await panel.getByText('Fitment saved · 0 PSI target').waitFor();
     assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.save.world.garage.vehicles[0].proTune),undefined);
     assert.deepEqual(errors,[]);
     console.log(`PASS ${mobile?'mobile portrait touch':'desktop pointer'}: Yard world prompt, graph, fitment apply, Continue persistence, cash and factory restore`);
-    await context.close();
-  }
-}finally{await browser.close();}
+  }finally{await browser.close();}
+}
