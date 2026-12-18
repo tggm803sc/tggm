@@ -1,0 +1,47 @@
+name: TGG World garage valet proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-world-garage-valet-proof.yml'
+      - 'world/src/world/garage-valet.js'
+      - 'world/src/world/game/valet-bay.js'
+      - 'world/scripts/check-garage-valet.mjs'
+      - 'world/test/garage-valet.test.js'
+permissions:
+  contents: read
+jobs:
+  garage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/garage-valet.test.js
+      - run: npm run build
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+      - run: npx playwright install --with-deps chromium
+      - name: Verify four safe pickup bays, phone actions and Continue
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/garage-valet-proof"
+          python3 -m http.server 42171 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/garage-valet-proof/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:42171/world.html >/dev/null
+          node scripts/check-garage-valet.mjs http://127.0.0.1:42171/world.html "$RUNNER_TEMP/garage-valet-proof" desktop
+          node scripts/check-garage-valet.mjs http://127.0.0.1:42171/world.html "$RUNNER_TEMP/garage-valet-proof" mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: garage-valet-proof
+          path: ${{ runner.temp }}/garage-valet-proof
+          if-no-files-found: warn
