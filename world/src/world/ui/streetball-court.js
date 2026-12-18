@@ -1,4 +1,4 @@
-import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
+import { createStreetballGame, readStreetball, stepStreetballGame, streetballPadContext, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
 import { withStreetballGearAppearance } from '../streetball-merch.js';
@@ -22,16 +22,22 @@ const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export function createStreetballXboxInput(){
  const {PAD}=xbox;
  const EXTERNAL=[PAD.A,PAD.X,PAD.Y,PAD.B,PAD.START];
- let index=null,blocked=new Set(),previous=0;
+ let index=null,blocked=new Set(),previous=0,holdA=null,active=false,waitForNeutral=false,cancelOnNext=false;
+ const neutral={moveX:0,moveZ:0,shoot:false,pass:false,dribble:false,steal:false,rebound:false,
+  stepBack:false,manualRebound:false,pause:false,confirm:false,back:false,cancelShoot:false};
  const down=(pad,button)=>pad?.buttons?.[button]?.pressed===true;
- return (pad,possession)=>{
+ const read=(pad,game)=>{
+  let cancelShoot=cancelOnNext;cancelOnNext=false;
   if(!pad){
-   index=null;blocked.clear();previous=0;
-   return {moveX:0,moveZ:0,shoot:false,pass:false,dribble:false,steal:false,pause:false,confirm:false,back:false};
+   cancelShoot||=holdA==='shoot';
+   index=null;blocked.clear();previous=0;holdA=null;active=false;waitForNeutral=false;
+   return {...neutral,cancelShoot};
   }
   const nextIndex=pad.index??0;
-  if(nextIndex!==index){
-   index=nextIndex;
+  const replaced=nextIndex!==index;
+  if(replaced){
+   cancelShoot||=holdA==='shoot';
+   index=nextIndex;previous=0;holdA=null;active=false;
    blocked=new Set(EXTERNAL.filter(button=>down(pad,button)));
   }
   for(const button of blocked)if(!down(pad,button))blocked.delete(button);
@@ -39,17 +45,45 @@ export function createStreetballXboxInput(){
   let sampled=0;
   for(let n=0;n<EXTERNAL.length;n++)if(pressed(EXTERNAL[n]))sampled|=1<<n;
   const edge=sampled&~previous;previous=sampled;
+  const context=streetballPadContext(game);
   const axes=xbox.gameplayPad(pad);
   const digitalX=Number(down(pad,PAD.DOWN))-Number(down(pad,PAD.UP));
   const digitalZ=Number(down(pad,PAD.RIGHT))-Number(down(pad,PAD.LEFT));
+  const moving=Boolean(digitalX||digitalZ||Math.hypot(axes.x,axes.y)>.04);
+  if(waitForNeutral){
+   if(!moving&&!EXTERNAL.some(button=>down(pad,button)))waitForNeutral=false;
+   return {...neutral,cancelShoot};
+  }
+  if(edge||moving)active=true;
+  // A's job is bound at the physical press, not reevaluated mid-hold. A
+  // rebound never turns into a charged shot when Jordan obtains possession.
+  if(edge&1)holdA=context.rebound?'rebound':context.shoot?'shoot':'none';
+  if(!pressed(PAD.A))holdA=null;
   return {
-   moveX:digitalX||-axes.y,moveZ:digitalZ||axes.x,shoot:pressed(PAD.A),
-   dribble:pressed(PAD.X),pass:pressed(PAD.Y),steal:possession==='away'&&!!(edge&8),
-   confirm:!!(edge&1),back:!!(edge&8),pause:!!(edge&16),
+   moveX:digitalX||-axes.y,moveZ:digitalZ||axes.x,shoot:holdA==='shoot',
+   rebound:!!(edge&1)&&holdA==='rebound',stepBack:!!(edge&8)&&context.stepBack,
+   dribble:pressed(PAD.X),pass:pressed(PAD.Y),steal:context.possession==='away'&&!context.rebound&&!!(edge&8),
+   confirm:!!(edge&1),back:!!(edge&8),pause:!!(edge&16),manualRebound:active,cancelShoot,
   };
  };
+ read.useKeyboardTouch=()=>{
+  cancelOnNext||=holdA==='shoot';
+  holdA=null;active=false;waitForNeutral=true;
+ };
+ return read;
 }
 
+/** Trigger hardware only from the real settled outcome, including a
+ * game-winning basket whose event is already replaced by the final banner. */
+export function rumbleStreetballShot(before,after,pad,now){
+  const shot=after?.lastShotResult;
+  if(!pad||!shot||shot===before?.lastShotResult||shot.shooterId!==after.playerId)return false;
+  if(shot.made){
+    if(after.score.home<=before.score.home)return false;
+    return xbox.playXboxRumble('swish',pad,now);
+  }
+  return xbox.playXboxRumble('rim',pad,now);
+}
 
 export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, onMadeShot, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
@@ -96,7 +130,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     (saved.badges?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id).join(', ') || 'none yet'));
   const rules = node('p', 'First to 7 · 100 seconds regulation · 14-second shot clock.');
   const intro = node('p', 'WASD / arrows to move · J to dribble · K to pass · I to steal · hold and release Space to shoot. On touch, hold the arrows and use the action buttons.');
-  const padLegend = node('p', 'Xbox: left stick or D-pad move · hold/release A shoot · X dribble · Y pass · B steal on defense · Start pause.', { class:'s4-pad-legend' });
+  const padLegend = node('p', 'Xbox: Left stick / D-pad move · Hold/release A to shoot, tap A for a loose rebound · B step-back jumper on offense / steal on defense · X dribble · Y pass · Start pause.', { class:'s4-pad-legend' });
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
@@ -109,7 +143,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     }
     game = candidate;matchPaid=paid;controllerPaused=false;padMenu.hidden=true;
     padInput=createStreetballXboxInput();
-    padInput(xbox.connectedGamepad(),game.possession);
+    padInput(xbox.connectedGamepad(),game);
     dialog.dataset.xboxGameplay='streetball';
     if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
@@ -120,11 +154,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     last = null;
     frame = requestAnimationFrame(tick);
   }
-  function draw() {
-    onMatch?.(game);
+  function draw(dt=0) {
+    onMatch?.(game,dt);
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
+    board.dataset.rebound = game.rebound ? 'loose' : '';
+    board.dataset.rebounds = String(game.stats.rebounds || 0);
+    board.dataset.stepBack = game.stepBack ? 'stepping' : game.flight?.style==='step-back' ? 'jump-shot' : '';
+    board.dataset.shotResult = game.lastShotResult ? (game.lastShotResult.made ? 'made' : 'miss') : '';
+    board.dataset.ballX = game.ball.x.toFixed(3);
+    board.dataset.ballZ = game.ball.z.toFixed(3);
     score.textContent = 'HOME ' + game.score.home + ' · ' + game.score.away + ' AWAY';
     const toSvg = (x, z) => {
       const dims = STREETBALL_BOUNDS;
@@ -154,7 +194,8 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const target = typeof sweet === 'number' ? Math.round(sweet*100) : null;
     readout.textContent = Math.ceil(game.clock) + 's · Shot clock ' + Math.ceil(game.possessionClock) + 's · Stamina ' + Math.round(game.stamina * 100) + '%' +
       (target === null ? '' : ' · Release near ' + target + '%') + ' · ' +
-      (game.possession === 'home' ? 'Offense' : 'Defense');
+      (game.rebound ? 'Loose ball · A rebound' : game.stepBack ? 'Step-back jumper' :
+        game.possession === 'home' ? 'Offense' : 'Defense');
   }
   function pressed(action) { return keys.has(action) || [...pointers.values()].includes(action); }
   function submit() {
@@ -181,7 +222,8 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const dt = last == null ? 0 : Math.min(.08, (ts-last)/1000); last = ts;
     if (dt > 0) {
       const pad=xbox.connectedGamepad();
-      const mapped=padInput(pad,game.possession);
+      const mapped=padInput(pad,game);
+      board.dataset.reboundMode=mapped.manualRebound?'manual':'automatic';
       if(controllerPaused){
         if(mapped.confirm){close();return;}
         if(mapped.back||mapped.pause)setControllerPause(false);
@@ -190,21 +232,23 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
       if(mapped.pause&&!game.shot.active&&!mapped.shoot&&!pressed('shoot')){
         setControllerPause(true);frame=requestAnimationFrame(tick);return;
       }
-      const priorEvent=game.lastEvent;
+      const priorGame=game;
       const scoreBefore=game.score;
       game = stepStreetballGame(game, {
         moveX: bound(Number(pressed('down'))-Number(pressed('up'))+mapped.moveX,-1,1),
         moveZ: bound(Number(pressed('right'))-Number(pressed('left'))+mapped.moveZ,-1,1),
         shoot: pressed('shoot')||mapped.shoot, steal: pressed('steal')||pending.steal||mapped.steal,
         pass: pressed('pass')||pending.pass||mapped.pass, dribble: pressed('dribble')||pending.dribble||mapped.dribble,
+        rebound:mapped.rebound,stepBack:mapped.stepBack,manualRebound:mapped.manualRebound,
+        cancelShoot:mapped.cancelShoot&&!pressed('shoot'),
       }, dt);
-      if(pad&&game.lastEvent!==priorEvent&&['basket','miss'].includes(game.lastEvent?.kind))xbox.playXboxRumble?.('rim',pad);
+      if(mapped.manualRebound)rumbleStreetballShot(priorGame,game,pad,ts);
       pending = {};
       if(onMadeShot){
         const basket=pickupMadeShot(scoreBefore,game.score,courtId);
         if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
       }
-      draw();
+      draw(dt);
       if (game.result) { delete dialog.dataset.xboxGameplay; controls.hidden = true; submit(); return; }
       if (game.lastEvent) message(typeof game.lastEvent === 'string' ? game.lastEvent : game.lastEvent.label || game.lastEvent.message || game.lastEvent.type);
     }
@@ -250,6 +294,8 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     b.addEventListener('keyup', event=>{ if (event.key==='Enter') keys.delete(action); });
     controls.append(b);
   }
+  dialog.addEventListener('pointerdown',event=>{if(event.isTrusted)padInput.useKeyboardTouch();},true);
+  dialog.addEventListener('keydown',event=>{if(event.isTrusted)padInput.useKeyboardTouch();},true);
   dialog.addEventListener('focusout',e=>{if(!dialog.contains(e.relatedTarget)){keys.clear();pointers.clear();pending={};}});
   dialog.addEventListener('keydown',key);
   dialog.addEventListener('keyup',key);

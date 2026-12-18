@@ -12,18 +12,22 @@ The keyboard/touch labels return as soon as you use a key or tap/click.
 | Build / Buy | D-pad ↑ opens it at an editable property. Choose an item and press X to move its 3D preview with stick or D-pad. LB/RB rotate; A stages valid placement; B returns to the catalog. Apply is still required to save and charge. |
 | Driving | RT gas; LT brake/reverse; left stick steer; A/RB drift; hold B or LB with RT for a limited nitrous burst; X does the nearby vehicle task, otherwise the horn (or a parked Velvet Low’s hydraulics); tap Y to exit safely, hold Y to cycle cameras. |
 | Radio | D-pad → opens World Radio in a car or near a speaker. LB/RB change stations, A selects actions, B closes. |
-| 3v3 | Left stick or D-pad move; hold A, then release for a shot; X dribble; Y pass; B steal on defense. Menu pauses the match with a separate Leave/Resume choice. |
+| Pickup basketball | Left stick or D-pad moves. Hold and release A to shoot; tap A when close to a loose rebound. B takes a step-back jumper when you have the ball, or tries a steal on defense. X dribbles, Y passes, Menu pauses. |
 | Pause / Photo Mode | Menu opens/closes Pause. Select Photo Mode with A or press Y while paused. Right stick frames, LT/RT zoom, X changes filter, Y toggles grid, A uses the focused tool or captures, and B/Menu exits. |
 
 Sticks use a 0.15 radial deadzone with a gradual response outside it.
 Supported controllers give short, rate-limited feedback for actual
-impacts, raised curbs, nitrous, drifts, and shot outcomes. No controller bound to one menu can
-carry a held press through into gameplay.
+impacts, raised curbs, nitrous, drifts, and confirmed made baskets. Releasing a
+shot does not rumble; the game-winning swish does. Held buttons do not carry
+into gameplay from another screen.
+
+Keyboard and touch still resolve missed shots automatically, even with an
+idle Xbox pad connected. With Xbox, move within reach of the loose ball and press A
+to rebound. Release A before holding it again to aim a shot.
 
 The couch nitrous meter replenishes gradually off boost. It never applies
 under braking, during a drift, in reverse, or on top of a native tuning kit.
 Velvet Low hydraulics run only on the actual Motors lowrider with the car
 stopped, the driver's foot off the gas, and reduced motion disabled.
-Controller models and haptic support vary across browsers. Browser
-automation uses synthetic standard-pad input; plug in your actual Xbox
-controller before treating couch hardware as verified.
+Browser tests use a simulated standard pad; physical controller support and
+rumble still depend on your controller and browser.

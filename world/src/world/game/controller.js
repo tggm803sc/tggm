@@ -90,7 +90,7 @@ export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? docume
 
 const RUMBLE = {
   interact: [55, .11, .18], impact: [165, .39, .29], drift: [85, .16, .28], curb: [84, .2, .28],
-  boost: [140, .27, .36], rim: [70, .14, .24], ui: [38, .08, .13],
+  boost: [140, .27, .36], rim: [70, .14, .24], swish: [138, .27, .54], ui: [38, .08, .13],
 };
 const lastRumble = new WeakMap();
 export function playXboxRumble(kind, pad = connectedGamepad(), now = globalThis.performance?.now?.() ?? Date.now()) {

@@ -17,6 +17,10 @@ const validMatchId = id => typeof id === 'string' && id.length > 0 && id.length 
 const SHOT_CLOCK = 14;
 const MATCH_CLOCK = 100;
 const SHOT_CHARGE = 0.95;
+const REBOUND_WINDOW = 1.28;
+const REBOUND_REACH = 1.55;
+const STEP_BACK_DISTANCE = 1.28;
+const STEP_BACK_SECONDS = 0.26;
 const MAX_REP = 9999;
 const CARRY_TIME = 180;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -36,7 +40,7 @@ const courtPoint = (a) => point(
 );
 const position = (a, x, z) => Object.assign(a, courtPoint(point(x, z)));
 const makeShot = () => ({ active: false, meter: 0, sweetSpot: 0.66, sweetWidth: 0.13 });
-const makeStats = () => ({ shots: 0, makes: 0, cornerMakes: 0, passes: 0, assists: 0, breakers: 0, steals: 0, defensiveStops: 0 });
+const makeStats = () => ({ shots: 0, makes: 0, cornerMakes: 0, passes: 0, assists: 0, breakers: 0, steals: 0, defensiveStops: 0, rebounds: 0 });
 const START = [[0, 0], [-5, -4], [5, -4]];
 const DEFEND = [[0, -4.6], [-4, -7], [4, -7]];
 
@@ -56,6 +60,8 @@ function newPossession(g, team) {
   g.assist = null;
   g.shot = makeShot();
   g.flight = null;
+  g.rebound = null;
+  g.stepBack = null;
   for (const a of g.actors) {
     const [x, z] = (a.team === team ? START : DEFEND)[a.slot];
     position(a, x, z * (team === 'home' ? 1 : -1));
@@ -83,7 +89,8 @@ export function createStreetballGame({ courtId = 'chester', mode = '1v1', seed =
     playerId: 'jordan', ball: null, score: { home: 0, away: 0 }, possession: 'home',
     phase: 'playing', clock: MATCH_CLOCK, possessionClock: SHOT_CLOCK, elapsedPossession: 0, overtime: false,
     stamina: 1, dribbleCooldown: 0, stealCooldown: 0,
-    shot: makeShot(), flight: null, assist: null, stats: makeStats(), held: {}, result: null,
+    shot: makeShot(), flight: null, rebound:null, stepBack:null, playerGesture:null, lastShotResult:null,
+    assist: null, stats: makeStats(), held: {}, result: null,
     lastEvent: { kind: 'tipoff', message: 'Your ball. Find an open look.' },
   };
   newPossession(g, 'home');
@@ -110,7 +117,7 @@ function isCorner(a) {
   return Math.abs(a.x) >= 5.15 && direction(a.team) * a.z >= 9;
 }
 
-function beginShot(g, shooter, meter) {
+function beginShot(g, shooter, meter, style = null) {
   const target = hoopFor(shooter.team);
   const distanceToRim = distance(shooter, target);
   const pressure = contest(g, shooter);
@@ -124,12 +131,13 @@ function beginShot(g, shooter, meter) {
   const from = point(shooter.x, shooter.z);
   g.flight = {
     kind: 'shot', shooterId: shooter.id, team: shooter.team, from, to: target,
-    remaining: 0.65, duration: 0.65, made, points, corner,
+    remaining: 0.65, duration: 0.65, made, points, corner, style,
   };
   g.ball = { ownerId: null, ...from, height: 1.2 };
   g.shot = makeShot();
   if (shooter.id === g.playerId) g.stats.shots += 1;
-  event(g, 'shot', shooter.id === g.playerId && green ? 'Green release!' : pressure >= 0.55 ? 'Contested shot.' : 'Shot up.');
+  event(g, 'shot', style==='step-back' ? 'Step-back jumper · shot up.' :
+    shooter.id === g.playerId && green ? 'Green release!' : pressure >= 0.55 ? 'Contested shot.' : 'Shot up.');
 }
 
 function finish(g) {
@@ -157,7 +165,10 @@ function checkClock(g) {
   }
 }
 
-function resolveShot(g, shot) {
+function resolveShot(g, shot, manualRebound) {
+  // A made basket can also end the match and replace lastEvent with 'final'.
+  // Keep the verified result separate, once per resolved shot, for haptics.
+  g.lastShotResult={shooterId:shot.shooterId,team:shot.team,made:shot.made,points:shot.made?shot.points:0};
   if (shot.made) {
     g.score[shot.team] += shot.points;
     if (shot.shooterId === g.playerId) {
@@ -168,13 +179,67 @@ function resolveShot(g, shot) {
       g.stats.assists += 1;
     }
     event(g, 'basket', `${shot.team === 'away' ? 'Away hits' : 'Bucket'} · +${shot.points}`);
+  } else if(manualRebound&&g.clock>0){
+    // The missed shot caroms inward onto the painted court, never into the
+    // back wall or the next court. A loose ball has no invisible owner.
+    const rim=hoopFor(shot.team);
+    const side=shot.from.x<0?-1:1;
+    const x=side*(.68+roll(g)*.66);
+    const landing=courtPoint({x,z:rim.z-direction(shot.team)*(1.28+roll(g)*.68)});
+    g.rebound={from:rim,to:landing,elapsed:0,shotTeam:shot.team};
+    g.assist=null;
+    g.shot=makeShot();
+    g.ball={ownerId:null,...rim,height:3.05};
+    event(g,'miss','Off the rim · move under the ball and press A to rebound.');
+    return;
   } else {
     if (shot.team === 'away') g.stats.defensiveStops += 1;
     event(g, 'miss', shot.team === 'away' ? 'Defensive rebound · your ball.' : 'Miss · away rebound.');
   }
-  // One shot per possession; the other team checks the ball at midcourt.
+  // Keyboard and touch still check the ball automatically on a miss.
   newPossession(g, opposite(shot.team));
   checkClock(g);
+}
+
+function gatherRebound(g, winner){
+  const defending=winner.team!==g.rebound.shotTeam;
+  if(winner.id===g.playerId)g.stats.rebounds+=1;
+  if(defending&&winner.team==='home')g.stats.defensiveStops+=1;
+  g.possession=winner.team;
+  g.possessionClock=SHOT_CLOCK;
+  g.elapsedPossession=0;
+  g.rebound=null;
+  g.shot=makeShot();
+  winner.actionTime=.25;
+  ballAt(g,winner);
+  event(g,'rebound',winner.id===g.playerId?`${defending?'Defensive':'Offensive'} rebound · you have the ball.`:
+    winner.team==='home'?'Your teammate grabs the rebound.':'Away grabs the rebound.');
+}
+
+function updateRebound(g,keys,dt){
+  const loose=g.rebound;
+  loose.elapsed+=dt;
+  const carom=clamp(loose.elapsed/.46,0,1);
+  const bounce=loose.elapsed<.46?0:Math.abs(Math.sin((loose.elapsed-.46)*8))*
+    .62*Math.max(0,1-(loose.elapsed-.46)/.84);
+  g.ball={ownerId:null,x:loose.from.x+(loose.to.x-loose.from.x)*carom,
+    z:loose.from.z+(loose.to.z-loose.from.z)*carom,height:3.05-2.82*carom+bounce};
+  let jordan=actorFor(g,g.playerId);
+  if(keys.rebound&&!g.held.rebound){
+    g.playerGesture={kind:'rebound',remaining:.39,duration:.39};
+    event(g,'jump','Jordan jumps for the rebound.');
+  }
+  // The press starts a short reach, so a good jump slightly before the ball
+  // falls into range is useful; holding A cannot restart the jump.
+  if(g.playerGesture?.kind==='rebound'&&g.playerGesture.remaining>.10&&
+      g.ball.height<=2.76&&distance(jordan,g.ball)<=REBOUND_REACH){
+    gatherRebound(g,jordan);
+    return;
+  }
+  const others=g.actors.filter(a=>a.id!==g.playerId);
+  others.forEach(a=>{if(a.stun<=0)moveToward(a,loose.to,dt*3.45);});
+  const winner=nearest(others.filter(a=>a.stun<=0),g.ball)||nearest(others,g.ball);
+  if(winner&&(loose.elapsed>=REBOUND_WINDOW||loose.elapsed>.76&&distance(winner,g.ball)<.82))gatherRebound(g,winner);
 }
 
 function beginPass(g, passer, receiver) {
@@ -194,7 +259,7 @@ function nearest(list, target) {
   return list.reduce((best, a) => (best && distance(best, target) <= distance(a, target) ? best : a), null);
 }
 
-function updateFlight(g, dt) {
+function updateFlight(g, dt, manualRebound) {
   const flight = g.flight;
   flight.remaining = Math.max(0, flight.remaining - dt);
   const t = 1 - flight.remaining / flight.duration;
@@ -202,11 +267,11 @@ function updateFlight(g, dt) {
     ownerId: null,
     x: flight.from.x + (flight.to.x - flight.from.x) * t,
     z: flight.from.z + (flight.to.z - flight.from.z) * t,
-    height: (flight.kind === 'shot' ? 1.1 + 1.7 * t : 0.75) + Math.sin(Math.PI * t) * (flight.kind === 'shot' ? 4 : 0.55),
+    height: (flight.kind === 'shot' ? 1.14 + 1.91 * t : 0.75) + Math.sin(Math.PI * t) * (flight.kind === 'shot' ? 4 : 0.55),
   };
   if (flight.remaining > 0) return;
   g.flight = null;
-  if (flight.kind === 'shot') return resolveShot(g, flight);
+  if (flight.kind === 'shot') return resolveShot(g, flight, manualRebound);
   const receiver = actorFor(g, flight.toId);
   const interceptor = nearest(defenders(g, receiver), flight.to);
   if (interceptor && distance(interceptor, flight.to) < 0.85) {
@@ -262,16 +327,53 @@ function defendAI(g, a, dt) {
   moveToward(a, point(x, z), (g.mode === '3v3' ? 3.1 : 3.2) * dt);
 }
 
+export function streetballPadContext(game){
+  if(typeof game==='string')return {possession:game,shoot:game==='home',stepBack:game==='home',rebound:false};
+  const possession=game?.possession;
+  const onBall=game?.phase==='playing'&&game?.ball?.ownerId===game.playerId;
+  const free=onBall&&!game?.flight&&!game?.rebound&&!game?.stepBack;
+  return {possession,shoot:Boolean(free),stepBack:Boolean(free&&!game.shot?.active),
+    rebound:Boolean(game?.rebound)};
+}
+
 function playerAction(g, keys, dt) {
   const jordan = actorFor(g, g.playerId);
   const size = Math.hypot(keys.moveX, keys.moveZ);
   const onBall = g.ball.ownerId === jordan.id;
+  if(keys.cancelShoot){g.shot=makeShot();}
+  if(g.stepBack){
+    if(!onBall||g.flight){g.stepBack=null;return;}
+    const move=g.stepBack;
+    move.elapsed+=dt;
+    const t=clamp(move.elapsed/STEP_BACK_SECONDS,0,1), ease=t*t*(3-2*t);
+    position(jordan,move.from.x+(move.to.x-move.from.x)*ease,move.from.z+(move.to.z-move.from.z)*ease);
+    if(t===1){
+      g.stepBack=null;
+      g.playerGesture={kind:'step-back',remaining:.46,duration:.46};
+      const timing=g.shot.sweetSpot+(roll(g)-.5)*(.20+(1-g.stamina)*.20);
+      return beginShot(g,jordan,timing,'step-back');
+    }
+    return;
+  }
+  if(keys.stepBack&&!g.held.stepBack&&!keys.shoot&&onBall&&!g.flight&&!g.shot.active&&g.possessionClock>.28&&g.stamina>=.23){
+    const rim=hoopFor(jordan.team), length=Math.max(.01,distance(jordan,rim));
+    const from=point(jordan.x,jordan.z);
+    const dx=(from.x-rim.x)/length,dz=(from.z-rim.z)/length;
+    const to=courtPoint(point(from.x+dx*STEP_BACK_DISTANCE,from.z+dz*STEP_BACK_DISTANCE));
+    if(distance(from,to)>=.42){
+      g.stamina=Math.max(.15,g.stamina-.052);
+      g.stepBack={from,to,elapsed:0};
+      event(g,'step-back','Create space · step-back jumper.');
+      return;
+    }
+  }
   if (size > 0.02) {
     const speed = (onBall ? 4.65 : 5.15) * (0.82 + g.stamina * 0.18) * (g.shot.active ? 0.75 : 1);
     const step = speed * dt / Math.max(1, size);
     position(jordan, jordan.x + keys.moveX * step, jordan.z + keys.moveZ * step);
   }
   g.stamina = clamp(g.stamina + dt * (size > 0.72 ? -0.0028 : 0.0045), 0.15, 1);
+  if(g.rebound)return;
 
   if (keys.dribble && !g.held.dribble && onBall && g.dribbleCooldown <= 0) {
     g.dribbleCooldown = 1;
@@ -328,11 +430,21 @@ function frame(g, keys, dt) {
   g.elapsedPossession += dt;
   g.dribbleCooldown = Math.max(0, g.dribbleCooldown - dt);
   g.stealCooldown = Math.max(0, g.stealCooldown - dt);
+  if(g.playerGesture){
+    g.playerGesture.remaining=Math.max(0,g.playerGesture.remaining-dt);
+    if(!g.playerGesture.remaining)g.playerGesture=null;
+  }
   for (const a of g.actors) {
     a.stun = Math.max(0, a.stun - dt);
     a.actionTime = Math.max(0, a.actionTime - dt);
   }
   playerAction(g, keys, dt);
+  if(g.rebound){
+    if(g.clock>0)updateRebound(g,keys,dt);
+    else checkClock(g);
+    g.held=keys;
+    return;
+  }
   g.held = keys;
   for (const a of g.actors) {
     if (a.id === g.playerId || a.stun > 0) continue;
@@ -341,12 +453,12 @@ function frame(g, keys, dt) {
     } else defendAI(g, a, dt);
   }
   if (g.flight) {
-    updateFlight(g, dt);
+    updateFlight(g, dt, keys.manualRebound);
   } else {
     const owner = actorFor(g, g.ball.ownerId);
     if (owner) ballAt(g, owner);
   }
-  if (!g.flight && g.possessionClock <= 0 && g.phase !== 'finished') {
+  if (!g.flight && !g.rebound && g.possessionClock <= 0 && g.phase !== 'finished') {
     if (g.possession === 'away') g.stats.defensiveStops += 1;
     newPossession(g, opposite(g.possession));
     event(g, 'violation', g.possession === 'home' ? 'Away shot-clock violation · your ball.' : 'Shot-clock violation · away ball.');
@@ -366,11 +478,16 @@ export function stepStreetballGame(state, input = {}, deltaSeconds = 1 / 60) {
     moveZ: clamp(finite(input.moveZ), -1, 1),
     shoot: Boolean(input.shoot), pass: Boolean(input.pass),
     dribble: Boolean(input.dribble), steal: Boolean(input.steal),
+    rebound:Boolean(input.rebound),stepBack:Boolean(input.stepBack),manualRebound:Boolean(input.manualRebound),
+    cancelShoot:Boolean(input.cancelShoot),
   };
   const g = {
     ...state, actors: state.actors.map((a) => ({ ...a })), score: { ...state.score },
     stats: { ...state.stats }, shot: { ...state.shot },
     flight: state.flight ? { ...state.flight } : null,
+    rebound:state.rebound?{...state.rebound}:null,
+    stepBack:state.stepBack?{...state.stepBack}:null,
+    playerGesture:state.playerGesture?{...state.playerGesture}:null,
   };
   // Sub-stepping prevents brief input events being applied repeatedly.
   const count = Math.ceil(dt / 0.025);

@@ -9642,8 +9642,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return result;
         },
         live3d: Boolean(courtLife),
-        onMatch: game => {
-          courtLife?.setGame(game);
+        onMatch: (game, delta) => {
+          courtLife?.setGame(game, delta);
           streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
         },
         onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),

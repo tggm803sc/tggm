@@ -73,3 +73,18 @@ test('Chester 3D pickup wears the saved kit only on the controlled actor', () =>
   assert.equal(hero.getObjectByName('chester-court-player-wardrobe'),undefined);
   assert.equal(wardrobe.visible,false);
 });
+
+test('a live match snapshot moves the real 3D ball and raises a rebounding player even while the world is paused',()=>{
+  const scene=new Group(),{life}=buildStreetballCourt(scene,CHESTER_COURT);
+  const ball=scene.getObjectByName('chester-court-basketball');
+  const player=scene.getObjectByName('chester-court-baller-1');
+  const game=createStreetballGame({courtId:'chester',mode:'3v3',seed:65});
+  life.setGame(game);
+  const grounded=player.position.y;
+  const jump={...game,playerGesture:{kind:'rebound',remaining:.2,duration:.4},
+    ball:{ownerId:null,x:1.2,z:-11.7,height:2.37}};
+  life.setGame(jump);
+  assert.ok(player.position.y>grounded+.4);
+  assert.ok(Math.abs(ball.position.y-2.37)<.2,'uses actual ballistic Y, not the old fixed height');
+  assert.ok(ball.position.x<0,'ball flies to the home hoop in court-local coordinates');
+});
