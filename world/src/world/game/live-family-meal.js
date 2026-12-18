@@ -100,7 +100,7 @@ export function createFamilyMealVisual() {
     for(const [bone,value] of saved)bone.quaternion.copy(value);
     saved=[];
   }
-  function stop() {
+  function stop(finished = false) {
     restorePose();
     if(!take)return;
     if(take.chair)take.chair.position.copy(take.chairRest);
@@ -108,7 +108,7 @@ export function createFamilyMealVisual() {
     const mats=new Set();
     take.props.group.traverse(obj=>{if(obj.geometry)obj.geometry.dispose();if(obj.material)mats.add(obj.material);});
     mats.forEach(mat=>mat.dispose());
-    last={...last,active:false,cleared:true};
+    last={...last,active:false,cleared:true,finished:finished===true};
     take=null;
   }
   function start({actor,authored,root,seat,serving,reduced=false,drink=false,label='Eating breakfast'}={}) {
@@ -131,7 +131,7 @@ export function createFamilyMealVisual() {
     const model=root.getObjectByName(seat.id);
     const chair=model?.userData?.mealMovable?model:null;
     take={actor,root,rig,props,seat,chair,chairRest:chair?.position.clone(),seconds:0,label,drink,cupRest};
-    last={active:true,cleared:false,bite:0,chew:0,hand:null,sipped:false};
+    last={active:true,cleared:false,finished:false,bite:0,chew:0,hand:null,sipped:false};
     return true;
   }
   function update(dt,actor,reduced=false,talking=false) {
@@ -139,7 +139,7 @@ export function createFamilyMealVisual() {
     if(!take)return false;
     if(actor!==take.actor||!actor.parent||reduced){stop();return false;}
     const f=familyMealFrame(take.seconds += Math.max(0,Number(dt)||0),false,take.drink);
-    if(f.done){stop();return false;}
+    if(f.done){stop(true);return false;}
     if(take.chair){
       const amount=.07*f.pull;
       take.chair.position.copy(take.chairRest);
@@ -183,7 +183,7 @@ export function createFamilyMealVisual() {
       props.cup.rotation.set(-.64*lift,seat.heading,0,'YXZ');
       props.cup.scale.setScalar(Math.max(.001,f.plateScale));
     }
-    last={active:true,cleared:false,bite:f.bite,chew:f.chew,hand:hand.getWorldPosition(palm).toArray(),
+    last={active:true,cleared:false,finished:false,bite:f.bite,chew:f.chew,hand:hand.getWorldPosition(palm).toArray(),
       sipping:f.sip>.5,sipped:last?.sipped||f.sip>.85};
     return true;
   }

@@ -192,3 +192,32 @@ test('actual World phone action routes to the signed VIP pickup, and native touc
     session.destroy();dom.restore();
   }
 });
+
+test('Chester offers rotate on the existing clock, keep one active dispatch, and only the correct local outcome pays',()=>{
+  let save=completed();
+  let day=1;
+  for(;day<301;day+=3)if(proceduralStoryBoard(save,{day,scope:'chester'}).offer?.site==='chester-courthouse')break;
+  const context={...ctx(day),scope:'chester'};
+  const job=proceduralStoryBoard(save,context).offer;
+  assert.equal(job?.id.split(':')[2],'cypher-courthouse');
+  assert.notEqual(proceduralStoryBoard(save,{day}).offer?.site,'chester-courthouse');
+  assert.equal(applyProceduralStory(save,'accept',{id:job.id},ctx(day)).ok,false,'No stale out-of-town offer ID');
+  const brief=applyProceduralStory(save,'brief',{id:job.id},context);
+  assert.ok(brief.ok);
+  assert.equal(proceduralStoryBoard(brief.save,context).briefed,true);
+  assert.equal(proceduralStoryBoard(brief.save,ctx(day)).briefed,false);
+  const paidBefore=brief.save.profile.cash;
+  const start=applyProceduralStory(brief.save,'accept',{id:job.id},context);
+  assert.ok(start.ok);
+  save=JSON.parse(JSON.stringify(start.save));
+  assert.equal(proceduralStoryBoard(save,ctx(day)).active.id,job.id);
+  assert.equal(settleProceduralStory(save,{family:'cypher',site:'chester',success:true,key:'park-win'},context).ok,false);
+  assert.equal(settleProceduralStory(save,{family:'cypher',site:'chester-courthouse',success:false,key:'county-loss'},context).ok,false);
+  const proof={family:'cypher',site:'chester-courthouse',success:true,key:'county-win'};
+  const paid=settleProceduralStory(save,proof,context);
+  assert.equal(paid.ok,true);
+  assert.equal(paid.save.profile.cash,paidBefore+paid.pay);
+  assert.equal(settleProceduralStory(paid.save,proof,context).ok,false);
+  assert.equal(proceduralStoryBoard(paid.save,context).offer,null);
+  assert.equal(proceduralStoryBoard(paid.save,{day:day+3,scope:'chester'}).offer?.id.split(':')[2],'grudge-chester');
+});

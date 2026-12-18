@@ -444,11 +444,11 @@ export const SCENES = [
       'The player stops. Tariq looks up, checks the clipboard, then looks at them properly.',
     ],
     dialogue: [
-      { id: 'd-air-01', speakerId: 'tariq-vaughn', line: 'You’re the one Maya sent.', emotion: 'flat', timing: 2.4 },
-      { id: 'd-air-02', speakerId: null, line: 'I’m the one with a bag and no ride.', emotion: 'dry', timing: 2.1 },
-      { id: 'd-air-03', speakerId: 'tariq-vaughn', line: 'Then you’re the one with a job. Crate 808 came off the midnight freighter. It needs to be at Studio 808 before Maya kills the session.', emotion: 'practical', timing: 6.5 },
+      { id: 'd-air-01', speakerId: 'tariq-vaughn', line: 'Maya sent you?', emotion: 'flat', timing: 2.4 },
+      { id: 'd-air-02', speakerId: null, line: 'Just me and this bag.', emotion: 'dry', timing: 2.1 },
+      { id: 'd-air-03', speakerId: 'tariq-vaughn', line: 'Crate 808 came off the midnight freighter. Studio 808 before Maya shuts down.', emotion: 'practical', timing: 6.5 },
       { id: 'd-air-04', speakerId: null, line: 'What’s in it?', emotion: 'curious', timing: 1.4 },
-      { id: 'd-air-05', speakerId: 'tariq-vaughn', line: 'Her board. Her mics. And one hard drive she’d run into a fire for. Don’t open it, don’t lose it, don’t let Crown see it.', emotion: 'serious', timing: 6.8 },
+      { id: 'd-air-05', speakerId: 'tariq-vaughn', line: 'Her board, mics and drive. Keep it shut and out of Crown’s sight.', emotion: 'serious', timing: 6.8 },
     ],
     branches: [
       {
@@ -458,13 +458,13 @@ export const SCENES = [
           {
             id: 'call-maya',
             label: 'Call Maya',
-            response: 'Maya picks up on the second ring: “You’re late. The room’s still warm. Don’t make me regret it.”',
+            response: 'Maya picks up: “Room’s still running. Use the loading bay.”',
             effects: { reputation: 2, mayaTrust: 1 },
           },
           {
             id: 'call-tariq',
             label: 'Call Tariq back',
-            response: 'Tariq laughs. “Boss, I’m standing right here. Save your minutes for the drive.”',
+            response: 'Tariq laughs. “I’m right here. Save your minutes for the drive.”',
             effects: { reputation: 0, tariqTrust: 2 },
           },
           {
@@ -516,9 +516,9 @@ export const SCENES = [
       'Tariq appears at the driver’s window with a clipboard and a pen.',
     ],
     dialogue: [
-      { id: 'd-air-07', speakerId: 'tariq-vaughn', line: 'Sign here. And here. That second one means you owe me a coffee, not a lawsuit.', emotion: 'warm', timing: 5.2 },
+      { id: 'd-air-07', speakerId: 'tariq-vaughn', line: 'Sign twice. Second one says you owe me coffee.', emotion: 'warm', timing: 5.2 },
       { id: 'd-air-08', speakerId: null, line: 'What if I scratch it?', emotion: 'nervous', timing: 1.6 },
-      { id: 'd-air-09', speakerId: 'tariq-vaughn', line: 'Then you explain it to Maya. I’ll be at the funeral.', emotion: 'deadpan', timing: 3.1 },
+      { id: 'd-air-09', speakerId: 'tariq-vaughn', line: 'Then you tell Maya. I’m off the clock.', emotion: 'deadpan', timing: 3.1 },
     ],
     branches: [],
     sound: { ambience: 'cargo-shed-night', music: 'score-pressure-bed', sfx: ['forklift-beep', 'crate-latch', 'floodlight-hum'] },
@@ -561,9 +561,9 @@ export const SCENES = [
       'The player unloads the crate. It lands. The room tone changes — the session is still alive.',
     ],
     dialogue: [
-      { id: 'd-air-11', speakerId: 'maya-osei', line: 'You’re two minutes early. I hate being wrong about people.', emotion: 'dry', timing: 4.0 },
-      { id: 'd-air-12', speakerId: null, line: 'Tariq says the hard drive is the important part.', emotion: 'careful', timing: 2.5 },
-      { id: 'd-air-13', speakerId: 'maya-osei', line: 'Tariq is right. Put it on the console. Then stay — you carried it across the city, you might as well hear what it’s for.', emotion: 'inviting', timing: 6.2 },
+      { id: 'd-air-11', speakerId: 'maya-osei', line: 'Two minutes early. I had you down as late.', emotion: 'dry', timing: 4.0 },
+      { id: 'd-air-12', speakerId: null, line: 'Tariq said the drive matters most.', emotion: 'careful', timing: 2.5 },
+      { id: 'd-air-13', speakerId: 'maya-osei', line: 'Drive on the console. Stick around and hear what you carried.', emotion: 'inviting', timing: 6.2 },
     ],
     branches: [],
     sound: { ambience: 'studio-alley-night', music: 'score-release-bed', sfx: ['van-door', 'bay-door', 'crate-on-concrete'] },
@@ -585,9 +585,9 @@ export const SCENES = [
       'On the wall: eleven gold records, and one empty frame with no glass.',
     ],
     dialogue: [
-      { id: 'd-stu-01', speakerId: 'maya-osei', line: 'One hour. Four tracks. If I don’t feel it in eight bars, we’re done.', emotion: 'exacting', timing: 5.0 },
+      { id: 'd-stu-01', speakerId: 'maya-osei', line: 'One hour, four tracks. Make me stay past bar eight.', emotion: 'exacting', timing: 5.0 },
       { id: 'd-stu-02', speakerId: null, line: 'That’s it?', emotion: 'incredulous', timing: 1.4 },
-      { id: 'd-stu-03', speakerId: 'maya-osei', line: 'That’s the whole business. Start with the kick. Everything else is an opinion.', emotion: 'dry', timing: 4.2 },
+      { id: 'd-stu-03', speakerId: 'maya-osei', line: 'Start with the kick. Let me hear the pocket.', emotion: 'dry', timing: 4.2 },
     ],
     branches: [
       {
@@ -597,19 +597,19 @@ export const SCENES = [
           {
             id: 'start-drums',
             label: 'Drums first',
-            response: 'Maya nods once. “Finally, someone who knows what a foundation is.”',
+            response: 'Maya nods. “Good. Give the room a pulse.”',
             effects: { mayaTrust: 2, reputation: 1 },
           },
           {
             id: 'start-melody',
             label: 'Melody first',
-            response: 'Maya raises an eyebrow. “Bold. Don’t let it float.”',
+            response: 'Maya raises an eyebrow. “Bold. Give it somewhere to land.”',
             effects: { mayaTrust: 0, reputation: 1 },
           },
           {
             id: 'start-sample',
             label: 'Dig for a sample',
-            response: 'Maya watches you search. “Careful. Everything in this city has already been used once.”',
+            response: 'Maya watches you search. “Find a piece we haven’t heard twice.”',
             effects: { mayaTrust: 1, reputation: 0 },
           },
         ],

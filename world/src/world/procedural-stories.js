@@ -37,6 +37,9 @@ export const PROCEDURAL_RECIPES=Object.freeze([
   recipe('cypher-chester','cypher','Rival crew challenge','DJ Cedar','chester',
     'Win the three-round rivalry at the Chester Park Cypher.',
     ['The regulars want a rematch on their home circle.','Win the round without buying a place in the circle.']),
+  recipe('cypher-courthouse','cypher','Courthouse rematch','DJ Cedar','chester-courthouse',
+    'Win the three-round Flash Cypher at Chester County Courthouse Square.',
+    ['The court steps are quiet. Cedar wants a clean first verse.','The square crowd wants a real answer on the beat.']),
   recipe('cypher-west','cypher','Rival crew challenge','DJ Vela','charlotte',
     'Win the three-round rivalry at the West End Cypher.',
     ['A crew from across the city claimed the next slot.','The West End circle wants a clean answer over the beat.']),
@@ -95,7 +98,7 @@ export function readProceduralStories(save) {
       ...(entry.status==='completed'?{proof:entry.proof}: {})}];
   }):[];
   return {active,history,closedThrough:Math.max(int(raw?.closedThrough),...history.map(row=>row.cycle),0),
-    briefedCycle:int(raw?.briefedCycle)};
+    briefedCycle:int(raw?.briefedCycle),briefedId:safeKey(raw?.briefedId)?raw.briefedId:null};
 }
 function pack(offer) {return {recipe:offer.id.split(':')[2],cycle:offer.cycle,tune:offer.tune};}
 function write(save,state,at) {
@@ -108,27 +111,28 @@ function canOffer(save,entry) {
   if(entry.family==='release')return readLabelDeal(save).status==='signed' && readMusic(save).tracks.some(t=>t.status==='unreleased');
   return true;
 }
-function draft(save,cycle,chapter,state) {
+function draft(save,cycle,chapter,state,scope) {
   const seed=hash(save?.profile?.id+':'+cycle+':'+chapter);
   // Cool down the most recently completed family where another one is playable.
   const last=byId.get(state.history.at(-1)?.recipe)?.family;
-  const ready=PROCEDURAL_RECIPES.filter(entry=>canOffer(save,entry));
+  const ready=PROCEDURAL_RECIPES.filter(entry=>canOffer(save,entry) &&
+    (scope==='chester' ? ['cypher-courthouse','grudge-chester'].includes(entry.id) : entry.id!=='cypher-courthouse'));
   const fresh=ready.filter(entry=>entry.family!==last);
   const pool=fresh.length?fresh:ready;
   const recipe=pool[seed%pool.length];
   return materialize(cycle,recipe,Math.floor(seed/pool.length)%5);
 }
 
-export function proceduralStoryBoard(save,{day}={}) {
+export function proceduralStoryBoard(save,{day,scope='all'}={}) {
   const today=dayOf(save,day);
   const chapter=completedProceduralChapter(save);
   const state=readProceduralStories(save);
   const cycle=weekStart(today);
   const active=state.active&&today>=state.active.acceptedDay&&today<state.active.expiresDay?state.active:null;
   const closedThrough=Math.max(state.closedThrough,state.active&&!active ? state.active.cycle:0);
-  const offer=chapter&&!active&&cycle>closedThrough?draft(save,cycle,chapter,state):null;
-  return {chapter,day:today,cycle,nextOfferDay:cycle+INTERVAL,active:chapter?active:null,offer,
-    briefed:state.briefedCycle===cycle,previous:state.active&&!active?'The previous job expired. No bonus posted.':null,
+  const offer=chapter&&!active&&cycle>closedThrough?draft(save,cycle,chapter,state,scope):null;
+  return {chapter,scope,day:today,cycle,nextOfferDay:cycle+INTERVAL,active:chapter?active:null,offer,
+    briefed:!!offer && state.briefedCycle===cycle && (!state.briefedId || state.briefedId===offer.id),previous:state.active&&!active?'The previous job expired. No bonus posted.':null,
     history:state.history.map(entry=>({...entry,title:byId.get(entry.recipe).title,pay:entry.status==='completed'?pay(entry.tune):0})).reverse()};
 }
 const fail=(save,reason)=>({ok:false,save,reason});
@@ -147,8 +151,8 @@ export function applyProceduralStory(save,kind,payload={},context={}) {
   if(!offer || offer.id!==payload.id)return fail(save,'That City Call is no longer available.');
   if(kind==='brief'){
     // Open a local in-game dispatch briefing only, without calling a real number.
-    if(state.briefedCycle===view.cycle)return {ok:true,save,line:offer.caller+': '+offer.twist};
-    const clean={...state,active:null,briefedCycle:view.cycle};
+    if(view.briefed)return {ok:true,save,line:offer.caller+': '+offer.twist};
+    const clean={...state,active:null,briefedCycle:view.cycle,briefedId:offer.id};
     return {ok:true,save:write(save,clean,context.at??Date.now()),line:offer.caller+': '+offer.twist};
   }
   if(kind!=='accept')return fail(save,'That City Call action is not available.');
