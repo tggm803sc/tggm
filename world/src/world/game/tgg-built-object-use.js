@@ -4,6 +4,7 @@ import { SPECTRUM_ROUTER } from '../life/tgg-build-catalog.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
 import { ownsBuildZone, catalogFurniture, footprint, readRoom, furnitureBaseHeight, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT } from '../life/furniture-room.js';
 import { readSlice, writeSlice } from '../life/life-save.js';
+import { chesterFridgeLabel, useChesterFridge } from '../life/chester-market.js';
 import { DEFAULT_NEEDS, needEffects } from '../life/needs.js';
 import { FOOT, blockedByCapsule } from './foot-physics.js';
 import { availableFurnitureSeat } from './furniture-seating.js';
@@ -41,6 +42,14 @@ export function builtObjectUseKind(id){
  if(!c)return null;
  const kind=c.use??(Object.hasOwn(TYPES,id)?TYPES[id]:(c.generated||id.startsWith('tgg-night-'))&&!c.seatY?'inspect':null);
  return kind==='bed'||Object.hasOwn(USES,kind)?kind:null;
+}
+function isGroceryFridge(id) {
+ const c=definitions.get(id);
+ return ['tgg-build-fridge','tgg-compact-fridge','tgg-night-double-fridge'].includes(id) || c?.form==='double-fridge';
+}
+export function builtObjectActionLabel(save,selected){
+ if(!selected)return '';
+ return isGroceryFridge(selected.catalogId)?chesterFridgeLabel(save,selected.unit):selected.label;
 }
 const itemKey=(unit,itemId,catalogId)=>JSON.stringify([unit,itemId,catalogId]);
 export function readBuiltObjectPower(save,unit,item){
@@ -115,6 +124,10 @@ export function useBuiltObject(save, selected, { at = Date.now() } = {}) {
       builtObjectUseKind(selected.catalogId) !== selected.kind || !Object.hasOwn(USES, selected.kind)) return { ok: false, save };
   if(selected.unit&&(!ownsBuiltObjectUnit(save,selected.unit)||!readRoom(save,selected.unit).items.some(item=>
     item.id===selected.itemId&&item.catalogId===selected.catalogId)))return {ok:false,save};
+  if (selected.unit && isGroceryFridge(selected.catalogId)) {
+    const stocked=useChesterFridge(save,selected.unit,{at});
+    if(stocked)return stocked;
+  }
   const activity = readSlice(save, 'activities', () => ({ stats: DEFAULT_NEEDS }));
   if(toggles.has(selected.kind)){
     if(!selected.unit || (selected.kind==='fiber'&&!isSpectrumUnit(selected.unit)))return {ok:false,save};

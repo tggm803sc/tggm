@@ -11,6 +11,9 @@ export const STREETBALL_BADGES = Object.freeze({
   'ankle-breaker': 'Ankle Breaker',
   'floor-general': 'Floor General',
 });
+// Credits are fictional save-game cash, never a real-money stake.
+export const STREETBALL_ENTRY_CASH = 25;
+const validMatchId = id => typeof id === 'string' && id.length > 0 && id.length <= 96;
 const SHOT_CLOCK = 14;
 const MATCH_CLOCK = 100;
 const SHOT_CHARGE = 0.95;
@@ -436,9 +439,31 @@ export function tickStreetballCarryover(save, seconds) {
   return { ...save, world: { ...save.world, streetball: { ...save.world.streetball, carryover: next } } };
 }
 
+/** Reserve a single non-refundable entry in the canonical career wallet.
+ * The first committed match ID owns the escrow. An abandoned match is not
+ * resumable; starting a new paid match supersedes its unclaimed payout.
+ */
+export function reserveStreetballStake(save, game) {
+  const valid = save?.world && game?.phase === 'playing' && game.mode === '3v3' &&
+    own(STREETBALL_COURTS, game.courtId) && validMatchId(game.id);
+  if (!valid) return { ok:false, save, reason:'Entry is only available for a new 3v3 match.' };
+  const state = readStreetball(save);
+  if (state.settled.includes(game.id)) return { ok:false, save, reason:'That match is already settled.' };
+  const old = save.world.streetball?.paidEntry;
+  if (old?.id === game.id && old.courtId === game.courtId) return { ok:true, save, cost:0 };
+  const cash = finite(save.profile?.cash);
+  if (cash < STREETBALL_ENTRY_CASH) return { ok:false, save, reason:'Not enough game cash. Free pickup is still open.' };
+  return {
+    ok:true, cost:STREETBALL_ENTRY_CASH,
+    save:{ ...save, profile:{ ...save.profile,cash:cash-STREETBALL_ENTRY_CASH },
+      world:{ ...save.world,streetball:{ ...save.world.streetball,
+        paidEntry:{ id:game.id,courtId:game.courtId } } } },
+  };
+}
+
 export function settleStreetballGame(save, game) {
   if (!save?.world || game?.phase !== 'finished' || !game.result || !own(STREETBALL_COURTS, game.courtId) ||
-      typeof game.id !== 'string' || game.id.length === 0 || game.id.length > 96) {
+      !validMatchId(game.id)) {
     return { ok: false, save, already: false, unlocked: [] };
   }
   const next = readStreetball(save);
@@ -467,6 +492,15 @@ export function settleStreetballGame(save, game) {
       agilityMultiplier: result.won ? 1.07 : 1.035,
     });
   }
-  const world = { ...save.world, streetball: { ...save.world.streetball, ...next } };
-  return { ok: true, save: { ...save, world }, already: false, unlocked };
+  const previous = save.world.streetball;
+  const entry = previous?.paidEntry;
+  const paid = game.mode === '3v3' && entry?.id === game.id && entry.courtId === game.courtId;
+  // A draw returns the entry; a played win pays the two-team game-cash pot.
+  const cashPayout = paid ? played && result.won ? STREETBALL_ENTRY_CASH*2
+    : result.winner === null ? STREETBALL_ENTRY_CASH : 0 : 0;
+  const streetball = { ...previous, ...next };
+  if (paid) delete streetball.paidEntry;
+  const world = { ...save.world, streetball };
+  const profile = cashPayout ? { ...save.profile, cash:finite(save.profile?.cash)+cashPayout } : save.profile;
+  return { ok: true, save: { ...save, profile, world }, already: false, unlocked, cashPayout, paid };
 }

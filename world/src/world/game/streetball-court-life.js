@@ -298,6 +298,8 @@ export function mountChesterCourtLife(parent,{length,width,y,netAnchors=[]}) {
     setLook(avatar){outfit.set(avatar);},
     setGame(next){
       game=next;
+      const hit=game?.netHit && game.id+':'+game.netHit.serial;
+      if(hit && hit!==lastHit){lastHit=hit;strike(game.netHit.side);}
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);

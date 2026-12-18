@@ -1,12 +1,15 @@
 import { settleMeteredFuel } from './garage-metered-fuel.js';
+import './game/world-radio.css';
+import { worldRadioStation } from './game/world-radio-program.js';
+import { addWorldReaction, recordReleasedTracks, recordCypherWin, recordPickupWin, recordI77Milestone } from './life/world-reactions.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
 import { applySeatedActivity } from './life/seated-activities.js';
 import { settleResidencyShow } from './uptown-residency.js';
-import { applyMogulAction } from './mogul-empire.js';
+import { applyMogulAction, readMogul } from './mogul-empire.js';
 import { applyStorefrontAction, storefrontIdFromUnit } from './storefront-empire.js';
 import { completeBatchBConvoy } from './batch-b-convoy.js';
-import { settleStreetballGame, tickStreetballCarryover } from './streetball.js';
+import { reserveStreetballStake, settleStreetballGame, tickStreetballCarryover } from './streetball.js';
 import { equipStreetballGear, unequipStreetballGear } from './streetball-merch.js';
 import "../act2-director.css";
 import "../act2-gram.css";
@@ -75,7 +78,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
-import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageTune, paintVehicle } from './garage.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageRim, installGarageTune, paintVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
@@ -125,7 +128,7 @@ import { createTimeline, creditsTimeline } from './ui/cinematics.js';
 import { openLifeHub } from './ui/life-hub.js';
 import { advanceNeeds } from './life/needs.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
-import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
+import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
 import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
@@ -1659,7 +1662,8 @@ function startGame(missionId, options = {}) {
         // The portfolio, the release desk and the release itself all produce a
         // whole save; the host only records it, tells the phone and persists.
         if (!next) return RUNTIME.save;
-        RUNTIME.save = title ? pushAlert(next, { kind: 'venue', title, body: body || '', section }) : next;
+        const reacted = recordReleasedTracks(RUNTIME.save, next);
+        RUNTIME.save = title ? pushAlert(reacted, { kind: 'venue', title, body: body || '', section }) : reacted;
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
@@ -1963,10 +1967,19 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
+      onRadioStation: id => {
+        if(!worldRadioStation(id))return {ok:false};
+        const previous=RUNTIME.save;
+        RUNTIME.save={...previous,settings:{...previous.settings,worldRadioStation:id}};
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return written||{ok:false};}
+        return {ok:true,save:RUNTIME.save};
+      },
       onAct2CultureSave: (key, value) => {
         if (!['act2Gram', 'act2Radio'].includes(key)) return { ok: false };
         const previous = RUNTIME.save;
         RUNTIME.save = { ...previous, world: { ...previous.world, [key]: value }, modified: Date.now() };
+        if (key === 'act2Radio') RUNTIME.save = recordCypherWin(previous, RUNTIME.save, value);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -1995,15 +2008,38 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return {...result,save:RUNTIME.save};
       },
+      onI77Milestone: (event) => {
+        const previous = RUNTIME.save;
+        const next = recordI77Milestone(previous, event);
+        if (next === previous) return {ok:false};
+        RUNTIME.save = next;
+        if (!persistSave().ok) { RUNTIME.save = previous; return {ok:false}; }
+        hud.setSave(RUNTIME.save);
+        hud.refreshPhone();
+        return {ok:true,save:RUNTIME.save};
+      },
       onStreetballCooldown: (seconds) => {
         RUNTIME.save = tickStreetballCarryover(RUNTIME.save, seconds);
         return RUNTIME.save;
+      },
+      onStreetballStake: (game) => {
+        const previous = RUNTIME.save;
+        const result = reserveStreetballStake(previous, game);
+        if (!result.ok || result.save === previous) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = previous;
+          return {ok:false,reason:receipt.message || 'Entry could not be saved.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
       },
       onStreetballFinish: (game) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
-        RUNTIME.save = result.save;
+        RUNTIME.save = recordPickupWin(result.save, game);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -2252,12 +2288,26 @@ function startGame(missionId, options = {}) {
           } else hud.showToast(result.reason, 4);
         } else if (action === 'repairVehicle' || action === 'refuelVehicle') {
           const result = action === 'repairVehicle' ? applyRepair(save, payload.id) : applyRefuel(save, payload.id);
-          if (result) {
-            next = result.save;
-            hud.showToast(result.line, 3.4);
-          } else {
-            hud.showToast('That service is not available right now.', 3);
-          }
+          if (!result) {hud.showToast('That service is not available right now.',3); return save;}
+          RUNTIME.save = result.save;
+          const written = persistSave();
+          if (!written.ok) RUNTIME.save = save;
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(written.ok ? result.line : 'Service not saved. No cash was charged.',3.4);
+          return RUNTIME.save;
+        } else if (action === 'installGarageRim') {
+          const result = installGarageRim(save, payload.id, payload.rim);
+          if (!result.ok) {hud.showToast(result.reason,3.4); return RUNTIME.save;}
+          if (result.unchanged) return RUNTIME.save;
+          RUNTIME.save = result.save;
+          const saved = persistSave();
+          if (!saved.ok) RUNTIME.save = save;
+          else session.setVehicleRim(payload.id, payload.rim);
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(saved.ok ? result.line : 'Rims were not saved; no cash was charged.',4);
+          return RUNTIME.save;
         } else if (action === 'installGarageTune') {
           const result = installGarageTune(save, payload.id, payload.tune);
           if (!result.ok) {
@@ -2322,31 +2372,28 @@ function startGame(missionId, options = {}) {
             hud.showToast(result.line, 4);
           }
         } else if (action === 'rideComplete') {
-          const result = completeActiveRide(save, {
-            elapsedSeconds: Math.max(0, Number(payload.elapsedSeconds) || 0),
-            collisions: Math.max(0, Number(payload.collisions) || 0),
-            day: save.world?.day ?? 1,
-          });
-          if (!result.ok) {
-            hud.showToast(result.reason, 3);
-          } else {
-            next = result.save;
-            // A fare driven during a City Rush run scores on the arcade card,
-            // never on the realistic meter.
-            if (readRush(next).active) {
-              const scored = recordRushFare(next, {
-                elapsedSeconds: Math.max(0, Number(payload.elapsedSeconds) || 0),
-                estimateSeconds: Math.round((result.row?.minutes || 1) * 60),
-                collisions: Math.max(0, Number(payload.collisions) || 0),
-                satisfaction: result.satisfaction,
-              });
-              if (scored.ok) {
-                next = scored.save;
-                hud.showToast(scored.line, 3.2);
-              }
-            }
-            hud.showToast(result.line, 4.4);
+          const elapsedSeconds = Math.max(0, Number(payload.elapsedSeconds) || 0);
+          const collisions = Math.max(0, Number(payload.collisions) || 0);
+          const result = completeActiveRide(save, { elapsedSeconds,collisions,day:save.world?.day ?? 1 });
+          if (!result.ok) {hud.showToast(result.reason,3); return save;}
+          next = result.save;
+          // One revision contains both the fare and its optional arcade bonus.
+          const scored = readRush(next).active ? recordRushFare(next, {
+            elapsedSeconds, collisions, estimateSeconds: Math.round((result.row?.minutes || 1) * 60),
+            satisfaction:result.satisfaction, drivingCombo:payload.drivingCombo,
+          }) : null;
+          if (scored?.ok) next = scored.save;
+          RUNTIME.save = next;
+          const receipt = persistSave();
+          if (!receipt.ok) {
+            RUNTIME.save = save;
+            hud.showToast('Fare not saved yet. No payout was added.',3);
+            return save;
           }
+          hud.setSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(scored?.ok ? scored.line : result.line,4.4);
+          return RUNTIME.save;
         } else if (action === 'rideBook') {
           const result = bookPassengerRide(save, {
             fromId: payload.fromId,
@@ -2558,7 +2605,7 @@ function startGame(missionId, options = {}) {
         const before=RUNTIME.save;
         if(RUNTIME.session?.sceneName!=='apartments'||!ownsBuildZone(before))
           return {ok:false,reason:'Use your own Apartment 2B dining table.'};
-        const result=eatChesterGrocery(before,itemId);
+        const result=eatHomeGrocery(before,'2b',itemId);
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         if(!persistSave()?.ok){
@@ -2696,6 +2743,12 @@ function startGame(missionId, options = {}) {
         const result = applyMogulAction(previous, action, options, context);
         if (!result.ok) return result;
         RUNTIME.save = result.save;
+        const releasedBefore = new Set(readMogul(previous).releases.map(track=>track.id));
+        for (const track of readMogul(result.save).releases) {
+          if (!releasedBefore.has(track.id)) RUNTIME.save = addWorldReaction(RUNTIME.save,{
+            kind:'release',id:'label:'+track.id,detail:track.title,
+          });
+        }
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
@@ -2741,7 +2794,7 @@ function startGame(missionId, options = {}) {
           hour: payload?.hour ?? RUNTIME.save?.world?.hour ?? null,
         });
         if (!result.ok) return { ok: false, reason: result.reason };
-        RUNTIME.save = result.save;
+        RUNTIME.save = recordReleasedTracks(previous, result.save);
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
