@@ -217,6 +217,7 @@ export function makeVan() {
   const wheelGeometry = new THREE.CylinderGeometry(0.44, 0.44, 0.34, 18);
   const wheelMat = material('#121317', { roughness: 0.95 });
   const rimGeometry = wheelRimGeometry({ radius: 0.24, depth: 0.35 });
+  const rimMaterial = chrome.clone();
   // The tyres are 0.34 wide, so at x = 1.12 their outer face sat 80 mm outside
   // the 2.42 m body and read as wheels bolted onto the sides of the van. Tuck
   // them under the arches instead.
@@ -236,7 +237,7 @@ export function makeVan() {
     wheel.rotation.z = Math.PI / 2;
     spin.add(wheel);
     if (rimGeometry) {
-      const rim = new THREE.Mesh(rimGeometry, chrome);
+      const rim = new THREE.Mesh(rimGeometry, rimMaterial);
       rim.rotation.z = Math.PI / 2;
       rim.position.x = Math.sign(x) * 0.01;
       spin.add(rim);
@@ -314,6 +315,7 @@ export function makeVan() {
   installVehicleShowcase(group,engineBay,subwoofer);
   group.userData.body = cargo;
   group.userData.chrome = chrome;
+  group.userData.rimMaterial = rimMaterial;
   group.userData.driverSeat = VAN_DRIVER_SEAT;
   group.userData.vehicleId = 'cargo-van';
   group.userData.seatCount = 2;

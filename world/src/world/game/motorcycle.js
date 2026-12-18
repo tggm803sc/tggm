@@ -58,6 +58,7 @@ export function makeMotorcycle(config = STOCK_CONFIG) {
   const dark = material('#101216', { roughness: 0.82, metalness: 0.3 });
   const rubber = material('#090b0e', { roughness: 0.98 });
   const chrome = vehicleChrome({ color: '#aab3ba', roughness: 0.18, envMapIntensity: 1.5 });
+  const rimMaterial = chrome.clone();
   const leather = material('#201b18', { roughness: 0.88 });
   const engine = material('#3b4249', { metalness: 0.78, roughness: 0.42 });
   const engineDark = material('#1d2227', { metalness: 0.5, roughness: 0.62 });
@@ -179,11 +180,11 @@ export function makeMotorcycle(config = STOCK_CONFIG) {
 
   // ---------------------------------------------------------------- wheels ---
   const frontWheel = buildWheel({
-    x: 0, y: 0.31, z: 0.88, radius: 0.31, width: 0.11, chrome, rubber,
+    x: 0, y: 0.31, z: 0.88, radius: 0.31, width: 0.11, chrome:rimMaterial, rubber,
     name: 'motorcycle-wheel-front', front: true,
   });
   const rearWheel = buildWheel({
-    x: 0, y: 0.31, z: -0.72, radius: 0.31, width: 0.14, chrome, rubber,
+    x: 0, y: 0.31, z: -0.72, radius: 0.31, width: 0.14, chrome:rimMaterial, rubber,
     name: 'motorcycle-wheel-rear', front: false,
   });
   group.add(frontWheel.group, rearWheel.group);
@@ -252,6 +253,7 @@ export function makeMotorcycle(config = STOCK_CONFIG) {
   group.userData.vehicleConfig = config;
   group.userData.paint = paint;
   group.userData.chrome = chrome;
+  group.userData.rimMaterial = rimMaterial;
   group.userData.instruments = instruments;
   group.userData.updateInstruments = updateInstruments;
   group.userData.wheelGrips = { left: leftGrip, right: rightGrip };

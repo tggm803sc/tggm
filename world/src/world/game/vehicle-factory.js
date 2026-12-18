@@ -14,6 +14,7 @@ import { makeVan } from './meshes.js';
 import { makeSedan } from './sedan.js';
 import { makeMotorcycle } from './motorcycle.js';
 import { makeCoupe, makeMuscle, makeSuv, makePickup } from './vehicle-bodies.js';
+import { garageRim } from '../garage.js';
 import { vehicleConfig, isVehicleType } from './vehicle-config.js';
 import { addMotorsBodyDetail } from './motors-body-detail.js';
 
@@ -38,7 +39,7 @@ const BUILDERS = Object.freeze({
  * collection is nine real sizes on two silhouettes rather than nine ids that
  * all spawn the same cargo box.
  */
-export function buildVehicle(id, { paint = null } = {}) {
+export function buildVehicle(id, { paint = null, rim = null } = {}) {
   if (!isVehicleType(id)) throw new Error(`Unknown vehicle type: ${id}`);
   const config = vehicleConfig(id);
   const body = config.bodyId || config.id;
@@ -72,7 +73,18 @@ export function buildVehicle(id, { paint = null } = {}) {
     });
   }
   if (paint && mesh.userData.paint) mesh.userData.paint.color.set(paint);
+  applyVehicleRim(mesh, rim);
   return mesh;
+}
+
+/** Style wheel aluminum without recoloring tires, brake discs or body trim. */
+export function applyVehicleRim(mesh, id) {
+  const mat = mesh?.userData?.rimMaterial;
+  if (!mat?.color) return false;
+  if (mat.userData.stockRimColor == null) mat.userData.stockRimColor=mat.color.getHex();
+  const rim = garageRim(id);
+  mat.color.set(rim?.color || mat.userData.stockRimColor);
+  return true;
 }
 
 /** Dispose a vehicle subtree after the scene has detached it. */

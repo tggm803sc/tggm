@@ -516,6 +516,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   group.userData.vehicleConfig = config;
   group.userData.paint = paint;
   group.userData.chrome = trim;
+  group.userData.rimMaterial = rimMat;
   group.userData.dashboard = cockpit.dashboard;
   group.userData.controls = cockpit.controls;
   group.userData.instruments = cockpit.instruments;

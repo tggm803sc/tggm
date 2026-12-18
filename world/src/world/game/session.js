@@ -1,3 +1,6 @@
+import { addMotorsYard } from './motors-yard.js';
+import { createRushDrivingCombo } from '../rush-driving-combo.js';
+import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
 import { createAct2Director } from '../../act2-director.js';
 import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
@@ -47,7 +50,7 @@ import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
 import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReachYardBuild, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
-import { availableBuiltObjectUse, spectrumOnline } from './tgg-built-object-use.js';
+import { availableBuiltObjectUse, builtObjectActionLabel, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
 import { createLivePickup } from './live-pickup.js';
 import { createFamilyMealVisual, isChesterDiningChair, mealPresentationDelta } from './live-family-meal.js';
@@ -175,7 +178,7 @@ import {
 import { DISTRICT_BOUNDS } from '../data/district.js';
 import { animateAvatar, animateVanControls, castAvatarConfig } from './meshes.js';
 import { applyVehicleShadowPolicy,syncVehicleContactSurface,updateVehicleLighting } from './vehicle-lighting.js';
-import { buildVehicle, disposeVehicle } from './vehicle-factory.js';
+import { applyVehicleRim, buildVehicle, disposeVehicle } from './vehicle-factory.js';
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
@@ -196,7 +199,7 @@ import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFu
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
 import { seatedFurnitureActions } from './furniture-seat-context.js';
 import { apartmentDiningServing } from './apartment-dining.js';
-import { readChesterGroceries } from '../life/chester-market.js';
+import { readChesterFridge, readChesterGroceries } from '../life/chester-market.js';
 import { readActivities } from '../life/city-activities.js';
 import { createOccupantFit } from './occupant-fit.js';
 import { createDriverStateMachine, driveDirection } from './driver-state.js';
@@ -432,6 +435,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let streetballLiveCourt = null;
   let act2Director;
   let act2Gram;
+  const rushDrivingCombo = createRushDrivingCombo();
+  let lastSpeedTrendAttempt = -Infinity;
   let act2Radio;
   let streetballActiveSeconds = 0;
   const livePickup = createLivePickup();
@@ -503,6 +508,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let transportRideTick = 0;
   let transportRideElapsed = 0;
   let transportRideCollisions = 0;
+  let pendingFareSettlement = null;
   // The person who accepted the fare, on foot: waiting at the pick-up, walking
   // to the car, seated, then walking into the destination. The walk state is the
   // authority; the figure is only how it is drawn.
@@ -2079,11 +2085,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         weather: weatherFxEnabled ? weather : { ...weather, rain: 0 },
         quality: engine.profile,
       });
+      sceneInfo.motorsYard = addMotorsYard(sceneInfo);
       const motors=buildMotorsYard();
+      // Preserve the Ninth Street service counter and the distinct off-road
+      // 10th Street dyno bay. Each interaction keeps its authored access.
+      motors.root.name='tgg-motors-yard-dyno-workshop';
       sceneInfo.root.add(motors.root);
       sceneInfo.colliders.push(...motors.colliders);
       sceneInfo.grounds.push(...motors.grounds);
-      sceneInfo.motorsYard=MOTORS_YARD;
+
       // Authored cast: licensed skinned glTF figures walking each venue frontage,
       // with the procedural rig as their middle-distance LOD.
       // Auto may pick Mobile Low even if no explicit display choice was made.
@@ -2228,6 +2238,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const vehicle = vehicles.find((entry) => entry.id === config.id);
     const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
+    applyVehicleRim(vanMesh,vehicle?.rim);
   }
 
   /**
@@ -3879,7 +3890,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const boxes=shift?solidColliders().map(b=>({...b,minZ:b.minZ-shift,maxZ:b.maxZ-shift})):solidColliders();
     const used=placed?.items.length?availableBuiltObjectUse(placed,near,boxes):null;
     if (!used) return false;
-    setPrompt('Press E to '+used.label.toLowerCase());
+    setPrompt('Press E to '+builtObjectActionLabel(save,used).toLowerCase());
     if (interactPressed) {
       interactPressed=false;
       if (used.seat) {
@@ -5509,17 +5520,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       transportRideElapsed = 0;
     }
     if (step.done === 'walkedOff') {
-      const updated = callbacks.onPhone?.('rideComplete', {
-        elapsedSeconds: Math.max(1, Math.round(transportRideElapsed)),
-        collisions: transportRideCollisions,
-      });
-      if (updated) {
+      pendingFareSettlement = {rideId:active.request.id, retryAt:elapsed,
+        payload:{elapsedSeconds:Math.max(1,Math.round(transportRideElapsed)),
+          collisions:transportRideCollisions, drivingCombo:rushDrivingCombo.summary(active.request.id)}};
+    }
+    if (pendingFareSettlement?.rideId === active.request.id && elapsed >= pendingFareSettlement.retryAt) {
+      const updated = callbacks.onPhone?.('rideComplete',pendingFareSettlement.payload);
+      if (updated && readRide(updated).active?.request?.id !== active.request.id) {
         save = updated;
         hud.setSave(save);
+        transportRideElapsed = 0;
+        transportRideCollisions = 0;
+        pendingFareSettlement = null;
+        ridePassenger = null;
+      } else {
+        pendingFareSettlement.retryAt = elapsed + 8;
       }
-      transportRideElapsed = 0;
-      transportRideCollisions = 0;
-      ridePassenger = null;
     }
     ridePassengerFigure?.apply(ridePassenger, delta);
   }
@@ -5747,8 +5763,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
       return true;
     }
-    if (app === 'gram') {
-      getGram().open();
+    if (app === 'gram' || app === 'stream') {
+      getGram().open(app);
       return true;
     }
     return false;
@@ -5760,6 +5776,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       onSave: state => writeCulture('act2Gram', state),
     });
     act2Gram.setState(save?.world?.act2Gram);
+    act2Gram.setWorldFeed(worldTrend(save));
     return act2Gram;
   }
 
@@ -6836,7 +6853,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Only a real owned chair/table pair with an existing consumable makes
     // an affordance. Never route Apartment 2B through Chester's free meal.
     if(!seatedChoices.done.has('apartment-meal')&&decorateHomeUnit(true)==='2b'){
-      const held=readChesterGroceries(save)[0];
+      const held=readChesterFridge(save,'2b')[0]||readChesterGroceries(save)[0];
       if(held&&readActivities(save).stats?.hunger!==100){
         const setting=apartmentDiningServing(seat,sceneInfo?.playerFurnitureByUnit?.['2b']?.room,solidColliders());
         if(setting)return {kind:'apartment-meal',label:'Eat '+held.name,itemId:held.id,...setting};
@@ -7178,7 +7195,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? { ...streetTune, maxSpeed: 6, acceleration: 3 }
       : condition < 30
         ? { ...streetTune, maxSpeed: 18, acceleration: 8.5 }
-        : streetTune;
+        : i77VortexTouringSpec(streetTune,activeVehicle,{sceneId:currentSceneId,position:vanState});
     if ((dry || wrecked) && !driveWarningShown) {
       driveWarningShown = true;
       hud.showToast(
@@ -7257,6 +7274,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     const bounded = clampToBounds(resolved, sceneInfo.bounds);
+    const rushRide = save?.world?.cityRush?.active && canDrive ? readRide(save).active : null;
+    rushDrivingCombo.update({rideId:rushRide?.phase === 'dropoff' ? rushRide.request.id : null,
+      before:vanState,after:bounded,delta,impact,brake:handbrake,steer:driveInput.steer,trafficGroup:currentSceneId,
+      traffic:rushRide && Array.isArray(sceneInfo?.traffic)
+        ? sceneInfo.traffic.filter(car=>car.collider).map(car=>({...car.collider,tag:`i77:${car.direction}:${car.mesh.uuid}`}))
+        : trafficBoxes,footprint});
     vanDistance += Math.hypot(bounded.x - fromX, bounded.z - fromZ);
     vanState = bounded;
     if(streetMode.on){
@@ -7283,6 +7306,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           hud.showToast(reward.lines.join('  ·  '),2.7);
         }
       }
+    }
+    if (canDrive && currentSceneId === 'scene-corridor' && vanState.speed >= I77_TREND_MPS &&
+        !save?.world?.socialReactions?.highwayPosted && elapsed - lastSpeedTrendAttempt >= 5) {
+      lastSpeedTrendAttempt = elapsed;
+      const result = callbacks.onI77Milestone?.({sceneId:currentSceneId,speed:vanState.speed,position:vanState,day:cityDay});
+      if (result?.ok) save = result.save;
     }
     vanMesh.position.set(vanState.x, 0, vanState.z);
     vanMesh.rotation.y = vanState.heading;
@@ -8907,6 +8936,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function motorsYardWalkupObjectives() {
+    const bay = currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
+    if(!bay || mode!=='foot' || currentMissionId || furnitureSeat ||
+        distance(player,bay)>bay.radius || cultureOpen()) return false;
+    setPrompt('Press E to open TGG Motors Yard · repairs and rims');
+    if (interactPressed) {
+      interactPressed=false;
+      clearCultureInput();
+      syncPhone();
+      hud.togglePhone(true,'garage');
+    }
+    return true;
+  }
+
   function streetballObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
     const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
@@ -8925,6 +8968,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       streetballPanel = openStreetballCourt({
         courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
         label: spot.label, save, onClose: close,
+        onStake: game => {
+          const result = callbacks.onStreetballStake?.(game);
+          if (result?.ok) save = result.save;
+          return result;
+        },
         live3d: Boolean(courtLife),
         onMatch: game => {
           courtLife?.setGame(game);
@@ -9767,7 +9815,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
-    const atAttraction = motorsYardObjectives() || cultureObjectives() || streetballObjectives();
+    const atAttraction = motorsYardObjectives() || motorsYardWalkupObjectives() || cultureObjectives() || streetballObjectives();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -10458,6 +10506,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         variant: playerFigure?.variant ?? null,
         error: playerIdentityError,
       };
+    },
+    setVehicleRim(vehicleId,rim) {
+      return vehicleId === activeVehicleType && Boolean(vanMesh) && applyVehicleRim(vanMesh,rim);
     },
     setVehiclePaint(paint) {
       if (!vanMesh?.userData?.paint || !/^#[0-9a-f]{6}$/i.test(paint)) return false;
