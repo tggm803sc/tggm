@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
+import { propertyAccess } from '../property-empire.js';
 import { createTggCatalogVisual } from './tgg-build-objects.js';
 import { createTggProceduralProp } from './tgg-procedural-props.js';
 import { createTggNightVisual } from './tgg-night-props.js';
@@ -229,7 +230,7 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
  const room=readRoom(save,unit);
  const checked=validateRoom(room,{unit,colliders:localColliders});
  const storefront=storefrontIdFromUnit(unit);
- const permitted=storefront?ownsStorefront(save,storefront):
+ const permitted=unit==='harbor-row-loft'?propertyAccess(save,unit).canBuild:storefront?ownsStorefront(save,storefront):
   unit===FAMILY_BUILD_UNIT||outdoors(unit)||unit==='808'||ownsBuildZone(save);
  const items=!permitted?[]:checked.ok?checked.room.items:offset?
   room.items.filter(item=>validateRoom({...room,items:[item]},{unit,colliders:localColliders}).ok):[];

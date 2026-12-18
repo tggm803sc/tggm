@@ -9,6 +9,8 @@ import { TGG_BUILD_CATALOG, SPECTRUM_ROUTER } from './tgg-build-catalog.js';
 import { TGG_NIGHT_CATALOG } from './tgg-night-catalog.js';
 import { TGG_PROCEDURAL_ITEMS, proceduralFinish } from './tgg-procedural-catalog.js';
 import { KIT_FURNITURE } from './build-kits.js';
+import { propertyAccess,propertyForUnit } from '../property-empire.js';
+import { HARBOR_LOFT_UNIT } from './property-deeds.js';
 import { readSlice, writeSlice } from './life-save.js';
 import { ownsStorefront, storefrontIdFromUnit, storefrontRoom, writeStorefrontRoom } from '../storefront-empire.js';
 export const ROOM_FORMAT='tgg.room-blueprint.v1';
@@ -54,7 +56,8 @@ export const BUILD_SWATCHES=Object.freeze([
  Object.freeze({id:'lime-glow',label:'Lime glow',color:'#9bd953',roughness:.57,metalness:.12}),
 ]);
 export const STOREFRONT_BUILD_ZONE=Object.freeze({minX:1.5,maxX:5,minZ:-3.5,maxZ:2});
-export const buildZone=unit=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?FAMILY_BUILD_ZONE:unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:BUILD_ZONE;
+const isLoft=unit=>unit===HARBOR_LOFT_UNIT;
+export const buildZone=unit=>(storefrontIdFromUnit(unit)||isLoft(unit))?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?FAMILY_BUILD_ZONE:unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:BUILD_ZONE;
 export const buildZones=unit=>unit===FAMILY_BUILD_UNIT?FAMILY_PLACEMENT_ZONES:unit===FAMILY_YARD_UNIT?YARD_PLACEMENT_ZONES:[{id:unit,label:'Furnishing area',...buildZone(unit)}];
 const STOREFRONT_ACCESS=Object.freeze({minX:-1.25,maxX:1.25,minZ:-5.45,maxZ:5.55,tag:'storefront-walkway'});
 const STOREFRONT_INTERIOR=Object.freeze({minX:-5.65,maxX:5.65,minZ:-5.65,maxZ:5.65});
@@ -103,7 +106,7 @@ export const furnitureIsSolid=item=>item.catalogId!=='woven-area-rug'&&catalog(i
 const exactKeys=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const grid=n=>Number.isFinite(n)&&Number.isInteger(n*4);
 export const ownsBuildZone=save=>{const a=readApartment(save);return a.lease?.unitId==='2b'&&a.keys===true;};
-export const emptyRoom=(unit='2b')=>({format:unit===FAMILY_BUILD_UNIT||unit===FAMILY_YARD_UNIT||unit==='808'||storefrontIdFromUnit(unit)?PRO_ROOM_FORMAT:ROOM_FORMAT,unit,items:[]});
+export const emptyRoom=(unit='2b')=>({format:unit===FAMILY_BUILD_UNIT||unit===FAMILY_YARD_UNIT||unit==='808'||isLoft(unit)||storefrontIdFromUnit(unit)?PRO_ROOM_FORMAT:ROOM_FORMAT,unit,items:[]});
 export function footprint(item){
  const c=catalog(item.catalogId);if(!c)return null;
  const angle=item.rotation*Math.PI/180;
@@ -118,7 +121,7 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  try{room=typeof raw==='string'?JSON.parse(raw):raw;}catch{return {ok:false,reason:'Invalid JSON.'};}
  const pro=room?.format===PRO_ROOM_FORMAT;
  if(!(exactKeys(room,['format','unit','items'])||(pro&&exactKeys(room,['format','unit','items','finishes'])))||(!pro&&room.format!==ROOM_FORMAT)||
-    !(room.unit==='2b'||pro&&(room.unit===FAMILY_BUILD_UNIT||room.unit===FAMILY_YARD_UNIT||room.unit==='808'||storefrontIdFromUnit(room.unit)))||(unit&&room.unit!==unit)||!Array.isArray(room.items)||room.items.length>MAX_ROOM_ITEMS)
+    !(room.unit==='2b'||pro&&(room.unit===FAMILY_BUILD_UNIT||room.unit===FAMILY_YARD_UNIT||room.unit==='808'||isLoft(room.unit)||storefrontIdFromUnit(room.unit)))||(unit&&room.unit!==unit)||!Array.isArray(room.items)||room.items.length>MAX_ROOM_ITEMS)
   return {ok:false,reason:'Unknown room format, furnishing area or item limit.'};
  const finishes={};
  if('finishes' in room){
@@ -133,7 +136,7 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
   }
  }
  const zone=buildZone(room.unit);
- const storefront=storefrontIdFromUnit(room.unit);
+ const storefront=storefrontIdFromUnit(room.unit)||isLoft(room.unit);
  const bounded=n=>Number.isFinite(n)&&Math.abs(n)<1000;
  const itemKeys=['id','catalogId','x','z','rotation'];
  const seen=new Set(),boxes=[],covers=[],items=[],accessLimits=new Map();
@@ -165,12 +168,16 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
 }
 export function readRoom(save,unit='2b'){
  const storefront=storefrontIdFromUnit(unit);
- const raw=storefront?storefrontRoom(save,storefront):unit==='808'?readSlice(save,'studioFurniture',()=>({})).room:unit===FAMILY_BUILD_UNIT?readSlice(save,'familyFurniture',()=>({})).room:unit===FAMILY_YARD_UNIT?readSlice(save,'familyYard',()=>({})).room:readApartment(save).furnitureRoom;
+ const raw=storefront?storefrontRoom(save,storefront):isLoft(unit)?readSlice(save,'harborLoftFurniture').room:unit==='808'?readSlice(save,'studioFurniture',()=>({})).room:unit===FAMILY_BUILD_UNIT?readSlice(save,'familyFurniture',()=>({})).room:unit===FAMILY_YARD_UNIT?readSlice(save,'familyYard',()=>({})).room:readApartment(save).furnitureRoom;
  const checked=validateRoom(raw,{unit});
  return checked.ok?checked.room:emptyRoom(unit);
 }
 export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
  const storefront=storefrontIdFromUnit(unit);
+ const offer=propertyForUnit(unit);
+ const access=offer&&propertyAccess(save,offer.id);
+ if(access?.mode==='rent')return {ok:false,reason:'Make the property vacant before furnishing it.',save};
+ if(isLoft(unit)&&!access?.canBuild)return {ok:false,reason:'Purchase Harbor Row Loft before furnishing it.',save};
  if(storefront&&!ownsStorefront(save,storefront))return {ok:false,reason:'Purchase this storefront before furnishing it.',save};
  if(unit==='2b'&&!ownsBuildZone(save))return {ok:false,reason:'Sign the 2B lease and collect its keys first.',save};
  const checked=validateRoom(raw,{colliders,unit,player});if(!checked.ok)return {...checked,save};
@@ -183,7 +190,7 @@ export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
  const cash=save?.profile?.cash;
  if(!Number.isFinite(cash)||cash<0||cash<cost)return {ok:false,reason:'Not enough cash for this layout.',save};
  const paid={...save,profile:{...save.profile,cash:cash-cost}};
- return {ok:true,cost,room:next,save:storefront?writeStorefrontRoom(paid,storefront,next):unit==='808'?writeSlice(paid,'studioFurniture',{room:next},'furnish-808'):
+ return {ok:true,cost,room:next,save:storefront?writeStorefrontRoom(paid,storefront,next):isLoft(unit)?writeSlice(paid,'harborLoftFurniture',{room:next},'furnish-harbor-row-loft'):unit==='808'?writeSlice(paid,'studioFurniture',{room:next},'furnish-808'):
   unit===FAMILY_BUILD_UNIT?writeSlice(paid,'familyFurniture',{room:next},'furnish-family-living'):unit===FAMILY_YARD_UNIT?writeSlice(paid,'familyYard',{room:next},'furnish-family-yard'):writeApartment(paid,{furnitureRoom:next},'furnish-2b')};
 }
 const REAL_BEDS=new Set(['bed','tgg-build-bed']);

@@ -83,6 +83,9 @@ import {
 import { chesterCookStatus } from '../life/home-cooking.js';
 import { openFurnitureBuild, prepareFurnitureCatalog } from '../ui/furniture-build.js';
 import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
+import { PROPERTY_OFFERS,propertyEmpireView,propertyAccess,propertyForUnit } from '../property-empire.js';
+import { HARBOR_LOFT_SCENE,HARBOR_LOFT_DOOR,mountHarborLoftDoor } from './harbor-loft-scene.js';
+import { mountDailyWorldRoutines } from './daily-world-routines.js';
 import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
@@ -90,7 +93,7 @@ import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, s
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
-import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
+import { normalizeWorldPosition, PRIVATE_PROPERTY_POSITIONS, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
 import { createTraffic } from './traffic.js';
@@ -1443,7 +1446,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function defaultFraming(sceneId) {
     const cinematic = engine.profile === 'pc';
-    if (storefrontIdFromScene(sceneId)) return { distance: cinematic ? 2.9 : 2.5, pitch: 0.17, yaw: 0 };
+    if (sceneId===HARBOR_LOFT_SCENE||storefrontIdFromScene(sceneId)) return { distance: cinematic ? 2.9 : 2.5, pitch: 0.17, yaw: 0 };
     if (sceneId === 'scene-studio') return { distance: 5, pitch: 0.22, yaw: 0 };
     if (sceneId === 'scene-district') {
       return { distance: cinematic ? 7.4 : 5.8, pitch: cinematic ? 0.1 : 0.17, yaw: cinematic ? -0.16 : 0 };
@@ -1503,6 +1506,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function loadScene(sceneId, missionId, { fromChoice = null, freeRoam = false, intro = true, spawn = null, vehicleSpawn = null, checkpoint = null } = {}) {
+    const privateProperty = PRIVATE_PROPERTY_POSITIONS[sceneId];
+    if (privateProperty && (checkpoint || sceneId!=='scene-venue-studio-808')) {
+      const access=propertyAccess(save,privateProperty);
+      if(!access.owned||!access.canVisit){
+        const harbor=sceneId===HARBOR_LOFT_SCENE;
+        sceneId=harbor?'scene-corridor':'scene-district';
+        spawn=harbor?HARBOR_LOFT_DOOR:null;
+        checkpoint=null;
+      }
+    }
     wardrobePanel?.close?.();
     streetballPanel?.close();
     closeCulture();
@@ -2163,7 +2176,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     uptownSet=null;
     plazaMelody=null;
     const storefrontId = storefrontIdFromScene(sceneId);
-    if (storefrontId && ownsStorefront(save, storefrontId)) {
+    if(sceneId===HARBOR_LOFT_SCENE && propertyAccess(save,'harbor-row-loft').owned &&
+        propertyAccess(save,'harbor-row-loft').canVisit){
+      sceneInfo=buildStorefront('harbor-row-loft','residence');
+      refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),'harbor-row-loft');
+    } else if (storefrontId && ownsStorefront(save, storefrontId)) {
       sceneInfo = buildStorefront(storefrontId, readStorefronts(save)[storefrontId].business);
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),storefrontUnit(storefrontId));
     } else if (venueById(sceneId.replace('scene-venue-', '')) && sceneId.startsWith('scene-venue-')) {
@@ -2183,6 +2200,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(sceneInfo.openingStudioGear) sceneInfo.openingStudioGear.visible=!save.world?.entry?.movingDay?.done?.includes('gear');
     } else if (sceneId === 'scene-corridor') {
       sceneInfo = buildCorridor({ settings: engine.settings });
+      sceneInfo.harborLoft=mountHarborLoftDoor(sceneInfo);
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
@@ -2243,6 +2261,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     radioSpeakers=mountWorldRadioProps(sceneInfo.root,{sceneId,familyZ:sceneInfo.familyPlotOffsetZ||0,courts:sceneInfo.streetballVenues||[]});
     radioRoads=mapRoadRects(sceneInfo.map?.roads||[]);
     engine.scene.add(sceneInfo.root);
+    sceneInfo.dailyRoutines=mountDailyWorldRoutines({root:sceneInfo.root,sceneId,sceneInfo,settings:engine.settings});
     sceneInfo.root.userData.refreshNextgenMaterials = group => {
       if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(group);
     };
@@ -2593,7 +2612,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function leaveVenue() {
-    if (!sceneInfo?.venue || !outside || hud.dialogueOpen) return;
+    if (!sceneInfo?.venue || hud.dialogueOpen) return;
+    if(!outside&&currentSceneId==='scene-venue-studio-808'&&propertyAccess(save,'studio-808-flagship').owned){
+      const door=sceneInfo.venue.entrance;
+      return enterScene('scene-district',{spawn:{x:door.x,z:door.z+2.2,heading:Math.PI}});
+    }
+    if(!outside)return;
     if (crownShow || circuitShow || uptownSet) {
       uptownSet=null;
       resetCrownShow();
@@ -3880,15 +3904,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (onChesterLot()&&homeRoomAt(player.x,familyLocalZ(player.z))) return FAMILY_BUILD_UNIT;
     if (currentSceneId === 'scene-apartments' && ownsBuildZone(save) && sceneInfo?.apartmentRooms?.some(room =>
         room.id === 'unit-2b' && player.x > room.minX && player.x < room.maxX && player.z > room.minZ && player.z < room.maxZ)) return '2b';
-    if (currentSceneId === 'scene-venue-studio-808' && sceneInfo?.buildBuy) return '808';
+    if(currentSceneId===HARBOR_LOFT_SCENE && propertyAccess(save,'harbor-row-loft').canBuild)return 'harbor-row-loft';
+    if (currentSceneId === 'scene-venue-studio-808' && sceneInfo?.buildBuy && propertyAccess(save,'studio-808-flagship').canBuild) return '808';
     const property=storefrontIdFromScene(currentSceneId);
-    if(property && ownsStorefront(save,property)) return storefrontUnit(property);
+    if(property && ownsStorefront(save,property) && (property!=='uptown-penthouse'||propertyAccess(save,property).canBuild)) return storefrontUnit(property);
     return null;
   }
 
   function requestRoomBuild({fromPhone=false}={}) {
     const unit=decorateHomeUnit(true,fromPhone);
-    if(!unit)return false;
+    if(!unit||!propertyBuildAllowed(unit))return false;
     if(fromPhone)hud.togglePhone(false);
     if(furnitureSeat){
       pendingBuildFromSeat=unit;
@@ -3898,7 +3923,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function propertyBuildAllowed(unit) {
+    const offer=propertyForUnit(unit);
+    return !offer || propertyAccess(save,offer.id).canBuild;
+  }
+
   function openRoomBuild(unit) {
+    if(!propertyBuildAllowed(unit)){
+      hud.showToast('This property has a tenant. End the lease outside before furnishing.',3.4);
+      interactPressed=false;
+      return false;
+    }
     livePickup.cancel();
     furnitureApproach=null;
     interactPressed=false;
@@ -4538,7 +4573,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
-    if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
+    const resident=PRIVATE_PROPERTY_POSITIONS[currentSceneId];
+    if(resident&&propertyAccess(save,resident).owned&&propertyAccess(save,resident).canVisit&&
+        !currentMissionId&&mode==='foot'&&footState.grounded&&!furnitureSeat&&!photoMode&&!cinematicPlayer?.active){
+      return normalizeWorldPosition({version:1,sceneId:currentSceneId,mode:'foot',seatId:null,vehicle:null,
+        player:{x:player.x,y:player.y||0,z:player.z,heading:player.heading}});
+    }
+    if (storefrontIdFromScene(currentSceneId)||currentSceneId===HARBOR_LOFT_SCENE) return storefrontReturn || undefined;
+    if(currentSceneId==='scene-venue-studio-808')return outside?.musicReturn||undefined;
     if (!currentMissionId && sceneInfo.venue && outside?.musicReturn) return outside.musicReturn;
     if(!currentMissionId&&sceneInfo.diningSpot&&outside?.mealReturn)return outside.mealReturn;
     // These venues preserve the outdoor checkpoint captured on entry: Continue
@@ -5531,6 +5573,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
+      propertyEmpire: {...propertyEmpireView(save,cityDay),inside:currentPropertyId(),
+        canVisit:propertyFreeRoam(),visitIds:PROPERTY_OFFERS.filter(canReachPropertyLocally).map(o=>o.id)},
       jobs: {
         shifts: venueJobs(view, cityHour),
         career: careerCard(save, { hour: cityHour, day: cityDay }),
@@ -6332,6 +6376,106 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       !seatEntry && !seatExit && !furnitureSeat && !cinematicPlayer?.active && !photoMode;
   }
 
+  function propertyFreeRoam() {
+    return mode==='foot' && footState.grounded && !currentMissionId && !furnitureSeat &&
+      !cinematicPlayer?.active && !photoMode && !hud.dialogueOpen && !seatEntry && !seatExit;
+  }
+
+  function currentPropertyId() {
+    if(currentSceneId===HARBOR_LOFT_SCENE)return 'harbor-row-loft';
+    if(currentSceneId==='scene-venue-studio-808')return 'studio-808-flagship';
+    if(storefrontIdFromScene(currentSceneId)==='uptown-penthouse')return 'uptown-penthouse';
+    if(currentSceneId==='scene-family-home'||onChesterLot()&&homeRoomAt(player.x,familyLocalZ(player.z)))return 'chester-family-house';
+    if(currentSceneId==='scene-apartments'&&sceneInfo?.apartmentRooms?.some(room=>
+      room.id==='unit-2b'&&player.x>room.minX&&player.x<room.maxX&&player.z>room.minZ&&player.z<room.maxZ))return 'apartment-2b';
+    return null;
+  }
+
+  function canReachPropertyLocally(offer) {
+    switch(offer.id){
+      case 'chester-family-house': return currentSceneId==='scene-neighborhood'||currentSceneId==='scene-family-home';
+      case 'apartment-2b': return currentSceneId==='scene-apartments';
+      case 'harbor-row-loft': return currentSceneId==='scene-corridor'&&distance(player,HARBOR_LOFT_DOOR)<24;
+      case 'uptown-penthouse':
+      case 'studio-808-flagship': return currentSceneId==='scene-district';
+      default: return false;
+    }
+  }
+
+  function propertyEmpireAction(kind,payload={}, {quiet=false}={}) {
+    const fail=reason=>{
+      if(!quiet)hud.showToast(reason,3.5);
+      return {ok:false,reason};
+    };
+    if(kind!=='collect'&&!propertyFreeRoam())return fail('Stand on foot in free roam to manage a property.');
+    const offer=PROPERTY_OFFERS.find(row=>row.id===payload.id);
+    const inside=currentPropertyId();
+    if(kind==='visit'){
+      if(!offer||!propertyAccess(save,offer.id).canVisit)return fail('This property is not available to visit.');
+      if(inside===offer.id)return {ok:true,line:'You are already here.'};
+      if(!canReachPropertyLocally(offer))return fail('Travel to '+offer.district+' first, then visit on foot.');
+      if(offer.id==='uptown-penthouse')return storefrontAction('visit',{id:offer.id});
+      hud.togglePhone?.(false);
+      hud.setPaused?.(false);
+      if(offer.id==='studio-808-flagship'){
+        enterVenue('studio-808');
+        return {ok:currentSceneId===offer.sceneId};
+      }
+      if(offer.id==='harbor-row-loft')storefrontReturn=worldPosition()||null;
+      const spawn=offer.id==='apartment-2b'?{x:8,z:-1.2,heading:Math.PI/2}:null;
+      return enterScene(offer.sceneId,{spawn});
+    }
+    if(kind==='build'){
+      if(!offer||inside!==offer.id||!propertyAccess(save,offer.id).canBuild)return fail('Visit an available property to furnish it.');
+      return requestRoomBuild({fromPhone:true})?{ok:true}:fail('Stand inside the property’s design area to open Build / Buy.');
+    }
+    if(kind==='lease'&&offer?.id===inside)return fail('Step outside before handing the property to a tenant.');
+    const result=callbacks.onPropertyEmpireAction?.(kind,payload,{day:cityDay});
+    if(result?.ok){
+      save=result.save;hud.setSave(save);
+      if(!quiet)syncPhone();
+    }
+    if(!quiet||result?.ok)hud.showToast(result?.line||result?.reason||'Property transaction unavailable.',3.4);
+    return result||{ok:false,reason:'Property transaction unavailable.'};
+  }
+
+  function offerHarborLoftDoor() {
+    if(!sceneInfo?.harborLoft||!propertyFreeRoam()||distance(player,HARBOR_LOFT_DOOR)>HARBOR_LOFT_DOOR.radius)return false;
+    const access=propertyAccess(save,'harbor-row-loft');
+    setPrompt(access.canVisit?'Press E to enter Harbor Row Loft':
+      access.owned?'Harbor Row Loft · Tenant in residence':'Harbor Row Loft · View property in Storefronts');
+    if(interactPressed){
+      interactPressed=false;
+      if(access.canVisit)propertyEmpireAction('visit',{id:'harbor-row-loft'});
+    }
+    return true;
+  }
+
+  function harborLoftObjectives() {
+    const room=sceneInfo.storefront;
+    if(mode!=='foot')return;
+    if(distance(player,room.exit)<=room.exit.radius){
+      setPrompt('Press E · Exit to Rock Hill');
+      if(interactPressed){
+        interactPressed=false;
+        const back=storefrontReturn;storefrontReturn=null;
+        if(back)restoreWorldPosition(back);
+        else enterScene('scene-corridor',{spawn:HARBOR_LOFT_DOOR});
+      }
+      return;
+    }
+    const seat=footState.grounded&&availableFurnitureSeat(sceneInfo.furnitureSeats||[],player,solidColliders());
+    if(seat){
+      setPrompt(seat.kind==='sleep'?'Press E to rest in your loft':'Press E to sit on the '+seat.label);
+      if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+      return;
+    }
+    if(distance(player,room.desk)<=room.desk.radius){
+      setPrompt('Press E · Furnish Harbor Row Loft');
+      if(interactPressed){interactPressed=false;propertyEmpireAction('build',{id:'harbor-row-loft'});}
+    }else setPrompt(null);
+  }
+
   function storefrontAction(kind, payload = {}, { quiet = false } = {}) {
     const fail = reason => {
       if (!quiet) hud.showToast(reason, 4);
@@ -6340,6 +6484,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const inside = storefrontIdFromScene(currentSceneId);
     if (kind === 'visit') {
       if (!canVisitStorefront() || !ownsStorefront(save, payload.id)) return fail('Visit an owned storefront from Meridian on foot.');
+      if(payload.id==='uptown-penthouse'&&!propertyAccess(save,payload.id).canVisit)return fail('The penthouse currently has a tenant.');
       const origin = worldPosition();
       if (!origin) return fail('Stand clear of traffic and furniture before visiting.');
       storefrontReturn = origin;
@@ -6366,6 +6511,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function storefrontObjectives() {
     const house = sceneInfo.storefront;
+    const privateBed=house.shop.id==='uptown-penthouse'&&propertyAccess(save,'uptown-penthouse').canVisit&&
+      availableFurnitureSeat(sceneInfo.furnitureSeats||[],player,solidColliders());
+    if(privateBed && mode==='foot'&&footState.grounded){
+      setPrompt('Press E to sleep in your penthouse bed');
+      if(interactPressed){interactPressed=false;startFurnitureSeat(privateBed);}
+      return;
+    }
     if (distance(player, house.exit) <= house.exit.radius) {
       setPrompt('Press E · Return to Meridian');
       if (interactPressed) {
@@ -6728,6 +6880,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (action === 'openWardrobe') return requestWardrobe();
     if (action === 'act2Culture') return showCulture(payload.app);
+    if (action === 'propertyEmpire') return propertyEmpireAction(payload.kind,payload);
     if (action === 'storefront') return storefrontAction(payload.kind, payload);
     if (action === 'mogul') {
       const result = callbacks.onMogulAction?.(payload.kind, payload, mogulContext());
@@ -7774,7 +7927,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureRig.restSeconds=(furnitureRig.restSeconds||0)+Math.max(0,Math.min(.25,mealDelta));
         if(furnitureRig.restSeconds>=(reduceItemMotion()?1.1:5.5)){
           furnitureRig.restApplied=true;
-          const place=next.seat.id==='chester-bed-rest'?'chester-family-home':next.seat.id==='2b-bed-rest'?'apartment-2b':null;
+          const place=next.seat.id==='chester-bed-rest'?'chester-family-home':next.seat.id==='2b-bed-rest'?'apartment-2b':
+            next.seat.id==='harbor-row-loft-bed-rest'?'harbor-row-loft':next.seat.id==='uptown-penthouse-bed-rest'?'uptown-penthouse':null;
           if(place)applyHomeBodyCare('sleep',place);
         }
       }
@@ -10765,6 +10919,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         hud.setSave(save);
       }
       if (Object.keys(readStorefronts(save)).length) storefrontAction('collect', {}, { quiet:true });
+      if(propertyEmpireView(save,cityDay).properties.some(offer=>offer.pending>0))propertyEmpireAction('collect',{}, {quiet:true});
     }
     // Write the clock on every hour, not just at midnight: saving only the
     // midnight hour is what made a reload drop the player back to 00:00.
@@ -10819,6 +10974,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
     sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null });
+    if(sceneInfo?.dailyRoutines) {
+      const focus=mode==='vehicle'?vanState:player;
+      sceneInfo.dailyRoutines.update(delta,{...focus,day:cityDay,hour:cityHour,mobile:!!engine.settings.mobile,reducedMotion:reduceItemMotion()});
+    }
     const streetHorn=chesterHornPending;
     sceneInfo?.sidewalkLife?.update(delta,{vehicle:vanMesh?vanState:null,horn:streetHorn,
       trafficBoxes:sceneInfo?.localTraffic?.obstacleBoxes?.()});
@@ -10917,7 +11076,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const beforeRoomPrompt = promptWrites;
     if (atAttraction) { /* keep the attraction prompt above */ }
     else if (sceneInfo?.tourMarker) tourObjectives();
+    else if (currentSceneId===HARBOR_LOFT_SCENE) harborLoftObjectives();
     else if (sceneInfo?.storefront) storefrontObjectives();
+    else if (offerHarborLoftDoor()) { /* private door, clear of pumps and traffic */ }
     else if (roadsideFoodObjectives()) { /* local counter or pickup lane owns this interaction */ }
     else if (enterTrackedMission()) { /* physical entrance owns this interaction */ }
     else if (darkDaysWorldObjective()) { /* chapter interaction owns only its marked spot */ }
@@ -12472,6 +12633,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         figure: !!ridePassengerFigure?.ready,
       };
     },
+    debugPropertyEmpire:()=>({view:propertyEmpireView(save,cityDay),inside:currentPropertyId(),scene:currentSceneId}),
+    debugDailyRoutines:()=>sceneInfo?.dailyRoutines?.snapshot()||null,
     debugCast() {
       const meshes = [];
       districtCast?.group?.traverse((node) => {
@@ -12934,6 +13097,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       save = callbacks.onDebugSave?.(save) || save;
       const settled = callbacks.onReleaseDay?.({ day: cityDay });
       if (settled) save = settled;
+      if(propertyEmpireView(save,cityDay).properties.some(offer=>offer.pending>0))propertyEmpireAction('collect',{}, {quiet:true});
       hud.setSave(save);
       syncPhone();
       return { day: cityDay, cash: save.profile?.cash, music: readMusic(save) };

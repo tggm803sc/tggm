@@ -14,6 +14,7 @@ import { CREW_HANGOUT_CONTACTS } from '../crew-hangouts.js';
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
+import { renderPropertyEmpirePanel } from './property-empire-panel.js';
 import { PAINTS, TOURING_TUNE, isTouringTuned, GARAGE_RIMS } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
@@ -200,6 +201,7 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
   } else if (section === 'storefronts') {
+    body.appendChild(renderPropertyEmpirePanel({ data, act }));
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
     body.appendChild(renderProfile({ data, act }));

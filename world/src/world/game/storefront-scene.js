@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { storefrontBusiness, storefrontDefinition } from '../storefront-empire.js';
+import { HARBOR_LOFT_SCENE, HARBOR_LOFT_LABEL } from './harbor-loft-scene.js';
 
 export const STORE_SCENE_PREFIX = 'scene-storefront-';
 const BOUNDS = Object.freeze({ minX: -5.85, maxX: 5.85, minZ: -5.85, maxZ: 5.85 });
@@ -15,14 +16,15 @@ export function storefrontIdFromScene(scene) {
 }
 
 export function buildStorefront(id, type) {
-  const shop = storefrontDefinition(id);
+  const loft = id === 'harbor-row-loft';
+  const shop = loft ? {id,name:HARBOR_LOFT_LABEL,residence:true} : storefrontDefinition(id);
   const business = storefrontBusiness(type);
   if (!shop || !business || Boolean(shop.residence) !== (type === 'residence')) return null;
   const root = new THREE.Group();
-  root.name = storefrontSceneId(id);
+  root.name = loft ? HARBOR_LOFT_SCENE : storefrontSceneId(id);
   const colliders = [];
   const paint = new Map();
-  const tint = business.tint;
+  const tint = loft ? '#d79b65' : business.tint;
   function block(x, y, z, w, h, d, color, solid = false, glow = .16) {
     const key = color + ':' + glow;
     if (!paint.has(key)) paint.set(key, material(color, { roughness: .8, emissive: color, emissiveIntensity: glow }));
@@ -33,7 +35,10 @@ export function buildStorefront(id, type) {
     if (solid) colliders.push({ minX:x-w/2, maxX:x+w/2, minZ:z-d/2, maxZ:z+d/2,
       minY:y-h/2, maxY:y+h/2, tag:'storefront-fixture' });
   }
-  block(0, -.1, 0, 12.12, .20, 12.12, '#363540');
+  block(0, -.1, 0, 12.12, .20, 12.12, loft ? '#513d2e' : '#363540');
+  if(loft)for(let i=0;i<16;i++){
+    block(-5.62+i*.75,.002,0,.69,.004,11.56,i%3===0?'#705641':'#66513e');
+  }
   block(-5.9, 1.7, 0, .30, 3.4, 12.12, '#35334a', true);
   block(5.9, 1.7, 0, .30, 3.4, 12.12, '#35334a', true);
   if (shop.residence) {
@@ -42,13 +47,19 @@ export function buildStorefront(id, type) {
     colliders.push({minX:-6.06,maxX:6.06,minZ:-6.05,maxZ:-5.75,minY:.78,maxY:3.4,tag:'penthouse-window'});
     for (const x of [-5.75,-3.83,-1.92,0,1.92,3.83,5.75]) block(x,1.91,-5.89,.067,2.32,.17,'#454050');
     const pane = box(11.5,2.31,.025,material('#9db6d9',{transparent:true,opacity:.18,metalness:.02,roughness:.22}),[0,1.90,-5.89]);
-    pane.name = 'uptown-penthouse-window';
+    pane.name = loft ? 'harbor-row-loft-river-window' : 'uptown-penthouse-window';
     root.add(pane);
     const skyline = new THREE.Group();
-    skyline.name = 'uptown-penthouse-skyline';
+    skyline.name = loft ? 'harbor-row-loft-river-view' : 'uptown-penthouse-skyline';
     root.add(skyline);
     const colors = ['#293043','#394156','#33384e'];
-    const structures = [[-11,-22,2.7,2.8],[-8,-16,2.8,4.2],[-5,-24,3.6,4.7],[-1,-21,2.7,6.8],[2,-25,3.1,5.6],[5,-15,2.6,2.9],[8,-22,2.9,5.2],[11,-18,3,3.2]];
+    if(loft){
+      block(0,-2.7,-20,30,.10,31,'#365d62',false,.34);
+      skyline.add(root.children.at(-1));
+      block(0,-.7,-25,24,.26,1.8,'#625f57',false,.26);
+      skyline.add(root.children.at(-1));
+    }
+    const structures = loft ? [[-8,-22,4.6,2.2],[-3,-25,4.1,2.7],[6,-27,5.7,2.1]] : [[-11,-22,2.7,2.8],[-8,-16,2.8,4.2],[-5,-24,3.6,4.7],[-1,-21,2.7,6.8],[2,-25,3.1,5.6],[5,-15,2.6,2.9],[8,-22,2.9,5.2],[11,-18,3,3.2]];
     const windows = [];
     for (const [i,[x,z,w,h]] of structures.entries()) {
       block(x,h/2-2.3,z,w,h,3.1,colors[i%3],false,.18);
@@ -58,8 +69,10 @@ export function buildStorefront(id, type) {
         windows.push([x+(column-1)*w*.24,-1.9+row*.55,z+1.56]);
       }
     }
-    block(-1,4.74,-21,.09,.54,.09,'#c1b082',false,.7);
-    skyline.add(root.children.at(-1));
+    if(!loft){
+      block(-1,4.74,-21,.09,.54,.09,'#c1b082',false,.7);
+      skyline.add(root.children.at(-1));
+    }
     const lights = new THREE.InstancedMesh(new THREE.PlaneGeometry(.33,.13),
       new THREE.MeshBasicMaterial({color:'#ffe2ad'}),windows.length);
     const matrix = new THREE.Matrix4();
@@ -80,6 +93,7 @@ export function buildStorefront(id, type) {
     // Fixed living fixtures stay west of the central exit lane and east-side
     // Build / Buy area, so décor cannot overlap the bed or kitchen.
     block(-3.82,.28,-3.75,2.74,.56,2.34,'#624835',true);
+    colliders.at(-1).tag='estate-residence-bed';
     block(-3.82,.63,-3.75,2.65,.16,2.29,'#dad4c4');
     block(-3.82,.74,-3.24,2.67,.085,1.30,'#44666b');
     for (const x of [-4.4,-3.25]) block(x,.78,-4.45,.85,.14,.46,'#f8eee4');
@@ -116,7 +130,9 @@ export function buildStorefront(id, type) {
     root.add(marker);
   }
   return {
-    root, bounds:BOUNDS, grounds:[FLOOR], colliders, npcs:[], furnitureSeats:[],
+    root, bounds:BOUNDS, grounds:[FLOOR], colliders, npcs:[],
+    furnitureSeats:shop.residence?[{id:shop.id+'-bed-rest',label:'bed',kind:'sleep',
+      x:-3.82,z:-3.75,y:.74,heading:Math.PI,approachX:-1.92,approachZ:-3.62,colliderTag:'estate-residence-bed'}]:[],
     spawn:{ x:0, z:2.25, heading:Math.PI },
     map:{ roads:[], buildings:[{ ...BOUNDS, x:0, z:0, w:12, d:12, label:shop.name }] },
     storefront:{ shop, business, desk:DESK, exit:DOOR },

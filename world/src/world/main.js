@@ -1,3 +1,4 @@
+import { applyPropertyEmpireAction } from './property-empire.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2642,7 +2643,7 @@ function startGame(missionId, options = {}) {
         return RUNTIME.save;
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
-        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':['family-living','family-yard'].includes(unit)?RUNTIME.session?.sceneName:storefrontIdFromUnit(unit)?unit:null;
+        const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':unit==='harbor-row-loft'?'property-harbor-row-loft':['family-living','family-yard'].includes(unit)?RUNTIME.session?.sceneName:storefrontIdFromUnit(unit)?unit:null;
         if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene||(['family-living','family-yard'].includes(unit)&&!['family-home','neighborhood'].includes(scene))) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
         const result=changeRoom(previous,draft,{colliders,unit,player});
@@ -2683,7 +2684,9 @@ function startGame(missionId, options = {}) {
         const old=RUNTIME.save;
         const sceneName=RUNTIME.session?.sceneName;
         if(context.place==='chester-family-home'&&!['family-home','neighborhood'].includes(sceneName)||
-            context.place==='apartment-2b'&&sceneName!=='apartments')return {ok:false};
+            context.place==='apartment-2b'&&sceneName!=='apartments'||
+            context.place==='harbor-row-loft'&&sceneName!=='property-harbor-row-loft'||
+            context.place==='uptown-penthouse'&&sceneName!=='storefront-uptown-penthouse')return {ok:false};
         const result=finishBodyCare(old,context);
         if(!result.ok)return result;
         RUNTIME.save=result.save;
@@ -2851,6 +2854,18 @@ function startGame(missionId, options = {}) {
           hud.setSave(RUNTIME.save);
           hud.refreshPhone();
         }
+      },
+      onPropertyEmpireAction: (action, options, context) => {
+        const previous=RUNTIME.save;
+        const result=applyPropertyEmpireAction(previous,action,options,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const receipt=persistSave();
+        if(!receipt.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:receipt.message||'The property action could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onStorefrontAction: (action, options, context) => {
         const previous = RUNTIME.save;
