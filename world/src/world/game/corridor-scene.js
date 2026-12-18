@@ -1,3 +1,4 @@
+import { buildChesterNpcVehicle, buildRoadCargoTruck, syncChesterNpcLamps } from './chester-traffic-fleet.js';
 import { mountExit65Gantry } from './chester-sc9-rural.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
 import { corridorTrafficClearance, corridorTrafficYield, corridorTrafficWrapOccupied } from './corridor-traffic-clearance.js';
@@ -239,19 +240,9 @@ function lightPole(root, x, z, side = 1) {
   root.add(box(0.7, 0.12, 0.34, material('#f3e2b6', { roughness: 0.4 }), [x + side * 2.5, 9.02, z]));
 }
 
-function trafficCar(color, truck = false) {
-  const group = new THREE.Group();
-  if (truck) {
-    group.add(box(2.5, 1.1, 4.2, material(color, { roughness: 0.55, metalness: 0.25 }), [0, 0.85, 2.4]));
-    group.add(box(2.3, 2.2, 2.4, material('#d7d9da', { roughness: 0.6 }), [0, 1.5, -1.0]));
-    group.add(box(2.2, 0.7, 1.6, material('#20262c', { roughness: 0.25 }), [0, 2.3, -0.1]));
-    group.add(box(2.55, 0.5, 6.6, material('#2c3135'), [0, 0.3, 0.4]));
-  } else {
-    group.add(box(1.9, 0.62, 4.3, material(color, { roughness: 0.35, metalness: 0.4 }), [0, 0.55, 0]));
-    group.add(box(1.66, 0.58, 2.2, material('#1a2229', { roughness: 0.12, metalness: 0.2 }), [0, 1.12, -0.1]));
-    group.add(box(1.96, 0.22, 4.34, material('#14181c'), [0, 0.3, 0]));
-  }
-  return group;
+function trafficCar(color, truck = false, kind='sedan', detail='low') {
+  return truck ? buildRoadCargoTruck({color,detail})
+   : buildChesterNpcVehicle({color,kind,detail,halfWidth:1.01,halfLength:2.22,height:kind==='sedan'?1.42:1.50});
 }
 
 export function buildCorridor({ settings = {} } = {}) {
@@ -260,6 +251,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const colliders = [];
   const grounds = [];
   const traffic = [];
+  const fleetDetail=settings.mobile?'low':settings.detail??'low';
 
   // Land either side of the road.
   root.add(box(320, 0.1, LENGTH + 240, material('#40503a', { roughness: 1 }), [10, -0.07, LENGTH / 2]));
@@ -716,7 +708,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // A maintenance truck and cones on the fuel forecourt: a stopped vehicle the
   // driver actually sees, clear of every lane and the pumps.
   {
-    const truck = trafficCar('#d8a13a', true);
+    const truck = trafficCar('#d8a13a',true,'van',fleetDetail);
     truck.position.set(-62, 0.06, 620);
     truck.rotation.y = Math.PI / 2;
     truck.name = 'i77-forecourt-truck';
@@ -782,7 +774,7 @@ export function buildCorridor({ settings = {} } = {}) {
       for (let i = 0; i < 9; i += 1) {
     const northbound = i % 2 === 0;
     const truck = i === 3 || i === 7;
-    const car = trafficCar(colors[i % colors.length], truck);
+    const car = trafficCar(colors[i % colors.length], truck, ['sedan','suv','pickup'][i%3],fleetDetail);
     root.add(car);
     let x = northbound ? LANES_N[i % 3] : LANES_S[i % 3];
     let z = 60 + i * 88;
@@ -963,6 +955,7 @@ export function buildCorridor({ settings = {} } = {}) {
     update(delta, context = {}) {
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
+        const priorSpeed=car.speed;
         const lanes = car.direction > 0 ? LANES_N : LANES_S;
         const yieldToPlayer = corridorTrafficYield(car, playerVehicle, lanes, traffic);
         if (yieldToPlayer.lane != null) car.targetX = yieldToPlayer.lane;
@@ -999,6 +992,11 @@ export function buildCorridor({ settings = {} } = {}) {
         if (car.direction < 0 && car.z < 30) car.z = LENGTH + 10;
         car.mesh.position.set(car.x, 0.04, car.z);
         car.mesh.rotation.y = car.direction > 0 ? 0 : Math.PI;
+        const hour=context.hour??12;
+        syncChesterNpcLamps(car.mesh,{
+          night:hour>=19||hour<7,
+          brake:(priorSpeed-car.speed)>.10||car.speed<car.baseSpeed*.36,
+        });
         car.collider.minZ = car.z - car.halfLength;
         car.collider.maxZ = car.z + car.halfLength;
       }

@@ -902,7 +902,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const streetSigns=buildChesterStreetSigns();
   root.add(streetSigns.root);
 
-  const localTraffic = buildChesterTraffic(root);
+  const localTraffic = buildChesterTraffic(root, {detail:settings.mobile?'low':settings.detail});
   const sidewalkLife = buildChesterSidewalkLife({settings});
   root.add(sidewalkLife.root);
   for(const posed of sidewalkLife.parkedCars){

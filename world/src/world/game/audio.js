@@ -207,7 +207,7 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
    * when there is no context, so a headless driver loop can record them.
    */
   function vehicleAudio(state = {}) {
-    const descriptors = describeVehicleAudio(state);
+    const descriptors = describeVehicleAudio(state, state.engineConfig);
     latestVehicleAudio = descriptors;
     const context = ensure();
     if (!context) return descriptors;
@@ -224,6 +224,12 @@ export function createAudio({ enabled = true, createContext = null } = {}) {
     nodes.tyreFilter.frequency.setTargetAtTime(descriptors.tyre.cutoffHz, now, 0.15);
     nodes.brakeGain.gain.setTargetAtTime(Math.max(0.0001, descriptors.brake.gain), now, 0.06);
     nodes.brakeOsc.frequency.setTargetAtTime(descriptors.brake.frequency, now, 0.08);
+    // Only the discrete, rate-limited loaded upshift event adds a short pop.
+    // Keep it lower than the continuous engine and don't schedule later work.
+    if (state.exhaustPop && descriptors.engine.running) {
+      noise(0.075, 0.055, 330);
+      blip(64, 0.061, 'triangle', 0.035);
+    }
     return descriptors;
   }
 

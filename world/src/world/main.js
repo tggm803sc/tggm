@@ -74,7 +74,7 @@ import {
   ensureBookings,
   greetBookingArrival,
 } from './bookings.js';
-import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageTune, paintVehicle } from './garage.js';
+import { activeVehicleId, addWear, applyRefuel, applyRepair, burnFuel, impactWear, installGarageTune, paintVehicle, styleGarageVehicle } from './garage.js';
 import { dealershipAction } from './dealer-actions.js';
 import {
   acceptRequest as acceptRideRequest,
@@ -2245,13 +2245,18 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
           hud.showToast(saved?.ok ? result.line : 'Tune was not saved; no cash was charged.', 4);
           return RUNTIME.save;
-        } else if (action === 'paintVehicle') {
-          const result = paintVehicle(save, payload.id, payload.paint);
-          if (result) {
-            next = result.save;
-            session.setVehiclePaint(result.paint.hex);
-            hud.showToast(`Van painted ${result.paint.label.toLowerCase()}.`, 2.6);
-          }
+        } else if (action === 'paintVehicle' || action === 'styleGarageVehicle') {
+          const result = action === 'paintVehicle' ? paintVehicle(save, payload.id, payload.paint)
+            : styleGarageVehicle(save, payload.id, payload.kind, payload.choice);
+          if (!result) return RUNTIME.save;
+          RUNTIME.save = result.save;
+          const receipt = persistSave();
+          if (!receipt?.ok) RUNTIME.save = save;
+          session.syncSave(RUNTIME.save);
+          hud.refreshPhone();
+          hud.showToast(receipt?.ok ? `${(result.paint || result.style).label} saved for this vehicle.`
+            : 'Vehicle style was not saved.', 2.6);
+          return RUNTIME.save;
         } else if (action === 'rideOnline') {
           const result = setRideOnline(save, !!payload.online, { day: save.world?.day ?? 1, hour: save.world?.hour ?? 12 });
           if (result.ok) {

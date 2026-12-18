@@ -19,6 +19,7 @@
  * the profile budgets can be tested without a renderer or a canvas.
  */
 import * as THREE from 'three';
+import { updateVehicleSignature } from './vehicle-signature.js';
 
 /** Contact-shadow strength per quality profile. */
 export const CONTACT_SHADOW_OPACITY = Object.freeze({
@@ -234,7 +235,7 @@ export function applyVehicleShadowPolicy(root,enabled){
   root?.traverse(node=>{
     if(!node.isMesh)return;
     const materials=Array.isArray(node.material)?node.material:[node.material];
-    node.castShadow=!!enabled&&!node.userData.vehicleGroundEffect&&
+    node.castShadow=!!enabled&&!node.userData.vehicleGroundEffect&&!node.userData.vehicleNonShadow&&
       materials.every(material=>!material?.transparent||material.alphaTest>0);
   });
 }
@@ -267,8 +268,9 @@ export function updateVehicleLighting(mesh, { dt = 0, brake = 0, reverse = null,
   const indicator = indicatorChannel(lighting.indicator, { dt, signal, hazard, steer, speed });
   updateIndicatorLights(mesh.userData.lights?.indicatorMaterial, indicator);
   lighting.indicatorState = indicator;
+  updateVehicleSignature(mesh.userData.exteriorSignature, { indicator, brake: lighting.brake, engineOn, low: detail === 'low', duty: INDICATOR_DEFAULTS.duty });
 
-  const headlight = mesh.userData.headlight;
+  const headlight = mesh.userData.headlight ?? mesh.userData.lights?.headlight;
   if (headlight) {
     headlight.intensity = headlightIntensity({ shadows, dynamicLights }, { braking: lighting.brake > 0.05, engineOn });
   }

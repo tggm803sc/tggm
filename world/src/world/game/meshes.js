@@ -122,6 +122,8 @@ export function makeVan() {
   // and the sun, so the body has a highlight that moves with the camera.
   const paint = vehiclePaint('#e6e2d6', { roughness: 0.3, metalness: 0.5, envMapIntensity: 1.35 });
   const chrome = vehicleChrome();
+  const alloy = vehicleChrome({ color: '#abb3bc', roughness: .20 });
+  group.userData.rimMaterial = alloy;
   const dark = material('#191d24', { roughness: 0.6 });
   const interior = material('#20242b', { roughness: 0.92, metalness: 0.04 });
   const glass = vehicleGlass({ color: '#0b1822', opacity: 0.5, metalness: 0.45 });
@@ -232,7 +234,7 @@ export function makeVan() {
     wheel.rotation.z = Math.PI / 2;
     spin.add(wheel);
     if (rimGeometry) {
-      const rim = new THREE.Mesh(rimGeometry, chrome);
+      const rim = new THREE.Mesh(rimGeometry, alloy);
       rim.rotation.z = Math.PI / 2;
       rim.position.x = Math.sign(x) * 0.01;
       spin.add(rim);

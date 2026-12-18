@@ -12,7 +12,23 @@ export const PAINTS = [
   { id: 'marigold', label: 'Marigold', hex: '#d58a2a' },
   { id: 'teal', label: 'Teal', hex: '#2f6f6a' },
   { id: 'oxblood', label: 'Oxblood', hex: '#6e2a2e' },
+  { id: 'aqua-metallic', label: 'Aqua Metallic', hex: '#2288a8' },
+  { id: 'violet-pearl', label: 'Violet Pearl', hex: '#4a3582' },
+  { id: 'sunset-copper', label: 'Sunset Copper', hex: '#aa5433' },
 ];
+
+export const RIM_FINISHES = Object.freeze([
+  { id: 'factory', label: 'Factory alloy', hex: null },
+  { id: 'bright', label: 'Polished silver', hex: '#c7d4df' },
+  { id: 'graphite', label: 'Graphite', hex: '#414653' },
+  { id: 'bronze', label: 'Forged bronze', hex: '#a77849' },
+]);
+export const NEON_FINISHES = Object.freeze([
+  { id: 'off', label: 'Off', hex: null },
+  { id: 'cyan', label: 'I-77 Cyan', hex: '#39dfff' },
+  { id: 'violet', label: 'Studio 808 Violet', hex: '#a45aff' },
+  { id: 'amber', label: 'Chester Gold', hex: '#ffc04e' },
+]);
 
 export const GARAGE_MAX = 100;
 export const REPAIR_COST_PER_POINT = 6;
@@ -110,6 +126,18 @@ export function paintVehicle(save, vehicleId, paintId, at = Date.now()) {
   if (!paint || !vehicle) return null;
   const next = withVehicle(save, vehicleId, (entry) => ({ ...entry, paint: paint.hex }), { at });
   return next ? { save: next, paint } : null;
+}
+
+/** Fixed, cosmetic-only options on an actually owned vehicle. */
+export function styleGarageVehicle(save, vehicleId, kind, choice, at = Date.now()) {
+  const entries = kind === 'rim' ? RIM_FINISHES : kind === 'neon' ? NEON_FINISHES : null;
+  const entry = entries?.find(item => item.id === choice);
+  const owned = save?.world?.garage?.vehicles;
+  if (!entry || !Array.isArray(owned) || !owned.some(v => v?.id === vehicleId)) return null;
+  const next = withVehicle(save, vehicleId, vehicle => ({
+    ...vehicle, style: { ...vehicle.style, [kind]: entry.id },
+  }), { at });
+  return next ? { save: next, style: entry } : null;
 }
 
 /** Install a fixed-price tune once, only on a vehicle actually owned by this save. */

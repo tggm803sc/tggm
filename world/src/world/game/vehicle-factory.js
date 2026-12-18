@@ -15,6 +15,7 @@ import { makeSedan } from './sedan.js';
 import { makeMotorcycle } from './motorcycle.js';
 import { makeCoupe, makeMuscle, makeSuv, makePickup } from './vehicle-bodies.js';
 import { vehicleConfig, isVehicleType } from './vehicle-config.js';
+import { installVehicleSignature } from './vehicle-signature.js';
 
 // Every builder takes the class config and builds to it. The three shared
 // bodies ignore the argument and keep their authored footprint; the four
@@ -63,6 +64,7 @@ export function buildVehicle(id, { paint = null } = {}) {
       cushion.position.y -= cushionDrop;
     });
   }
+  installVehicleSignature(mesh, config.id);
   if (paint && mesh.userData.paint) mesh.userData.paint.color.set(paint);
   return mesh;
 }

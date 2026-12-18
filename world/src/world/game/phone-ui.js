@@ -10,7 +10,7 @@
 import { renderBatchBConvoy } from './batch-b-convoy-panel.js';
 import { renderMogulPanel } from './mogul-panel.js';
 import { renderStorefrontPanel } from './storefront-panel.js';
-import { PAINTS, TOURING_TUNE, isTouringTuned } from '../garage.js';
+import { PAINTS, RIM_FINISHES, NEON_FINISHES, TOURING_TUNE, isTouringTuned } from '../garage.js';
 import { GARAGE_CAP } from '../dealership.js';
 import { DISPLAY_PROFILES } from '../display.js';
 import { localBookingDistance } from '../booking-compare.js';
@@ -1910,6 +1910,20 @@ function garageTunePanel(vehicle, cash, act) {
   );
 }
 
+function vehicleStylePanel(vehicle, act) {
+  const picker = (label, kind, choices) => h('div', { class: 'w-phone-actions', role: 'group', 'aria-label': label },
+    choices.map(option => h('button', {
+      type: 'button', class: 'w-btn', text: option.label,
+      'aria-pressed': String((vehicle.style?.[kind] || choices[0].id) === option.id),
+      onclick: () => act('styleGarageVehicle', { id: vehicle.id, kind, choice: option.id }),
+    })));
+  return h('details', { class: 'w-phone-card' },
+    h('summary', { text: 'Street styling · rims and neon' }),
+    picker('Rim finish', 'rim', RIM_FINISHES),
+    picker('Neon underglow (High graphics)', 'neon', NEON_FINISHES),
+  );
+}
+
 function renderGarage({ data, act, nav }) {
   const wrap = h('div', {});
   wrap.append(sectionHead('Garage', 'Owned vehicles and retrieval'));
@@ -1944,6 +1958,7 @@ function renderGarage({ data, act, nav }) {
             }),
           ),
         ),
+        vehicleStylePanel(vehicle, act),
         garageTunePanel(vehicle, data.profile?.cash || 0, act),
         h(
           'div',

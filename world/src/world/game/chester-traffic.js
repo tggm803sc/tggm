@@ -1,6 +1,7 @@
 /** Local traffic in the authored Chester block. Car bodies and the signals
  * share one simulation; all state is disposable, never in Jordan's save. */
 import * as THREE from 'three';
+import { vehiclePaint } from './vehicle-finish.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { box, material, mergeGroupByMaterial, readableSignMaterial } from './meshes.js';
 import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-fleet.js';
@@ -233,10 +234,11 @@ export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousV
   }
 }
 
-function busMesh(spec) {
+function busMesh(spec,detail) {
   const group = new THREE.Group();
   group.name = spec.id;
-  const paint = material(spec.color, { roughness: 0.52, metalness: 0.18 });
+  const paint = detail==='low'?material(spec.color,{roughness:.44,metalness:.28}):
+    vehiclePaint(spec.color,{roughness:.40,metalness:.34,clearcoat:.66,clearcoatRoughness:.14});
   const charcoal = material('#202a34', { roughness: 0.68, metalness: 0.07 });
   const rubber = material('#15191b', { roughness: 0.94 });
   const alloy = material('#707b81', { roughness: 0.53, metalness: 0.4 });
@@ -279,8 +281,20 @@ function busMesh(spec) {
       cap.position.x += side * (0.132);
       group.add(cap);
     }
-    group.add(box(0.32, 0.15, 0.04, lamp, [side * (spec.halfWidth - 0.26), 0.77, spec.halfLength + 0.018]));
-    group.add(box(0.28, 0.14, 0.04, tail, [side * (spec.halfWidth - 0.22), 0.85, -spec.halfLength - 0.018]));
+    // Layered headlamp housings and split vertical stop lamps are batched
+    // into the same trim/head/tail draws; the 77X sign and door are unchanged.
+    const x=side*(spec.halfWidth-.26),z=spec.halfLength;
+    group.add(box(.34,.17,.032,charcoal,[x,.77,z+.016]));
+    group.add(box(.285,.048,.041,lamp,[x,.808,z+.025]));
+    group.add(box(.096,.078,.041,lamp,[x+side*.094,.760,z+.024]));
+    group.add(box(.224,.184,.038,charcoal,[x,.866,-z-.015]));
+    group.add(box(.166,.043,.040,tail,[x,.912,-z-.023]));
+    group.add(box(.163,.042,.040,tail,[x,.835,-z-.023]));
+    if(detail!=='low'){
+      group.add(box(.028,.047,l*.65,alloy,[side*(spec.halfWidth+.008),1.14,-.25]));
+      group.add(box(.108,.16,.17,charcoal,[side*(spec.halfWidth-.05),1.94,z-.14]));
+      group.add(box(.081,.121,.021,glass,[side*(spec.halfWidth-.051),1.94,z-.23]));
+    }
   }
   mergeGroupByMaterial(group);
   return group;
@@ -361,9 +375,9 @@ function buildTrafficSignal(root) {
   };
 }
 
-export function buildChesterTraffic(root) {
+export function buildChesterTraffic(root,{detail='low'}={}) {
   const actors=createChesterTrafficState().map(actor=>{
-    const mesh=actor.kind==='bus'?busMesh(actor):buildChesterNpcVehicle(actor);
+    const mesh=actor.kind==='bus'?busMesh(actor,detail):buildChesterNpcVehicle({...actor,detail});
     const beam=makeLightPool(actor);
     const lenses={
       head:mesh.children.find(part=>part.material?.color?.getHexString()==='ffedd4'),
@@ -379,8 +393,8 @@ export function buildChesterTraffic(root) {
   const active=actor=>actor.x>=CHESTER_BLOCK.west&&actor.x<=TOWN_EXIT.to.x&&actor.z<=branch.to.z;
   let previousVehicle,previousPlayer;
   function sync(){
-    const phase=getTrafficClock(actors).signal;
-    showSignal(phase);
+    const clock=getTrafficClock(actors);
+    showSignal(clock.signal);
     for(const actor of actors){
       actor.mesh.visible=active(actor);
       actor.mesh.position.set(actor.x,0,actor.z);
@@ -390,6 +404,7 @@ export function buildChesterTraffic(root) {
       actor.lenses.tail?.material.color.set(actor.braking?'#ff2c26':actor.lightsOn?'#b92b27':'#672123');
       if(actor.kind!=='bus')syncChesterNpcLamps(actor.mesh,{
         night:actor.lightsOn,brake:actor.braking,signal:actor.indicator,blinkOn:actor.blinkOn,
+        sweep:detail==='low'?1:(clock.elapsed%.48)/.48,
       });
     }
   }

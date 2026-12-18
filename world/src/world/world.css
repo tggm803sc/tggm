@@ -2009,6 +2009,18 @@ body[data-world-display="tv"] .w-hud {
   color: #b9ffe8;
 }
 
+.w-touch-btn.boost {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 54px;
+  height: 44px;
+  border-radius: 12px;
+  border-color: rgba(114, 216, 255, .74);
+  background: rgba(14, 43, 62, .86);
+  color: #bceeff;
+}
+
 .w-touch-btn.brake {
   grid-column: 1;
   grid-row: 1;
