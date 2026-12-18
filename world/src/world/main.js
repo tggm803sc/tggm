@@ -108,7 +108,7 @@ import {
   startAirportHustle,
   readRide,
   arrivePickup,
-  bookPassengerRide,
+  settleCabinFare,
   cancelActive as cancelActiveRide,
   completeActiveRide,
   refreshBoard as refreshRideBoard,
@@ -2639,20 +2639,19 @@ function startGame(missionId, options = {}) {
           hud.refreshPhone();
           hud.showToast(scored?.ok ? scored.line : result.line,4.4);
           return RUNTIME.save;
-        } else if (action === 'rideBook') {
-          const result = bookPassengerRide(save, {
-            fromId: payload.fromId,
-            toId: payload.toId,
-            classId: payload.classId || 'city-taxi',
-            hour: save.world?.hour ?? 12,
-            day: save.world?.day ?? 1,
-          });
-          if (result.ok) {
-            next = result.save;
-            hud.showToast(result.line, 4);
-          } else {
-            hud.showToast(result.reason, 3.6);
+        } else if (action === 'rideCabinCheckpoint') {
+          return persistSave().ok ? save : null;
+        } else if (action === 'rideCabinSettle') {
+          const result=settleCabinFare(save,session.cabinReceipt?.(payload.id));
+          if(!result.ok){hud.showToast(result.reason+' No fare was charged.',4);return save;}
+          if(!result.charged)return save;
+          RUNTIME.save=result.save;
+          if(!persistSave().ok){
+            RUNTIME.save=save;hud.showToast('Could not save this ride. No fare was charged.',4);return save;
           }
+          hud.setSave(RUNTIME.save);hud.refreshPhone();
+          hud.showToast('TGG Ride complete · $'+result.trip.fare+' paid.',4);
+          return RUNTIME.save;
         } else if (action === 'rushStart') {
           const result = readRide(save).active?.request?.airportHustle
             ? { ok: false, reason: 'Complete the Airport Hustle fare before starting City Rush.' }
