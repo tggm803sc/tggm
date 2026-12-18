@@ -1,3 +1,4 @@
+import { recordEarnedPlaques, applyMusicAwards } from './music-awards.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -1762,6 +1763,7 @@ function startGame(missionId, options = {}) {
             hud.showToast(`Northside wants a follow-up · ${followUp.followUp.rate}% and a covered room`, 5.2);
           }
         }
+        RUNTIME.save = recordEarnedPlaques(RUNTIME.save, Date.now(), day);
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
@@ -2839,6 +2841,18 @@ function startGame(missionId, options = {}) {
           hud.setSave(RUNTIME.save);
           hud.refreshPhone();
         }
+      },
+      onMusicAwards: (action, options, context) => {
+        const previous=RUNTIME.save;
+        const result=applyMusicAwards(previous,action,options,context);
+        if(!result.ok) return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written.message||'The ceremony could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onStorefrontAction: (action, options, context) => {
         const previous = RUNTIME.save;

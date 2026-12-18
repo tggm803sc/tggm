@@ -1,3 +1,5 @@
+import { awardsView, musicPlaques } from '../music-awards.js';
+import { refreshMusicPlaqueWall } from './music-plaque-wall.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -2231,6 +2233,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else {
       sceneInfo = buildAirport({ settings: engine.settings });
     }
+    syncMusicPlaqueWall();
     dressRoadLinks(sceneId, sceneInfo);
     const cypherSpot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === sceneId);
     if (cypherSpot) buildAct2CypherMarker(sceneInfo.root, cypherSpot);
@@ -5426,8 +5429,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sceneInfo.setChartCover(chartCoverCampaign(save, { day: cityDay, hour: cityHour }));
   }
 
+  function syncMusicPlaqueWall() {
+    if(!save || !['scene-venue-studio-808','scene-storefront-uptown-penthouse'].includes(currentSceneId))return;
+    refreshMusicPlaqueWall(sceneInfo,currentSceneId,musicPlaques(save),node=>engine.disposeScene(node));
+  }
+
   function syncPhone() {
     if (!save || destroyed) return;
+    syncMusicPlaqueWall();
     syncChartCover();
     // The board refreshes with the city day. Keeping the refresh in the save
     // layer means opening the phone, crossing midnight and a reload all see the
@@ -5488,6 +5497,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       crewHangout:crewHangoutView(save,!currentMissionId&&!readRide(save).active),
       quickReplies: QUICK_REPLIES,
       mogul: mogulView(save, mogulContext()),
+      musicAwards: awardsView(save,{day:cityDay,sceneId:currentSceneId}),
       storefronts: { ...storefrontView(save, cityDay), canVisit: canVisitStorefront(), inside: storefrontIdFromScene(currentSceneId) },
       jobs: {
         shifts: venueJobs(view, cityHour),
@@ -6639,6 +6649,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function phoneAction(action, payload = {}) {
+    if(action==='musicAwards'){
+      const result=callbacks.onMusicAwards?.(payload.kind,payload,{day:cityDay,sceneId:currentSceneId,mode});
+      if(result?.ok){save=result.save;hud.setSave(save);syncPhone();}
+      if(result?.line||result?.reason)hud.showToast(result.line||result.reason,4);
+      return result;
+    }
     if(action==='nextAlbums'){
       if(payload.kind==='route')return guideNextAlbums();
       if(payload.kind!=='track')return false;
@@ -12334,6 +12350,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return cityHour;
     },
     /** QA hook: set the in-game day without changing the save file format. */
+    debugMusicPlaques() { return (sceneInfo?.musicPlaques?.group.children || []).flatMap(mesh=>mesh.userData.plaqueTier ? [mesh.userData.plaqueTier] : []); },
     debugSetDay(day) {
       const next = Math.max(1, Math.floor(Number(day) || 1));
       cityDay = next;
