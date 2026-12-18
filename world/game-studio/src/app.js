@@ -1,3 +1,4 @@
+import { gameConfirm } from '../../src/ui/game-dialog.js';
 import {
   GAME_PHASES, GAME_DEPARTMENTS, RELEASE_GATES, calculateBudgetAllocation, buildGameFlowImportPlan,
   createRisk, createTask, createConcept, createLevelBlueprint, buildConceptPrompt, buildLevelPrompt,
@@ -225,7 +226,7 @@ productionPackFile.addEventListener('change', async () => {
   try {
     if (file.size > 10 * 1024 * 1024) throw new TypeError('The production pack exceeds 10 MB.');
     const imported = readGameProductionPack(JSON.parse(await file.text()));
-    if (!window.confirm(`Replace this browser’s production board with “${imported.project.title}”? Export the current board first if you want to keep a copy.`)) return;
+    if (!await gameConfirm(`Replace this browser’s production board with “${imported.project.title}”? Export the current board first if you want to keep a copy.`)) return;
     const next = JSON.stringify(imported);
     localStorage.setItem(STORAGE_KEY, next);
     state = imported;

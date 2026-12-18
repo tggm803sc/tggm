@@ -1,3 +1,4 @@
+import { gamePrompt, gameConfirm } from './game-dialog.js';
 /**
  * Mode workspaces. Each mode owns the right-hand tool rail and, for Film, the
  * storyboard footer. The 3D viewport is shared, so work always stays in one
@@ -1434,8 +1435,8 @@ function buildCharacterPanel(panel, container) {
               { class: 'rig-bone-row', role: 'treeitem', style: { paddingLeft: `${depthOf(bone) * 14}px` } },
               h('span', { class: 'rig-bone-name', 'data-bone-name': bone.name, text: bone.name }),
               h('small', { class: 'muted', text: bone.parent ? `child of ${bone.parent}` : 'root' }),
-              iconBtn('✎', `Rename ${bone.name}`, () => {
-                const next = window.prompt(`Rename bone “${bone.name}”`, bone.name)?.trim();
+              iconBtn('✎', `Rename ${bone.name}`, async () => {
+                const next = (await gamePrompt(`Rename bone “${bone.name}”`, bone.name))?.trim();
                 if (!next || next === bone.name) return;
                 const result = renameRigBone(char, bone.name, next, { clips: app.project?.clips || [] });
                 toast(result.message, result.ok ? 'success' : 'error', 4000);
@@ -1637,8 +1638,8 @@ function buildAnimatePanel(panel) {
                   if (copy) toast(`Duplicated clip as "${copy.name}".`, 'success');
                   else toast('The clip could not be duplicated.', 'error');
                 }, { icon: '⧉' }),
-                btn('Delete', () => {
-                  if (!confirm(`Delete clip "${clip.name}"?`)) return;
+                btn('Delete', async () => {
+                  if (!await gameConfirm(`Delete clip "${clip.name}"?`)) return;
                   removeClip(clip.id);
                   toast('Clip removed.', 'info');
                 }, { icon: '⌫', variant: 'danger' }),
@@ -2673,12 +2674,12 @@ function buildGamePanel(panel) {
           btn('Add from view', () => storeSpawn(pointFromView(), { add: true }), { icon: '＋' }),
         ]),
         h('div', { class: 'row gap wrap' }, [
-          btn('Rename', () => {
+          btn('Rename', async () => {
             const game = app.project?.game || {};
             const points = normaliseSpawnPoints(game.spawns);
             if (!points.length) return;
             const index = activeSpawnIndex(game);
-            const name = prompt('Spawn point name', points[index].name);
+            const name = await gamePrompt('Spawn point name', points[index].name);
             if (name == null) return;
             points[index] = { ...points[index], name: String(name).trim().slice(0, 40) || points[index].name };
             app.project.game = { ...game, spawns: points };
@@ -2822,7 +2823,7 @@ function buildGamePanel(panel) {
         confirmWarnings: (warnings, budget) => {
           const label = formatGameBudget(budget);
           budgetLine.textContent = label;
-          return window.confirm(
+          return gameConfirm(
             `${warnings.length} export warning${warnings.length === 1 ? '' : 's'}:\n\n${warnings.slice(0, 4).join('\n')}\n\n${label}\n\nContinue?`,
           );
         },
@@ -3058,9 +3059,9 @@ function buildLibraryPanel(panel) {
               },
             }, asset.kind === 'video' ? 'Download' : 'Insert'),
                           iconBtn('✎', 'Rename asset and edit tags', async () => {
-                const name = prompt('Asset name', asset.name);
+                const name = await gamePrompt('Asset name', asset.name);
                 if (name == null) return;
-                const tags = prompt('Tags, separated by commas', (asset.tags || []).join(', '));
+                const tags = await gamePrompt('Tags, separated by commas', (asset.tags || []).join(', '));
                 if (tags == null) return;
                 const res = await updateAssetMetadata(asset.id, { name, tags: parseAssetTags(tags) });
                 toast(res.message, res.ok ? 'success' : 'error');
@@ -3072,7 +3073,7 @@ function buildLibraryPanel(panel) {
                 if (res.ok) load();
               }),
               iconBtn('⌫', 'Delete asset', async () => {
-                if (!confirm(`Delete "${asset.name}" from the library?`)) return;
+                if (!await gameConfirm(`Delete "${asset.name}" from the library?`)) return;
                 await deleteAsset(asset.id);
                 toast('Asset deleted.', 'info');
                 load();

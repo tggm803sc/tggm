@@ -1,3 +1,4 @@
+import { gameConfirm } from './game-dialog.js';
 /**
  * Settings, AI provider configuration, project I/O and TGG integrations.
  * Keys are written only to this device's localStorage.
@@ -344,8 +345,8 @@ export function openSettings() {
         }, { icon: '↺' }),
       ]),
       h('div', { class: 'row gap wrap' }, [
-        btn('Restore previous autosave', () => {
-          if (!confirm('Replace the current scene with the previous autosave?')) return;
+        btn('Restore previous autosave', async () => {
+          if (!await gameConfirm('Replace the current scene with the previous autosave?')) return;
           const res = restoreAutosaveBackup();
           toast(res.message, res.ok ? 'success' : 'info');
           if (res.ok) closeModal();
@@ -355,14 +356,14 @@ export function openSettings() {
         ? `Recent: ${loadRecentProjects().slice(0, 3).map((entry) => entry.name).join(' · ')}`
         : 'No recent projects yet — save once to start the index.' }),
       h('div', { class: 'row gap wrap' }, [
-        btn('New demo universe', () => {
-          if (!confirm('Replace the current scene with the demo?')) return;
+        btn('New demo universe', async () => {
+          if (!await gameConfirm('Replace the current scene with the demo?')) return;
           newProject({ name: 'TGG Creative Universe — Pilot', demo: true });
           closeModal();
           toast('Demo universe rebuilt.', 'success');
         }, { icon: '✧' }),
-        btn('Blank universe', () => {
-          if (!confirm('Start a blank universe? Save or export first.')) return;
+        btn('Blank universe', async () => {
+          if (!await gameConfirm('Start a blank universe? Save or export first.')) return;
           newProject({ name: 'Untitled Universe' });
           closeModal();
           toast('Blank universe ready.', 'success');
@@ -566,7 +567,7 @@ export function openSettings() {
         btn('Clear library', async () => {
           const res = await deleteAllAssets({
             confirmBackup: ({ count }) =>
-              confirm(
+              gameConfirm(
                 `A backup of ${count} asset${count === 1 ? '' : 's'} is downloading. Delete every library asset now? Cancel keeps the library intact.`,
               ),
           });

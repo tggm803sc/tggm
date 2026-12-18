@@ -59,7 +59,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
   if (!root?.querySelectorAll) return [];
   return [...root.querySelectorAll(FOCUSABLE)].filter((element) => {
     if (element.disabled || element.getAttribute('aria-hidden') === 'true') return false;
-    if (element.closest('[hidden]')) return false;
+    if (element.closest('[hidden], [inert]')) return false;
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(element) : null;
     if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
     return element.getClientRects?.().length > 0 || style == null;
@@ -69,17 +69,17 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
 export function isMenuSurfaceOpen(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.querySelector) return false;
   return Boolean(
-    doc.querySelector('.w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
+    doc.querySelector('.tgg-game-dialog[open], .w-screen, .w-overlay:not([hidden]), .w-cinema:not([hidden]), .w-photo, .w-life, .w-map, .w-inventory, .w-career'),
   );
 }
 
-function fireEscape() {
-  if (typeof window === 'undefined') return;
+function fireEscape(doc, win) {
+  if (!win || !doc) return;
   // One bubbling event from the focused control. Dispatching separately on
   // window and document delivered Escape twice to the session (window is on
   // both paths), which toggled pause closed and straight back open.
   const target = document.activeElement || document.body || document;
-  target.dispatchEvent(new KeyboardEvent('keydown', {
+  target.dispatchEvent(new win.KeyboardEvent('keydown', {
     key: 'Escape',
     code: 'Escape',
     bubbles: true,
@@ -143,8 +143,10 @@ export function installController({
     return next;
   }
 
+  const activeDialog = () => doc.querySelector('.tgg-game-dialog[open]');
+
   function move(direction) {
-    const controls = visibleControls(doc);
+    const controls = visibleControls(activeDialog() || doc);
     if (!controls.length) return;
     const current = controls.indexOf(doc.activeElement);
     focusIndex = moveFocusIndex(controls.length, current, direction);
@@ -157,7 +159,7 @@ export function installController({
 
   function activate() {
     const active = doc.activeElement;
-    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(doc).includes(active)) {
+    if (active && active !== doc.body && typeof active.click === 'function' && visibleControls(activeDialog() || doc).includes(active)) {
       active.click();
       return true;
     }
@@ -182,16 +184,34 @@ export function installController({
       connected = true;
       doc.body?.classList?.add?.('w-controller');
       onConnect?.();
+      if (activeDialog()) {
+        current.buttons.forEach((button, index) => { previous[index] = button.pressed; });
+        return;
+      }
     }
 
     const edge = (index) => pressed(current, index) && !previous[index];
     const menuOpen = isMenuSurfaceOpen(doc);
 
+    // Only the top dialog owns this frame. A used to open it was already
+    // handled by the preceding surface, and is not a fresh activation edge.
+    if (activeDialog()) {
+      const direction = stickDirection(current.axes) || stickDirection(current.axes?.slice(2)) ||
+        (pressed(current, PAD.UP) ? 'up' : pressed(current, PAD.DOWN) ? 'down' : pressed(current, PAD.LEFT) ? 'left' : pressed(current, PAD.RIGHT) ? 'right' : null);
+      if (direction && direction !== lastDirection) move(direction);
+      lastDirection = direction;
+      if (edge(PAD.B)) { edges.b += 1; fireEscape(doc, win); }
+      else if (edge(PAD.A)) { edges.a += 1; activate(); }
+      previous = {};
+      current.buttons.forEach((button, index) => { previous[index] = button.pressed; });
+      return;
+    }
+
     // Start / Back are always available: they are the console's pause and map.
     if (edge(PAD.START)) {
       edges.start += 1;
       rumble(current, 0.25);
-      fireEscape();
+      fireEscape(doc, win);
     }
     if (edge(PAD.BACK) && onMap) {
       rumble(current, 0.2);
@@ -219,7 +239,7 @@ export function installController({
       if (edge(PAD.B)) {
         edges.b += 1;
         rumble(current, 0.2);
-        fireEscape();
+        fireEscape(doc, win);
       }
       if (edge(PAD.X)) fireKey('Enter', 'Enter');
     } else if (menuOpen === false && onInteract && edge(PAD.X)) {

@@ -1,3 +1,4 @@
+import { gamePrompt } from '../../ui/game-dialog.js';
 /**
  * TGG World production dashboard.
  *
@@ -270,7 +271,10 @@ export function mountDashboard(root, { project, aiStatus, initialTab = 'overview
                       class: 'w-btn small',
                       type: 'button',
                       text: 'Request revision',
-                      onclick: () => actions.revise?.(stage.id, window.prompt('Revision notes for the department:', 'Tighten the dialogue and keep the ordering.') || ''),
+                      onclick: async () => {
+                        const notes = await gamePrompt('Revision notes for the department:', 'Tighten the dialogue and keep the ordering.');
+                        if (notes !== null) actions.revise?.(stage.id, notes);
+                      },
                     })
                   : null,
                 aiStatus?.ready && aiStatus.provider !== 'local'

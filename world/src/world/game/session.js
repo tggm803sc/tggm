@@ -7337,6 +7337,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       keys.delete(code.toLowerCase());
       if (['e', 'f'].includes(code.toLowerCase())) { keyInteractHeld = false; interactHeld = false; }
     }
+    if (document.querySelector('.tgg-game-dialog[open]')) return;
     if(radioDialog){
       if(down&&['Escape','Esc'].includes(code)){event.preventDefault();radioDialog.close?.();}
       return;
@@ -7462,6 +7463,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function inputVector(delta = 0) {
     let x = 0;
     let y = 0;
+    if (document.querySelector('.tgg-game-dialog[open]')) {
+      keys.clear();
+      padInteractLatch = gameplayPad(connectedGamepad()).interact;
+      interactPressed = false;
+      interactHeld = false;
+      return { x, y };
+    }
     if (hud.phoneOpen) return { x, y };
     if (keys.has('w') || keys.has('arrowup')) y += 1;
     if (keys.has('s') || keys.has('arrowdown')) y -= 1;

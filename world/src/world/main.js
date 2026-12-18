@@ -1,3 +1,4 @@
+import { gameConfirm, gameAlert } from '../ui/game-dialog.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -52,7 +53,7 @@ import './game/mogul-panel.css';
 import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
-import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, readSaveSlots, writeSave } from './save.js';
 import { transactSideHustle } from './side-hustles.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
@@ -1205,9 +1206,10 @@ function showMenu() {
     project: RUNTIME.project,
     recovery: save ? recoveryState(save) : null,
     onContinue: (target) => startGame(target || continueTarget(save), {resumePosition:true}),
-    onNewLife: () => {
-      if (save && !window.confirm('Start a new life? This replaces your slot-1 save once the new profile is created.')) return;
-      showCreation();
+    onNewLife: async () => {
+      const expected = slotOneSnapshot();
+      if (save && !await gameConfirm('Your slot-1 save only changes after you finish creating the new profile.', { title: 'Start a new life?', accept: 'Open Character Studio', focus: 'accept' })) return;
+      showCreation(expected);
     },
     onCampaign: (missionId) => {
       if (!save) {
@@ -1268,15 +1270,25 @@ function showMenu() {
       }
       startGame(missionId);
     },
-    onNewCareer: () => {
-      if (RUNTIME.save && !window.confirm('Start a new career? This replaces your slot-1 save once the new profile is created.')) return;
-      showCreation();
+    onNewCareer: async () => {
+      const expected = slotOneSnapshot();
+      if (RUNTIME.save && !await gameConfirm('Your slot-1 save only changes after you finish creating the new profile.', { title: 'Start a new career?', accept: 'Open Character Studio', focus: 'accept' })) return;
+      showCreation(expected);
     },
     onProduction: () => showDashboard('overview', null, 'menu'),
     onAgency: () => showAgency({ tab: 'command' }),
-    onDelete: () => {
-      if (!window.confirm('Delete this career save? The TGG World production project stays.')) return;
-      deleteSave('slot-1');
+    onDelete: async () => {
+      const expected = slotOneSnapshot();
+      if (expected === undefined || !await gameConfirm('Delete this career save? The TGG World production project stays.')) return;
+      if (expected !== slotOneSnapshot()) {
+        void gameAlert('Another tab updated this career. Reload to review the newer save.');
+        return;
+      }
+      const deleted = deleteSave('slot-1');
+      if (!deleted.ok) {
+        void gameAlert(deleted.message);
+        return;
+      }
       RUNTIME.save = null;
       showMenu();
     },
@@ -1288,19 +1300,34 @@ function showMenu() {
   mountMenuPlaylist(root, sound);
 }
 
-function showCreation() {
+function slotOneSnapshot() {
+  const current = readSaveSlots();
+  return current.ok ? JSON.stringify(current.saves.find(row => row.slot === 'slot-1') || null) : undefined;
+}
+
+function showCreation(expected = slotOneSnapshot()) {
   clearRoot();
   mountCreation(root, {
     onCancel: showMenu,
     onCreate: (profile) => {
-      const created = createCareerSave({ profile, origin: profile.origin, stage: profile.startStage });
-      if (!created.ok) {
-        window.alert(created.message);
+      if (expected === undefined || expected !== slotOneSnapshot()) {
+        void gameAlert('Career saves changed or could not be read safely. No career was replaced. Reload to review the current save.');
         return;
       }
+      const created = createCareerSave({ profile, origin: profile.origin, stage: profile.startStage });
+      if (!created.ok) {
+        void gameAlert(created.message);
+        return;
+      }
+      const previous = RUNTIME.save;
       RUNTIME.save = created.save;
-      // Starting this career is a confirmed replacement of slot-1, not a stale write.
-      persistSave({ force: true });
+      // The user confirmed and the stored slot still matches the snapshot.
+      const persisted = persistSave({ force: true });
+      if (!persisted.ok) {
+        RUNTIME.save = previous;
+        void gameAlert(persisted.message || 'Could not save the new career. Nothing was replaced.');
+        return;
+      }
       // A new life chooses a car before it chooses a scene. Gate 9 is not in
       // this path at all: the campaign is a deliberate menu choice.
       showVehicleCollection('create');
@@ -1322,7 +1349,7 @@ function showVehicleCollection(mode = 'change') {
     onSelect: (id) => {
       const picked = chooseVehicle(RUNTIME.save, id, { purchase: true });
       if (!picked.ok) {
-        window.alert?.(picked.reason);
+        void gameAlert(picked.reason);
         return;
       }
       RUNTIME.save = picked.save;
@@ -1357,8 +1384,8 @@ function handleRecovery(id) {
   if (id === 'resume') {
     const resumed = resumeMission(RUNTIME.save);
     if (!resumed.ok) {
-      window.alert?.(resumed.reason);
       showMenu();
+      void gameAlert(resumed.reason);
       return;
     }
     RUNTIME.save = resumed.save;
@@ -1414,7 +1441,7 @@ function startGame(missionId, options = {}) {
     const access = missionAvailable(RUNTIME.save, requestedMission, MISSIONS);
     if (!access.available) {
       showMenu();
-      window.alert?.(access.reason || 'That mission is locked.');
+      void gameAlert(access.reason || 'That mission is locked.');
       return;
     }
   }
@@ -3284,7 +3311,7 @@ async function handleAgencyAction(type, payload = {}) {
     return;
   }
   if (type === 'reset') {
-    if (!window.confirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. Client records, TGG World saves and studio projects are not touched.')) return;
+    if (!await gameConfirm('Reset the TGG AI Production Agency? Projects, tasks and evidence are removed. Client records, TGG World saves and studio projects are not touched.')) return;
     RUNTIME.agency = resetAgency();
     syncProviders(RUNTIME.agency, app.ai);
     RUNTIME.agencyView = { tab: 'command' };
@@ -3456,7 +3483,7 @@ async function handleAgencyAction(type, payload = {}) {
     return;
   }
   if (type === 'cancelProject') {
-    if (!window.confirm('Cancel this project? Open tasks stop, agents are released and every completed artifact is kept.')) return;
+    if (!await gameConfirm('Cancel this project? Open tasks stop, agents are released and every completed artifact is kept.')) return;
     const result = cancelAgencyProject(state, payload.projectId, { reason: 'Cancelled by the operator.' });
     persistAgency();
     RUNTIME.agencyMessage = result.message;
@@ -3642,8 +3669,8 @@ function showDashboard(tab = 'overview', artifact = null, origin = 'menu', messa
       persistProject();
       showDashboard(RUNTIME.dash?.tab || 'pipeline', RUNTIME.dash?.artifact || null, origin, result.message);
     },
-    reset: () => {
-      if (!window.confirm('Reset the TGG World production project? The founding pass will regenerate all sixteen deliverables. Career saves are not touched.')) return;
+    reset: async () => {
+      if (!await gameConfirm('Reset the TGG World production project? The founding pass will regenerate all sixteen deliverables. Career saves are not touched.')) return;
       const result = resetWorldProduction({ storage: localStorage });
       if (result.project) RUNTIME.project = result.project;
       showDashboard('overview', null, origin, result.message || 'Production reset.');

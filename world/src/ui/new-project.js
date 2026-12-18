@@ -1,3 +1,4 @@
+import { gameConfirm } from './game-dialog.js';
 /**
  * New-project template picker (W1-02).
  *
@@ -21,8 +22,8 @@ export function openProjectTemplates() {
         {
           type: 'button',
           class: 'template-card',
-          onclick: () => {
-            if (!confirm(`Start “${template.label}”? Save or export the current scene first.`)) return;
+          onclick: async () => {
+            if (!await gameConfirm(`Start “${template.label}”? Save or export the current scene first.`)) return;
             newProject({ name: template.label, environment: template.environment, demo: template.demo });
             closeModal();
             toast(`${template.label} ready · ${environment} environment.`, 'success');
