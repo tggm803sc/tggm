@@ -1,0 +1,51 @@
+{
+ "slug": "man",
+ "triangles": 498580,
+ "texture_px": 4096,
+ "triangles_light": 249289,
+ "texture_px_light": 1024,
+ "files": {
+  "glb": {
+   "name": "man.glb",
+   "bytes": 20278264
+  },
+  "blend": {
+   "name": "man.blend",
+   "bytes": 24794930
+  },
+  "fbx": {
+   "name": "man.fbx",
+   "bytes": 33341036
+  },
+  "obj": {
+   "name": "man-obj.zip",
+   "bytes": 16079649
+  },
+  "usdz": {
+   "name": "man.usdz",
+   "bytes": 30692187
+  },
+  "glb_light": {
+   "name": "man-light.glb",
+   "bytes": 7814452
+  },
+  "fbx_light": {
+   "name": "man-light.fbx",
+   "bytes": 15375100
+  }
+ },
+ "extras": {
+  "license": "CC0-1.0",
+  "source": "grab3d.com",
+  "dimensions_m": "1.152 x 0.356 x 1.800",
+  "triangles": 498580,
+  "variant": "download",
+  "generator": "Created by grab3d",
+  "created": "2026-09-28"
+ },
+ "origin": {
+  "method": "ai-assisted",
+  "detail": "Base mesh and textures generated with an AI image-to-3D tool (Meshy), then cleaned up, scaled, textured and checked in Blender.",
+  "ai_content": true
+ }
+}

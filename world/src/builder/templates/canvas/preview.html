@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="theme-color" content="#07090c" />
+    <title>__PROJECT_NAME__ — 2D game</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><span>TGG</span><strong>__PROJECT_NAME__</strong></div>
+      <div class="hud"><span id="score">SCORE 0</span><span id="lives">LIVES 3</span><span id="best">BEST 0</span><span id="status">0 TARGETS LEFT</span></div>
+    </header>
+    <main>
+      <canvas id="game" width="960" height="540" aria-label="Playable 2D game"></canvas>
+      <div id="overlay" class="overlay">
+        <div>
+          <span class="eyebrow">REAL PLAYABLE BUILD</span>
+          <h2>__PROJECT_NAME__</h2>
+          <p>Collect every glowing target. Avoid the red hazards. Move with WASD, arrows or pointer.</p>
+          <button id="start" type="button">START RUN →</button>
+          <button id="reset" type="button" class="ghost">RESET</button>
+        </div>
+      </div>
+    </main>
+    <footer><span>__TYPE_LABEL__ · __DEVICE__</span><span>Canvas 2D · deterministic update loop</span></footer>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

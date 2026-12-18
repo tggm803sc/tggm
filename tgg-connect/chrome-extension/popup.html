@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TGG CONNECT</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <div class="eyebrow">TRU GO GETTA</div>
+    <h1>TGG CONNECT</h1>
+    <p class="sub">Private Studio ↔ Matrix phone control panel</p>
+    <label for="baseUrl">TGG CONNECT address</label>
+    <input id="baseUrl" type="url" spellcheck="false" placeholder="https://your-studio.tailnet.ts.net">
+    <p class="hint">Use your Windows Studio's Tailscale Serve HTTPS address. Do not paste an access token here.</p>
+    <button id="save" class="secondary">Save address</button>
+    <button id="open">Open CONNECT console</button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <footer>Tokens stay in the console tab's memory. This extension stores only the server address.</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

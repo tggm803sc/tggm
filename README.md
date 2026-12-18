@@ -10,6 +10,9 @@ This is the TGG-owned project home and control plane.
 - **TGG Higgsfield** — TGG-owned creative generation jobs saved back into TGG Projects
 - **GitHub** — legacy/bootstrap import source only; normal work is intended to move through TGG Source + TGG Projects
 
+## Developer intelligence
+- **TGG Visual Intelligence** — `tgg-intelligence/` defines the TGG-owned developer workbench, product map, architecture, security policy and phased implementation roadmap. Current status: architecture foundation; runtime capabilities are not yet certified.
+
 ## Core project
 - TRU GO GETTA WORLD
 - TGG Runtime
@@ -24,6 +27,22 @@ This is the TGG-owned project home and control plane.
 - TGG Recording Studio
 - TGG Higgsfield
 - TGG App
+- TGG World browser game — `world/`
+
+## TGG World browser game
+
+`world/` is the official playable TGG World experience in the browser: the Three.js living city, avatar studio and careers, missions and cargo, vehicles and cockpit cameras, saves and rewards. It is a self-contained application with its own lockfile, test suite and build, imported intact from `feat/world-realism-batch` at `ce41f7bfe071f5c3611ab434bc01718f38ecd410`.
+
+The existing applications are unchanged and separate: `tgg-living-city/`, `game/unreal/` (the Unreal project) and `tgg-game3d/` stay where they are, and the Story Bible remains the narrative canon.
+
+```bash
+npm --prefix world ci         # install from world/package-lock.json
+npm --prefix world test       # the world suite (node --test)
+npm --prefix world run build  # prebuilds the game runtime, then vite build into world/dist
+npm --prefix world run dev    # http://localhost:5173/world.html
+```
+
+CI runs those steps for `world/**` in `.github/workflows/tgg-world-app-check.yml`; the canonical platform gate (`npm run check`) is untouched.
 
 ## One-time takeover / migration
 With TGG Source + TGG Projects running:
@@ -66,3 +85,9 @@ The save command:
 The previously approved V135 release remains the frozen production checkpoint until a newer TGG release is separately frozen and approved.
 
 TGG Source + TGG Projects are the primary project workflow going forward.
+
+## TGG FORGE
+
+TGG FORGE is maintained as an isolated workspace in `tgg-forge/` so its TypeScript/Vitest dependencies and package scripts do not replace the root TGG platform control plane. It includes the sandbox manager, Fastlane, merge intelligence, release guard, orchestrator, CLI and dashboard.
+
+Run it independently with `npm --prefix tgg-forge ci`, `npm --prefix tgg-forge run build`, and `npm --prefix tgg-forge test`. TGG Source + TGG Projects remain the canonical TGG project workflow; this workspace is an engineering subsystem, not a replacement front door.

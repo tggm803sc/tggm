@@ -1,0 +1,128 @@
+{
+  "gate": "Act 4 entry — chapter 4.1 first playable slice",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "8570b4f",
+  "scope": "Scenes 4.1.1 (The Current) and 4.1.4 (The Vault) as m4-01-the-price-of-a-name and m4-02-the-second-page; Act 4 chapter registration, signature gate, decisions, rewards and replay protection. Scenes 4.1.2 and 4.1.3 are held back: their sets do not exist.",
+  "audit": "docs/audit/TGG-WORLD-ACT4-AUDIT-2026-11-24.md",
+  "runtime_changes": {
+    "new": [
+      "src/world/act4-missions.js — chapter 4.1 row, two mission definitions, six beats, three choices per scene"
+    ],
+    "changed": [
+      "src/world/data/story.js — Act 4 chapter and missions appended after Act 3",
+      "src/world/mission-state.js — Act 4 objective events",
+      "src/world/progression.js — missionAvailable enforces a mission's required signature flag",
+      "src/world/day4-missions.js — Act 4 beats share the existing beat/decision engine",
+      "src/world/game/session.js — Act 4 missions map to their venue interiors"
+    ],
+    "unchanged": "SAVE_VERSION 1; no new save fields; airport/cargo opening and van route untouched; career ladders untouched"
+  },
+  "checks": {
+    "unit": {
+      "command": "npm test",
+      "result": "828 passed, 0 failed",
+      "new": [
+        "chapter 4.1 registered after Act 3 with two playable missions",
+        "Act 4 refuses without m3-04 and without one signature flag, and opens with any one of the three",
+        "second scene requires the first",
+        "menu, phone and Auto-Route all show Act 4 locked until earned",
+        "both scenes complete through the mission state machine with authorized choices and rewards",
+        "decisions persist and pay once; replay pays nothing"
+      ]
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "exit 0",
+      "detail": "vite build completed (✓ built in 8.96s)"
+    },
+    "browser": {
+      "url": "https://pv-e1c48f12cf7c-0be9b0d7-7099-4218-aeb1-18ad9a5b72f2.style.dev/world.html",
+      "method": "Playwright against the running Vite dev server; save read from localStorage['tgg-world:saves:v1']",
+      "fixture": "Seeded save: all 13 prior missions complete, signature-own set, $5,000, reputation 100 (not an organic new-career run)"
+    }
+  },
+  "browser_evidence": [
+    {
+      "id": "ACT4-01",
+      "scenario": "Act 4 appears as the next chapter after Act 3",
+      "observed": {
+        "chapter_heads": ["CH 1 Arrival", "CH 2 Signal", "CH 3 Room 808", "CH 4.1 The Price of a Name"],
+        "rows": ["4.1.1 The Price of a Name — Play", "4.1.2 The Second Page — Locked"],
+        "playable_rows": 14,
+        "locked_rows": 1
+      }
+    },
+    {
+      "id": "ACT4-02",
+      "scenario": "m4-01 played through the HUD",
+      "observed": {
+        "mission_id": "m4-01-the-price-of-a-name",
+        "venue": "the-current",
+        "beats": ["a4-meet-zara", "a4-hear-line", "a4-give-sentence"],
+        "decision": { "choiceId": "read-finish", "label": "“I came back to finish something.”", "paid": true },
+        "save": { "cash": 5400, "reputation": 107, "xp": 290, "completed": 14 },
+        "completion_rows": ["The Current release line answered", "Act 4 has begun", "The Vault is next"]
+      },
+      "artifact": "artifacts/acceptance-act4-m4-01-complete.png"
+    },
+    {
+      "id": "ACT4-03",
+      "scenario": "m4-02 unlocked after m4-01 and played through the HUD",
+      "observed": {
+        "menu_after_first": ["4.1.1 The Price of a Name — Replay", "4.1.2 The Second Page — Play"],
+        "mission_id": "m4-02-the-second-page",
+        "venue": "the-vault",
+        "beats": ["a4-take-booth", "a4-hear-deuce", "a4-answer-deuce"],
+        "decision": { "choiceId": "show-second-page", "label": "“Show me the second page.”", "paid": true },
+        "save": { "cash": 6000, "reputation": 114, "xp": 630, "completed": 15 }
+      },
+      "artifact": "artifacts/acceptance-act4-m4-02-complete.png"
+    },
+    {
+      "id": "ACT4-04",
+      "scenario": "Reload after both scenes",
+      "observed": {
+        "decisions": ["m4-01 read-finish (paid)", "m4-02 show-second-page (paid)"],
+        "completed_count": 15,
+        "flags": { "signature-own": true, "gate9-called": true, "gate9-deferred": true },
+        "cash": 6000,
+        "reputation": 114,
+        "menu": ["4.1.1 Replay", "4.1.2 Replay"]
+      }
+    },
+    {
+      "id": "ACT4-05",
+      "scenario": "Replay cannot duplicate the payout",
+      "observed": {
+        "before": { "cash": 6000, "reputation": 114, "xp": 630, "completed": 15 },
+        "after": { "cash": 6000, "reputation": 114, "xp": 630, "completed": 15, "m4-01_completion_count": 1 },
+        "decision_after_replay": { "choiceId": "read-release", "paid": false },
+        "completion_copy": "Replay — cash, reputation and XP were paid on your first clear."
+      },
+      "artifact": "artifacts/acceptance-act4-replay.png"
+    }
+  ],
+  "requirements_trace": {
+    "act4_runtime_integration": "ACT4-01, ACT4-02, ACT4-03 (two real scenes, dialogue, choices, rewards, transitions)",
+    "signature_gate": "ACT4-01 (second scene locked), unit test for unsigned and early saves",
+    "persistent_consequences": "ACT4-04",
+    "no_duplicate_rewards": "ACT4-05",
+    "airport_cargo_path_preserved": "Chapter 4.1 is appended after m3-04; no mission, unlock or starting save was changed",
+    "career_ladders": "Audited as already implemented (7 tracks × 3 gigs, ranks, milestones, leverage). Act 4 career chapters are the next slice; see audit §1 and §5."
+  },
+  "limitations": [
+    "Scenes 4.1.2 (Voss's office) and 4.1.3 (Nadine's salon) are not playable: Crown Heights and Old Meridian have no interiors. No stand-in set was shipped.",
+    "The browser run used the existing QA teleport hook to stand beside the venue host because the host NPC moves and keyboard walking repeatedly slid past it. Dialogue, choices and mission completion were all driven through the real HUD.",
+    "The Act 4 save was seeded (13 missions complete + signature) rather than earned by playing Acts 1–3 in this run; the gate itself is covered by unit tests and the locked menu row.",
+    "No Act 4 career chapter or festival flag is implemented yet; the seven career ladders themselves are unchanged and already tested.",
+    "No push or deployment was performed."
+  ],
+  "artifacts": [
+    "artifacts/acceptance-act4-m4-01-start.png",
+    "artifacts/acceptance-act4-m4-01-dialogue.png",
+    "artifacts/acceptance-act4-m4-01-complete.png",
+    "artifacts/acceptance-act4-m4-02-complete.png",
+    "artifacts/acceptance-act4-replay.png"
+  ]
+}

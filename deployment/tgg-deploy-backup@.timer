@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily verified backup for TGG Native Deploy
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=tgg-deploy-backup@%i.service
+
+[Install]
+WantedBy=timers.target

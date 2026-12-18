@@ -1,0 +1,47 @@
+name: TGG I-77 lane continuity visual proof
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-i77-lane-visual.yml'
+      - 'world/scripts/check-i77-lane-visual.mjs'
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and Chromium
+        working-directory: world
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Test geometry and build exact candidate and baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/i77-lanes-before" a456af7f31c59b8395d510347b91b1993a74a040
+          ln -s "$PWD/world/node_modules" "$RUNNER_TEMP/i77-lanes-before/world/node_modules"
+          node --test world/test/corridor-markings.test.js world/test/corridor.test.js world/test/world-journey-phone.test.js
+          npm --prefix world run build
+          npm --prefix "$RUNNER_TEMP/i77-lanes-before/world" run build
+      - name: Capture both versions from the same staged poses
+        run: |
+          mkdir -p "$RUNNER_TEMP/i77-lanes-evidence"
+          python3 -m http.server 4171 --bind 127.0.0.1 -d "$RUNNER_TEMP/i77-lanes-before/world/dist" > "$RUNNER_TEMP/i77-lanes-evidence/before-server.log" 2>&1 &
+          before_pid=$!
+          python3 -m http.server 4172 --bind 127.0.0.1 -d world/dist > "$RUNNER_TEMP/i77-lanes-evidence/after-server.log" 2>&1 &
+          after_pid=$!
+          trap 'kill "$before_pid" "$after_pid"' EXIT
+          echo "baseline=a456af7f31c59b8395d510347b91b1993a74a040" > "$RUNNER_TEMP/i77-lanes-evidence/revisions.txt"
+          git rev-parse HEAD >> "$RUNNER_TEMP/i77-lanes-evidence/revisions.txt"
+          for port in 4171 4172; do curl -fsS --retry 10 --retry-connrefused "http://127.0.0.1:$port/world.html" -o /dev/null; done
+          node world/scripts/check-i77-lane-visual.mjs http://127.0.0.1:4171 "$RUNNER_TEMP/i77-lanes-evidence" before
+          node world/scripts/check-i77-lane-visual.mjs http://127.0.0.1:4172 "$RUNNER_TEMP/i77-lanes-evidence" after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: i77-lane-visual-proof
+          path: ${{ runner.temp }}/i77-lanes-evidence/

@@ -1,0 +1,25 @@
+diff --git a/world/src/world/game/vehicle-config.js b/world/src/world/game/vehicle-config.js
+index 7c32f77..62e6fa7 100644
+--- a/world/src/world/game/vehicle-config.js
++++ b/world/src/world/game/vehicle-config.js
+@@ -325,6 +325,20 @@ const SEDAN_CONFIG = Object.freeze({
+     ]),
+     driverSeat: Object.freeze({ x: -0.38, y: 0.1, z: 0.26 }),
+     driverLean: 0.02,
++    // Body metrics the shell is built from. `sedan.js` reads these instead of
++    // carrying its own invented numbers, so the boot, the cabin and the
++    // overhangs stay a sedan: the lid closes at `deckY` across the full width
++    // between `bootFrontZ` and `bootBackZ`, and the roof stops at `roofBackZ`,
++    // which leaves a deck a sedan has and a pickup does not.
++    bodyMetrics: Object.freeze({
++      beltY: 0.96,
++      deckY: 0.985,
++      bootFrontZ: -1.12,
++      bootBackZ: -2.34,
++      rearOverhang: 0.84,
++      roofFrontZ: 0.6,
++      roofBackZ: -1.0,
++    }),
+     // The authored sit clip keeps the standing hip height. A whole-body drop
+     // cleared the roof but put the knees and feet through the floor, so the
+     // sedan fit now seats the pelvis on a slightly lowered cushion, reclines

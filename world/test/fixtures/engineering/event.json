@@ -1,0 +1,32 @@
+{
+  "format": "tgg-engineering-event",
+  "version": 1,
+  "id": "event-fixture-1",
+  "type": "engineering.project.mapped",
+  "occurredAt": "2026-11-27T12:05:00.000Z",
+  "recordedAt": "2026-11-27T12:05:01.000Z",
+  "projectId": "engineering-tgg-forge-project-forge-1",
+  "actor": {
+    "kind": "human",
+    "id": "local-owner",
+    "name": "Local owner"
+  },
+  "source": {
+    "system": "tgg-forge",
+    "product": "engineering.pulse",
+    "version": "0.1.0"
+  },
+  "severity": "info",
+  "correlationId": "corr-fixture-1",
+  "causationId": null,
+  "payload": {
+    "nativeProjectId": "project-forge-1",
+    "nativeSourceSystem": "tgg-forge"
+  },
+  "provenance": {
+    "adapter": "tgg-forge",
+    "sourceEventId": "forge-project-forge-1-version-2",
+    "ingestedAt": "2026-11-27T12:05:01.000Z",
+    "transport": "local-adapter"
+  }
+}

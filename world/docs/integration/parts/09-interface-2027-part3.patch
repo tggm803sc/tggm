@@ -1,0 +1,17 @@
+diff --git a/world/src/world/ui/game-shell-2027.css b/world/src/world/ui/game-shell-2027.css
+index 8ea9aed..f89a707 100644
+--- a/world/src/world/ui/game-shell-2027.css
++++ b/world/src/world/ui/game-shell-2027.css
+@@ -133,0 +523,12 @@
++  .w-game .w-hud .w-touch-btn:active,
++  .w-game .w-hud .w-touch-btn.is-pressed {
++    transform: none;
++  }
++  #world-root .w-hud .w-prompt,
++  #world-root .w-hud .w-toast,
++  #world-root .w-hud .w-subtitles,
++  #world-root .w-hud .w-tutorial {
++    animation: none;
++  }
++  #world-root .w-hud .w-touch-btn:active { transform: none; }
++}

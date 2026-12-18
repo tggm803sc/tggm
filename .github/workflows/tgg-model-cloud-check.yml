@@ -1,0 +1,46 @@
+name: TGG Model Cloud Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "tgg-model-cloud/**"
+      - ".github/workflows/tgg-model-cloud-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model-cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tgg-model-cloud
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tgg-model-cloud/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript and browser syntax checks
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Dependency security audit
+        run: npm audit --audit-level=high

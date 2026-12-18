@@ -1,0 +1,197 @@
+{
+  "milestone": "TGG Workbench — Slice 2 (agents, tasks, restore-preview parity)",
+  "date": "2026-11-28",
+  "baselineCommit": "089501e",
+  "codeCommit": "2ea8bfd",
+  "concept": "Agent records and governed tasks on the existing Workbench store, with a v1-to-v2 document migration, reviewer-only approval, cancellation with a reason, an execution adapter boundary that refuses, and a checkpoint restore preview that renders the same planRestore result the store applies.",
+  "requestedChanges": [
+    "Make the checkpoint restore preview use the same comparison the store applies, so the preview cannot disagree with the restore.",
+    "Start the next Workbench slice: agent records and tasks behind the same store and audit, tested, labelled honestly, nothing pushed."
+  ],
+  "explicitlyNotBuilt": [
+    "any execution, provisioning or isolated runtime (TGG DevSpaces)",
+    "any model call, tool invocation or agent autonomy",
+    "Skills Library, tool adapter registry, orchestration",
+    "GitHub Center or Build Studio",
+    "authentication or multi-user access",
+    "import of an exported file"
+  ],
+  "isolation": {
+    "page": "workbench.html",
+    "uiModules": [
+      "src/workbench/workbench.js",
+      "src/workbench/workbench-model.js",
+      "src/workbench/workbench.css"
+    ],
+    "foundationModules": [
+      "src/workbench/contracts.js",
+      "src/workbench/execution.js",
+      "src/workbench/store.js",
+      "src/workbench/service.js",
+      "src/workbench/index.js"
+    ],
+    "tests": [
+      "test/workbench-agents.test.js",
+      "test/workbench-store.test.js",
+      "test/workbench-service.test.js",
+      "test/workbench-model.test.js"
+    ],
+    "storeVersion": {
+      "previous": 1,
+      "current": 2,
+      "migration": "a version-1 document loads with empty agents and tasks, is not rewritten during load, and is written back as version 2 on the next change"
+    },
+    "storageKey": "tgg-workbench:v1",
+    "auditKey": "tgg-engineering-audit:v1 (shared Engineering chain)",
+    "flowRuntimeModified": false,
+    "projectforgeModulesModified": false,
+    "existingPagesModified": false,
+    "sharedChanges": [
+      "src/engineering/permissions.js — one additive action: workbench.approve (reviewer, admin)"
+    ]
+  },
+  "restorePreviewParity": {
+    "problem": "The preview computed its own diff in the view model while the store computed another during restore, and the preview omitted workspace fields the store does apply.",
+    "fix": "One pure function, planRestore, in src/workbench/contracts.js. The preview renders it; restoreCheckpoint applies it; activity records it.",
+    "previewReports": ["workspace field changes", "work order field changes", "work orders that already match", "work orders removed since the capture", "work orders created after the capture"],
+    "testedBy": "the restore preview and the restore use the same plan; workspace fields appear in the preview exactly when the plan changes them"
+  },
+  "agentContract": {
+    "statuses": ["available", "paused", "retired"],
+    "adapterIds": ["not-connected", "tgg-devspaces"],
+    "adapterConnected": false,
+    "fields": ["id", "workspaceId", "name", "role", "adapterId", "capabilities", "status", "createdAt", "updatedAt"],
+    "roleIsAPermissionRole": false
+  },
+  "taskContract": {
+    "statuses": ["queued", "assigned", "in-progress", "awaiting-approval", "approved", "cancelled"],
+    "transitions": {
+      "queued": ["assigned", "cancelled"],
+      "assigned": ["queued", "in-progress", "cancelled"],
+      "in-progress": ["awaiting-approval", "cancelled"],
+      "awaiting-approval": ["approved", "in-progress", "cancelled"],
+      "approved": [],
+      "cancelled": []
+    },
+    "moveTaskReaches": ["queued", "assigned", "in-progress", "awaiting-approval"],
+    "ownActions": {
+      "approved": "approveTask, needs workbench.approve",
+      "cancelled": "cancelTask, needs a stated reason"
+    },
+    "assignmentRequiresAvailableAgent": true,
+    "cancelReasonRequired": true,
+    "statusesRecordedByOperator": true
+  },
+  "executionBoundary": {
+    "module": "src/workbench/execution.js",
+    "available": false,
+    "reason": "Task execution is unavailable: no runtime adapter is connected. A task record is a governed plan; recording it starts nothing.",
+    "refusalPoint": "assertExecutionAvailable()",
+    "serviceMethod": "requestExecution({ taskId })",
+    "refusalCode": "execution_unavailable",
+    "domainChangeOnRefusal": false,
+    "auditOnRefusal": "one failure record on the shared chain",
+    "ui": "the Agent Studio shows the boundary and the declared adapters; there is no button that starts anything"
+  },
+  "views": [
+    { "id": "command", "capabilities": ["metrics", "blocked and in-review attention", "recent activity", "slice boundary"] },
+    { "id": "spaces", "capabilities": ["create workspace", "archive and unarchive", "per-workspace counts"] },
+    { "id": "orders", "capabilities": ["work-order board", "only allowed status moves", "blocked reason required"] },
+    { "id": "agents", "capabilities": ["execution boundary readout", "register agent", "agent status", "create task linked to a work order", "assign, begin, request approval, approve, send back, cancel with reason"] },
+    { "id": "activity", "capabilities": ["append-only records", "filters including agents and tasks"] },
+    { "id": "checkpoints", "capabilities": ["capture", "verify digest", "preview using planRestore", "confirm restore", "workspace field changes shown"] },
+    { "id": "settings", "capabilities": ["document version and migration", "store counts", "audit verification", "JSON export with agents and tasks", "limits", "cross-product links"] }
+  ],
+  "tests": {
+    "newTestFiles": 1,
+    "newTests": 9,
+    "focusedCommand": "node --test test/workbench-*.test.js",
+    "focusedResult": { "tests": 26, "pass": 26, "fail": 0, "exitCode": 0 },
+    "fullSuiteCommand": "npm test",
+    "fullSuiteResult": { "tests": 1196, "pass": 1196, "fail": 0, "exitCode": 0 },
+    "previousFullSuite": 1187
+  },
+  "build": {
+    "command": "npm run build",
+    "exitCode": 0,
+    "durationSeconds": 5.31,
+    "entry": "dist/workbench.html",
+    "workbenchBundle": "dist/assets/workbench-SI166oNv.js",
+    "workbenchBundleKiB": 80.86,
+    "workbenchBundleGzipKiB": 21.63,
+    "note": "rebuilt after the form-button fix; the earlier build of the same commit pair reported 5.40 s and 80.77 kB"
+  },
+  "browser": {
+    "origin": "https://pv-767dbf7e4a43-agent37-4c0c22de-eed8-494e-a693-a417cf1a1960.freebuff.site/workbench.html",
+    "browser": "Chromium (cloud browser panel), desktop viewport applied with Playwright setViewportSize",
+    "startingState": "a real version-1 document written by the slice-1 acceptance run (one workspace, two work orders, one checkpoint, five activities)",
+    "viewports": ["440x879", "1440x900"],
+    "observed": [
+      "the slice-1 document loads readable at r5 with no agents or tasks; Agent Studio shows zero metrics and the execution boundary as unavailable",
+      "register agent 'Harbour reviewer' (role review, capabilities read-brief, draft-notes): store rewritten as version 2 with one agent; activity agent.registered",
+      "Settings reads 'v2 · migrated from v1'",
+      "create task 'Draft the release notes' linked to work order 'Add intake form', unassigned: QUEUED, agent unassigned, 'Assign agent…' offered",
+      "assign to the agent: ASSIGNED; Begin work: IN PROGRESS; Request approval: AWAITING APPROVAL with 'Approval requested just now'; Approve: APPROVED with 'Approved just now by local-owner'",
+      "create 'Archive the old mock'; Cancel… with no reason: STOPPED 'Cancelling a task requires a reason.' and the task stayed QUEUED",
+      "cancel with reason 'Superseded by the release notes': CANCELLED and the reason shown on the card",
+      "pause the agent: card reads PAUSED, the task composer offers only 'Leave unassigned', the card offers Set available / Set retired",
+      "export: harbour-notes-release-workbench-export.json, 15098 bytes, tgg-workbench-export v2, counts 2 work orders / 1 checkpoint / 1 agent / 2 tasks (approved, cancelled) / 14 activities",
+      "the captured download bytes verified in-page with the shipped verifyExportDocument: ok, no issues",
+      "audit chain: CHAIN VERIFIED, 40 records",
+      "reload: document version 2, agent still paused, both task statuses preserved, 14 activities, revision r14, seven sections",
+      "440x879: no horizontal overflow (425/425), rail stacked 425x170, nav row scrolls (791 in 401), task cards 373px in one column, one agent card",
+      "1440x900: no horizontal overflow (1425/1425), rail 248x900 sticky, all seven nav items visible, five metrics in one row, two task cards per row at 546px, both forms three fields per row"
+    ],
+    "screenshots": [
+      "artifacts/evidence/workbench-agents-440.png (gitignored)",
+      "artifacts/evidence/workbench-tasks-440.png (gitignored)"
+    ],
+    "notObserved": [
+      "a desktop screenshot (cloud screenshot framing stays at panel width; desktop geometry was measured instead)",
+      "Android hardware or a non-Chromium browser",
+      "a second browser profile or any multi-user access; there is none in this build",
+      "any execution, provisioning, model or tool behaviour; none exists in this slice",
+      "Skills Library; not built"
+    ]
+  },
+  "defectsFoundAndFixed": [
+    "The restore preview could disagree with the restore: it recomputed a different diff and omitted workspace fields the store applies. Preview and store now share planRestore, and tests assert the preview, the applied result and the post-restore plan agree.",
+    "The primary form buttons did not submit: button() always rendered type=button, so clicking Create workspace, Add work order, Capture checkpoint, Register agent or Add task did nothing and only Enter submitted. All five are now type=submit. Found by clicking in the browser, not by a unit test."
+  ],
+  "dataProtection": {
+    "credentialsAcceptedOrStored": false,
+    "domInjection": "all user text is written with textContent; no innerHTML",
+    "autoSync": "none; Workbench writes only its own store",
+    "execution": "no code path in the page can start a process; requestExecution refuses and the refusal is audited"
+  },
+  "limitations": [
+    "Agents are identity records with no tools, model calls, workspace or file access; the adapter is declared and never connected.",
+    "Task statuses are set by the operator. 'In progress' means recorded intent, not an observed run.",
+    "Agents and tasks are workspace-scoped; there is no cross-workspace registry.",
+    "Approved is terminal in this slice; there is no reopen path.",
+    "Approval is local policy under workbench.approve for reviewer/admin; the local owner is unauthenticated.",
+    "One browser profile only; no accounts, server, sharing or import.",
+    "Skills Library, the tool adapter registry, GitHub Center, Build Studio, orchestration and TGG DevSpaces are not started.",
+    "The rest of workstream 3 and workstreams 1, 2, 4, 5 and 6 remain outside this increment."
+  ],
+  "recovery": {
+    "branch": "freebuff/767dbf7e4a43a86e1d6056d8",
+    "commits": ["2ea8bfd", "the commit that contains this record"],
+    "bundleCutThisIncrement": false,
+    "bundleReason": "artifacts/ is 3.2 GB against a 4 GiB checkpoint limit; no new 106 MB bundle was added.",
+    "lastVerifiedBundle": {
+      "path": "artifacts/backup/tggm-freebuff-5fdabdc.bundle",
+      "bytes": 106552602,
+      "sha256": "d7d0ddb11d70d62becd64f6fcf48e10ffb51e946f291b1542278a7485efebc07",
+      "covers": "5fdabdc",
+      "coversThisSlice": false
+    },
+    "cleanClone": "not re-run for this increment",
+    "run": ["npm install", "npm test", "npm run build", "npm run dev", "open /workbench.html"]
+  },
+  "deployment": {
+    "pushed": false,
+    "deployed": false,
+    "note": "Nothing was pushed or deployed; the preview runs on the chat's local dev server."
+  }
+}

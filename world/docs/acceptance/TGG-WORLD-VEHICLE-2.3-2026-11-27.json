@@ -1,0 +1,317 @@
+{
+  "milestone": "TGG World Vehicle Immersion 2.3 — Driving States, Cockpit Instruments and Camera Fallback",
+  "date": "2026-11-27",
+  "baselineCommit": "af27c4a",
+  "milestoneCommit": "9f88f49",
+  "preservedCommits": [
+    "67d5b37b6ab80f55c12ac206120a435872efd8e7",
+    "e0acdbe",
+    "5486a6a"
+  ],
+  "scope": {
+    "delivered": [
+      "reusable driver presentation states for entering, seated idle, starting, accelerating, cruising, braking, stopping, reversing, steering left/right, mirror checks and exiting",
+      "blended state weights and body pitch/roll so transitions do not snap or pull the hands off the wheel",
+      "live instrument cluster driven by the simulation: analog speed and fuel gauges, digital speed/direction/engine/brake screen, warning lamps and cabin light",
+      "actual save fuel is displayed; no fuel, engine or gearbox simulation was added",
+      "D/N/R is labelled DRIVE direction derived from velocity and throttle; it is not a selectable gearbox",
+      "two-bone leg reach puts each ankle over its pedal; pedals were repositioned to the seated ankle landing points",
+      "0.38 s door-slide exit before detaching the body, with the body still parented during the slide",
+      "external camera booms shorter than 1.55 m fall back to the cockpit instead of pulling inside the seated body; one-time toast",
+      "per-frame allocation cleanup: reused hand/foot target arrays, reused animator gap arrays and one flattened bone list",
+      "headless coverage for mobile and pc quality profiles, repeated entry/exit, touch input path and the wall-side camera fallback"
+    ],
+    "notDelivered": [
+      "authored driving animation clips; the driver layer is procedural over the generated seated pose",
+      "a selectable gearbox or gear hand state; the simulation has no gears",
+      "new touch controls; the existing joystick throttle/steer, BRAKE, ACT and CAM controls are reused",
+      "physical mobile-device or real touch-hardware acceptance",
+      "photoreal cockpit materials, authored interior textures or reflective mirror glass",
+      "a full camera collision shape; the fallback is a cockpit choice when the external boom is too short"
+    ]
+  },
+  "driverStates": {
+    "implementation": "src/world/game/driver-state.js",
+    "type": "blended presentation state machine",
+    "authoredClips": false,
+    "states": [
+      "off",
+      "entering",
+      "exiting",
+      "seated-idle",
+      "starting",
+      "accelerating",
+      "cruising",
+      "braking",
+      "stopping",
+      "reversing",
+      "steering-left",
+      "steering-right",
+      "mirror-check"
+    ],
+    "transitionSeconds": 0.28,
+    "weightRatesPerSecond": {
+      "throttle": 7,
+      "brake": 10,
+      "steer": 12,
+      "mirror": 7
+    },
+    "notes": [
+      "The state machine selects emphasis; the existing two-bone reach is solved after it, so a state change cannot break the measured hand contact.",
+      "The mirror glance alternates sides every 7 s of movement, with a 1.15 s look and a 4.2 s initial cooldown.",
+      "The state machine is reset with the driving animator on scene changes and releases."
+    ]
+  },
+  "instrumentCluster": {
+    "implementation": "src/world/game/meshes.js — makeVan() and updateVanInstruments()",
+    "readings": {
+      "speed": "van simulation speed in km/h, absolute value",
+      "fuel": "activeVehicle.fuel from the local save; no fuel consumption or fuel system was added",
+      "direction": "D/N/R derived from actual velocity/throttle and shown as DRIVE",
+      "engine": "running while the vehicle is drivable; stalled when dry or wrecked; off after exit",
+      "brake": "actual handbrake/Space/touch brake input; brake lamp uses the same input"
+    },
+    "presentation": [
+      "two analog gauges with needle hubs and ticks",
+      "digital canvas screen redrawn only when a displayed value changes",
+      "warning lamps for brake and engine",
+      "cabin point light"
+    ],
+    "gearbox": null,
+    "gearboxNote": "No gearbox exists in the simulation. The gear lever animation answers speed and reverse, but it is not a selectable transmission."
+  },
+  "licensedRig": {
+    "identity": "casual-man-cc0",
+    "label": "Casual Man",
+    "license": "CC0-1.0",
+    "status": "licensed",
+    "bodyParent": "cargo-van",
+    "bodyRole": "sit",
+    "contactProfile": {
+      "left": "LeftHandMiddle2",
+      "right": "RightHandMiddle2"
+    },
+    "measurements": [
+      {
+        "state": "seated idle",
+        "speedKmh": 0,
+        "fuel": 72,
+        "direction": "N",
+        "engine": "running",
+        "brake": false,
+        "contactGapMeters": { "left": 0.002, "right": 0.006 },
+        "wristGapMeters": { "left": 0.154, "right": 0.149 },
+        "elbowDegrees": { "left": 103.9, "right": 116.4 },
+        "upperArmMeters": { "left": 0.266, "right": 0.266 },
+        "forearmMeters": { "left": 0.254, "right": 0.257 },
+        "feetGapMeters": { "left": 0.092, "right": 0.117 },
+        "note": "Feet gap is ankle-to-pedal-centre, not toe contact. The pedals are mounted at the ankle landing points; the residual is mostly ankle height above the pedal face."
+      },
+      {
+        "state": "starting",
+        "speedMetersPerSecond": 0.35,
+        "speedKmh": 1,
+        "direction": "D",
+        "contactGapMeters": { "left": 0.002, "right": 0.006 },
+        "note": "Captured through the session debug tick; one real browser frame advances only 0.05 s at the cloud renderer's low frame rate."
+      },
+      {
+        "state": "accelerating",
+        "speedMetersPerSecond": 3.5,
+        "speedKmh": 13,
+        "throttle": 0.91,
+        "direction": "D",
+        "bodyPitch": -0.054,
+        "contactGapMeters": { "left": 0.002, "right": 0.006 },
+        "elbowDegrees": { "left": 105.5, "right": 118 },
+        "feetGapMeters": { "left": 0.092, "right": 0.117 },
+        "screenshot": "artifacts/2026/vehicle2-41-cockpit-final-accelerating.png"
+      },
+      {
+        "state": "steering left",
+        "speedMetersPerSecond": 15.89,
+        "speedKmh": 57,
+        "steer": 0.45,
+        "steeringWheelRadians": 0.34,
+        "heading": 1.953,
+        "bodyRoll": -0.014,
+        "contactGapMeters": { "left": 0.004, "right": 0.002 },
+        "elbowDegrees": { "left": 116.8, "right": 105.5 },
+        "feetGapMeters": { "left": 0.092, "right": 0.117 },
+        "screenshot": "artifacts/2026/vehicle2-42-cockpit-final-steering.png"
+      },
+      {
+        "state": "braking",
+        "speedMetersPerSecond": 15.16,
+        "speedKmh": 55,
+        "brake": 0.98,
+        "brakeLight": "#ff7b6d",
+        "bodyPitch": 0.085,
+        "mirror": 0.88,
+        "contactGapMeters": { "left": 0.001, "right": 0.005 },
+        "note": "Throttle was still held during this brake-over-throttle sample; brake priority selected the braking state and the brake lamp. A separate clean stop reached 0 km/h in the stopping state."
+      },
+      {
+        "state": "stopping",
+        "speedKmh": 0,
+        "direction": "N",
+        "engine": "running",
+        "brake": true,
+        "brakeLight": "#ff7b6d",
+        "contactGapMeters": { "left": 0.001, "right": 0.005 }
+      },
+      {
+        "state": "mirror check",
+        "speedMetersPerSecond": 2.54,
+        "speedKmh": 9,
+        "direction": "D",
+        "mirrorWeight": 0.65,
+        "lookYaw": -0.34,
+        "contactGapMeters": { "left": 0.002, "right": 0.006 },
+        "note": "Observed after a real key hold in the final browser session; the glance later reached 0.83 weight and -0.43 look yaw."
+      },
+      {
+        "state": "reversing",
+        "speedMetersPerSecond": -2.6,
+        "speedKmh": 9,
+        "direction": "R",
+        "contactGapMeters": { "left": 0.002, "right": 0.005 },
+        "note": "Reverse is S/joystick down; the cluster shows R. There is no separate reverse gear selection."
+      }
+    ],
+    "exit": {
+      "stateDuringSlide": "exiting",
+      "handGapDuringSlideMeters": 0.187,
+      "modeAfter": "foot",
+      "seatedAfter": false,
+      "distanceFromVanMeters": 2.59,
+      "instrumentsAfter": { "speedKmh": 0, "direction": "N", "engine": "off", "brake": false },
+      "screenshot": null,
+      "note": "The 0.38 s slide was measured through session state. The cloud browser's 2-3 fps did not capture a clean mid-slide frame; the standing frame after exit is artifacts/2026/vehicle2-36-exit-slide.png."
+    }
+  },
+  "proceduralFallback": {
+    "identity": "studio-2026",
+    "height": 1.78,
+    "idleContactGapMeters": { "left": 0.001, "right": 0.001 },
+    "drivingSpeedMetersPerSecond": 4.19,
+    "drivingSpeedKmh": 15,
+    "direction": "D",
+    "drivingContactGapMeters": { "left": 0.001, "right": 0.001 },
+    "wristGapMeters": { "left": 0.04, "right": 0.04 },
+    "feet": null,
+    "note": "The procedural rig has no exposed foot bones. It uses the same state, camera, instrument and arm paths; no foot IK is applied.",
+    "screenshot": "artifacts/2026/vehicle2-39-procedural-driver.png"
+  },
+  "cameraFallback": {
+    "implementation": "src/world/game/vehicle-camera.js — resolveVehicleCamera()",
+    "minimumExternalBoomMeters": 1.55,
+    "reproduction": {
+      "van": { "x": -20.51, "y": 0.029, "z": -84.95 },
+      "cameraMode": "driver",
+      "collided": true,
+      "collisionFraction": 0.24,
+      "fallback": "cockpit",
+      "bodyVisible": false,
+      "cockpitHandsVisible": true,
+      "note": "Reproduced the 2.2 wall-side pull-in. The resolved pose is the cockpit pose rather than the 0.94 m external boom, so the camera no longer enters the seated body."
+    },
+    "test": "test/world-vehicle-camera.test.js — 5 pass",
+    "screenshot": "artifacts/2026/vehicle2-34-wall-cockpit-fallback.png",
+    "toast": "Tight space — camera moved into the cab"
+  },
+  "browserEvidence": {
+    "browser": "Chrome 158.0.0.0",
+    "os": "Windows NT 10.0; Win64; x64",
+    "viewport": "936 x 347 CSS px, devicePixelRatio 1",
+    "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 730, Direct3D11 vs_5_0 ps_5_0)",
+    "qualityProfile": "auto",
+    "environment": "Freebuff cloud browser, 2026-11-27",
+    "performanceSample": {
+      "fps": 2,
+      "frameMs": 491.7,
+      "drawCalls": 345,
+      "triangles": 87696,
+      "geometries": 1165,
+      "textures": 61,
+      "programs": 47,
+      "note": "Low-frame-rate cloud/remote sample only. This is not a hardware performance claim and was not measured on a physical mobile device."
+    },
+    "console": "One requestFullscreen warning from the automated start gesture; no console errors.",
+    "network": "All application scripts, assets and the identity GLB returned 200 in the inspected session.",
+    "screenshots": [
+      "artifacts/2026/vehicle2-31-cockpit-cluster.png",
+      "artifacts/2026/vehicle2-32-cockpit-lookdown.png",
+      "artifacts/2026/vehicle2-33-licensed-driver-feet.png",
+      "artifacts/2026/vehicle2-34-wall-cockpit-fallback.png",
+      "artifacts/2026/vehicle2-35-cockpit-driving.png",
+      "artifacts/2026/vehicle2-36-exit-slide.png",
+      "artifacts/2026/vehicle2-37-cockpit-mirror-check.png",
+      "artifacts/2026/vehicle2-38-cockpit-brake.png",
+      "artifacts/2026/vehicle2-39-procedural-driver.png",
+      "artifacts/2026/vehicle2-40-licensed-driver-final.png",
+      "artifacts/2026/vehicle2-41-cockpit-final-accelerating.png",
+      "artifacts/2026/vehicle2-42-cockpit-final-steering.png"
+    ]
+  },
+  "controls": {
+    "keyboard": "W/S throttle and reverse, A/D steer, Space brake, E enter/exit, C/V cycle camera",
+    "touch": "existing joystick up/down throttle and reverse, joystick left/right steer, BRAKE button, ACT enter/exit, CAM camera cycle",
+    "touchAcceptance": "The headless integration test drives touchState through accelerate, steer, brake, camera cycle and exit. No physical touch device or mobile browser was available; this is not mobile acceptance.",
+    "keyboardAcceptance": "Real key holds in the cloud browser produced accelerating, steering-left, braking/stopping, mirror-check, reverse and exit states."
+  },
+  "cleanup": {
+    "allocations": [
+      "hand and foot world targets are allocated once and reused",
+      "the animator flattens its bone list once in the constructor",
+      "gap arrays are reused; hand-gap calculation no longer creates a filtered array",
+      "driver input and instrument state objects are reused each frame"
+    ],
+    "lifecycle": [
+      "driver state machine, animator, seat entry and exit are cleared on release and scene changes",
+      "the van's existing meshes, materials and lights are disposed by the existing scene cleanup path",
+      "no new event listeners or animation mixers were added by this milestone",
+      "repeated scene swaps still leave one van and one player body in the regression suite"
+    ]
+  },
+  "tests": {
+    "command": "npm test",
+    "result": "1015 pass, 0 fail",
+    "focused": [
+      "driver state priorities and direction",
+      "non-snapping weights and body pitch",
+      "mirror timing and alternating look",
+      "entry/exit state suppression",
+      "real 60 km/h / 25% fuel / D / running / brake cluster state and stalled R state",
+      "cockpit and wall-fallback camera poses",
+      "touch accelerate, steer, brake, camera cycle and exit",
+      "licensed and procedural seating, repeated entry/exit and scene swapping",
+      "pc quality-profile cockpit state path",
+      "gear lever forward/reverse positions"
+    ]
+  },
+  "build": {
+    "command": "npm run build",
+    "result": "pass",
+    "viteSeconds": 4.52
+  },
+  "preserved": {
+    "gameplay": "missions, entry/exit, handling, cargo, saves and local identity loading unchanged",
+    "assets": "source GLBs and licensed assets unchanged",
+    "protectedCommits": "67d5b37, e0acdbe and 5486a6a remain in history",
+    "protectedBundles": "existing bundles were not overwritten; the new bundle is created after this record",
+    "unrealProject": "not merged or modified"
+  },
+  "limitations": [
+    "No authored driving clips exist. Every state is a procedural layer over the generated seated pose; the milestone does not claim authored animation.",
+    "The simulation has no gearbox. D/N/R is a drive-direction readout, and the animated lever is not a selectable transmission.",
+    "Fuel is the existing local-save value. No fuel consumption, refuelling or fuel system was added.",
+    "Feet are measured at the ankle, not the toe. The ankle-to-pedal-centre residual is 0.092 m left and 0.117 m right, mostly ankle height; the toe contact was not directly measured and the feet are not visible in the cockpit camera.",
+    "The cockpit is still a low-poly primitive interior with canvas instruments. No authored textures, reflective mirrors or photoreal materials are claimed.",
+    "Mirror checks animate the driver's head/neck; the mirror glass itself is not a live reflective render target.",
+    "The camera fix prefers the cockpit whenever an external boom would be shorter than 1.55 m. It is a safe fallback, not a general wall-height or camera-shape solver.",
+    "The cloud browser ran at 2-3 fps with a 0.05 s simulation clamp. Measured speeds and timings are simulation state, not real-device frame rate or hardware performance.",
+    "No physical mobile device, touch browser, desktop quality-profile visual comparison or authored-animation review was available. Headless mobile and pc profile tests pass, but that is not hardware acceptance.",
+    "The mid-slide exit frame was not captured at the cloud renderer's frame rate; the exit is evidenced by state, hand release and the final foot placement."
+  ]
+}

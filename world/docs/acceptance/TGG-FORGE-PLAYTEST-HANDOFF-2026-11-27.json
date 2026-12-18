@@ -1,0 +1,162 @@
+{
+  "milestone": "TGG Forge — playtest handoff contract and Engineering Phase A audit",
+  "date": "2026-11-27",
+  "baselineCommit": "b9f1b303fc52b8353e69e0b518663bde6fecbc58",
+  "baselineLabel": "b9f1b30",
+  "codeCommit": "5d8c55db63366283d2e8d2ffad4d80cc47bc55d2",
+  "codeCommitLabel": "5d8c55d",
+  "docsCommit": null,
+  "verificationNote": "This record and the Phase A plan are committed after the browser run, so this file cannot contain its own docs commit hash. No previous acceptance record, screenshot or recovery bundle was edited or replaced.",
+  "request": "Fix the Gameplay Forge Project handoff status so a passing playtest shows the verified runtime, add regression coverage, preserve the existing integrity contracts, and provide a concise Phase A audit plan for the TGG Engineering Universe without changing existing systems yet.",
+  "environment": {
+    "browser": "Freebuff cloud Chromium 158, software WebGL 2",
+    "viewport": {
+      "width": 440,
+      "height": 879,
+      "devicePixelRatio": 1,
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    },
+    "previewOrigin": "pv-767dbf7e4a43-agent37-9d59b357-92a5-4517-b394-55d470448ec1.freebuff.site",
+    "application": "forge.html#gameplay",
+    "workspace": "Existing local Forge workspace with 2 assets, 1 project, 194 credits and a balanced ledger.",
+    "dataClassification": "Local browser playtests and a local-only ledger. No external provider, hosted API or engine bridge was called."
+  },
+  "implementation": {
+    "canonicalAccessor": "playtestStatus in src/forge/gameplay.js",
+    "states": ["pass", "fail", "incomplete", "missing"],
+    "normalisation": [
+      "Current records read playtest.result.status.",
+      "Older flat records read playtest.status, playtest.checks and playtest.metrics in place.",
+      "pass/passed resolve to pass; fail/failed/error resolve to fail; absent or pending results resolve to incomplete; no record resolves to missing.",
+      "No stored playtest is rewritten or migrated."
+    ],
+    "consumers": [
+      "createGameManifest runtime.verified and manifest.playtest.status",
+      "Project handoff badge and verified-runtime label",
+      "Gameplay viewport footer",
+      "Playtest result panel heading and status icon"
+    ],
+    "handoffLabels": {
+      "pass": { "badge": "BROWSER VERIFIED", "runtime": "TGG Browser Runtime" },
+      "fail": { "badge": "PLAYTEST FAILED", "runtime": "Last playtest failed" },
+      "incomplete": { "badge": "PLAYTEST INCOMPLETE", "runtime": "Playtest incomplete" },
+      "missing": { "badge": "NO PLAYTEST", "runtime": "No passing playtest yet" }
+    },
+    "files": [
+      "src/forge/gameplay.js",
+      "src/forge/main.js",
+      "test/forge-gameplay.test.js",
+      "README.md"
+    ]
+  },
+  "tests": {
+    "focused": {
+      "command": "node --test test/forge-gameplay.test.js test/forge-pose.test.js test/forge-store.test.js test/forge-validation.test.js",
+      "passed": 36,
+      "failed": 0,
+      "coverage": [
+        "passing playtest",
+        "failed playtest",
+        "incomplete playtest",
+        "missing playtest",
+        "older flat stored playtest record without mutation",
+        "manifest generation and runtime verification",
+        "Project handoff display labels",
+        "real CC0 Casual Man skinned-rig deterministic export",
+        "20-bit export-only skin-weight canonicalisation",
+        "targeted IndexedDB reconciliation and Beacon recipe recovery",
+        "real licensed GLB validation"
+      ]
+    },
+    "full": {
+      "command": "npm test",
+      "passed": 1067,
+      "failed": 0,
+      "durationMs": 17893.475246
+    },
+    "build": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 5.24,
+      "output": "dist/forge.html and the production bundle"
+    }
+  },
+  "browserAcceptance": {
+    "pass": {
+      "observedAt": "2026-11-27T19:05:00-05:00",
+      "trigger": "Fresh NPC patrol playtest at 1.8 m/s and 12 s after the failing run.",
+      "checks": "8/8",
+      "metrics": { "waypoints": "3/3", "durationSeconds": 4.65, "distanceMeters": 8.35 },
+      "panelBadge": "BROWSER VERIFIED",
+      "verifiedRuntime": "TGG Browser Runtime",
+      "footer": "PASS · just now",
+      "resultHeading": "Playtest pass",
+      "toast": "Playtest pass: 0 failing checks.",
+      "screenshot": "artifacts/2026/tgg-forge-handoff-pass-current-5d8c55d.png",
+      "screenshotSha256": "93d36c7cce45fbe62b0fc88d0abde2412d7cd06dc03ae38e2177de464a43ad45"
+    },
+    "fail": {
+      "observedAt": "2026-11-27T19:02:00-05:00",
+      "trigger": "NPC patrol at 0.2 m/s and a 2 s budget. The route reached 1/3 waypoints and travelled 0.4 m.",
+      "failingChecks": ["All waypoints reached", "Completes within the time budget"],
+      "panelBadge": "PLAYTEST FAILED",
+      "verifiedRuntime": "Last playtest failed",
+      "footer": "FAIL · just now",
+      "resultHeading": "Playtest fail",
+      "toast": "Playtest fail: 2 failing checks.",
+      "screenshot": "artifacts/2026/tgg-forge-handoff-fail-b9f1b30.png",
+      "screenshotSha256": "b233f96c87907f941a39d8dde6686378dd9168c1d9934a2fb3ed600238f5c184"
+    },
+    "initialPassObservation": {
+      "screenshot": "artifacts/2026/tgg-forge-handoff-pass-b9f1b30.png",
+      "screenshotSha256": "70be7bbd3e5f6a589dfcb9496540204122e266f306258858faa8681e2f160d5f",
+      "note": "First post-fix load showed the existing stored passing playtest as BROWSER VERIFIED with TGG Browser Runtime."
+    },
+    "console": "No application errors. Chromium emitted only WebGL ReadPixels performance warnings.",
+    "finalWorkspace": {
+      "assets": 2,
+      "projects": 1,
+      "playtests": 4,
+      "versions": 4,
+      "balance": 194,
+      "ledger": { "ok": true, "balance": 194 },
+      "storedBytes": 124704
+    }
+  },
+  "preservation": {
+    "deterministicExport": "Unchanged source and focused regression: forge-pose deterministic rest-pose and random-UUID tests pass.",
+    "skinWeightCanonicalisation": "src/forge/pose.js still uses SKIN_WEIGHT_SCALE = 2 ** 20; the real 54-bone Casual Man export/reopen/re-export test passes.",
+    "targetedReconciliation": "src/forge/store.js and src/forge/asset-db.js were not changed; targeted reconciliation and beacon recipe recovery tests pass.",
+    "courierAndBeacon": "No previous Courier or Beacon asset, screenshot, acceptance record or exported evidence was changed. The b9f1b30 rerun record remains the current byte/hash baseline.",
+    "previousRecords": [
+      "docs/acceptance/TGG-3D-FORGE-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-LIVE-EDIT-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-INTEGRITY-2026-11-27.json",
+      "docs/acceptance/TGG-FORGE-RERUN-CEFDE67-2026-11-27.json"
+    ],
+    "previousBundleHashes": {
+      "artifacts/backup/tggm-freebuff-87cc06a.bundle": "82042debe4ceba7d027008afdbc601d154e070627ff8f35cb2f3414da1ba9b7b",
+      "artifacts/backup/tggm-freebuff-cefde67.bundle": "9c1118191aea87046bb6b925c4d56218ecd52bdcd5cc96ee07442e2cd3bb4bfe"
+    }
+  },
+  "engineeringPhaseA": {
+    "status": "audit and contract plan only; no Engineering runtime, navigation or data code added",
+    "plan": "docs/audit/TGG-ENGINEERING-PHASE-A-PLAN-2026-11-27.md",
+    "products": ["TGG Pulse", "TGG Quality Forge", "TGG Sentinel", "TGG AutoMerge"],
+    "sequence": [
+      "Audit existing TGG project, event, audit, permission and integration surfaces.",
+      "Freeze shared project identity, event envelope, audit chain, permission matrix and adapter contracts.",
+      "Build one read-only control plane, then bring up Pulse first.",
+      "Reuse the shared project, test, gate and release records in Quality Forge, Sentinel and AutoMerge."
+    ],
+    "existingSystemsChanged": false
+  },
+  "limitations": [
+    "The browser acceptance used the cloud Chromium viewport, not a physical device.",
+    "The passing run reused the existing Courier Mech revision 3 and did not re-download or independently validate the GLB in a third-party viewer.",
+    "The failing run deliberately used 0.2 m/s and a 2 s budget; it is a regression state, not a gameplay balance change.",
+    "The Engineering Universe is not implemented in this commit. Phase A is a written audit and contract plan, not a control plane or four product UIs.",
+    "Hosted authentication, multi-user permissions, real repository/CI integrations, signed webhooks and automatic merges remain unavailable."
+  ],
+  "recoveryBundle": null
+}

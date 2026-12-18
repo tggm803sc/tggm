@@ -1,0 +1,199 @@
+{
+  "gate": "Gate 9 deferral path (Act 1.5.3 call)",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "3d9446cd4be12218d47b756cc0568b3d24f5496e",
+  "supersedes": {
+    "report": "docs/acceptance/TGG-WORLD-ACCEPTANCE-GATE9-2026-11-24.json",
+    "note": "GATE9-03 (deferral choice writes gate9-deferred) and GATE9-04 (persistence) were BLOCKED in that pass; both are closed here by a playable runtime call. GATE9-01/02 are re-verified on the new path."
+  },
+  "summary": "The Act 1.5.3 Gate 9 call is now a playable scene: pressing Play on m1-01 (menu, Continue or phone) opens Tariq's five-line call with two choices. Accept writes gate9-called and continues into m1-01; Not tonight writes gate9-called + gate9-deferred, returns to the menu with the job still on the board, and the next m1-01 entry opens on the deferral. Both outcomes persist in version 1 saves across reload and a second page. Pressing Play never answers the call by itself.",
+  "runtime_changes": {
+    "new": "src/world/gate9-call.js — sc-a1-25 call data (5 lines, prompt, accept/defer options and responses) + decideGate9() final-decision rule",
+    "changed": [
+      "src/world/progression.js — startMission() is availability-only; it no longer records the handoff",
+      "src/world/game/session.js — needsGate9Call(), openGate9Call(), deferred intro line read, loadScene({intro}) so the call owns the first conversation",
+      "src/world/main.js — onGate9Decision persists the answer and pushes the Gate 9 accepted/deferred alert",
+      "src/world/world.css — .w-btn[hidden] display guard so the inert Continue button is not drawn beside the two choices"
+    ],
+    "unchanged": "SAVE_VERSION stays 1; no new save fields; existing missionAvailable, completion and chapter-unlock rules untouched; no mission is forced"
+  },
+  "checks": {
+    "unit": {
+      "command": "npm test",
+      "result": "823 passed, 0 failed",
+      "covers": [
+        "accept writes gate9-called only; defer writes gate9-called + gate9-deferred",
+        "decision refuses a second answer and an unknown answer",
+        "the call survives write/load on a v1 save",
+        "startMission leaves the flags unset (no automatic decision)",
+        "session.start on m1-01 returns {pending:'gate9-call'} and starts nothing before the answer",
+        "defer does not load the mission and exits to the menu",
+        "accept loads m1-01 and the call is not shown again",
+        "m1-01 intro reads a deferral",
+        "locked start refused with no save mutation; locked menu row has no Play button"
+      ]
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "exit 0",
+      "detail": "vite build completed (✓ built in 6.65s)"
+    },
+    "browser": {
+      "url": "https://pv-e1c48f12cf7c-0be9b0d7-7099-4218-aeb1-18ad9a5b72f2.style.dev/world.html",
+      "method": "Playwright against the running Vite dev server; saves read from localStorage['tgg-world:saves:v1']"
+    }
+  },
+  "browser_evidence": [
+    {
+      "id": "G9D-01",
+      "scenario": "Fresh career: the call is a choice, not an automatic flag",
+      "requirement": "Do not make the decision automatic; accept and defer are both offered",
+      "observed": {
+        "before_answer": { "flags": {}, "completed": [], "missionId": null },
+        "speaker": "Tariq Vaughn",
+        "choices": ["Go now", "Not tonight"],
+        "prompt": "Go now / Not tonight with Tariq's response to each",
+        "mission_started_before_answer": false
+      },
+      "artifact": "artifacts/acceptance-gate9-call-choices.png"
+    },
+    {
+      "id": "G9D-02",
+      "scenario": "Accept path",
+      "requirement": "Accepted persists gate9-called and continues into m1-01",
+      "observed": {
+        "response": "You are already reaching for the jacket. Tariq: “That’s the answer I had money on.”",
+        "after_accept": { "flags": { "gate9-called": true }, "gate9-deferred": null, "missionId": "m1-01-deadline-gate-9", "cash": 850, "canvas": 2 }
+      },
+      "artifact": "artifacts/acceptance-gate9-accept-mission.png"
+    },
+    {
+      "id": "G9D-03",
+      "scenario": "Reload after accept",
+      "requirement": "The decision survives reload",
+      "observed": {
+        "flags": { "gate9-called": true },
+        "menu": { "locked": 12, "playable": 1, "continue": "Continue · Accept Branch", "next": "Next: Deadline at Gate 9" }
+      }
+    },
+    {
+      "id": "G9D-04",
+      "scenario": "Opening mission completion after accept",
+      "requirement": "Mission completion and rewards still work exactly once",
+      "observed": {
+        "first_clear": { "completed": ["m1-01-deadline-gate-9"], "cash": 2050, "reputation": 22, "flags": { "gate9-called": true } },
+        "replay_clear": { "completed_count": 1, "cash": 2050, "reputation": 22, "duplicate_rewards": false }
+      }
+    },
+    {
+      "id": "G9D-05",
+      "scenario": "Deferral path",
+      "requirement": "Deferred persists gate9-deferred, does not start the mission, and returns to the menu with the job on the board",
+      "observed": {
+        "before_finish": { "flags": {}, "missionId": null },
+        "response": "Tariq: “Then sleep. I’ll call at six.” The crate waits. The job stays on the board.",
+        "after_finish": { "menu": true, "game_torn_down": true, "locked": 12, "playable": 1, "opening_row": "1.1 Deadline at Gate 9 Play" },
+        "save": { "version": 1, "flags": { "gate9-called": true, "gate9-deferred": true }, "completed": [], "cash": 850 }
+      },
+      "artifact": "artifacts/acceptance-gate9-deferred-menu.png"
+    },
+    {
+      "id": "G9D-06",
+      "scenario": "Reload and second page after defer",
+      "requirement": "The decision survives reload and page reopening",
+      "observed": {
+        "after_reload": { "flags": { "gate9-called": true, "gate9-deferred": true }, "completed": [], "locked": 12, "playable": 1 },
+        "second_page_new_tab": { "flags": { "gate9-called": true, "gate9-deferred": true }, "version": 1, "continue": "Continue · Reopen Branch", "opening_row": "1.1 Deadline at Gate 9 Play" }
+      }
+    },
+    {
+      "id": "G9D-07",
+      "scenario": "m1-01 entry reads the deferral",
+      "requirement": "The runtime scene reads the decision and responds appropriately",
+      "observed": {
+        "missionId": "m1-01-deadline-gate-9",
+        "first_intro_line": "Not tonight, you said. Then you showed up anyway. Crate 808 is still here. So am I.",
+        "gate9_choice_buttons": 0,
+        "flags_during_entry": { "gate9-called": true, "gate9-deferred": true }
+      },
+      "artifact": "artifacts/acceptance-gate9-deferred-entry.png"
+    },
+    {
+      "id": "G9D-08",
+      "scenario": "Opening mission completion after defer",
+      "requirement": "Progression is unchanged by the deferral",
+      "observed": { "completed": ["m1-01-deadline-gate-9"], "flags": { "gate9-called": true, "gate9-deferred": true }, "cash": 2050, "reputation": 22 }
+    },
+    {
+      "id": "G9D-09",
+      "scenario": "Locked mission rejection from the story menu",
+      "requirement": "Locked missions stay unreachable from the menu",
+      "observed": { "locked_rows": 11, "locked_rows_with_play_button": 0, "signature_row": "3.4 Signature Locked (no Play)" }
+    },
+    {
+      "id": "G9D-10",
+      "scenario": "Locked mission rejection from the phone",
+      "requirement": "Locked missions stay unreachable from the phone",
+      "observed": {
+        "phone_missions_rows": 13,
+        "locked_rows": 11,
+        "locked_rows_with_buttons": 0,
+        "attempt": "session.phoneAction('startMission', { missionId: 'm3-04-signature' })",
+        "mission_unchanged": true,
+        "save_byte_identical": true
+      },
+      "artifact": "artifacts/acceptance-gate9-phone-locked.png"
+    },
+    {
+      "id": "G9D-12",
+      "scenario": "Choice screen rendering",
+      "requirement": "The two choices are the only way forward",
+      "observed": {
+        "choices": ["Go now", "Not tonight"],
+        "continue_hidden_attribute": true,
+        "continue_computed_display": "none",
+        "finish_button_after_choice": "flex"
+      },
+      "artifact": "artifacts/acceptance-gate9-call-choices.png"
+    },
+    {
+      "id": "G9D-11",
+      "scenario": "Version 1 save compatibility (completed m1-01, no Gate 9 flags)",
+      "requirement": "Existing v1 saves load and remain playable; no flag is invented",
+      "observed": {
+        "loaded": { "version": 1, "flags": {}, "completed": ["m1-01-deadline-gate-9"], "locked": 11, "locked_with_play": 0 },
+        "entry": { "gate9_choices": 0, "first_line": "You’re the one Maya sent.", "flags_after_entry": {} },
+        "replay_clear": { "completion_count": 1, "cash": 2050, "reputation": 22, "flags": {} }
+      }
+    }
+  ],
+  "requirements_trace": {
+    "playable_call_with_accept_and_defer": "G9D-01, G9D-02, G9D-05",
+    "not_automatic": "G9D-01 (flags {} while the call is open; session returns {pending:'gate9-call'})",
+    "persist_both_outcomes": "G9D-02, G9D-03, G9D-05, G9D-06",
+    "reachable_through_normal_interaction": "menu Play / Continue and the phone start path all enter openGate9Call() before loadScene",
+    "read_at_m1_01_entry": "G9D-07",
+    "fresh_career": "G9D-01, G9D-05",
+    "reload_after_each_choice": "G9D-03, G9D-06",
+    "opening_mission_completion": "G9D-04, G9D-08",
+    "locked_rejection_menu_and_phone": "G9D-09, G9D-10",
+    "v1_save_compatibility": "G9D-11",
+    "no_duplicate_rewards_or_completion": "G9D-04 (replay: cash/rep unchanged, completion count 1)"
+  },
+  "limitations": [
+    "The toast confirming a deferral was not captured from the DOM in this run (the toast layer had already cleared when read); the menu return and persisted flags are the observed evidence.",
+    "The second-page check was read-only: it loaded the deferred save in a new tab and confirmed flags and menu, then closed the tab. No second tab was kept open while playing.",
+    "The legacy compatibility save was assembled by removing the Gate 9 flags from a completed save (same v1 shape) and loading it before app boot; it was not produced by an older build.",
+    "No deployment or push was performed."
+  ],
+  "artifacts": [
+    "artifacts/acceptance-gate9-call-choices.png",
+    "artifacts/acceptance-gate9-accept-response.png",
+    "artifacts/acceptance-gate9-accept-mission.png",
+    "artifacts/acceptance-gate9-defer-response.png",
+    "artifacts/acceptance-gate9-deferred-menu.png",
+    "artifacts/acceptance-gate9-deferred-entry.png",
+    "artifacts/acceptance-gate9-phone-locked.png"
+  ]
+}

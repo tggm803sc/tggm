@@ -10,6 +10,7 @@ import {
   screenLabel,
 } from '@/lib/play/state';
 import { SCREEN_DEFS, type PlayApi, type ScreenId } from '@/lib/play/types';
+import { CAREER_OPTIONS, loadPlayerProfile } from '@/lib/play/player-profile';
 import { CypherScreen } from '@/components/play/screens/CypherScreen';
 import { GameplayHud } from '@/components/play/screens/GameplayHud';
 import { GarageScreen } from '@/components/play/screens/GarageScreen';
@@ -26,6 +27,7 @@ import { VaultScreen } from '@/components/play/screens/VaultScreen';
 export function PlayClient() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const [hydrated, setHydrated] = useState(false);
+  const [playerIdentity, setPlayerIdentity] = useState('The Getta · Recording Artist');
 
   useEffect(() => {
     const saved = loadState();
@@ -49,6 +51,17 @@ export function PlayClient() {
     const hash = '#s' + String(state.screenId).padStart(2, '0');
     window.history.replaceState(null, '', hash);
   }, [state.screenId, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      const profile = loadPlayerProfile(window.localStorage).profile;
+      const career = CAREER_OPTIONS.find((item) => item.value === profile.career);
+      setPlayerIdentity(profile.displayName + ' · ' + (career?.label ?? 'Career'));
+    } catch {
+      setPlayerIdentity('Player profile unavailable');
+    }
+  }, [hydrated, state.screenId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -91,6 +104,7 @@ export function PlayClient() {
         <span className="tgg-dim">
           {hydrated ? 'saved locally' : 'loading'} · {state.missionStage}
         </span>
+        <span className="tgg-player-status" aria-label="Current player">{playerIdentity}</span>
       </div>
 
       {state.screenId === 1 ? <TitleScreen api={api} /> : null}

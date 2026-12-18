@@ -1,0 +1,42 @@
+# Forgejo Actions runner (act_runner) for TGG FORGE.
+#
+# Registration needs a runner token from the engine: Site administration ->
+# Actions -> Runners -> Create new runner. That token is a credential: fetch it
+# from the UI, pass it on the register command line, and never commit it.
+#
+#   act_runner register --no-interactive \
+#     --instance https://git.forge.tgg \
+#     --token <runner-token> \
+#     --name tgg-forge-1 \
+#     --labels ubuntu-latest:docker://node:20-bookworm
+#   act_runner daemon --config /etc/tgg-forge/act_runner.yaml
+
+log:
+  level: info
+
+runner:
+  file: /var/lib/act_runner/.runner
+  capacity: 2
+  timeout: 30m
+  fetch_timeout: 10s
+  fetch_interval: 2s
+  envs:
+    TGG_FORGE: "1"
+  labels:
+    - "ubuntu-latest:docker://node:20-bookworm"
+    - "ubuntu-22.04:docker://node:20-bookworm"
+
+cache:
+  enabled: true
+  dir: /var/lib/act_runner/cache
+
+container:
+  network: ""
+  privileged: false
+  # The workflows in this repository need Node and git only.
+  options: "--cpus=2 --memory=2g --pids-limit=512"
+  valid_volumes: []
+  docker_host: ""
+
+host:
+  workdir_parent: /var/lib/act_runner

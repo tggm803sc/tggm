@@ -1,0 +1,167 @@
+{
+  "schema": "tgg.world.story-canon.v1",
+  "authority": "docs/TGG-WORLD-STORY-BIBLE.md",
+  "protagonist": "Local",
+  "openingTagline": "Home wasn't waiting on them. They're the one who's been missing.",
+  "careerPaths": [
+    "Music Artist",
+    "Music Producer",
+    "DJ",
+    "Actor / Filmmaker",
+    "Content Creator",
+    "Entertainment Entrepreneur",
+    "Event Promoter / Event Manager"
+  ],
+  "characters": [
+    { "id": "local", "name": "Local", "role": "protagonist", "canon": "confirmed" },
+    { "id": "tariq", "name": "Tariq", "role": "first-opportunity-contact", "canon": "confirmed" },
+    { "id": "maya", "name": "Maya", "role": "key-story-character", "canon": "confirmed" },
+    { "id": "dante", "name": "Dante", "role": "key-story-character", "canon": "confirmed" }
+  ],
+  "acts": [
+    {
+      "id": "act-i",
+      "title": "New Beginning",
+      "status": "canonical",
+      "missions": [
+        {
+          "id": "return-to-city",
+          "title": "Return to the City",
+          "status": "text-beat-sequence-implemented",
+          "beats": [
+            "bus-arrives",
+            "local-steps-onto-curb",
+            "familiar-street-has-changed",
+            "old-face-passes",
+            "tariq-approaches"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "act-ii",
+      "title": "First Opportunity",
+      "status": "canonical",
+      "missions": [
+        {
+          "id": "deadline-at-gate-9",
+          "title": "Deadline at Gate 9",
+          "status": "playable-browser-preview",
+          "contact": "tariq",
+          "requiredOrder": [
+            "van-collected",
+            "cargo-loaded",
+            "cargo-delivered",
+            "van-returned"
+          ],
+          "journalEvents": [
+            "airport-cargo:van-collected",
+            "airport-cargo:cargo-loaded",
+            "airport-cargo:cargo-delivered",
+            "airport-cargo:van-returned"
+          ],
+          "unlocks": ["maya-story"]
+        }
+      ]
+    },
+    {
+      "id": "act-iii",
+      "title": "Building a Name",
+      "status": "playable-browser-preview",
+      "missions": [
+        {
+          "id": "the-room",
+          "title": "The Room",
+          "status": "playable-browser-preview",
+          "route": "the-room.html",
+          "studio": "Studio 808",
+          "characterOrder": ["maya", "dante"],
+          "requiredOrder": [
+            "maya-met",
+            "maya-assignments-complete",
+            "dante-met",
+            "recording-complete",
+            "review-approved",
+            "release-complete"
+          ],
+          "journalEvents": [
+            "maya:met",
+            "maya:assignments-complete",
+            "maya:dante-met",
+            "maya:recording-complete",
+            "maya:review-approved",
+            "maya:release-complete"
+          ],
+          "careerLock": false,
+          "detailsStatus": "character-roles-dialogue-and-scene-details-not-yet-approved",
+          "dialogueStatus": "not-approved",
+          "implemented": [
+            "maya-conversation-beat",
+            "studio-assignment-checks",
+            "dante-conversation-beat",
+            "studio-808-sequencer-take",
+            "mix-review",
+            "release"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "act-iv",
+      "title": "Rise",
+      "status": "planned",
+      "themes": ["recognition", "businesses", "properties", "events", "crews", "choices", "supporting-vehicle-culture"]
+    },
+    {
+      "id": "act-v",
+      "title": "Legacy",
+      "status": "planned",
+      "themes": ["milestones", "final-conflicts", "multiple-endings", "post-story-open-world"]
+    }
+  ],
+  "gates": [
+    {
+      "id": "maya-story",
+      "requires": ["airport-cargo:van-collected", "airport-cargo:cargo-loaded", "airport-cargo:cargo-delivered", "airport-cargo:van-returned"],
+      "marker": "maya:story-unlocked",
+      "validation": "full-ordered-airport-journal-chain"
+    }
+  ],
+  "rules": {
+    "racingIsSupportingActivity": true,
+    "careerChoiceIsPermanentLock": false,
+    "mayaStoryBeforeAirportReturn": false,
+    "unapprovedCharacterDetailsMayBeInvented": false,
+    "worldLabIsSeparateFromGame": true,
+    "graphicsStudioIsSeparateFromGame": true
+  },
+  "separateArcs": {
+    "the-lost-heir": {
+      "title": "The Lost Heir: A Princess's Promise",
+      "status": "draft-canon",
+      "type": "fantasy-storyline",
+      "separateFromMainCampaign": true,
+      "description": "A royal family is broken by death, a missing child, a prophecy, and a stepmother determined to hold onto the throne. A princess must uncover the truth before the kingdom loses its rightful future.",
+      "chapters": [
+        { "id": "ch1", "title": "The Prophecy", "summary": "A king and queen hear a prophecy warning of betrayal. A baby disappears during a palace crisis; the kingdom is told the child is dead. The queen is lost, the king left with his daughter." },
+        { "id": "ch2", "title": "The Years of Silence", "summary": "Seventeen years pass. The princess senses the palace hides something. Her stepmother becomes controlling. A loyal soldier carries a secret about the missing child." },
+        { "id": "ch3", "title": "The Broken Letter", "summary": "A mysterious letter and old promise reveal the baby might have survived. A spy discovers the investigation. The stepmother tries to stop the truth." },
+        { "id": "ch4", "title": "The King's Grief", "summary": "The king's health and judgment deteriorate. He refuses to accept family betrayal. The kingdom fractures." },
+        { "id": "ch5", "title": "The Funeral", "summary": "A devastating death. The princess cries; the king turns to drinking, collapsing. She realizes she may be the only one who can protect the kingdom." },
+        { "id": "ch6", "title": "The Soldier's Promise", "summary": "The soldier reveals the missing baby survives. The young man has been kept away for protection. The promise, prophecy, and letter connect." },
+        { "id": "ch7", "title": "The Stepmother's Secret", "summary": "The princess discovers the stepmother and spy's manipulation. She and the returned heir decide whether to expose the truth publicly." },
+        { "id": "ch8", "title": "The Lost Heir", "summary": "The truth reaches the kingdom. Deception exposed, rightful heir returns. The princess chooses rebuilding over revenge." },
+        { "id": "final", "title": "A Promise Kept", "summary": "The princess returns to where she once cried alone. The soldier gives the final piece of the promise. She speaks: 'We were tied together by a promise. We were separated by lies. But we will not be separated by fear again.'" }
+      ],
+      "recoveredNarrationPreserved": [
+        "prophecy",
+        "baby believed dead",
+        "years passing",
+        "funeral",
+        "king refusing to lose his daughter",
+        "grief leading to drinking"
+      ],
+      "integrationNotes": "Character names, exact relationships, and prophecy wording remain open canon decisions. This arc does not overwrite Local, Maya, Dante, Tariq, the seven careers, or the five-act campaign."
+    }
+  }
+}

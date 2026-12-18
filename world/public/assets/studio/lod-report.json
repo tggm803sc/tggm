@@ -1,0 +1,259 @@
+{
+  "format": "tgg.graphics.lod-report.v1",
+  "date": "2026-11-28",
+  "generatedBy": "scripts/certify-lod.mjs",
+  "note": "Geometry-only LOD: images, materials and UV accessors are carried through untouched, so texture checksums here are also the LOD checksums.",
+  "profiles": {
+    "pc": {
+      "label": "PC · High",
+      "distances": [
+        0,
+        14,
+        32,
+        70
+      ]
+    },
+    "android": {
+      "label": "Android · Fast",
+      "distances": [
+        0,
+        9,
+        22
+      ]
+    }
+  },
+  "assets": [
+    {
+      "file": "textured-block-source.glb",
+      "label": "Weathered concrete block (textured)",
+      "bytes": 1913876,
+      "sha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+      "geometry": {
+        "primitives": 1,
+        "vertices": 1790,
+        "triangles": 3168,
+        "uvAttributes": 1,
+        "materialIndices": [
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "weathered concrete",
+          "slots": {
+            "baseColor": 0,
+            "normal": 1,
+            "metallicRoughness": 2,
+            "occlusion": 2
+          }
+        }
+      ],
+      "textures": {
+        "count": 3,
+        "images": [
+          {
+            "mimeType": "image/png",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 754072,
+            "sha256": "6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692"
+          },
+          {
+            "mimeType": "image/png",
+            "width": 512,
+            "height": 512,
+            "bytes": 821589,
+            "sha256": "48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe"
+          },
+          {
+            "mimeType": "image/png",
+            "width": 512,
+            "height": 512,
+            "bytes": 260036,
+            "sha256": "e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60"
+          }
+        ]
+      },
+      "profiles": {
+        "pc": {
+          "label": "PC · High",
+          "levels": [
+            {
+              "level": "LOD0",
+              "distance": 0,
+              "cellRatio": 0,
+              "triangles": 3168,
+              "reductionPercent": 0,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            },
+            {
+              "level": "LOD1",
+              "distance": 14,
+              "cellRatio": 2,
+              "triangles": 576,
+              "reductionPercent": 81.8,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            },
+            {
+              "level": "LOD2",
+              "distance": 32,
+              "cellRatio": 4,
+              "triangles": 176,
+              "reductionPercent": 94.4,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            },
+            {
+              "level": "LOD3",
+              "distance": 70,
+              "cellRatio": 8,
+              "triangles": 48,
+              "reductionPercent": 98.5,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            }
+          ]
+        },
+        "android": {
+          "label": "Android · Fast",
+          "levels": [
+            {
+              "level": "LOD0",
+              "distance": 0,
+              "cellRatio": 0,
+              "triangles": 3168,
+              "reductionPercent": 0,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            },
+            {
+              "level": "LOD1",
+              "distance": 9,
+              "cellRatio": 3,
+              "triangles": 320,
+              "reductionPercent": 89.9,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            },
+            {
+              "level": "LOD2",
+              "distance": 22,
+              "cellRatio": 7,
+              "triangles": 80,
+              "reductionPercent": 97.5,
+              "positionSha256": "601774b9526ca149acb45ec65ef5e02168d7cd2002912e3ae48f184674e15852"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "file": "studio-monolith-source.glb",
+      "label": "TGG Studio Monolith (source)",
+      "bytes": 521248,
+      "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+      "geometry": {
+        "primitives": 12,
+        "vertices": 12002,
+        "triangles": 20256,
+        "uvAttributes": 12,
+        "materialIndices": [
+          0,
+          1,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          1,
+          0
+        ]
+      },
+      "materials": [
+        {
+          "name": "painted steel",
+          "slots": {}
+        },
+        {
+          "name": "brushed trim",
+          "slots": {}
+        },
+        {
+          "name": "neon tube",
+          "slots": {}
+        }
+      ],
+      "textures": {
+        "count": 0,
+        "images": []
+      },
+      "profiles": {
+        "pc": {
+          "label": "PC · High",
+          "levels": [
+            {
+              "level": "LOD0",
+              "distance": 0,
+              "cellRatio": 0,
+              "triangles": 20256,
+              "reductionPercent": 0,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            },
+            {
+              "level": "LOD1",
+              "distance": 14,
+              "cellRatio": 2,
+              "triangles": 1684,
+              "reductionPercent": 91.7,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            },
+            {
+              "level": "LOD2",
+              "distance": 32,
+              "cellRatio": 4,
+              "triangles": 516,
+              "reductionPercent": 97.5,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            },
+            {
+              "level": "LOD3",
+              "distance": 70,
+              "cellRatio": 8,
+              "triangles": 192,
+              "reductionPercent": 99.1,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            }
+          ]
+        },
+        "android": {
+          "label": "Android · Fast",
+          "levels": [
+            {
+              "level": "LOD0",
+              "distance": 0,
+              "cellRatio": 0,
+              "triangles": 20256,
+              "reductionPercent": 0,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            },
+            {
+              "level": "LOD1",
+              "distance": 9,
+              "cellRatio": 3,
+              "triangles": 706,
+              "reductionPercent": 96.5,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            },
+            {
+              "level": "LOD2",
+              "distance": 22,
+              "cellRatio": 7,
+              "triangles": 352,
+              "reductionPercent": 98.3,
+              "positionSha256": "40f4745a3ec502e567e61e926f707c747f38402c2dda5f08083e5422db6ea660"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,303 @@
+{
+  "milestone": "TGG Forge — Rest-Pose Export Determinism and Missing-Byte Reconciliation",
+  "date": "2026-11-27",
+  "parentPlatform": "TGG Creative Universe",
+  "baselineCommit": "c984c87",
+  "codeCommit": "354d443",
+  "docsCommit": null,
+  "verificationNote": "The code change is 354d443. This record and the README are committed afterwards, so this file cannot contain its own docs commit hash. The handoff reports that hash and the recovery bundle.",
+  "requestedGaps": [
+    "Export serialized the live animation pose, so reopened bounds and raw hashes depended on the animation frame.",
+    "Asset metadata could survive while its IndexedDB bytes were gone, requiring the entire disposable workspace to be reset."
+  ],
+  "implementation": {
+    "restPose": {
+      "module": "src/forge/pose.js",
+      "methods": [
+        "captureRestPose(root) serializes node position, quaternion and scale arrays as plain JSON.",
+        "applyRestPose(root, pose) restores the hierarchy by traversal order and updates world matrices.",
+        "createRestPoseExportRoot(root, pose) clones the live scene (SkeletonUtils clone for skinned assets), applies the captured pose, preserves the supported uniform root scale edit, and returns the export-only clone."
+      ],
+      "roundTripNormalization": [
+        "GLTFLoader's single-root AuxScene wrapper is replaced by the authored root so re-export does not add a node.",
+        "The loader's duplicate-name suffix and extras.name are removed when they merely repeat the authored name.",
+        "userData.clips is removed from the export clone; animations are already serialized through GLTFExporter's animations option, and the duplicate objects embedded random AnimationClip UUIDs in extras."
+      ],
+      "liveScene": "The live scene and AnimationMixer are never mutated by export; only the clone is changed."
+    },
+    "reconciliation": {
+      "storeMethods": [
+        "ForgeStore.markAssetMissing(assetId) flags one record without deleting it.",
+        "ForgeStore.reconcileAssets({ recover }) checks every asset's bytesKey against the blob store, repairs records through a callback, clears stale missing flags, and reports checked/repaired/missing/errors."
+      ],
+      "bootFlow": "main.js runs reconcileAssets before the first render, passes recoverMissingAsset, and toasts the repair/quarantine result.",
+      "proceduralRecovery": "New local procedural assets store provenance.seed and provenance.templateId. recoverMissingAsset regenerates the mesh from that recipe, exports it through the same rest-pose clone, and returns bytes plus updated hash/stats/validation.",
+      "unrecoverable": "Imports or older records without a recipe keep their metadata, receive bytesMissing:true and a history entry, and can be re-imported or removed individually. The rest of the workspace remains usable.",
+      "revisionPolicy": "A recovery that produces a different hash increments the revision and records a recovered history entry. A byte-identical recovery keeps the revision and records recovery at that revision."
+    }
+  },
+  "tests": {
+    "focused": {
+      "command": "node --test test/forge-store.test.js test/forge-pose.test.js test/forge-gameplay.test.js test/forge-validation.test.js",
+      "result": "31 pass, 0 fail",
+      "durationMilliseconds": 220.8
+    },
+    "fullSuite": {
+      "command": "npm test",
+      "result": "1062 pass, 0 fail, 0 cancelled, 0 skipped",
+      "durationMilliseconds": 20753.83,
+      "exitCode": 0
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "pass",
+      "viteSeconds": 6.06,
+      "exitCode": 0,
+      "forgeChunk": "dist/assets/forge-BrL8dcDn.js, 148.61 kB (gzip 45.89 kB)"
+    },
+    "newRegressionTests": [
+      "a single GLTFLoader scene wrapper is replaced by the authored root",
+      "the serialized rest pose is plain JSON and restores the hierarchy",
+      "random AnimationClip UUIDs in userData do not change exported bytes",
+      "different live animation poses export identical rest-pose bytes",
+      "reconciliation rebuilds missing procedural bytes without resetting metadata",
+      "unrecoverable missing bytes quarantine one asset instead of the workspace"
+    ],
+    "testCountChange": "1056 -> 1062 full suite; 25 -> 31 focused Forge tests."
+  },
+  "browserAcceptance": {
+    "environment": {
+      "browser": "Freebuff cloud Chromium with software WebGL",
+      "previewOrigin": "pv-767dbf7e4a43-agent37-9d59b357-92a5-4517-b394-55d470448ec1.freebuff.site",
+      "workspace": "Disposable local Forge workspace reset to Free, 200 credits, 0 assets before the run.",
+      "priorStateObservation": "The previous workspace had one Courier record with missing IndexedDB bytes and no seed recipe. Boot reconciliation retained its metadata and flagged bytesMissing instead of forcing a workspace wipe; that disposable state was then reset only to run this clean acceptance."
+    },
+    "courier": {
+      "id": "courier-b5579cf9-a507-4502-ac47-af9e25e19e34",
+      "name": "Courier Mech 27",
+      "template": "courier",
+      "seed": 27,
+      "revision1": {
+        "hash": "sha256:bf88e21f5f177154705e08dac93ba0a04c63a5d84a77364ead63a37c2a0efaa0",
+        "sizeBytes": 54072,
+        "dimensionsMeters": { "x": 0.82, "y": 2.08, "z": 0.4925 }
+      },
+      "preEditDeterminism": {
+        "exports": 2,
+        "identical": true,
+        "hash": "sha256:bf88e21f5f177154705e08dac93ba0a04c63a5d84a77364ead63a37c2a0efaa0",
+        "matchesStored": true
+      },
+      "edit": {
+        "scale": 1.15,
+        "roughness": 0.32,
+        "metalness": 0.62,
+        "tint": "#ffffff",
+        "appliedToLiveScene": true,
+        "rootScaleAfterApply": [1.15, 1.15, 1.15]
+      },
+      "revision2": {
+        "hash": "sha256:a3928a0d4ed9d87a847c390af7de67050638bfadb0d4f86f849d59c33ed25853",
+        "sizeBytes": 53936,
+        "dimensionsMeters": { "x": 0.943, "y": 2.392, "z": 0.5664 },
+        "stats": {
+          "meshes": 21,
+          "triangles": 252,
+          "vertices": 504,
+          "materials": 3,
+          "textures": 1,
+          "joints": 17,
+          "skinnedMeshes": 0,
+          "animationCount": 2
+        },
+        "validation": { "ok": true, "issues": [] },
+        "history": ["created", "processed"]
+      },
+      "reopen": {
+        "nodes": 39,
+        "restPoseNodes": 39,
+        "firstReexportHash": "sha256:a3928a0d4ed9d87a847c390af7de67050638bfadb0d4f86f849d59c33ed25853",
+        "secondReexportHash": "sha256:a3928a0d4ed9d87a847c390af7de67050638bfadb0d4f86f849d59c33ed25853",
+        "storedHash": "sha256:a3928a0d4ed9d87a847c390af7de67050638bfadb0d4f86f849d59c33ed25853",
+        "identicalRepeatedly": true,
+        "identicalToStored": true
+      },
+      "independentGlbValidation": {
+        "path": "artifacts/2026/tgg-forge-integrity-courier-final-r2.glb",
+        "bytes": 53936,
+        "sha256": "sha256:a3928a0d4ed9d87a847c390af7de67050638bfadb0d4f86f849d59c33ed25853",
+        "ok": true,
+        "version": 2,
+        "issues": [],
+        "meshes": 21,
+        "nodes": 39,
+        "materials": 3,
+        "images": 1,
+        "skins": 0,
+        "animations": ["Idle", "Walk"],
+        "root": "courier-root",
+        "duplicateExtrasNames": 0,
+        "duplicateExtrasClips": 0
+      }
+    },
+    "playtests": {
+      "scenario": "NPC Patrol",
+      "assetId": "courier-b5579cf9-a507-4502-ac47-af9e25e19e34",
+      "assetRevision": 2,
+      "assetHash": "sha256:a3928a0d4ed9d87a847c390af7de67050638bfadb0d4f86f849d59c33ed25853",
+      "run1": {
+        "id": "playtest-a9a4a9fc-6d4f-4192-a43a-55a3e273b681",
+        "status": "pass",
+        "checksPassed": 8,
+        "checksTotal": 8,
+        "metrics": {
+          "durationSeconds": 4.65,
+          "distanceMeters": 8.35,
+          "waypointsReached": 3,
+          "totalWaypoints": 3,
+          "frames": 279,
+          "finalPosition": { "x": -2.2, "z": -3.4 },
+          "maxDistanceFromStartMeters": 4.03
+        }
+      },
+      "run2": {
+        "id": "playtest-35e0a8d3-4294-4f3a-9682-49ef9c3707b5",
+        "status": "pass",
+        "checksPassed": 8,
+        "checksTotal": 8,
+        "metrics": {
+          "durationSeconds": 4.65,
+          "distanceMeters": 8.35,
+          "waypointsReached": 3,
+          "totalWaypoints": 3,
+          "frames": 279,
+          "finalPosition": { "x": -2.2, "z": -3.4 },
+          "maxDistanceFromStartMeters": 4.03
+        }
+      },
+      "checksIdentical": true,
+      "metricsIdentical": true,
+      "note": "The result's simulatedAt timestamp differs by design; checks and metrics are identical.",
+      "projectVersions": 2,
+      "finalBalance": 194
+    },
+    "missingByteRecovery": {
+      "asset": {
+        "id": "beacon-02f5e2cb-7368-4f3f-bca1-2b31e95ad3c5",
+        "name": "Relay Beacon 31",
+        "template": "beacon",
+        "seed": 31,
+        "revision": 1,
+        "hash": "sha256:7c142ac6f51ff25dbeb942541bc7431c6ee4a203cc1a91ab83a0aa31b3039fac",
+        "sizeBytes": 70632,
+        "stats": { "triangles": 1776, "joints": 3, "animationCount": 1 },
+        "createdAt": "2026-11-27T21:40:37.970Z"
+      },
+      "action": "Deleted only the asset's IndexedDB files key, then reloaded the page.",
+      "bootReport": {
+        "repaired": ["beacon-02f5e2cb-7368-4f3f-bca1-2b31e95ad3c5"],
+        "missing": [],
+        "toast": "Recovered 1 missing asset from the saved local recipe."
+      },
+      "recoveredAt": "2026-11-27T21:40:42.529Z",
+      "recovered": {
+        "hash": "sha256:7c142ac6f51ff25dbeb942541bc7431c6ee4a203cc1a91ab83a0aa31b3039fac",
+        "sizeBytes": 70632,
+        "revision": 1,
+        "bytesMissing": false,
+        "history": ["created", "recovered"],
+        "reopen": true,
+        "nodes": 8,
+        "restPoseNodes": 8,
+        "reexportHash": "sha256:7c142ac6f51ff25dbeb942541bc7431c6ee4a203cc1a91ab83a0aa31b3039fac",
+        "identicalToOriginal": true
+      }
+    },
+    "workspaceFinal": {
+      "plan": "TGG Free",
+      "balance": 194,
+      "assets": 2,
+      "storedBytes": 124568,
+      "playtests": 2,
+      "projectVersions": 2,
+      "ledger": [
+        { "kind": "grant", "amount": 200, "balanceAfter": 200 },
+        { "kind": "hold", "amount": -3, "balanceAfter": 197 },
+        { "kind": "capture", "amount": 0, "balanceAfter": 197 },
+        { "kind": "hold", "amount": -3, "balanceAfter": 194 },
+        { "kind": "capture", "amount": 0, "balanceAfter": 194 }
+      ],
+      "ledgerVerified": true,
+      "realMoneyMoved": false
+    },
+    "consoleNetwork": {
+      "javascriptErrors": 0,
+      "networkFailures": 0,
+      "observedWarnings": [
+        "WebGL GL Driver performance warning: GPU stall due to ReadPixels"
+      ]
+    }
+  },
+  "capabilityStatus": {
+    "implemented": [
+      "serialized rest-pose capture and export clone",
+      "deterministic GLB bytes across live animation poses and reopen/re-export",
+      "removal of duplicated GLTFLoader wrapper/name/clip metadata on export",
+      "boot-time metadata/IndexedDB presence reconciliation",
+      "deterministic local procedural recovery from seed and template",
+      "individual quarantine of unrecoverable missing-byte records",
+      "six regression tests covering pose, wrapper/UUID normalization and reconciliation"
+    ],
+    "tested": [
+      "31 focused Forge tests and 1062 full-suite tests, all passing",
+      "production Vite build",
+      "two identical pre-edit exports and two identical post-reopen exports",
+      "independent GLB container validation and hash comparison",
+      "two identical 8/8 patrol playtests",
+      "delete-bytes, reload, recover, reopen and re-export with an identical hash"
+    ],
+    "simulated": [
+      "The credit/plan ledger remains a local sandbox. No payment provider or money movement is involved.",
+      "The playtest is a deterministic local simulation plus the live Three.js preview, not a networked game server."
+    ],
+    "unavailable": [
+      "Recovery of user-imported bytes that were never stored elsewhere",
+      "Recovery of WebGL-only edits such as weld/optimise changes that are not in the procedural recipe",
+      "Skinned character production, facial rigs and blendshapes",
+      "Video motion capture, Unreal/Unity bridges, real payments and hosted auth"
+    ],
+    "blocked": [
+      {
+        "capability": "Imported-asset byte recovery",
+        "reason": "Once an uploaded GLB's only stored copy is gone, no local source exists to reconstruct it; the record is flagged instead."
+      },
+      {
+        "capability": "Recipe-independent recovery",
+        "reason": "Only assets with a stored local procedural template and seed are deterministically rebuildable."
+      }
+    ]
+  },
+  "limitations": [
+    "The Courier remains a 17-node rigid rig with 0 skinned meshes; this change improves export integrity, not character rigging.",
+    "Rest-pose serialization is in memory and in the exported GLB, not a new user-editable pose file. The supported root uniform-scale edit is preserved; arbitrary root position/rotation edits are not.",
+    "Export strips duplicate userData.clips and userData.name metadata. Standard glTF animations and node names remain; consumers that relied on the duplicate extras fields will not find them.",
+    "Single-root GLTFLoader scenes are unwrapped. A multi-root scene keeps the wrapper and may still add a node on round trip.",
+    "Recovery verifies blob presence and restores bytes, but it does not hash-compare every present asset on every boot; that would add cost proportional to library size.",
+    "Recovery of an edited procedural asset restores the base recipe unless the edit is expressible in the stored recipe. The history note says so explicitly.",
+    "The acceptance ran in cloud Chromium with software WebGL, not a physical device or a third-party glTF viewer.",
+    "Unreal, Unity, real payments and hosted auth remain unavailable and are not claimed by this pass."
+  ],
+  "evidence": {
+    "courierRevision": "artifacts/2026/tgg-forge-integrity-01-courier-r2-full.png",
+    "gameplayPass": "artifacts/2026/tgg-forge-integrity-03-playtest-checks.png",
+    "recoveredBeacon": "artifacts/2026/tgg-forge-integrity-04-recovered-beacon.png",
+    "fullGameplayPage": "artifacts/2026/tgg-forge-integrity-02-gameplay-pass.png",
+    "exportedGlb": "artifacts/2026/tgg-forge-integrity-courier-final-r2.glb",
+    "source": {
+      "pose": "src/forge/pose.js",
+      "reconciliation": "src/forge/store.js",
+      "bootAndExport": "src/forge/main.js",
+      "tests": ["test/forge-pose.test.js", "test/forge-store.test.js"]
+    }
+  }
+}

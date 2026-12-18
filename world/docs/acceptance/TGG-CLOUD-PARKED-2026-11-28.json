@@ -1,0 +1,71 @@
+{
+  "format": "tgg.acceptance.cloud-parked.v1",
+  "date": "2026-11-28",
+  "branch": "recovery/tgg-graphics-studio-1deb130",
+  "milestone": "TGG Cloud — the three parked checks",
+  "parent": "docs/acceptance/TGG-CLOUD-2026-11-28.json",
+  "context": "The Cloud foundation record parked a mobile viewport, Restore-to-new-volume and the Probe/Promote lifecycle. This record closes those three checks against the running portal; the rest of that record and the Graphics Studio handoff are untouched.",
+  "method": "full cloud browser against the Vite dev server, /cloud.html, on the same workspace data the foundation record left behind (service 'Archive node', volume 'vault', backup of assets/forecourt.glb)",
+  "checks": {
+    "mobileViewport": {
+      "status": "verified after a fix",
+      "viewport": "390 × 844",
+      "views": ["Overview", "Catalog", "Slice calculator", "Services", "Storage", "Backups", "Metering", "Limits"],
+      "before": {
+        "overflowingViews": 4,
+        "documentWidth": { "Slice calculator": 453, "Services": 478, "Backups": 636, "Limits": 474 },
+        "cause": "the panels are grid items whose automatic minimum is their min-content width: a long <select> option and a wide table each pushed a panel past the 390 px page"
+      },
+      "after": {
+        "overflowingViews": 0,
+        "documentWidth": 375,
+        "detail": "every view fits 390 px; wide tables scroll inside their own panel (Limits' 489 px and Backups' 615 px tables no longer widen the page); 8 nav buttons and every action button remain reachable"
+      },
+      "fix": "src/cloud/console.css — min-width: 0 on panels, grid items and fields; minmax(min(320px, 100%), 1fr) for the two-column grid; <select>/<input> capped at 100%; a 640 px breakpoint with tighter rail and main padding; src/cloud/console.js — table() wraps the table in .cl-table-wrap which scrolls horizontally"
+    },
+    "restoreIntoNewVolume": {
+      "status": "verified",
+      "steps": ["Backups → 'Restore to new volume' on backup-6ab (volume 'vault', 1 object, 31 B)", "the portal created volume 'restore-234707' and restored into it"],
+      "result": "1 object restored, 1 digest checked, 0 mismatches, toast 'Restored into a new volume.'",
+      "readBack": "selecting volume restore-234707 shows assets/forecourt.glb · 31 B · utf8 · SHA-256 f0442e776e10bb7b… — the digest written by the original store call",
+      "workspaceAfter": "2 volumes, 62 stored bytes, 2 objects, 1 backup",
+      "note": "the restore verifies every entry before the first write and re-hashes after writing, so this is a digested copy, not a relabelling of the source volume"
+    },
+    "probeAndPromote": {
+      "status": "verified",
+      "probe": "Probe on 'Archive node' recorded observed false, recordedState simulated, observedState none, with the hint 'Last probe of Archive node: observed false, recorded simulated, observed state none.'",
+      "promote": [
+        { "attempt": 1, "from": "simulated", "to": "locally tested", "result": "promoted", "history": "Promoted simulated → locally_tested." },
+        { "attempt": 2, "from": "locally tested", "to": "provider connected", "result": "refused", "toast": "local-demo has no connected infrastructure, so a service cannot be reported provider_connected.", "stateAfter": "locally tested" },
+        { "attempt": 3, "from": "locally tested", "to": "provider connected", "result": "refused", "stateAfter": "locally tested" }
+      ],
+      "conclusion": "one real step is recorded, the next step is refused with a stated reason, and the ladder never reports a state that no provider observed. No service was reported running or verified."
+    }
+  },
+  "defectsFoundAndFixed": [
+    {
+      "id": "mobile-panels-widened-the-page",
+      "detail": "at 390 px the Slice calculator, Services, Backups and Limits views were 453–636 px wide; the page scrolled sideways and table columns sat off-screen",
+      "fix": "panel and field min-width: 0, a min() bound on the grid tracks, capped form controls, and a scrollable table wrapper",
+      "evidence": "the same eight views measured again at 390 × 844 all report a 375 px document with no horizontal overflow"
+    }
+  ],
+  "checks_run": [
+    { "id": "cloud-suite", "command": "node --test test/tgg-cloud.test.js", "tests": 16, "pass": 16, "fail": 0 },
+    { "id": "full-suite", "command": "npm test", "tests": 1288, "pass": 1288, "fail": 0 },
+    { "id": "production-build", "command": "npm run build", "exitCode": 0, "seconds": 5.5 }
+  ],
+  "screenshots": "artifacts/cloud-parked/01-mobile-overview.png, 02-probe-promote.png, 03-restore-new-volume.png, 04-mobile-storage.png, 05-mobile-limits.png, 06-restored-volume.png (gitignored; workspace only)",
+  "preserved": [
+    "the Cloud workspace data used by the foundation record is the same data these checks ran against; nothing was reset",
+    "TGG Graphics Studio and its handoff are untouched by this record",
+    "no provider is connected, so no service was reported running, provisioned or verified"
+  ],
+  "notVerified": [
+    "a provider-connected promotion — impossible without a compute node; the refusal is the correct result",
+    "mobile on real hardware and touch gestures; the check is a 390 px viewport in a desktop browser",
+    "off-site or replicated backups; snapshots live in the same browser workspace"
+  ],
+  "pushed": false,
+  "deployed": false
+}

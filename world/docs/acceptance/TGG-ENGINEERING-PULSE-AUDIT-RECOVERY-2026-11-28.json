@@ -1,0 +1,99 @@
+{
+  "milestone": "TGG Engineering Pulse audit-write visibility and durable pending reconciliation",
+  "date": "2026-11-28",
+  "baselineCommit": "a134f15",
+  "codeCommit": "e4dada8f721944993c3a15a80697e31d8ad48e1c",
+  "docsCommit": null,
+  "scope": "Preserve the Phase B WRITE FAILED repair and make failed Pulse import audit writes durable and reconcilable across fresh workspace instances. Existing pages, Forge source and unrelated products were not changed.",
+  "preserved": [
+    "WRITE FAILED remains visible in Pulse and the control-plane audit panel.",
+    "The older audit chain remains separately reported as intact.",
+    "Pending audit records are not discarded to make tests pass.",
+    "Existing Pulse pages and Forge read-only boundaries remain in place."
+  ],
+  "implemented": [
+    "Versioned pending audit queue at tgg-engineering-pulse-pending-audit:v1.",
+    "Stable audit event IDs derived from the imported event IDs.",
+    "Pending record persisted before the audit append is attempted.",
+    "Fresh workspace instances load pending failures before their first refresh.",
+    "Refresh reconciles pending audits before reading new activity.",
+    "Existing audit records with the same event ID are detected without appending duplicates.",
+    "Successful reconciliation clears the pending record and warning.",
+    "The queue is a retry mechanism for the existing Engineering audit log, not a second audit chain."
+  ],
+  "verification": {
+    "focused": {
+      "command": "node --test test/engineering-*.test.js",
+      "passed": 32,
+      "failed": 0
+    },
+    "full": {
+      "command": "npm test",
+      "passed": 1099,
+      "failed": 0,
+      "durationMs": 18187.623733
+    },
+    "build": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 5.79
+    },
+    "browser": {
+      "status": "not_verified",
+      "reason": "The preview proxy returned 502/Preview unavailable during the controlled reload attempt."
+    }
+  },
+  "scenarios": [
+    {
+      "name": "Interrupted audit write",
+      "status": "pass",
+      "evidence": "The import persisted while the audit append failed, leaving the older two-record chain verified."
+    },
+    {
+      "name": "Fresh workspace recovery",
+      "status": "pass",
+      "evidence": "A new EngineeringPulseWorkspace loaded the pending failure before refresh and reconciled it once storage recovered."
+    },
+    {
+      "name": "Existing-record detection",
+      "status": "pass",
+      "evidence": "Reconciliation found the stable event ID in the audit log and did not append another record."
+    },
+    {
+      "name": "Duplicate prevention",
+      "status": "pass",
+      "evidence": "The audit chain remained at three records after reconciliation and a subsequent refresh."
+    },
+    {
+      "name": "Stale pending after cleanup failure",
+      "status": "pass",
+      "evidence": "A forced removeItem failure left the pending document behind; a fresh workspace detected the existing audit record and cleared the stale entry without duplicating it."
+    },
+    {
+      "name": "Unavailable audit storage remains visible",
+      "status": "pass",
+      "evidence": "The warning remained while the reopened workspace still could not append the audit record."
+    }
+  ],
+  "simulated": [
+    "Synthetic Forge project fixtures and in-memory storage in the focused Engineering tests.",
+    "Forced audit append and pending cleanup failures in tests."
+  ],
+  "real": {
+    "tggForge": "Read-only local Forge storage projection.",
+    "externalProviders": [],
+    "hostedServices": [],
+    "cloudWorkspaces": "None provisioned or tested."
+  },
+  "unavailable": [
+    "TGG DevSpace and its infrastructure providers",
+    "TGG Trace sensors and anomaly engine",
+    "TGG Sentinel collectors and telemetry",
+    "TGG Quality Forge execution adapters",
+    "TGG AutoMerge repository integration",
+    "Hosted identity, OIDC/SCIM and live billing"
+  ],
+  "pushed": false,
+  "deployed": false,
+  "recoveryBundle": null
+}

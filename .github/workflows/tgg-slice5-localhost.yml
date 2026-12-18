@@ -1,0 +1,49 @@
+name: TGG World Slice 5 localhost verification
+
+on:
+  push:
+    branches: [feat/slice-5-online-world-tours]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-slice5-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  slice5:
+    name: Test and package exact Slice 5 commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Build staged localhost World
+        run: TGG_COOP=1 npm run build
+      - name: Select runner Chromium
+        run: |
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          echo "TGG_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+          echo "CHROMIUM_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Package and test the extracted artifact
+        run: |
+          bash scripts/package-slice5-localhost.sh
+          bash scripts/verify-slice5-package.sh artifacts/slice5/tgg-world-slice5-localhost.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-slice5-localhost
+          path: world/artifacts/slice5/
+          if-no-files-found: error
+          retention-days: 7

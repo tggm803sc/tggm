@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "status": "pending",
+  "build": {
+    "commit": null,
+    "url": null
+  },
+  "device": {
+    "model": null,
+    "androidVersion": null,
+    "browserVersion": null,
+    "orientation": null,
+    "graphicsPreset": null,
+    "powerAndThermalNotes": null
+  },
+  "checkpoint": {
+    "name": "parents-hallway-walk-turn-stop",
+    "runIndex": 1,
+    "cacheState": null,
+    "intervalSeconds": null
+  },
+  "gameRaf": {
+    "status": "not-measured",
+    "source": null,
+    "samples": null,
+    "p50Ms": null,
+    "p95Ms": null
+  },
+  "androidFrameTimeline": {
+    "status": "not-measured",
+    "attributableSurface": null,
+    "samples": null,
+    "jankCount": null,
+    "notes": null
+  },
+  "evidence": {
+    "croppedTimingImage": null,
+    "notes": null
+  }
+}

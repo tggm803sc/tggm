@@ -1,0 +1,127 @@
+{
+  "format": "tgg.acceptance.world-asset-staging.v1",
+  "date": "2026-11-29",
+  "branch": "recovery/tgg-graphics-studio-1deb130",
+  "milestone": "TGG World Runtime Asset Loader v1 — slice 1",
+  "design": "docs/engineering/TGG-WORLD-RUNTIME-ASSET-LOADER-2026-11-29.md §11",
+  "verificationNote": "This record is committed with the code it describes and cannot contain its own commit hash; the commit is reported in the handoff message. Every number below was read out of the running game, not from a build log.",
+  "runtime": {
+    "page": "world.html#debug",
+    "scene": "airport (mission 1.1, free roam)",
+    "qualityProfile": "mobile",
+    "webgl": "WebGL 2",
+    "camera": "third person, asset mounted 6 m ahead of the player"
+  },
+  "chainSelection": {
+    "source": "window.__TGG_WORLD__.session.debugStageAsset() → record",
+    "byQualityProfile": {
+      "qualityProfile": "mobile",
+      "chain": "android",
+      "chainSelectedBy": "quality profile mobile → android",
+      "root": "lod/android/lod0.glb",
+      "rootSha256": "ce6930110a0e8ca6e1a5c05831a9ef661a0de3ba67620b4390502497051a911c",
+      "levels": [
+        { "index": 0, "distance": 0, "path": "lod/android/lod0.glb", "triangles": 3152, "bytes": 75604, "verified": true },
+        { "index": 1, "distance": 9, "path": "lod/android/lod1.glb", "triangles": 454, "bytes": 15268, "verified": true },
+        { "index": 2, "distance": 22, "path": "lod/android/lod2.glb", "triangles": 32, "bytes": 5812, "verified": true }
+      ]
+    },
+    "byExplicitRequest": {
+      "chain": "pc",
+      "chainSelectedBy": "explicit pc request",
+      "root": "lod/pc/lod0.glb",
+      "levels": ["lod/pc/lod0.glb", "lod/pc/lod1.glb", "lod/pc/lod2.glb", "lod/pc/lod3.glb"],
+      "active": 0,
+      "activeTriangles": 8712,
+      "drawCalls": 3,
+      "triangles": 8712
+    },
+    "defectFixed": "src/world/game/session.js used engine.graphics?.mobile, which the engine never exposed, so the mobile profile loaded the PC chain. The mount now uses chainForQuality(engine.profile) and reports the chain and root it actually loaded."
+  },
+  "lodSwitching": {
+    "method": "debugStagingDistance(meters) moves the container along the camera's forward axis and reads THREE.LOD.getCurrentLevel() after update(camera)",
+    "chain": "android",
+    "distances": [0, 9, 22],
+    "rows": [
+      { "requested": 0, "measured": 4.05, "level": 0, "path": "lod/android/lod0.glb", "triangles": 3152 },
+      { "requested": 9, "measured": 9.06, "level": 1, "path": "lod/android/lod1.glb", "triangles": 454 },
+      { "requested": 15, "measured": 14.1, "level": 1, "path": "lod/android/lod1.glb", "triangles": 454 },
+      { "requested": 22, "measured": 20.22, "level": 1, "path": "lod/android/lod1.glb", "triangles": 454 },
+      { "requested": 40, "measured": 36.24, "level": 2, "path": "lod/android/lod2.glb", "triangles": 32 },
+      { "requested": 80, "measured": 72.14, "level": 2, "path": "lod/android/lod2.glb", "triangles": 32 }
+    ],
+    "note": "measured differs from requested because the probe keeps the asset on the ground while the camera sits above it; the level follows the measured distance, which is what the renderer uses"
+  },
+  "measured": {
+    "monolith": {
+      "meshes": 9,
+      "meshesDrawn": 3,
+      "drawCalls": 3,
+      "triangles": 454,
+      "bounds": { "min": [12.112, 0, -10.43], "max": [15.888, 2.91, -9.57], "size": [3.777, 2.91, 0.86] },
+      "materials": ["painted steel", "brushed trim", "neon tube"],
+      "textures": { "count": 0, "maxSize": 0 },
+      "renderer": { "calls": 428, "triangles": 547430, "geometries": 316, "textures": 31, "programs": 27 },
+      "provenance": {
+        "packageSha256": "1ffc0e0641a2d5abd9f8ca0d1d7cb4bd25b6fb29c2fdf8d0b6a4fab3d208fc29",
+        "manifestSha256": "e158be06e5a009d54c6b687a114ec3e9db2b771aa56cde11e07fd6761715d9aa",
+        "rootSha256": "ce6930110a0e8ca6e1a5c05831a9ef661a0de3ba67620b4390502497051a911c",
+        "recordedAt": "2026-11-29T01:04:15.753Z"
+      }
+    },
+    "texturedBlockPreview": {
+      "note": "the same hook on the second delivery, to show textures are measured; mounting it in the staging scene is slice 2",
+      "assetId": "tgg.textured-block",
+      "version": "1.0.1",
+      "chain": "android",
+      "levels": [["lod/android/lod0.glb", 3168], ["lod/android/lod1.glb", 320], ["lod/android/lod2.glb", 80]],
+      "textures": {
+        "count": 5,
+        "maxSize": 512,
+        "list": ["map 512×512", "normalMap 512×512", "roughnessMap 512×512", "metalnessMap 512×512", "aoMap 512×512"]
+      },
+      "triangles": 320,
+      "drawCalls": 1,
+      "bounds": { "min": [13.145, -0.48, -10.365], "max": [14.854, 0.48, -9.635], "size": [1.709, 0.96, 0.73] }
+    },
+    "lifecycle": {
+      "gpuBaseline": { "geometries": 316, "textures": 31 },
+      "afterMount": { "geometries": 319, "textures": 31 },
+      "afterSecondMount": { "geometries": 319, "textures": 31 },
+      "afterPcMount": { "geometries": 319, "textures": 31 },
+      "withBlockTextures": { "geometries": 317, "textures": 34 },
+      "afterUnstage": { "geometries": 316, "textures": 31 },
+      "duplicateCheck": "staging twice leaves 9 meshes and 3 draw calls, not 18 and 6"
+    }
+  },
+  "saveIntegrity": {
+    "format": "tgg-world-save",
+    "valid": true,
+    "worldKeys": ["timeOfDay", "day", "hour", "weatherSeed", "venues", "story", "career", "careers", "bookings", "relationships", "phone", "garage", "opportunities"],
+    "assetKeysPresent": false,
+    "note": "the staging mount reads nothing from and writes nothing to a save slot"
+  },
+  "unpack": {
+    "command": "node scripts/world-import.mjs <package> --unpack public/assets/world",
+    "monolith": { "files": 9, "dir": "public/assets/world/tgg.studio-monolith/1.0.0", "references": ["pc", "android"] },
+    "block": { "files": 12, "dir": "public/assets/world/tgg.textured-block/1.0.1", "references": ["pc", "android"] },
+    "servedLedger": "public/assets/world/asset-ledger.json",
+    "refusedWhenInvalid": "a tampered package exits 1 and creates no directory"
+  },
+  "checks": {
+    "loaderTests": "test/world-asset-loader.test.js → 12/12 pass",
+    "cliTests": "test/world-import.test.js → 9/9 pass",
+    "fullSuite": "npm test",
+    "build": "npm run build",
+    "gameplayChanged": false,
+    "pushed": false,
+    "deployed": false,
+    "unrealTouched": false
+  },
+  "notProven": [
+    "the textured block is not mounted in a staging scene yet (slice 2)",
+    "rollback to the ledger's previous version is not implemented",
+    "corrupt-package, missing-texture and failed-fetch behaviour is covered by tests, not by an in-game demonstration",
+    "no district asset, mission or save path uses a delivered asset yet; the staging mount is additive and QA-driven"
+  ]
+}

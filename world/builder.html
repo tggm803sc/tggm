@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07080b" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2307080b'/%3E%3Cpath d='M13 21h38M32 21v25' stroke='%237cf6c9' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='48' cy='45' r='4' fill='%23e8b45a'/%3E%3C/svg%3E" />
+    <meta name="description" content="TGG Auto Builder — a real autonomous project creation engine for 3D, 4D, web, mobile, API, branding and media projects." />
+    <title>TGG Auto Builder — 3D / 4D creation engine</title>
+  </head>
+  <body>
+    <div id="builder-app">
+      <header class="b-top">
+        <a class="b-brand" href="./index.html" aria-label="TGG Creative Universe">
+          <span class="b-brand-mark">TGG</span>
+          <span class="b-brand-copy"><strong>AUTO BUILDER</strong><small>3D / 4D CREATION ENGINE</small></span>
+        </a>
+        <div class="b-top-center">
+          <span class="b-live-dot" id="server-dot"></span>
+          <span id="server-status">Connecting to execution server…</span>
+        </div>
+        <nav class="b-top-links" aria-label="Builder navigation">
+          <a href="./specialists.html">Specialists</a>
+          <a href="./world.html">TGG World</a>
+          <a class="b-top-primary" href="#new-project">New project</a>
+        </nav>
+      </header>
+
+      <main class="b-main">
+        <section class="b-hero" id="new-project">
+          <div class="b-hero-copy">
+            <span class="b-eyebrow">TGG PLATFORM MODULE / AUTONOMOUS PROJECT ENGINE</span>
+            <h1>Idea in.<br /><em>Working project out.</em></h1>
+            <p class="b-lede">
+              Auto Builder plans, writes, tests and reviews real projects in isolated workspaces.
+              Build playable 3D and time-responsive 4D worlds, 2D games, responsive apps, APIs,
+              brand systems and audio prototypes — with evidence for every check.
+            </p>
+            <div class="b-hero-badges">
+              <span>REAL FILES</span><span>REAL BUILD</span><span>REAL TESTS</span><span>LOCAL COMMIT</span>
+            </div>
+            <div class="b-hero-metrics">
+              <div><strong>17</strong><span>execution stages</span></div>
+              <div><strong>27</strong><span>specialists</span></div>
+              <div><strong>9</strong><span>3D/4D roles</span></div>
+              <div><strong>6</strong><span>project engines</span></div>
+            </div>
+            <div class="b-device-line">
+              <span class="b-device-kicker">DETECTED DEVICE</span>
+              <strong id="device-detected">Scanning…</strong>
+              <span id="device-detail"></span>
+            </div>
+          </div>
+
+          <form class="b-create" id="create-form">
+            <div class="b-create-head">
+              <div><span class="b-eyebrow">01 / PROJECT BRIEF</span><h2>What are we building?</h2></div>
+              <span class="b-badge" id="form-mode-badge">NEW</span>
+            </div>
+            <textarea id="brief" name="brief" rows="4" maxlength="1600" placeholder="A time-responsive 4D city at night: explore streets, change signal rings, watch weather and traffic react, with touch controls for phones and a quality selector for desktop." required>A time-responsive 4D city at night with explorable streets, glowing signal rings, changing weather, moving traffic, reactive lighting, spatial audio and touch controls.</textarea>
+
+            <div class="b-field">
+              <span class="b-field-label">BUILD MODE</span>
+              <div class="b-segments" id="mode-segments" role="group" aria-label="Build mode">
+                <button type="button" data-mode="new" class="on">NEW</button>
+                <button type="button" data-mode="existing">EXISTING</button>
+                <button type="button" data-mode="repair">REPAIR</button>
+                <button type="button" data-mode="expand">EXPAND</button>
+                <button type="button" data-mode="clone">CLONE</button>
+              </div>
+            </div>
+
+            <div class="b-field">
+              <span class="b-field-label">PROJECT TYPE</span>
+              <div class="b-types" id="type-grid" role="group" aria-label="Project type"></div>
+            </div>
+
+            <div class="b-row">
+              <div class="b-field">
+                <span class="b-field-label">DIMENSION</span>
+                <div class="b-segments compact" id="dimension-segments" role="group" aria-label="Dimension">
+                  <button type="button" data-dimension="2d">2D</button>
+                  <button type="button" data-dimension="3d">3D</button>
+                  <button type="button" data-dimension="4d" class="on">4D</button>
+                </div>
+              </div>
+              <div class="b-field">
+                <span class="b-field-label">TARGET DEVICE</span>
+                <select id="device-select"></select>
+              </div>
+            </div>
+
+            <div class="b-row">
+              <div class="b-field">
+                <span class="b-field-label">GRAPHICS QUALITY</span>
+                <select id="quality-select"></select>
+              </div>
+              <div class="b-field">
+                <span class="b-field-label">AUTONOMY</span>
+                <div class="b-segments compact" id="autonomy-segments">
+                  <button type="button" data-pref="speed">SPEED</button>
+                  <button type="button" data-pref="quality" class="on">QUALITY</button>
+                  <button type="button" data-pref="focus">FOCUS</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="b-create-actions">
+              <button class="b-btn primary large" type="submit" id="create-button"><span>BUILD PROJECT</span><b>→</b></button>
+              <button class="b-btn ghost large" type="button" id="existing-button">EXISTING PROJECTS</button>
+            </div>
+            <p class="b-fineprint" id="create-note">Creates a new isolated workspace. Nothing is deployed or pushed.</p>
+          </form>
+        </section>
+
+        <div id="server-banner" class="b-banner hidden" role="status"></div>
+
+        <section class="b-workspace" id="workspace" aria-label="Auto Builder workspace">
+          <aside class="b-panel b-pipeline">
+            <div class="b-panel-head">
+              <div><span class="b-eyebrow">02 / EXECUTION</span><h2 id="pipeline-title">Pipeline</h2></div>
+              <span class="b-badge" id="queue-status">IDLE</span>
+            </div>
+            <div class="b-project-summary" id="project-summary">
+              <div class="b-project-empty">
+                <span class="b-empty-mark">◇</span>
+                <strong>No active workspace</strong>
+                <p>Describe a project and build. The 17-stage pipeline will appear here with real task output.</p>
+              </div>
+            </div>
+            <div class="b-progress" aria-label="Build progress"><span id="progress-fill"></span></div>
+            <div class="b-progress-copy"><span id="progress-copy">0 / 17</span><span id="progress-percent">0%</span></div>
+            <div class="b-task-list" id="task-list"></div>
+            <div class="b-panel-foot">
+              <button type="button" class="b-btn tiny" id="download-report" disabled>REPORT</button>
+              <a class="b-btn tiny" id="export-link" aria-disabled="true">EXPORT ↓</a>
+              <button type="button" class="b-btn tiny" id="refresh-projects">HISTORY</button>
+            </div>
+          </aside>
+
+          <section class="b-center">
+            <div class="b-stage-head">
+              <div class="b-stage-title">
+                <span class="b-eyebrow">LIVE PROJECT</span>
+                <strong id="active-title">No active build</strong>
+                <span id="active-meta">Create or open a project to attach a live preview.</span>
+              </div>
+              <div class="b-stage-actions">
+                <span class="b-chip" id="stage-mode">IDLE</span>
+                <span class="b-chip" id="stage-quality">—</span>
+                <button type="button" class="b-icon-btn" id="reload-preview" title="Reload preview" aria-label="Reload preview">↻</button>
+              </div>
+            </div>
+
+            <div class="b-preview" id="preview-shell">
+              <div class="b-preview-placeholder" id="preview-placeholder">
+                <div>
+                  <span class="b-preview-orbit">◉</span>
+                  <strong>Your live project renders here.</strong>
+                  <p>3D and 4D builds run a real WebGL scene. The server verifies tests and production build before the browser check unlocks review.</p>
+                </div>
+              </div>
+              <iframe id="preview-frame" title="Live project preview" hidden></iframe>
+              <div class="b-preview-toolbar">
+                <button type="button" class="b-icon-btn" id="preview-interact" disabled title="Trigger the nearest 4D interaction">E</button>
+                <button type="button" class="b-icon-btn" id="preview-camera" disabled title="Change camera">CAM</button>
+                <select id="preview-quality" aria-label="Live preview quality" disabled>
+                  <option value="mobile">Mobile</option>
+                  <option value="balanced">Balanced</option>
+                  <option value="high">High</option>
+                  <option value="ultra">Ultra 3D</option>
+                  <option value="immersive">Immersive 4D</option>
+                </select>
+                <span class="b-preview-perf" id="preview-perf">NO SIGNAL</span>
+              </div>
+              <div class="b-stage-toast" id="stage-toast" role="status"></div>
+            </div>
+
+            <div class="b-state-strip" id="state-strip">
+              <div><span>TIME</span><strong id="state-time">—</strong></div>
+              <div><span>WEATHER</span><strong id="state-weather">—</strong></div>
+              <div><span>EVENT</span><strong id="state-event">—</strong></div>
+              <div><span>FPS</span><strong id="state-fps">—</strong></div>
+              <div><span>OBJECTIVE</span><strong id="state-objective">Attach a preview</strong></div>
+            </div>
+
+            <div class="b-detail">
+              <div class="b-tabs" id="detail-tabs" role="tablist">
+                <button type="button" data-tab="files" class="on">FILES</button>
+                <button type="button" data-tab="tests">TESTS</button>
+                <button type="button" data-tab="build">BUILD</button>
+                <button type="button" data-tab="review">REVIEW</button>
+                <button type="button" data-tab="report">REPORT</button>
+                <button type="button" data-tab="log">LOG</button>
+              </div>
+              <div class="b-detail-body" id="detail-body">
+                <div class="b-detail-empty">Build or open a project to inspect files, test output, review evidence and the delivery report.</div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="b-panel b-controls">
+            <div class="b-panel-head">
+              <div><span class="b-eyebrow">03 / AUTONOMY</span><h2>Auto controls</h2></div>
+              <span class="b-badge live" id="auto-status">READY</span>
+            </div>
+            <div class="b-auto-grid" id="auto-grid"></div>
+            <p class="b-control-note" id="auto-note">AUTO MODE runs safe tasks, stops at the live browser check, then continues after the preview reports ready.</p>
+
+            <div class="b-mini-panel">
+              <div class="b-mini-head"><span>QUEUE</span><strong id="queue-summary">0 / 0 passed</strong></div>
+              <div class="b-mini-rows" id="queue-rows"></div>
+            </div>
+
+            <div class="b-mini-panel">
+              <div class="b-mini-head"><span>SPECIALIST TEAM</span><strong id="team-head">—</strong></div>
+              <div class="b-team" id="team-list"><p class="b-muted">Assignment appears after analysis.</p></div>
+            </div>
+
+            <div class="b-mini-panel">
+              <div class="b-mini-head"><span>DEVICE COMPATIBILITY</span><strong id="compat-head">—</strong></div>
+              <div class="b-compat" id="compat-list"></div>
+            </div>
+
+            <div class="b-mini-panel">
+              <div class="b-mini-head"><span>EVIDENCE LOG</span><strong id="event-count">0</strong></div>
+              <div class="b-events" id="event-list"><p class="b-muted">No events yet.</p></div>
+            </div>
+
+            <div class="b-mini-panel">
+              <div class="b-mini-head"><span>RECOVERY</span><strong id="commit-head">—</strong></div>
+              <div class="b-recovery" id="recovery-body"><p class="b-muted">Local commit is created after packaging and delivery report.</p></div>
+            </div>
+          </aside>
+        </section>
+
+        <section class="b-history" id="history-section">
+          <div class="b-history-head">
+            <div><span class="b-eyebrow">04 / PROJECT HISTORY</span><h2>Isolated workspaces</h2><p>Each project owns its own directory. Auto Builder never overwrites another project or the TGG source tree.</p></div>
+            <button type="button" class="b-btn" id="history-refresh">REFRESH</button>
+          </div>
+          <div class="b-history-grid" id="history-grid">
+            <div class="b-detail-empty">No saved projects yet. Create one above.</div>
+          </div>
+        </section>
+
+        <footer class="b-footer">
+          <span>TGG AUTO BUILDER · real execution server · Node built-ins · local Three.js · no external API keys</span>
+          <span>No deploy / publish / push. Browser checks require a live preview; VR/AR is reported BLOCKED when unavailable.</span>
+        </footer>
+      </main>
+    </div>
+    <script type="module" src="./src/builder/main.js"></script>
+  </body>
+</html>

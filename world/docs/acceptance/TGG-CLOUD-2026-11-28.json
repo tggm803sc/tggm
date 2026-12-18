@@ -1,0 +1,319 @@
+{
+  "milestone": "TGG Cloud — product foundation",
+  "date": "2026-11-28",
+  "baselineCommit": "1deb130",
+  "codeCommit": "efc513f43594522a18f42e7c7f51cf19b1509f3b",
+  "namespace": "engineering.cloud",
+  "recoveredWork": {
+    "graphicsStudioCommit": "85c9ffdec9269fc859a030d83924646aa9532259",
+    "textureCertificationCommit": "1deb130d54f1da96ea48ec3197c9bbc7b4b009d2",
+    "foundOnBranch": "freebuff/767dbf7e4a43a86e1d6056d8",
+    "recoveredOntoBranch": "recovery/tgg-graphics-studio-1deb130",
+    "workingTreeClean": true,
+    "uncommittedTextureWork": "none — the interrupted certification was already committed as 1deb130",
+    "files": [
+      "src/graphics/inspect.js",
+      "src/graphics/optimize.js",
+      "src/graphics/pipeline.js",
+      "src/graphics/presets.js",
+      "src/graphics-app.js",
+      "src/graphics.css",
+      "graphics.html",
+      "scripts/build-studio-showcase.mjs",
+      "scripts/build-textured-prop.mjs",
+      "scripts/lib/glb.mjs",
+      "scripts/lib/png.mjs",
+      "src/world/game/studio-showcase.js",
+      "test/graphics-studio.test.js",
+      "docs/acceptance/TGG-GRAPHICS-STUDIO-2026-11-28.json",
+      "docs/acceptance/TGG-GRAPHICS-TEXTURES-2026-11-28.json"
+    ],
+    "assetsVerified": {
+      "studio-monolith-source.glb": 521248,
+      "studio-monolith-pc.glb": 198440,
+      "studio-monolith-mobile.glb": 75636,
+      "textured-block-source.glb": 1913876
+    },
+    "focusedTests": { "command": "node --test test/graphics-studio.test.js", "passed": 18, "failed": 0 }
+  },
+  "recoveryArchive": {
+    "keptInTree": false,
+    "removalReason": "The recovery branch and the shared object store already hold this history; a 28 MB bundle plus 2.8 MB of patches inside the tree would be copied into every checkpoint, so they were verified, then removed from the unpushed commits. The checksums are kept as the record.",
+    "bundle": {
+      "path": "docs/recovery/tgg-graphics-studio-1deb130.bundle",
+      "bytes": 28725120,
+      "sha256": "ec4eb9bcfec81b85ca423275d2e6c1bdb1777c11d30139e6dc3c898d8b9367b4",
+      "gitBundleVerify": "contains recovery/tgg-graphics-studio-1deb130, complete history"
+    },
+    "patches": [
+      {
+        "path": "docs/recovery/0001-Add-TGG-Graphics-Studio-with-a-verified-GLB-optimize.patch",
+        "sha256": "b9d0ed567aec0fd07e0265836c9a3541d3ed9179967c9271a05a48f4b8b337f2"
+      },
+      {
+        "path": "docs/recovery/0002-Certify-texture-downscaling-with-a-real-textured-GLB.patch",
+        "sha256": "887b91e4648cf760c2a251d6da4f380fb14692c298e45cce1ffae26a9b88e5f8"
+      }
+    ],
+    "replayProof": {
+      "appliedOnto": "4d8cbd1",
+      "commitsApplied": 2,
+      "restoredTree": "7060f5c67c1a93cf98db28a77d88696e10b28df8",
+      "sourceTree": "7060f5c67c1a93cf98db28a77d88696e10b28df8",
+      "identical": true
+    }
+  },
+  "isolation": {
+    "module": "src/cloud/",
+    "page": "cloud.html",
+    "storageKey": "tgg-cloud:v1",
+    "workspaceFormat": "tgg-cloud-workspace",
+    "workspaceVersion": 1,
+    "sharedChanges": [
+      "ENGINEERING_NAMESPACES gains engineering.cloud",
+      "ENGINEERING_EVENT_TYPE_PREFIXES gains cloud",
+      "PERMISSION_ACTIONS gains cloud.read/provision/manage/storage.write/backup/backup.restore/provider.connect/export",
+      "vite.config.js gains the cloud build input"
+    ],
+    "existingProductsModified": false,
+    "projectForgeEngineDuplicated": false,
+    "workbenchGovernanceDuplicated": false
+  },
+  "catalog": {
+    "products": [
+      { "id": "storage-compute", "status": "simulated" },
+      { "id": "linux-cloud", "status": "designed" },
+      { "id": "windows-cloud", "status": "designed" },
+      { "id": "app-marketplace", "status": "designed" },
+      { "id": "backup-vault", "status": "locally_tested" },
+      { "id": "media-storage", "status": "locally_tested" },
+      { "id": "devspaces-cloud", "status": "designed" }
+    ],
+    "templates": [
+      "wordpress",
+      "postgresql",
+      "mysql",
+      "nodejs",
+      "python",
+      "php"
+    ],
+    "templatesInstallAnything": false,
+    "architectureComponents": 13,
+    "ecosystemLinks": 7,
+    "ecosystemLinksWired": 0
+  },
+  "sliceModel": {
+    "slice": { "storageGb": 1000, "memoryGb": 2, "transferGb": 2000, "benchmarkUsdPerMonth": 3 },
+    "range": [1, 32],
+    "cpuRule": "max(1, ceil(slices/2))",
+    "network": { "sharedPortGbps": 10, "dedicatedMbps": null },
+    "benchmarkIsTggPrice": false,
+    "purchasable": false,
+    "samplePlans": [
+      { "slices": 1, "storageTb": 1, "memoryGb": 2, "cpuCores": 1, "transferTb": 2, "benchmarkUsd": 3 },
+      { "slices": 4, "storageTb": 4, "memoryGb": 8, "cpuCores": 2, "transferTb": 8, "benchmarkUsd": 12 },
+      { "slices": 8, "storageTb": 8, "memoryGb": 16, "cpuCores": 4, "transferTb": 16, "benchmarkUsd": 24 },
+      { "slices": 16, "storageTb": 16, "memoryGb": 32, "cpuCores": 8, "transferTb": 32, "benchmarkUsd": 48 },
+      { "slices": 24, "storageTb": 24, "memoryGb": 48, "cpuCores": 12, "transferTb": 48, "benchmarkUsd": 72 },
+      { "slices": 32, "storageTb": 32, "memoryGb": 64, "cpuCores": 16, "transferTb": 64, "benchmarkUsd": 96 }
+    ]
+  },
+  "calculator": {
+    "estimateVerified": false,
+    "estimateBasis": "assumption",
+    "defaultAssumptions": {
+      "storageCostPerTbMonth": 12,
+      "redundancyFactor": 1.5,
+      "computeCostPerCoreMonth": 6,
+      "memoryCostPerGbMonth": 1.2,
+      "transferCostPerTb": 1.5,
+      "backupCostPerTbMonth": 3,
+      "supportPerServiceMonth": 4,
+      "paymentFeePercent": 2.9,
+      "paymentFeeFixedUsd": 0.3,
+      "targetMarginPercent": 35
+    },
+    "benchmarkCoverVerdictAtDefaults": {
+      "slices": [1, 4, 16, 32],
+      "verdict": "below-estimated-cost",
+      "samples": [
+        { "slices": 1, "benchmarkUsd": 3, "estimatedCostUsd": 37.76, "floorUsd": 58.09 },
+        { "slices": 4, "benchmarkUsd": 12, "estimatedCostUsd": 125.43, "floorUsd": 192.97 },
+        { "slices": 16, "benchmarkUsd": 48, "estimatedCostUsd": 488.46, "floorUsd": 751.48 },
+        { "slices": 32, "benchmarkUsd": 96, "estimatedCostUsd": 972.5, "floorUsd": 1496.15 }
+      ],
+      "finding": "At the default assumptions the competitor benchmark does not cover estimated cost at any tier, so its price must not be adopted as a TGG price without measured costs."
+    },
+    "publishedPrices": false
+  },
+  "capabilityStates": [
+    "designed",
+    "simulated",
+    "locally_tested",
+    "provider_connected",
+    "provisioned",
+    "running",
+    "verified"
+  ],
+  "capabilityRules": {
+    "skipRefused": "state_transition_skipped",
+    "liveStateNeedsObservation": "capability_not_observed",
+    "localEvidenceCannotMakeLive": true,
+    "promotionPastLocalNeedsConnectedProvider": "provider_not_connected",
+    "createRecordInLiveStateRefused": true,
+    "probeDoesNotPromote": true
+  },
+  "providers": [
+    { "id": "local-demo", "kind": "local", "connected": true, "canMakeLive": false, "compute": "simulated", "storage": "simulated" },
+    { "id": "kvm-cluster", "kind": "external", "connected": false, "compute": "none", "storage": "none" },
+    { "id": "object-storage", "kind": "external", "connected": false, "storage": "none", "backup": "none" }
+  ],
+  "storage": {
+    "volumes": true,
+    "objects": true,
+    "digest": "SHA-256 over the stored representation",
+    "encodings": ["utf8", "base64"],
+    "byteCountFromStoredRepresentation": true,
+    "pathEscapesRefused": true,
+    "maxObjectChars": 2000000,
+    "singleWriter": "localStorage JSON document",
+    "transactionalWrites": true,
+    "rollbackOnFailedWrite": true,
+    "corruptWorkspacePreserved": true
+  },
+  "backup": {
+    "snapshot": true,
+    "retentionDaysRange": [1, 365],
+    "expireAtRecorded": true,
+    "verifiedOnCreation": false,
+    "verifyRecomputesDigests": true,
+    "restoreVerifiesBeforeWrite": true,
+    "corruptBackupRestoresNothing": true,
+    "restoreReadbackVerified": true,
+    "crossServiceRestoreRefused": true,
+    "offSite": false,
+    "replicated": false,
+    "encryptedAtRest": false,
+    "zfsClaimed": false,
+    "disasterRecoveryClaimed": false
+  },
+  "metering": {
+    "metrics": ["storage_gb_allocated", "storage_gb_stored", "transfer_gb_measured"],
+    "derivedFromStoredBytes": true,
+    "estimatesStored": true,
+    "charged": false,
+    "paymentProcessor": "none",
+    "subscriptions": "none"
+  },
+  "permissions": {
+    "cloud.read": ["viewer", "operator", "reviewer", "admin"],
+    "cloud.provision": ["operator", "admin"],
+    "cloud.manage": ["operator", "admin"],
+    "cloud.storage.write": ["operator", "admin"],
+    "cloud.backup": ["operator", "admin"],
+    "cloud.backup.restore": ["reviewer", "admin"],
+    "cloud.provider.connect": ["admin"],
+    "cloud.export": ["operator", "reviewer", "admin"],
+    "defaultDenyPreserved": true
+  },
+  "tests": {
+    "focused": {
+      "file": "test/tgg-cloud.test.js",
+      "command": "node --test test/tgg-cloud.test.js",
+      "passed": 16,
+      "failed": 0
+    },
+    "fullRepository": {
+      "command": "npm test",
+      "passed": 1261,
+      "failed": 0
+    },
+    "lowMemory": {
+      "ramTotalMb": 7936,
+      "ramAvailableMb": 7568,
+      "cores": 4,
+      "swapMb": 0,
+      "nodeOptionsFocused": "--max-old-space-size=2048",
+      "nodeOptionsFull": "--max-old-space-size=3072"
+    }
+  },
+  "productionBuild": {
+    "command": "npm run build",
+    "ok": true,
+    "seconds": 6.16,
+    "cloudBundle": { "file": "dist/assets/cloud-Cvke69UC.js", "bytes": 64590, "gzipBytes": 19220 }
+  },
+  "browser": {
+    "status": "verified",
+    "date": "2026-11-28",
+    "method": "full cloud browser against the Vite dev server on 0.0.0.0:3003, 1440x900 viewport, /cloud.html",
+    "viewsRendered": ["overview", "catalog", "calculator", "services", "storage", "backups", "metering", "limits"],
+    "viewsWithOneActiveNavItem": 8,
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "placeholderArtifacts": { "undefined": 0, "NaN": 0, "[object Object]": 0 },
+    "layout": {
+      "sidebar": "position: sticky, x=0, width 246",
+      "main": "x=246, width 1179",
+      "horizontalOverflow": false
+    },
+    "interactionsExercised": [
+      "Overview quick action recorded one simulated service and switched to Services",
+      "Services form created 'Archive node' (4 slices, local-demo) and stayed SIMULATED with a lifecycle history",
+      "Storage created volume 'vault' and stored assets/forecourt.glb (31 B, utf8) with a SHA-256 digest",
+      "Backups created a snapshot of 'vault' and Verify reported 'Backup verified.' with a VERIFIED timestamp",
+      "Metering recorded readings and issued an estimate of $125.43 monthly against a $192.97 floor with charged=no"
+    ],
+    "defectsFoundAndFixed": [
+      {
+        "defect": "button() forced type=button, so Create simulated service, Create volume, Store object and Create snapshot never submitted their forms and did nothing on click",
+        "fix": "button() takes submit:true and those four pass it",
+        "evidence": "before the fix a click left volumes at 0 with no message; after it the volume, object, snapshot and estimate all appear"
+      },
+      {
+        "defect": "spacer spans passed the literal string &nbsp; as text content, rendering '&NBSP;' inside the Services and Storage forms",
+        "fix": "the spans now carry a real non-breaking space character"
+      }
+    ],
+    "fixCommit": "9d38563",
+    "screenshots": "artifacts/cloud-verify/ (8 full-page views plus 2 viewport captures); artifacts/ is gitignored, so they exist only in this workspace",
+    "notVerified": [
+      "a mobile or narrow viewport",
+      "Restore to new volume, Probe and Promote were seen in the UI but not exercised",
+      "any provider connection, which is impossible without a compute node"
+    ]
+  },
+  "preserved": [
+    "TGG Graphics Studio at 1deb130, unchanged",
+    "TGG World, Unreal TGG World and every existing studio module",
+    "Engineering Flow at its completed baseline",
+    "VenueOS, ProjectForge, Workbench and Pulse contracts and storage keys",
+    "existing namespaces, event prefixes and permission actions"
+  ],
+  "notImplemented": [
+    "any real compute node, hypervisor, network fabric or IP allocation",
+    "node agents, image pipeline, Windows images or RDP licensing",
+    "hosted authentication, accounts or multi-user access",
+    "monitoring, alerting and the customer support console",
+    "payment processor, subscriptions, invoices or charges",
+    "off-site, replicated or encrypted backups",
+    "container runtime, sandbox or scheduler for DevSpaces",
+    "one-click application deployment",
+    "published TGG prices",
+    "the TGG Graphics Studio LOD system"
+  ],
+  "limitations": [
+    "The workspace is one JSON document in localStorage with a single writer.",
+    "Object size is capped at 2,000,000 characters, so media libraries are demonstrated, not served.",
+    "Backups live in the same browser workspace as the objects they protect.",
+    "Cost figures are assumptions; no invoice, bandwidth bill or hardware quote has been verified.",
+    "The audit chain proves local integrity only, not authenticated identity.",
+    "The portal's visual result was not verified in a browser from this environment."
+  ],
+  "authorizedPurchases": 0,
+  "pushed": false,
+  "deployed": false,
+  "charged": false,
+  "provisioned": false
+}

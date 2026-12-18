@@ -1,0 +1,59 @@
+{
+  "events": [
+    {
+      "event": "dialogue-complete",
+      "ok": true,
+      "objective": "reach-van",
+      "done": 1
+    },
+    {
+      "event": "enter-vehicle",
+      "ok": true,
+      "objective": "drive-cargo",
+      "done": 2
+    },
+    {
+      "event": "arrive-pickup",
+      "ok": true,
+      "objective": "load-cargo",
+      "done": 3
+    },
+    {
+      "event": "cargo-loaded",
+      "ok": true,
+      "objective": "deliver-studio",
+      "done": 4
+    },
+    {
+      "event": "arrive-delivery",
+      "ok": true,
+      "objective": "unload-cargo",
+      "done": 5
+    },
+    {
+      "event": "cargo-unloaded",
+      "ok": true,
+      "objective": null,
+      "done": 6
+    }
+  ],
+  "missionId": "m1-01-deadline-gate-9",
+  "progress": {
+    "done": 6,
+    "total": 6,
+    "percent": 100
+  },
+  "before": {
+    "cash": 850,
+    "xp": 0,
+    "completed": 0
+  },
+  "after": {
+    "cash": 2050,
+    "xp": 250,
+    "completed": 1
+  },
+  "completedIds": [
+    "m1-01-deadline-gate-9"
+  ]
+}

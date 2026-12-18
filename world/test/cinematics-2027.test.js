@@ -1,0 +1,186 @@
+/**
+ * Cinematic Reality Engine 2027 — authored shots, timeline, skip and input.
+ *
+ * These are the contracts the browser acceptance run relies on: every sequence
+ * has a camera and a target, the timeline returns the shot a given second is
+ * in, skipping ends the queued sequence rather than the next one, and the
+ * controller helpers wrap focus instead of falling off the edge of a menu.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  CINEMATIC_SEQUENCES,
+  missionIntroSequence,
+  missionOutroSequence,
+  sequenceDuration,
+  validateSequence,
+  bedExitPose,
+  BED_EXIT_KEYS,
+} from '../src/world/game/cinematic-sequences.js';
+import { createCinematicPlayer, shotAt } from '../src/world/game/cinematics.js';
+import { moveFocusIndex, stickDirection } from '../src/world/game/controller.js';
+import { PHOTO_FILTERS } from '../src/world/ui/photo-mode.js';
+
+test('every authored sequence is playable: shots, camera and target', () => {
+  const ids = Object.keys(CINEMATIC_SEQUENCES);
+  for (const required of [
+    'tgg-ident',
+    'awakening',
+    'family-goodbye',
+    'departure',
+    'interstate',
+    'charlotte-arrival',
+    'apartment-intro',
+  ]) {
+    assert.ok(ids.includes(required), `${required} is authored`);
+  }
+  for (const sequence of Object.values(CINEMATIC_SEQUENCES)) {
+    assert.deepEqual(validateSequence(sequence), [], `${sequence.id} is structurally valid`);
+    assert.ok(sequenceDuration(sequence) > 0, `${sequence.id} has duration`);
+    assert.ok(sequence.skippable !== false, `${sequence.id} can be skipped`);
+  }
+});
+
+test('mission intros and endings use player-relative shots, so any scene works', () => {
+  const mission = {
+    id: 'm1-01-deadline-gate-9',
+    title: 'Deadline at Gate 9',
+    logline: 'Crate 808 has four minutes to reach the stage.',
+    objectives: [{ title: 'Reach the loading dock', detail: 'Do not drop the crate.' }],
+  };
+  const intro = missionIntroSequence(mission);
+  assert.equal(intro.id, 'intro-m1-01-deadline-gate-9');
+  assert.deepEqual(validateSequence(intro), []);
+  assert.ok(intro.shots.every((shot) => shot.camera?.relative?.pos), 'intro shots are relative');
+  assert.match(intro.shots[0].title, /DEADLINE AT GATE 9/);
+  assert.match(intro.shots[0].line.text, /four minutes/);
+
+  const outro = missionOutroSequence(mission, { cash: 1450, xp: 80, reputation: 12 });
+  assert.deepEqual(validateSequence(outro), []);
+  assert.equal(outro.shots[1].title, '$1,450 · +80 XP · +12 REP');
+  assert.equal(missionOutroSequence(null), null);
+});
+
+test('the timeline returns the active shot at each boundary', () => {
+  const sequence = CINEMATIC_SEQUENCES.awakening;
+  assert.equal(shotAt(sequence, 0).index, 0);
+  assert.equal(shotAt(sequence, 3.39).index, 0);
+  const second = shotAt(sequence, 3.4);
+  assert.equal(second.index, 1);
+  assert.ok(second.local < 0.01);
+  const last = shotAt(sequence, sequenceDuration(sequence));
+  assert.equal(last.index, sequence.shots.length - 1);
+  assert.ok(last.progress > 0.99);
+});
+
+test('a player plays, seeks, skips and reports the summary once', () => {
+  const ended = [];
+  const skipped = [];
+  // The timeline is headless: the session supplies the overlay, so the player
+  // itself is testable without a browser DOM.
+  const player = createCinematicPlayer({
+    root: null,
+    onEnd: (summary) => ended.push(summary),
+    onSkip: (summary) => skipped.push(summary),
+  });
+  const sequence = CINEMATIC_SEQUENCES.awakening;
+  player.play(sequence);
+  assert.equal(player.active, true);
+  assert.equal(player.current.id, 'awakening');
+  assert.equal(player.duration, sequenceDuration(sequence));
+
+  assert.equal(player.seek(4.2), true);
+  assert.equal(player.shotIndex, 1);
+
+  player.update(4);
+  assert.equal(player.shotIndex, 2);
+
+  player.skip();
+  assert.equal(player.active, false);
+  assert.equal(ended.length, 1);
+  assert.equal(ended[0].skipped, true);
+  assert.equal(skipped.length, 1);
+  player.destroy();
+});
+
+test('skipping a queued double bill clears the whole queue', () => {
+  const ended = [];
+  const player = createCinematicPlayer({ root: null, onEnd: (summary) => ended.push(summary) });
+  player.play([CINEMATIC_SEQUENCES['tgg-ident'], CINEMATIC_SEQUENCES.awakening]);
+  assert.equal(player.current.id, 'tgg-ident');
+  player.update(sequenceDuration(CINEMATIC_SEQUENCES['tgg-ident']));
+  assert.equal(player.current.id, 'awakening');
+  player.skip();
+  assert.equal(player.current, null);
+  assert.equal(ended.length, 1);
+  assert.equal(ended[0].queue, 0);
+  player.destroy();
+});
+
+test('reduced motion marks the overlay and snaps instead of animating', () => {
+  const player = createCinematicPlayer({ root: null, reducedMotion: true });
+  player.play(CINEMATIC_SEQUENCES.departure);
+  player.setReducedMotion(true);
+  assert.equal(player.active, true);
+  player.seek(1);
+  assert.equal(player.shotIndex, 0);
+  player.skip();
+  player.destroy();
+});
+
+test('controller focus wraps at both ends and follows the stick', () => {
+  assert.equal(moveFocusIndex(0, -1, 'down'), -1);
+  assert.equal(moveFocusIndex(4, 3, 'down'), 0);
+  assert.equal(moveFocusIndex(4, 0, 'up'), 3);
+  assert.equal(moveFocusIndex(4, -1, 'down'), 0);
+  assert.equal(stickDirection([0, 0]), null);
+  assert.equal(stickDirection([0.8, 0]), 'right');
+  assert.equal(stickDirection([0, -0.9]), 'up');
+  assert.equal(stickDirection([0.3, 0.6]), 'down');
+});
+
+test('photo filters are real CSS grades with a natural default', () => {
+  assert.ok(PHOTO_FILTERS.length >= 4);
+  assert.equal(PHOTO_FILTERS[0].css, 'none');
+  assert.ok(PHOTO_FILTERS.every((filter) => filter.id && filter.label));
+});
+
+// Guard the authored mattress placement and framing at narrow phone aspect.
+test('awakening lying shots keep the feet pivot and head on the mattress', () => {
+  const lying = CINEMATIC_SEQUENCES.awakening.shots.filter((shot) => shot.stage?.pose === 'lie' && !shot.motion);
+  assert.equal(lying.length, 3);
+  for (const { stage, camera } of lying) {
+    // Bed cover spans z -6.25..-4.35. An upright 1.8 m avatar pitched
+    // -90 degrees extends toward negative z from its feet pivot.
+    assert.ok(stage.z <= -4.35 && stage.z - 1.8 >= -6.25);
+    assert.ok(Math.abs(stage.x + 6) < 0.2);
+    assert.ok(stage.y >= 0.9);
+    assert.ok(camera.fov >= 60);
+    assert.ok(Math.abs(camera.target[2] + 5.3) < 0.2);
+  }
+});
+
+ test('bed exit is continuous and finishes at the standing gameplay spawn', () => {
+  const sequence = CINEMATIC_SEQUENCES.awakening;
+  const transition = sequence.shots.find(shot => shot.motion === 'bed-exit');
+  assert.ok(transition);
+  assert.equal(transition.stage.pose, 'lie');
+  assert.deepEqual(bedExitPose(0), BED_EXIT_KEYS[0]);
+  assert.deepEqual(bedExitPose(1), BED_EXIT_KEYS.at(-1));
+  assert.deepEqual(bedExitPose(0.2, true), bedExitPose(1));
+  const end = bedExitPose(1);
+  assert.equal(end.x, -5.6);
+  assert.equal(end.z, -3);
+  assert.equal(end.y, 0);
+  assert.equal(end.pitch, 0);
+  let previous = bedExitPose(0);
+  for (let i = 1; i <= 100; i++) {
+    const current = bedExitPose(i / 100);
+    assert.ok(Object.values(current).every(Number.isFinite));
+    assert.ok(current.y >= 0);
+    assert.ok(current.z >= previous.z);
+    assert.ok(Math.hypot(current.x-previous.x, current.y-previous.y, current.z-previous.z) < 0.12);
+    previous = current;
+  }
+});

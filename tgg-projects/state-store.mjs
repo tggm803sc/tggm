@@ -263,3 +263,123 @@ export async function getLatestSave(){
     return {pointer:null,manifest:null};
   }
 }
+
+
+const PATCH_APPROVALS=path.join(ROOT,'patch-approvals');
+const PATCH_APPROVAL_LOCK=path.join(ROOT,'patch-approvals.lock');
+
+async function withPatchApprovalLock(fn){
+  await initSnapshots();
+  const started=Date.now();
+  let handle;
+  while(!handle){
+    try{handle=await fs.open(PATCH_APPROVAL_LOCK,'wx',0o600);}
+    catch(error){
+      if(error?.code!=='EEXIST')throw error;
+      try{
+        const stat=await fs.stat(PATCH_APPROVAL_LOCK);
+        if(Date.now()-stat.mtimeMs>30000)await fs.unlink(PATCH_APPROVAL_LOCK);
+      }catch{}
+      if(Date.now()-started>5000)throw new Error('patch_approval_ledger_busy');
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+  }
+  try{return await fn();}
+  finally{await handle.close().catch(()=>{});await fs.unlink(PATCH_APPROVAL_LOCK).catch(()=>{});}
+}
+
+function cleanApprovalNonce(value){
+  const nonce=String(value||'');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(nonce))throw new Error('invalid_approval_nonce');
+  return nonce;
+}
+
+export async function createPatchApprovalRecord(input={}){
+  const nonce=cleanApprovalNonce(input.nonce);
+  const digest=String(input.patch_digest||'').toLowerCase();
+  const baseSha=String(input.base_sha||'').toLowerCase();
+  const repo=String(input.repo||'');
+  const branch=String(input.branch||'');
+  const approver=String(input.approver||'').trim();
+  const expiresAt=Number(input.expires_at);
+  const issuedAt=Number(input.issued_at);
+  if(!/^[a-f0-9]{64}$/.test(digest))throw new Error('invalid_patch_digest');
+  if(!/^[a-f0-9]{40}$/.test(baseSha))throw new Error('invalid_base_sha');
+  if(!/^[A-Za-z0-9._-]{1,100}$/.test(repo))throw new Error('invalid_repo');
+  if(!/^tgg\/patch\/[A-Za-z0-9._-]{1,80}$/.test(branch))throw new Error('patch_branch_required');
+  if(!approver||approver.length>160)throw new Error('approval_actor_required');
+  if(!Number.isFinite(issuedAt)||!Number.isFinite(expiresAt)||expiresAt<=issuedAt||expiresAt-issuedAt>15*60*1000)throw new Error('invalid_approval_window');
+  const record={
+    id:'tgg-patch-approval-'+nonce,
+    owner:'TGG',
+    service:'tgg-projects',
+    schema:'tgg.projects.patch-approval.v1',
+    nonce,
+    status:'approved',
+    repo,
+    branch,
+    base_sha:baseSha,
+    patch_digest:digest,
+    approver,
+    issued_at:issuedAt,
+    expires_at:expiresAt,
+    consumed_at:null,
+    transaction_id:null,
+    created_at:new Date().toISOString()
+  };
+  await fs.mkdir(PATCH_APPROVALS,{recursive:true});
+  return withPatchApprovalLock(async()=>{
+    const file=path.join(PATCH_APPROVALS,nonce+'.json');
+    try{await fs.access(file);throw new Error('approval_nonce_already_recorded');}
+    catch(error){if(error?.message==='approval_nonce_already_recorded')throw error;if(error?.code!=='ENOENT')throw error;}
+    await durableWrite(file,record);
+    return record;
+  });
+}
+
+export async function getPatchApprovalRecord(nonce){
+  nonce=cleanApprovalNonce(nonce);
+  try{return JSON.parse(await fs.readFile(path.join(PATCH_APPROVALS,nonce+'.json'),'utf8'));}
+  catch(error){if(error?.code==='ENOENT')throw new Error('patch_approval_not_found');throw error;}
+}
+
+export async function listPatchApprovalRecords({limit=100}={}){
+  await fs.mkdir(PATCH_APPROVALS,{recursive:true});
+  const max=Math.max(1,Math.min(500,Number(limit)||100));
+  const files=(await fs.readdir(PATCH_APPROVALS)).filter(file=>file.endsWith('.json')).sort().reverse();
+  const records=[];
+  for(const file of files){
+    if(records.length>=max)break;
+    try{records.push(JSON.parse(await fs.readFile(path.join(PATCH_APPROVALS,file),'utf8')));}catch{}
+  }
+  return records;
+}
+
+export async function consumePatchApprovalRecord(input={}){
+  const nonce=cleanApprovalNonce(input.nonce);
+  const digest=String(input.patch_digest||'').toLowerCase();
+  const baseSha=String(input.base_sha||'').toLowerCase();
+  const repo=String(input.repo||'');
+  const branch=String(input.branch||'');
+  const transactionId=String(input.transaction_id||'').trim();
+  if(!/^[a-f0-9]{64}$/.test(digest))throw new Error('invalid_patch_digest');
+  if(!/^[a-f0-9]{40}$/.test(baseSha))throw new Error('invalid_base_sha');
+  if(!transactionId||transactionId.length>160)throw new Error('transaction_id_required');
+  return withPatchApprovalLock(async()=>{
+    const file=path.join(PATCH_APPROVALS,nonce+'.json');
+    let record;
+    try{record=JSON.parse(await fs.readFile(file,'utf8'));}catch(error){if(error?.code==='ENOENT')throw new Error('patch_approval_not_found');throw error;}
+    if(record.status!=='approved')throw new Error('approval_nonce_already_consumed');
+    if(Date.now()>=record.expires_at)throw new Error('approval_expired');
+    if(record.repo!==repo||record.branch!==branch||record.base_sha!==baseSha)throw new Error('approval_target_mismatch');
+    if(record.patch_digest!==digest)throw new Error('approval_patch_mismatch');
+    record={
+      ...record,
+      status:'consumed',
+      consumed_at:new Date().toISOString(),
+      transaction_id:transactionId
+    };
+    await durableWrite(file,record);
+    return record;
+  });
+}

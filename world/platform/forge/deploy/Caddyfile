@@ -1,0 +1,33 @@
+# TGG FORGE - TLS termination.
+#
+# Product and API on forge.tgg. Git smart HTTP on git.forge.tgg, straight to the
+# engine. Keeping them on separate names means clone URLs never depend on the
+# application layer, and the engine can be replaced without changing remotes.
+
+forge.tgg {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Sign-in, sign-out and API stay same-origin so the session cookie is never
+	# sent cross-site.
+	reverse_proxy 127.0.0.1:3400 {
+		header_up X-Forwarded-Proto https
+	}
+}
+
+git.forge.tgg {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+	reverse_proxy 127.0.0.1:3300 {
+		header_up X-Forwarded-Proto https
+	}
+}

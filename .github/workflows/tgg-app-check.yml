@@ -33,6 +33,16 @@ jobs:
         working-directory: tgg-app
         run: npx prisma generate
 
+      - name: Validate Prisma schema
+        working-directory: tgg-app
+        env:
+          DATABASE_URL: postgresql://tgg:ci-only@localhost:5432/tgg
+        run: npx prisma validate
+
       - name: TypeScript check
         working-directory: tgg-app
         run: npm run check
+
+      - name: Unit tests
+        working-directory: tgg-app
+        run: npm test

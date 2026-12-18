@@ -1,0 +1,14 @@
+{
+  "name": "@tgg/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "tgg-forge": "./dist/index.js" },
+  "scripts": { "build": "tsc", "clean": "rm -rf dist" },
+  "dependencies": {
+    "@tgg/sandbox-manager": "*",
+    "@tgg/fastlane": "*",
+    "@tgg/release-guard": "*",
+    "@tgg/orchestrator": "*"
+  }
+}

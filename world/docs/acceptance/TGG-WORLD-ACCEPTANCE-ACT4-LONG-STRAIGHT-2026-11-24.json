@@ -1,0 +1,123 @@
+{
+  "gate": "Act 4.4 — The Long Straight",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "bf537a7",
+  "scope": "Turn Act 4.4 into four playable missions chained after the festival finale, in two real rooms (the Meridian Diner and a new Route 9 Salt Flats venue), with one consequence flag per scene, first-clear rewards and replay that swaps flags without paying twice. Career-neutral: no career XP, no career gate, optional to the rest of Act 4.",
+  "status": {
+    "implemented": [
+      "ch-a4-04 'The Long Straight' registered after 4.3 with four implemented scenes",
+      "m4-10-sunday-run (The Diner): back booth with Rae, Keon at the counter, the seat decision (rae-crew / keon-name / sit-out)",
+      "m4-11-the-pit (The Salt Flats): walk the pit, Dre's helmet, the driver decision (dre-drives / dre-benched / dre-calls-route)",
+      "m4-12-the-straight (The Salt Flats): hold the marker, answer Keon on the radio, the finish (straight-clean / straight-contact / straight-conceded)",
+      "m4-13-route-nine (The Diner): the tow truck, Tariq's question, Dre's fate (cover-dre / expose-dre / say-nothing)",
+      "Gate: m4-28-last-twenty plus the festival-open flag; each later scene needs the one before it",
+      "Optional to the rest of Act 4: no other mission requires a 4.4 scene, so skipping it leaves dre-cover / dre-exposed unset",
+      "salt-flats venue (kind 'flats'): door at (-80, -116), Route 9 building and landmark, Rae host, Dre and Keon extras, 'run' activity (counter 'sets', $160, +4 rep, 110 xp), 20:00-06:00 schedule, Salt crew shift",
+      "salt-flats interior: salt pan, start line, two floodlight generators, marker chair and torch, tow truck with hazards, route board, berm; activity and shift rings clear",
+      "meridian-diner extraNpcs: Keon at the counter, Dre and Tariq on the floor; Rae and Dre substitute into the host position per scene",
+      "Conditional lines read earlier acts (room-studio, block-nia, hearing-hall, festival-open decisions) and the scene before (run-declined, run-keon-name, dre-drives, dre-benched, dre-calls-route, straight-contact, straight-conceded) without reading their own answer",
+      "Replay swaps the scene flag and pays nothing: applyDecision keeps paid false and the cash/reputation/XP totals static",
+      "12 a44-* objective events mapped in MISSION_EVENTS"
+    ],
+    "tested_automated": [
+      "858 tests, 0 failures (849 before this batch; 9 new 4.4 contracts)",
+      "Production build exit 0",
+      "Chapter registration and order; missionIds sum to the catalogue; branch tables equal their beats",
+      "Prerequisites chain m4-28-last-twenty -> 4.4.1 -> 4.4.2 -> 4.4.3 -> 4.4.4; locked from a fresh save, the festival opening alone and a flagless save",
+      "No mission anywhere depends on a 4.4 scene (the chapter is optional)",
+      "All four scenes play to completion through the mission state machine with the declared rewards",
+      "Each answer pays its cash/reputation/XP once and never career XP; replay removes the old flag and adds the new one",
+      "cover-dre and say-nothing share dre-cover; expose-dre removes dre-cover",
+      "Salt Flats venue: host, extras, activity, shift, hours, door walkable, landmark name matches the venue and sits at the door, storefront building",
+      "Mission rewards are not paid twice on replay (applyMissionResult duplicate)",
+      "Diner carries 4.4.1 and 4.4.4 with the right givers"
+    ],
+    "tested_browser": [
+      "Menu before play: CH 4.4 The Long Straight, 4.4.1 Play, 4.4.2-4.4.4 Locked",
+      "4.4.1 played with WASD walking, E prompts and branch buttons; rae-crew written, $380 / +4 rep / +240 xp paid, +3 rep / +90 xp from the answer",
+      "4.4.2 in scene-venue-salt-flats; dre-drives written, $420 / +5 / +250, +3 rep / +100 xp",
+      "4.4.3 on the salt; straight-clean written, $520 / +5 / +270, +4 rep / +110 xp",
+      "4.4.4 back at the diner with Dre as host and Tariq at the tow; cover-dre written, $450 / +6 / +300, +3 rep / +120 xp",
+      "Completion cards named the decision row for every scene; Chapter 4.4 complete recorded on the last one",
+      "Career XP stayed 120 through all four scenes (career-neutral)",
+      "Reload with the stored save in a fresh tab: 4 completions, all four choices and $41,970 / 492 rep / 13,200 xp restored; a second tab read the same career and totals",
+      "Replay of 4.4.1 with Nobody's - sit the run out: decision paid false, run-rae-crew removed, run-declined written, totals unchanged, card read 'Replay - cash, reputation and XP were paid on your first clear'",
+      "Batch Four save restored byte-identically after testing (sha256 4bf666ef8990d554f69d88ae2b4ed9fc24843d923f487cf895ede5f9a788828c, 20,402 bytes, no 4.4 decisions)"
+    ],
+    "blocked": [],
+    "not_implemented": [
+      "Act 4.5 and the ending remain screenplay; this batch implements 4.4 only",
+      "Act 5 consequences of dre-cover / dre-exposed are not runtime",
+      "The Salt Flats 'run' activity and Salt crew shift are covered by unit contracts, not by a browser payout run in this batch"
+    ],
+    "not_tested": [
+      "The new salt-flats interior was not visually inspected; the scene loaded and played, but no screenshot or camera pass of the pit, floodlights or tow truck was taken",
+      "Entering the Salt Flats from the street on foot (the door, landmark and building are asserted in tests, not walked to in the browser this batch)",
+      "A full fresh Gate 9 -> 4.4 playthrough; browser evidence starts from an isolated fixture save at the 4.4 gate",
+      "Seven-career regression: 4.4 is career-neutral and gated on nothing career-specific, but it was played on one career (artist)"
+    ]
+  },
+  "runtime_changes": {
+    "new": [
+      "src/world/act4-long-straight.js — chapter, four story missions and four playable beat chains",
+      "test/world-act4-long-straight.test.js — chapter, gate, chain, decision, venue and replay contracts"
+    ],
+    "changed": [
+      "src/world/act4-missions.js — registers ch-a4-04 and its four missions",
+      "src/world/day4-missions.js — registers the four playable scenes and their decisions",
+      "src/world/mission-state.js — 12 a44-* objective events",
+      "src/world/venues.js — diner extras (Keon, Dre, Tariq), salt-flats venue, outcomes and shift",
+      "src/world/venue-activities.js — salt-flats run script",
+      "src/world/data/district.js — Route 9 Gate building and The Salt Flats landmark",
+      "src/world/game/interiors.js — flats palette and pit geometry",
+      "tests — venue count 15, implemented missions 35, day4 catalogue 32, chapter 4.4 ids and scene set"
+    ],
+    "unchanged": "SAVE_VERSION 1; no new save fields (venue counter 'sets' reused); Gate 9, airport cargo and signature gates; Acts 4.1-4.3 missions, venues, career ladders and flags; no merge with other TGG projects"
+  },
+  "browser_evidence": {
+    "url": "https://pv-e1c48f12cf7c-3549db31-63c2-459a-a207-d739b6c09d24.style.dev/world.html",
+    "method": "Playwright against the production preview; menu Play/Replay buttons, WASD walking with A/D steering, HUD E prompts, branch buttons, HUD completion cards",
+    "seed": "QA save seeding: an isolated career named 'Long Straight Test' derived from the accepted Batch Four save, with every pre-4.4 mission completed and festival-open / signature-own set so 4.4.1 is legitimately available. Mission play itself used ordinary controls; the Batch Four slot was backed up and restored byte-identically.",
+    "caveat": "The stored Batch Four payload at capture differed from the accepted baseline only in its 'modified' timestamp; the browser slot was restored to the accepted baseline bytes and hash after testing."
+  },
+  "observed": {
+    "missions": [
+      { "id": "m4-10-sunday-run", "venue": "meridian-diner", "choice": "rae-crew", "flag": "run-rae-crew", "rewards": { "cash": 380, "reputation": 4, "xp": 240 }, "answer": { "reputation": 3, "xp": 90 } },
+      { "id": "m4-11-the-pit", "venue": "salt-flats", "choice": "dre-drives", "flag": "dre-drives", "rewards": { "cash": 420, "reputation": 5, "xp": 250 }, "answer": { "reputation": 3, "xp": 100 } },
+      { "id": "m4-12-the-straight", "venue": "salt-flats", "choice": "straight-clean", "flag": "straight-clean", "rewards": { "cash": 520, "reputation": 5, "xp": 270 }, "answer": { "reputation": 4, "xp": 110 } },
+      { "id": "m4-13-route-nine", "venue": "meridian-diner", "choice": "cover-dre", "flag": "dre-cover", "rewards": { "cash": 450, "reputation": 6, "xp": 300 }, "answer": { "reputation": 3, "xp": 120 } }
+    ],
+    "totals": {
+      "before": { "cash": 40200, "reputation": 459, "xp": 11720, "careerXp": 120 },
+      "after": { "cash": 41970, "reputation": 492, "xp": 13200, "careerXp": 120 },
+      "delta": { "cash": 1770, "reputation": 33, "xp": 1480, "careerXp": 0 }
+    },
+    "flags_after": ["run-rae-crew", "dre-drives", "straight-clean", "dre-cover"],
+    "replay": {
+      "mission": "m4-10-sunday-run",
+      "newChoice": "sit-out",
+      "decisionPaid": false,
+      "flagSwitch": "run-rae-crew removed; run-declined written",
+      "cash": 41970,
+      "reputation": 492,
+      "xp": 13200,
+      "careerXp": 120,
+      "card": "Replay — cash, reputation and XP were paid on your first clear."
+    },
+    "save_hashes": {
+      "batchFourAcceptedBaseline": "4bf666ef8990d554f69d88ae2b4ed9fc24843d923f487cf895ede5f9a788828c",
+      "batchFourRestoredAfterBatch": "4bf666ef8990d554f69d88ae2b4ed9fc24843d923f487cf895ede5f9a788828c",
+      "isolatedFixtureAfterFourMissions": "9d2ed3964a21bd9c39483789b9417f6e5631ad42e11a1603488e2390ba6cbf15"
+    },
+    "persistence": {
+      "reload": "same 4 completions, choices, cash 41970, reputation 492, XP 13200",
+      "secondTab": "same career and totals in a second tab; stored payloads differ only by autosave metadata"
+    }
+  },
+  "artifacts": ["artifacts/act44-finale-card.png"],
+  "checks": {
+    "unit": { "command": "npm test", "result": "858 passed, 0 failed" },
+    "build": { "command": "npm run build", "result": "exit 0" }
+  }
+}

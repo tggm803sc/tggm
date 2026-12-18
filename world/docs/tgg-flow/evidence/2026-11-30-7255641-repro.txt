@@ -1,0 +1,25 @@
+# Minimal reproductions at 7255641
+commit: 72556411741adcf30a590843cbbbae93aef3428f
+server: node tgg-flow/server.mjs, TGG_FLOW_ROOT=/tmp/repro48, unprivileged uid
+recorded: 2026-11-30
+
+## R1 solo acquire
+{"status":200,"error":null,"locked_by":"p1"}
+
+## R2 barrier race, plain L2 endpoint (two separate processes)
+[{"status":200,"error":null,"locked_by":"p1"},{"status":409,"error":"lock_held","locked_by":"p1"}]
+
+## R5 barrier race, joint endpoint (no L1 present)
+[{"status":409,"error":"joint_lock_l1_unverifiable"},{"status":409,"error":"joint_lock_l1_unverifiable"}]
+
+## R3 execute while agent-a holds tgg-world:proj-1
+{"lockStatus":200,"lockOwner":"agent-a","status":409,"error":"joint_lock_failed","auto_executed":null,"executionsBefore":0,"executionsAfter":1}
+
+## R4 offline holder, expired lock
+{"acquire":200,"offlinePatch":200,"challenger":409,"error":"lock_held","lock":{"locked_by":"agent-a","expired":true}}
+
+## Concurrency harness
+as published: Error: EACCES: permission denied, mkdir '/data' (line 161)
+with STORE_ROOT only relocated: 12 passed, 3 failed (children crash on
+  import '/workspace/app/tgg-flow/workflow-store.mjs')
+with STORE_ROOT and the import path relocated (no assertion changed): 17 passed, 0 failed

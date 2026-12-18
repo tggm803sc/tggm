@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BLOCKS, HALF, ROAD_LINES } from './city.js';
 import { signalState } from './signals.js';
+import { createSeededRandom } from './random.js';
+import { isTrafficSignalLit, resolveTurnSignalSide } from './traffic-signals.js';
 
 // Cars keep to the right of the centreline and turn at junctions.
 const LANE = 4.3;
@@ -39,8 +41,22 @@ function makeDummy() {
   return new THREE.Object3D();
 }
 
+function makeIndicatorGeometry(side) {
+  const pieces = [];
+  for (const z of [2.14, -2.14]) {
+    const lens = new THREE.PlaneGeometry(0.13, 0.095);
+    lens.translate(side * 0.82, 0.78, z);
+    if (z < 0) lens.rotateY(Math.PI);
+    pieces.push(lens);
+  }
+  const geometry = mergeGeometries(pieces);
+  for (const piece of pieces) piece.dispose();
+  return geometry;
+}
+
 export class Traffic {
-  constructor() {
+  constructor(seed = 861307) {
+    this.random = createSeededRandom(seed);
     this.group = new THREE.Group();
     this.group.name = 'traffic';
     this.cars = [];
@@ -95,12 +111,12 @@ export class Traffic {
     );
     this.carHead = new THREE.InstancedMesh(
       headGeometry,
-      new THREE.MeshBasicMaterial({ color: 0xfff3d2, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: 0xfff3d2, transparent: true, opacity: 1, depthWrite: false, toneMapped: false }),
       CAR_COUNT,
     );
     this.carTail = new THREE.InstancedMesh(
       tailGeometry,
-      new THREE.MeshBasicMaterial({ color: 0xff3048, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false, toneMapped: false }),
       CAR_COUNT,
     );
     this.carWheels = new THREE.InstancedMesh(
@@ -108,25 +124,38 @@ export class Traffic {
       new THREE.MeshStandardMaterial({ color: 0x080a0d, roughness: 0.95, metalness: 0.1 }),
       CAR_COUNT,
     );
+    const indicatorMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    this.carSignalLeft = new THREE.InstancedMesh(makeIndicatorGeometry(-1), indicatorMaterial, CAR_COUNT);
+    this.carSignalRight = new THREE.InstancedMesh(makeIndicatorGeometry(1), indicatorMaterial.clone(), CAR_COUNT);
+    this.signalLitColor = new THREE.Color(0xffa52b);
+    this.signalOffColor = new THREE.Color(0x35200c);
 
     const color = new THREE.Color();
+    this.tailLightColor = new THREE.Color();
+    this.brakeLightColor = new THREE.Color(0xff3048);
     for (let i = 0; i < CAR_COUNT; i += 1) {
-      const axis = Math.random() < 0.5 ? 'x' : 'z';
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const road = ROAD_LINES[Math.floor(Math.random() * ROAD_LINES.length)];
+      this.carTail.setColorAt(i, this.tailLightColor.setHex(0x68121f));
+      const axis = this.random() < 0.5 ? 'x' : 'z';
+      const dir = this.random() < 0.5 ? 1 : -1;
+      const road = ROAD_LINES[Math.floor(this.random() * ROAD_LINES.length)];
       const lane = axis === 'z' ? road - dir * LANE : road + dir * LANE;
 
       // Keep the spawn junction clear so the run never starts in a collision.
-      let s = -HALF + 30 + Math.random() * (HALF * 2 - 60);
+      let s = -HALF + 30 + this.random() * (HALF * 2 - 60);
       for (let guard = 0; guard < 12; guard += 1) {
         const x = axis === 'z' ? lane : s;
         const z = axis === 'z' ? s : lane;
         if (Math.hypot(x - 39, z - 39) > 34) break;
-        s = -HALF + 30 + Math.random() * (HALF * 2 - 60);
+        s = -HALF + 30 + this.random() * (HALF * 2 - 60);
       }
 
-      const base = 8.5 + Math.random() * 5;
-      this.cars.push({ axis, dir, lane, s, speed: base * 0.7, base, turnReady: true });
+      const base = 8.5 + this.random() * 5;
+      this.cars.push({ axis, dir, lane, s, speed: base * 0.7, base, turnReady: true, turnPlan: null, signalSide: 0, signalStart: 0, brakeGlow: 0 });
       color.setHex(CAR_COLORS[i % CAR_COLORS.length]);
       this.carBody.setColorAt(i, color);
     }
@@ -138,7 +167,16 @@ export class Traffic {
       this.carHead,
       this.carTail,
       this.carWheels,
+      this.carSignalLeft,
+      this.carSignalRight,
     );
+  }
+
+  setNightFactor(value = 1) {
+    const night = THREE.MathUtils.clamp(Number(value) || 0, 0, 1);
+    this.carHead.material.opacity = 0.04 + night * 0.96;
+    this.carTail.material.opacity = 0.48 + night * 0.52;
+    return night;
   }
 
   buildPeds() {
@@ -162,11 +200,11 @@ export class Traffic {
     const color = new THREE.Color();
     for (let i = 0; i < PED_COUNT; i += 1) {
       this.peds.push({
-        block: BLOCKS[Math.floor(Math.random() * BLOCKS.length)],
-        p: Math.random() * 4,
-        speed: 1.1 + Math.random() * 0.9,
-        dir: Math.random() < 0.5 ? 1 : -1,
-        phase: Math.random() * Math.PI * 2,
+        block: BLOCKS[Math.floor(this.random() * BLOCKS.length)],
+        p: this.random() * 4,
+        speed: 1.1 + this.random() * 0.9,
+        dir: this.random() < 0.5 ? 1 : -1,
+        phase: this.random() * Math.PI * 2,
       });
       color.setHex(PED_COLORS[i % PED_COLORS.length]);
       this.pedBody.setColorAt(i, color);
@@ -220,21 +258,37 @@ export class Traffic {
       if (car.s > HALF - 10) car.s = -HALF + 10;
       if (car.s < -HALF + 10) car.s = HALF - 10;
 
+      const distanceToCrossing = (nextCrossing(previousS, car.dir) - previousS) * car.dir;
+      if (car.turnReady && car.turnPlan === null && distanceToCrossing >= 0 && distanceToCrossing < 14) {
+        if (this.random() < 0.4) {
+          const nextAxis = car.axis === 'x' ? 'z' : 'x';
+          const nextDir = this.random() < 0.5 ? 1 : -1;
+          car.turnPlan = { axis: nextAxis, direction: nextDir };
+          car.signalSide = resolveTurnSignalSide(car.axis, car.dir, nextAxis, nextDir);
+          car.signalStart = time;
+        } else {
+          car.turnPlan = { axis: car.axis, direction: car.dir };
+          car.signalSide = 0;
+        }
+      }
+
       const crossing = nearestRoad(previousS);
       if (car.turnReady && Math.abs(previousS - crossing) < 2) {
         car.turnReady = false;
-        if (Math.random() < 0.4) {
-          const nextAxis = car.axis === 'x' ? 'z' : 'x';
-          const nextDir = Math.random() < 0.5 ? 1 : -1;
+        if (car.turnPlan && car.turnPlan.axis !== car.axis) {
           const oldLane = car.lane;
-          car.axis = nextAxis;
-          car.dir = nextDir;
+          car.axis = car.turnPlan.axis;
+          car.dir = car.turnPlan.direction;
           car.s = oldLane;
-          car.lane = nextAxis === 'z' ? crossing - nextDir * LANE : crossing + nextDir * LANE;
+          car.lane = car.axis === 'z' ? crossing - car.dir * LANE : crossing + car.dir * LANE;
           car.speed *= 0.55;
         }
+        car.turnPlan = null;
+        car.signalSide = 0;
       } else if (Math.abs(previousS - nearestRoad(previousS)) > 9) {
         car.turnReady = true;
+        car.turnPlan = null;
+        car.signalSide = 0;
       }
 
       x = car.axis === 'z' ? car.lane : car.s;
@@ -252,7 +306,16 @@ export class Traffic {
       this.carCabin.setMatrixAt(i, dummy.matrix);
       this.carHead.setMatrixAt(i, dummy.matrix);
       this.carTail.setMatrixAt(i, dummy.matrix);
+      car.brakeGlow += ((stopping ? 1 : 0) - car.brakeGlow) * Math.min(1, dt * 8);
+      this.tailLightColor.setHex(0x68121f).lerp(this.brakeLightColor, car.brakeGlow);
+      this.carTail.setColorAt(i, this.tailLightColor);
       this.carWheels.setMatrixAt(i, dummy.matrix);
+      const signalElapsed = Math.max(0, time - car.signalStart);
+      const signalLit = car.signalSide !== 0 && isTrafficSignalLit(signalElapsed);
+      this.carSignalLeft.setMatrixAt(i, dummy.matrix);
+      this.carSignalRight.setMatrixAt(i, dummy.matrix);
+      this.carSignalLeft.setColorAt(i, car.signalSide < 0 && signalLit ? this.signalLitColor : this.signalOffColor);
+      this.carSignalRight.setColorAt(i, car.signalSide > 0 && signalLit ? this.signalLitColor : this.signalOffColor);
 
       this.positions[i] = { x, z };
 
@@ -267,7 +330,12 @@ export class Traffic {
     this.carCabin.instanceMatrix.needsUpdate = true;
     this.carHead.instanceMatrix.needsUpdate = true;
     this.carTail.instanceMatrix.needsUpdate = true;
+    if (this.carTail.instanceColor) this.carTail.instanceColor.needsUpdate = true;
     this.carWheels.instanceMatrix.needsUpdate = true;
+    this.carSignalLeft.instanceMatrix.needsUpdate = true;
+    this.carSignalRight.instanceMatrix.needsUpdate = true;
+    if (this.carSignalLeft.instanceColor) this.carSignalLeft.instanceColor.needsUpdate = true;
+    if (this.carSignalRight.instanceColor) this.carSignalRight.instanceColor.needsUpdate = true;
 
     for (let i = 0; i < this.peds.length; i += 1) {
       const ped = this.peds[i];

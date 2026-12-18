@@ -1,0 +1,121 @@
+{
+  "format": "tgg.acceptance.street-life.v1",
+  "date": "2026-11-28",
+  "branch": "freebuff/767dbf7e4a43a86e1d6056d8",
+  "baseCommit": "1e19ca9",
+  "platformStatus": "FOUNDATION PARTIAL — PRESERVED AND FROZEN",
+  "checks": [
+    {
+      "id": "workbench-link-public-reads",
+      "status": "pass",
+      "evidence": "projectforge-link.js reads only listProjects/getProject/listFiles/listReceipts/validateProject; store.state is not referenced anywhere in src/workbench"
+    },
+    {
+      "id": "workbench-link-tests",
+      "status": "pass",
+      "evidence": "8 link tests unchanged and passing inside the full suite"
+    },
+    {
+      "id": "projectforge-snapshot-no-internal-state",
+      "status": "pass",
+      "evidence": "ProjectForgeWorkspace.snapshot() reuses store.snapshot().generationCount"
+    },
+    {
+      "id": "street-life-hotspot-collision",
+      "status": "pass",
+      "evidence": "every hotspot resolves to a district landmark; pavement points at along -3/0/3 are outside districtColliders"
+    },
+    {
+      "id": "street-life-shifts",
+      "status": "pass",
+      "evidence": "overnight shifts wrap midnight; night has practicals and more actors than noon; daylight spends zero practicals"
+    },
+    {
+      "id": "street-life-quality-budget",
+      "status": "pass",
+      "evidence": "mobile caps at 16 actors / 14 props / 2 practicals and is strictly quieter than pc"
+    },
+    {
+      "id": "street-life-weather",
+      "status": "pass",
+      "evidence": "rain >= 0.35 shelters every actor and reduces the count; identical inputs give an identical signature"
+    },
+    {
+      "id": "chapter5-registration",
+      "status": "pass",
+      "evidence": "chapter mission ids sum to MISSIONS.length; prepared list ends with m5-01/m5-02; m4-01 prerequisite is still m3-04-signature"
+    },
+    {
+      "id": "chapter5-playable-shape",
+      "status": "pass",
+      "evidence": "both missions implemented on scene-district; every beat objective maps to MISSION_EVENTS; every branch has 3 options with a note and a flag"
+    },
+    {
+      "id": "chapter5-decision-payout",
+      "status": "pass",
+      "evidence": "applyDecision pays once, replays without paying again, writes the flag and rewrites the decision"
+    },
+    {
+      "id": "full-test-suite",
+      "status": "pass",
+      "command": "npm test",
+      "counts": { "tests": 1225, "pass": 1225, "fail": 0, "skipped": 0 }
+    },
+    {
+      "id": "production-build",
+      "status": "pass",
+      "command": "npm run build",
+      "exitCode": 0,
+      "durationSeconds": 5.22,
+      "chunks": {
+        "world": { "file": "dist/assets/main-SMHQlSCP.js", "bytes": 1076089, "gzipBytes": 382354 },
+        "index": { "file": "dist/assets/main-BS9cKJgI.js", "bytes": 1114751, "gzipBytes": 361482 },
+        "workbench": { "file": "dist/assets/workbench-BYjH0_qz.js", "bytes": 137540, "gzipBytes": 34960 }
+      }
+    },
+    {
+      "id": "browser-hub-chapter5",
+      "status": "pass",
+      "evidence": "CH 5 Street Level with 5.1 Block Walk and 5.2 Night Market; footer reads 42 playable missions"
+    },
+    {
+      "id": "browser-game-loads",
+      "status": "pass",
+      "evidence": "career creation -> scene-airport 23:00 sky #0b1420; free roam -> scene-district canvas, 528 draw calls, 654268 triangles at 23:02"
+    },
+    {
+      "id": "browser-clock-drives-content",
+      "status": "pass",
+      "evidence": "noon 647792 triangles sky #8fb4d6; 22:00 670458 triangles sky #0b1420"
+    },
+    {
+      "id": "save-compatibility",
+      "status": "pass",
+      "evidence": "tgg-world:saves:v1 version 1 slot Buffy cash 1350 hour 23 persisted; reload offers Continue · Buffy; no save field added"
+    },
+    {
+      "id": "missions-played-end-to-end",
+      "status": "not-run",
+      "reason": "Chapter 5 is gated behind the full Act 4 chain; verified structurally, not driven beat by beat"
+    },
+    {
+      "id": "street-actor-walk-animation",
+      "status": "not-implemented",
+      "reason": "instanced crowd figures are static in this worktree; no gait system exists to reuse"
+    },
+    {
+      "id": "graphics-studio",
+      "status": "not-started",
+      "reason": "separate production platform; untouched in this batch"
+    },
+    {
+      "id": "unreal-tgg-world",
+      "status": "out-of-repo",
+      "reason": "official Unreal project is a separate repository; this batch is the browser implementation only"
+    }
+  ],
+  "artifacts": ["docs/evidence/world-street-night.png"],
+  "pushed": false,
+  "deployed": false,
+  "provisioned": false
+}

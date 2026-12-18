@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createGeoRuntime} from '../src/world/game/geo-runtime.js';
+const empty=()=>({roads:[],buildings:[],provenance:{source:'synthetic'}});
+test('mobile runtime loads nine tiles and removes obsolete geometry',()=>{const r=createGeoRuntime({quality:'mobile',loadTile:empty});assert.equal(r.update(0,0).resident.length,9);const old=r.root.children.slice();r.update(256,0);assert.equal(r.root.children.length,9);assert.equal(old.filter(m=>r.root.children.includes(m)).length,6);r.dispose();assert.equal(r.root.children.length,0);});
+test('missing tiles can be loaded on next update',()=>{let available=false;const r=createGeoRuntime({quality:'mobile',loadTile:()=>available?empty():null});assert.equal(r.update(0,0).missing.length,9);available=true;assert.equal(r.update(0,0).resident.length,9);r.dispose();});

@@ -1,0 +1,29 @@
+{
+  "before": {
+    "mode": "vehicle",
+    "seat": "driver",
+    "seated": true,
+    "entering": false,
+    "exiting": false,
+    "entryProgress": null,
+    "canDrive": true,
+    "speed": 0,
+    "x": 4,
+    "z": -26.5,
+    "heading": 3.14
+  },
+  "after": {
+    "mode": "vehicle",
+    "seat": "driver",
+    "seated": true,
+    "entering": false,
+    "exiting": false,
+    "entryProgress": null,
+    "canDrive": true,
+    "speed": 0.14,
+    "x": 4,
+    "z": -35.55,
+    "heading": 3.14
+  },
+  "distance": 9.049999999999997
+}

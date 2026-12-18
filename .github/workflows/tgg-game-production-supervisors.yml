@@ -1,0 +1,36 @@
+name: TGG Game Production Supervisors
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/**'
+      - 'world/src/ui/universe.js'
+      - 'world/src/forge/catalog.js'
+      - 'world/vite.config.js'
+      - 'world/README.md'
+      - '.github/workflows/tgg-game-production-supervisors.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'world/game-studio/**'
+      - 'world/src/ui/universe.js'
+      - 'world/src/forge/catalog.js'
+      - 'world/vite.config.js'
+      - '.github/workflows/tgg-game-production-supervisors.yml'
+permissions:
+  contents: read
+jobs:
+  game-supervisor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install Creative Universe dependencies
+        run: npm ci --prefix world
+      - name: Test game production and concept designer domains
+        run: node --test world/game-studio/test/*.test.mjs
+      - name: Build all Creative Universe entry points
+        run: npm --prefix world run build

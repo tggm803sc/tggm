@@ -1,0 +1,71 @@
+services:
+  autopilot:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "studio-cloud/server.mjs"]
+    init: true
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TGG_QUEUE_PATH: /data/queue.json
+      TGG_WORKERS_PATH: /data/workers.json
+      TGG_OPERATOR_LOGINS: ${TGG_OPERATOR_LOGINS:?Set TGG_OPERATOR_LOGINS in world/studio-cloud/.env}
+      TGG_PORT: "8789"
+      TGG_WORKER_PORT: "8790"
+      TGG_OLLAMA_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../:/app:ro
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8789:8789"
+    networks:
+      operator: {}
+      workers:
+        aliases: [worker-api]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m
+    pids_limit: 64
+
+  worker:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "studio-cloud/worker.mjs"]
+    init: true
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TGG_STUDIO_URL: http://worker-api:8790
+      TGG_OLLAMA_URL: http://host.docker.internal:11434
+      TGG_WORKER_ID: studio-ollama-qwen
+      TGG_MAX_MODEL_BYTES: "8000000000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../:/app:ro
+    networks: [workers]
+    depends_on:
+      autopilot:
+        condition: service_healthy
+    mem_limit: 256m
+    pids_limit: 32
+
+networks:
+  operator:
+    driver: bridge
+  workers:
+    driver: bridge
+    # Dedicated worker network: no published ports and no other services.
+    # It is not `internal: true` because the worker must reach host Ollama.
+

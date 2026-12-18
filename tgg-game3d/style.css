@@ -11,6 +11,9 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  /* Minimum comfortable touch target. WCAG 2.5.5 asks for 44x44 CSS px;
+     the drive controls are already larger, the map chips were 34 and failed. */
+  --touch: 44px;
 }
 
 * {
@@ -146,8 +149,8 @@ body {
 }
 
 .chip-btn {
-  width: 34px;
-  height: 34px;
+  width: var(--touch);
+  height: var(--touch);
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(10, 13, 17, 0.74);
@@ -252,6 +255,39 @@ body {
   border-color: rgba(199, 255, 0, 0.7);
   color: var(--lime);
   background: rgba(199, 255, 0, 0.12);
+}
+
+.signal-pad {
+  position: fixed;
+  left: calc(18px + var(--safe-l));
+  bottom: calc(104px + var(--safe-b));
+  display: flex;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.signal-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 21, 0.68);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: auto;
+  touch-action: manipulation;
+  backdrop-filter: blur(6px);
+}
+
+.signal-btn.active,
+.signal-btn[aria-pressed="true"] {
+  color: #17120a;
+  border-color: #ffb347;
+  background: #ffb347;
+  box-shadow: 0 0 14px rgba(255, 179, 71, 0.35);
 }
 
 .pedals {
@@ -452,5 +488,322 @@ body {
   .eyebrow {
     font-size: 9px;
     letter-spacing: 0.14em;
+  }
+}
+
+/* Session additions: run timer, best-run line, handbrake pedal. */
+.mission span.career-status {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  color: var(--lime);
+  font-size: 9px;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.run-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(141, 152, 166, 0.85);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-line .dot {
+  color: rgba(141, 152, 166, 0.45);
+}
+
+.run-line #timer {
+  color: var(--lime);
+}
+
+.weather-status {
+  display: inline-block;
+  margin-top: 2px;
+  color: rgba(177, 207, 232, 0.9);
+  font-size: 0.92em;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.weather-status[data-weather="clear"] {
+  color: rgba(199, 255, 0, 0.82);
+}
+
+.weather-status[data-weather="storm"] {
+  color: #b9c9df;
+}
+
+.pedal.handbrake {
+  width: clamp(46px, 10vmin, 58px);
+  height: clamp(46px, 10vmin, 58px);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(242, 245, 247, 0.72);
+  border-color: rgba(242, 245, 247, 0.22);
+}
+
+.best-line {
+  margin: 10px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--lime);
+}
+
+.run-summary {
+  margin: 8px 0 0;
+  min-height: 1em;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .run-line {
+    font-size: 9px;
+    gap: 5px;
+  }
+}
+
+/* Live leg split: its own block line, so it can never widen the mission card. */
+.leg-line {
+  display: block;
+  min-height: 0;
+}
+
+.leg-line:has(.leg-split:empty):has(.weather-status:empty) {
+  display: none;
+}
+
+.leg-split {
+  display: inline-block;
+  margin-top: 2px;
+  color: #c7ff00;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+  letter-spacing: 0.02em;
+}
+
+/* Phone ordering: the right thumb rests on GAS at the outer edge, so BRAKE
+   moves inboard and the handbrake takes its own row above, instead of being
+   squeezed between them. The speedometer lifts clear of both thumb zones.
+   Landscape keeps the single row, which already fits at those widths. */
+@media (max-width: 520px) and (orientation: portrait) {
+  .pedals {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      ". hand"
+      "brake gas";
+    justify-items: end;
+    align-items: end;
+    column-gap: 8px;
+    row-gap: 8px;
+  }
+
+  .pedal.handbrake {
+    grid-area: hand;
+    width: 46px;
+    height: 46px;
+  }
+
+  .pedal.brake {
+    grid-area: brake;
+    width: 56px;
+    height: 56px;
+  }
+
+  .pedal.gas {
+    grid-area: gas;
+    width: 72px;
+    height: 72px;
+  }
+
+  .speedo {
+    bottom: calc(146px + var(--safe-b));
+  }
+}
+
+
+/* Dedicated Salt Flats cargo campaign entry in the Act I launch card. */
+.campaign-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin:12px auto 0;text-align:center;color:#c7ff00;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.12em;padding:10px;border:1px solid rgba(199,255,0,.24);border-radius:999px;background:rgba(199,255,0,.06)}
+.campaign-link:focus-visible{outline:2px solid #c7ff00;outline-offset:3px}
+
+
+.player-identity {
+  display: block;
+  margin-top: 4px;
+  color: rgba(199, 255, 0, .82);
+  font-size: 10px;
+  line-height: 1.3;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* Short phones. iPhone 12 Safari gives 664px of visible height, and the profile
+   block profile-panel.js injects above the CTA is 325px on its own, which put
+   START THE ENGINE 31px below the card's scroll edge. The card takes the whole
+   overlay instead of 92vh of it, which alone puts the button 6px inside the card
+   at 664px; the tighter padding widens that to 10px. Nothing changes size: every
+   control keeps its 44px floor and taller phones keep the 92vh card.
+   A 320x568 phone cannot be fixed by spacing at all: the narrower column wraps
+   the copy far enough that the button sits ~160px under the edge, so the dock
+   below pins it to the card's bottom while everything above it scrolls. */
+@media (max-height: 720px) {
+  /* One dock height, one place. --dock-h is the button plus its air; the card's
+     scroll padding and the dock's own box are both derived from it, so the two
+     cannot drift apart, and the phone check compares the rendered numbers. */
+  .card {
+    --dock-gap: 16px;
+    --dock-h: calc(max(var(--touch), 54px) + 2 * var(--dock-gap)); /* 86px: 54px CTA + 32px dock air */
+    --dock-clear: 20px;
+
+    max-height: 100%;
+    padding: 16px;
+    /* The dock floats over the bottom of the scrollport, and the browser's own
+       focus scroll stops at the scrollport edge it can see — so a field focused
+       under the button used to stay hidden behind it. This is what makes it
+       scroll the field clear of the dock. */
+    scroll-padding-bottom: calc(var(--dock-h) + var(--dock-clear)); /* 106px: dock plus 20px focus clearance */
+  }
+
+  .overlay {
+    padding: 8px;
+  }
+
+  /* Docked, not shrunk: the button keeps its 44px height and full width, and the
+     opaque band hides the profile block sliding underneath it. */
+  .cta-dock {
+    position: sticky;
+    /* Into the card's own 16px padding, so no copy peeks around the button. */
+    bottom: calc(-1 * var(--dock-gap));
+    z-index: 1;
+    margin-top: var(--dock-gap);
+    padding: var(--dock-gap) 0;
+    min-height: var(--dock-h);
+    background: rgba(9, 12, 16, 0.98);
+  }
+
+  /* Real scroll room after the sticky dock lets the final profile field clear it. */
+  .dock-scroll-clearance {
+    height: var(--dock-clear);
+  }
+}
+
+
+/* TGG World console-style launch screen: cinematic framing, responsive on phone. */
+.launch-overlay {
+  isolation: isolate;
+  overflow-y: auto;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background:
+    radial-gradient(ellipse at 72% 42%, rgba(199,255,0,.09), transparent 34%),
+    linear-gradient(110deg, rgba(3,6,9,.88), rgba(5,9,13,.74) 52%, rgba(3,6,9,.92));
+  backdrop-filter: blur(2px);
+}
+.launch-backdrop { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+.launch-grid {
+  position:absolute; inset:42% -15% -50%;
+  transform:perspective(520px) rotateX(64deg);
+  transform-origin:top center;
+  background-image:linear-gradient(rgba(199,255,0,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(199,255,0,.13) 1px,transparent 1px);
+  background-size:58px 58px;
+  mask-image:linear-gradient(to bottom,rgba(0,0,0,.8),transparent 78%);
+}
+.launch-orbit { position:absolute; width:min(70vw,780px); aspect-ratio:1; border:1px solid rgba(199,255,0,.11); border-radius:50%; right:-18%; top:4%; box-shadow:0 0 90px rgba(199,255,0,.035),inset 0 0 90px rgba(199,255,0,.025); }
+.launch-orbit-two { width:min(54vw,610px); right:-8%; top:17%; border-color:rgba(255,255,255,.07); }
+.launch-card {
+  width:min(1040px,100%);
+  max-height:none;
+  overflow:visible;
+  align-self:center;
+  padding:clamp(20px,4vw,42px);
+  border:1px solid rgba(255,255,255,.14);
+  border-top:2px solid var(--lime);
+  border-radius:20px;
+  background:linear-gradient(135deg,rgba(16,22,28,.96),rgba(6,10,14,.96) 72%);
+  box-shadow:0 34px 110px rgba(0,0,0,.66),0 0 80px rgba(199,255,0,.055);
+}
+.launch-topbar { display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,.1); }
+.launch-brand { display:flex;align-items:center;gap:11px; }
+.launch-mark { display:grid;place-items:center;width:38px;height:38px;border:1px solid rgba(199,255,0,.62);border-radius:9px;color:var(--lime);font-weight:950;font-size:14px;letter-spacing:-.08em;box-shadow:0 0 24px rgba(199,255,0,.1); }
+.launch-brand-name { font-weight:900;font-size:13px;letter-spacing:.24em; }
+.launch-brand-name i { color:var(--lime);font-size:8px;font-style:normal;vertical-align:top; }
+.launch-edition,.launch-overline { color:rgba(199,255,0,.8);font-size:9px;font-weight:800;letter-spacing:.2em; }
+.launch-hero { display:grid;grid-template-columns:minmax(0,1.12fr) minmax(260px,.88fr);gap:clamp(20px,4vw,52px);align-items:center;padding:clamp(24px,4vw,44px) 0 26px; }
+.launch-copy .eyebrow { margin-bottom:14px;font-size:10px; }
+.launch-card h1 { margin:0;font-family:ui-sans-serif,system-ui,sans-serif;font-weight:950;font-size:clamp(52px,8.4vw,104px);line-height:.84;letter-spacing:-.085em; }
+.launch-card h1 span { color:var(--lime);text-shadow:0 0 42px rgba(199,255,0,.13); }
+.launch-card .lede { max-width:510px;margin:20px 0 18px;font-size:clamp(13px,1.6vw,16px);line-height:1.6;color:#c0cad3; }
+.launch-tags { display:flex;flex-wrap:wrap;gap:7px; }
+.launch-tags span { padding:7px 9px;border:1px solid rgba(255,255,255,.12);border-radius:5px;background:rgba(255,255,255,.035);font-size:8px;font-weight:800;letter-spacing:.13em;color:#c4ced7; }
+.launch-mission { position:relative;min-height:245px;padding:18px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:linear-gradient(160deg,rgba(31,43,48,.76),rgba(7,12,16,.9));overflow:hidden; }
+.launch-overline { margin:0 0 8px; }
+.launch-act { position:relative;z-index:2;margin:0;font-size:10px;font-weight:800;letter-spacing:.14em; }
+.launch-act span { color:var(--lime);padding:0 4px; }
+.launch-mission-art { position:absolute;inset:50px 0 34px;overflow:hidden;background:linear-gradient(180deg,rgba(199,255,0,.04),transparent 70%); }
+.launch-sun { position:absolute;width:125px;height:125px;right:18%;top:4px;border-radius:50%;background:radial-gradient(circle,rgba(199,255,0,.34),rgba(199,255,0,.04) 58%,transparent 72%); }
+.launch-road { position:absolute;left:23%;right:12%;bottom:-40px;height:130px;transform:perspective(180px) rotateX(52deg);border-top:1px solid rgba(199,255,0,.5);background:repeating-linear-gradient(90deg,transparent 0 22%,rgba(199,255,0,.18) 22.4% 22.8%,transparent 23% 44%); }
+.launch-cityline { position:absolute;left:0;right:0;bottom:25px;height:80px;background:linear-gradient(180deg,transparent,rgba(3,7,10,.9)),repeating-linear-gradient(90deg,transparent 0 22px,rgba(145,166,172,.42) 22px 25px,transparent 25px 47px);clip-path:polygon(0 40%,8% 40%,8% 15%,18% 15%,18% 48%,28% 48%,28% 0,42% 0,42% 40%,55% 40%,55% 18%,66% 18%,66% 45%,78% 45%,78% 8%,90% 8%,90% 40%,100% 40%,100% 100%,0 100%);opacity:.7; }
+.launch-mission-title { position:absolute;left:18px;bottom:35px;margin:0;font-size:16px;font-weight:900;letter-spacing:.05em; }
+.launch-mission-copy { position:absolute;left:18px;bottom:17px;margin:0;color:#aab5be;font-size:9px;letter-spacing:.08em; }
+.launch-divider { height:1px;background:linear-gradient(90deg,rgba(199,255,0,.36),rgba(255,255,255,.08),transparent); }
+.launch-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:18px 0 20px; }
+.launch-control { display:flex;align-items:center;gap:10px;min-width:0; }
+.control-icon { display:grid;place-items:center;flex:0 0 34px;height:34px;border:1px solid rgba(199,255,0,.28);border-radius:8px;color:var(--lime);font-size:17px; }
+.launch-control b,.launch-control small { display:block; }
+.launch-control b { font-size:9px;letter-spacing:.15em; }
+.launch-control small { margin-top:3px;color:#8996a2;font-size:10px; }
+.launch-cta { display:flex;align-items:center;justify-content:center;gap:14px;min-height:54px;border-radius:8px;font-size:11px;letter-spacing:.2em;box-shadow:0 8px 28px rgba(199,255,0,.13); }
+.launch-cta span { font-size:19px;line-height:1; }
+.launch-card .campaign-link { margin-top:9px;padding:12px;border-radius:8px; }
+.launch-fine { text-align:center;max-width:680px;margin:14px auto 0; }
+.launch-card .best-line { text-align:center; }
+#playerProfileCreator { position:relative;z-index:2; }
+@media(max-width:680px) {
+  .launch-overlay { align-items:start; }
+  .launch-card { margin:auto 0; }
+  .launch-hero { grid-template-columns:1fr;gap:18px;padding:25px 0 20px; }
+  .launch-card h1 { font-size:clamp(54px,15vw,82px); }
+  .launch-mission { min-height:180px; }
+  .launch-controls { gap:8px; }
+  .launch-control { align-items:flex-start;gap:7px; }
+  .control-icon { flex-basis:29px;height:29px;font-size:14px; }
+  .launch-control small { font-size:9px; }
+}
+@media(max-width:420px) {
+  .launch-card { padding:18px; }
+  .launch-edition { font-size:7px;letter-spacing:.12em; }
+  .launch-controls { grid-template-columns:1fr;gap:10px;padding:14px 0; }
+  .launch-control small { display:inline;margin-left:6px; }
+  .launch-mission { min-height:165px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .launch-orbit { animation:none!important; }
+}
+
+.boot-error[hidden] { display:none; }
+.boot-error { position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));padding:22px;border:1px solid rgba(255,120,120,.55);border-top:3px solid #ff6878;border-radius:14px;background:rgba(10,13,18,.97);box-shadow:0 24px 80px rgba(0,0,0,.72);display:grid;gap:10px;color:#f2f5f7;text-align:center;backdrop-filter:blur(18px); }
+.boot-error strong { color:#ff8792;font-size:11px;letter-spacing:.18em; }
+.boot-error span { font-size:14px;line-height:1.5; }
+.boot-error small { color:#aeb8c5;font-size:11px;line-height:1.5; }
+
+.camera-chip { width:auto;min-width:96px;padding:0 10px;font-size:9px;font-weight:800;letter-spacing:.06em;white-space:nowrap; }
+
+
+/* On short phones the launch card itself is the scrollport. The later
+   .launch-card rule otherwise overrides .card's max-height/overflow settings. */
+@media (max-height: 720px) {
+  #start .launch-card {
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }

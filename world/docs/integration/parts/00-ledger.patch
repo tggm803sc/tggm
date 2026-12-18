@@ -1,0 +1,27 @@
+diff --git a/docs/TGG-TASK-LEDGER.md b/docs/TGG-TASK-LEDGER.md
+index f3ef32d..ff129f0 100644
+--- a/docs/TGG-TASK-LEDGER.md
++++ b/docs/TGG-TASK-LEDGER.md
+@@ -298,3 +298,22 @@ Update this file in the same commit as the work it records.
+ | A-12 | SUV and pickup cab repaired: seam stations split the side into quads at the door seam and pillar edges, so a body-colour B-pillar is real geometry; the pickup door glass stops at the B-pillar (quarter light behind it) and the SUV door glass stops at the C-pillar; the greenhouse scales only the roof so door panels no longer close over the glass; the wheel arch is cut around the wheel centre; tyres sit inside the hull with liners, and the rocker is inset behind the wheel faces | `world/src/world/game/vehicle-hull.js` (`refineAtZ`, `rail` region, `pillarRanges`, `doorGlassRanges`), `world/src/world/game/vehicle-bodies.js`, `world/src/world/game/class-cabin.js` (headliner hangs from `roofFrontZ`/`roofBackZ`) | `suv-front|side|rear.png` and `pickup-front|side|rear.png` in `world/screenshots/2027-phase6-bodies/` (1280×800, RTX 4060 ANGLE D3D11); `vehicle-bodies-2027.test.js` + `class-cabin.test.js` 12/12, including a new test that no glazing vertex sits inside the pillar band and every tyre stays inside the paint | verified (visual + geometry) |
+ | A-13 | SUV and pickup re-enabled under rule A-08: `bodyId: "suv"` / `"pickup"` on the configs, and the showroom gate opened the real Vehicle Collection through `main.js` and selected each class in turn | `world/src/world/game/vehicle-config.js`, `world/gate.html` (new), `world/src/world/gate-hooks.js` (new), `world/src/world/main.js`, `world/scripts/check-showroom-phase6.mjs` (new) | COHERENCE PASS for suv, pickup, sports-coupe, muscle-car and family-sedan (selected = stage = panel, coherent true), zero page errors; `showroom-suv.png` and `showroom-pickup.png` show each card with its own body on the stage; full suite 2198 tests, 2195 pass, 0 fail, 3 skipped; `npm run build` green | verified (live) |
+ | A-14 | Pedal and audio wiring from #315 left intact: `meshes.js`, `audio.js`, `vehicle-motion.js` and `vehicle-audio.js` are not touched by this batch | none | `vehicle-driver-controls-binding.test.js` and the vehicle audio tests still pass in the full suite | verified (tests) |
++
++## Phase 27 — environment build-out (2026-12-10)
++
++Sync: the branch `freebuff/world-visible-quality-20261210` tip `d4d291c` carries
++`world/src/world/game/engine.js` and `family-home.js` as real source files, not a
++patch file. This pass adds four environment files on top of it.
++
++| ID | Unit | Files | Evidence | Status |
++| --- | --- | --- | --- | --- |
++| B-01 | 721 East exterior: brick faces on eight elevations with an instanced window grid, coping, front entrance with piers, canopy, address sign and lamp, downpipes, AC units, laundry vents, courtyard wall and hedges, dumpsters, bike rack and lot lamp. Unit 2B gets a real window assembly (frame, sill, jambs, mullion, daylight pane), a second ceiling lamp on profiles with the light budget, bedside tables and lamp, and kitchen splashback and small goods. The floating studio pane moved from z 2.2 to the south wall at z 7.88 | `world/src/world/game/apartment-scene.js` | 24 apartment tests pass; captures `shots/before-apartment-2b.png` → `shots/after-apartment-bedroom-window.png`, `shots/before-apartments-outside.png` → `shots/after-apartments-front-2.png` | verified (visual) |
++| B-02 | Chester block: pitched gable roofs, siding courses, framed windows with shutters, porch rails and steps, chimney, mailbox, picket fence, kerbs, lane lines, crosswalk, six lamps, hydrants, bins and a bus shelter | `world/src/world/game/chester.js` | 19 neighbourhood tests pass; `shots/before-house-street.png` → `shots/after-house-street-2.png` | verified (visual) |
++| B-03 | City street: street-name blades on the signal poles and additive lamp light pools under each luminaire | `world/src/world/game/city.js` | 37 district tests pass; `shots/before-city-street.png` → `shots/after-city-street-3.png` | verified (visual) |
++| B-04 | I-77: gravel shoulders, edge lines and centre dashes, guardrails with instanced posts, median nose, exit chevrons, mileposts, tree line, two water towers, two distance signs and a maintenance truck | `world/src/world/game/corridor-scene.js` | 47 interstate tests pass; `shots/before-interstate.png` → `shots/after-interstate-2.png` | verified (visual) |
++| B-05 | Full gates | — | `node --test test/*.test.js`: 2,654 tests, 2,651 pass, 0 fail, 3 skipped; `npm run build` exit 0 | verified |
++
++Not done in this pass: character mesh detail, the 2027 interface, the measured
++Android frame rate, and a re-check of the sedan body mismatch in the car picker.
++The local commit on this branch is not pushed: this machine has no git credentials and
++the GitHub app's commit tool accepts inline file content only.

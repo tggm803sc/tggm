@@ -1,0 +1,26 @@
+name: TGG Unified Bridge Check
+
+on:
+  pull_request:
+    paths:
+      - 'tgg-coordination/unified-bridge/**'
+      - '.github/workflows/tgg-unified-bridge.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'tgg-coordination/unified-bridge/**'
+
+permissions:
+  contents: read
+
+jobs:
+  unified-bridge-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run TGG Unified Bridge tests
+        run: node --test tgg-coordination/unified-bridge/unified-bridge.test.mjs

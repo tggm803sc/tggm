@@ -1,0 +1,58 @@
+{
+  "format": "tgg.graphics.textured-asset.v1",
+  "date": "2026-11-28",
+  "asset": "Weathered concrete block",
+  "file": "textured-block-source.glb",
+  "bytes": 1913876,
+  "mesh": {
+    "vertices": 1790,
+    "triangles": 3168,
+    "hasUVs": true,
+    "uvRange": [
+      0,
+      1
+    ],
+    "bounds": {
+      "min": [
+        -0.855,
+        -0.48,
+        -0.365
+      ],
+      "max": [
+        0.854,
+        0.48,
+        0.365
+      ]
+    }
+  },
+  "maps": [
+    {
+      "slot": "baseColor",
+      "file": "embedded PNG",
+      "width": 1024,
+      "height": 1024,
+      "bytes": 754072
+    },
+    {
+      "slot": "normal",
+      "file": "embedded PNG",
+      "width": 512,
+      "height": 512,
+      "bytes": 821589
+    },
+    {
+      "slot": "orm",
+      "file": "embedded PNG",
+      "width": 512,
+      "height": 512,
+      "bytes": 260036
+    }
+  ],
+  "material": {
+    "name": "weathered concrete",
+    "baseColorTexture": 0,
+    "normalTexture": 1,
+    "metallicRoughnessTexture": 2,
+    "occlusionTexture": 2
+  }
+}

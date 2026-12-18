@@ -1,0 +1,84 @@
+{
+  "milestone": "TGG Engineering Phase B control plane and Pulse review",
+  "date": "2026-11-28",
+  "baselineCommit": "bedbf7c",
+  "codeCommit": "07e3460f0ee1add96716a7c906c022ecd11a6d40",
+  "docsCommit": null,
+  "scope": "Correctness, privacy and simplification review of the existing Phase B control plane and Pulse page. Existing pages and navigation were not changed.",
+  "preserved": {
+    "baselineCommits": ["7b4024a", "bedbf7c"],
+    "existingPages": true,
+    "forgeSourceReadOnly": true,
+    "previousAcceptanceRecords": true
+  },
+  "fixes": [
+    "Unavailable adapters report read/readProjects/readProject as false when no reader exists.",
+    "Pulse snapshots expose only source status, error and project count, not raw Forge state.",
+    "Audit verification returns ok:false when the stored log failed to load.",
+    "Permission audit details cannot override reason, role or requestedAction.",
+    "Registry is reset before refresh and identity collisions fail without stale projects.",
+    "Unknown Forge audit actions map to pulse.activity.recorded rather than a false specific type.",
+    "Removed unreachable workspace/global event cases, unused stats/accessor and a dead mobile CSS selector."
+  ],
+  "verification": {
+    "focused": {
+      "command": "node --test test/engineering-*.test.js",
+      "passed": 30,
+      "failed": 0
+    },
+    "full": {
+      "command": "npm test",
+      "passed": 1097,
+      "failed": 0,
+      "durationMs": 20027.073565
+    },
+    "build": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 5.84
+    },
+    "browser": {
+      "url": "https://pv-767dbf7e4a43-agent37-9d59b357-92a5-4517-b394-55d470448ec1.freebuff.site/engineering.html",
+      "source": "existing local Forge workspace, not a fixture",
+      "projects": 1,
+      "projectEvents": 43,
+      "adaptersConnected": 1,
+      "adaptersUnavailable": 3,
+      "auditVerified": true,
+      "consoleErrors": 0,
+      "rawEmailInPage": false,
+      "mobileViewport": {
+        "width": 390,
+        "documentWidth": 375,
+        "horizontalOverflow": false
+      }
+    }
+  },
+  "functional": [
+    "Real local Forge project registry",
+    "Project-scoped Forge audit ingestion",
+    "Persisted and deduplicated Pulse events",
+    "Evidence inspector with source provenance",
+    "Audit chain verification",
+    "Unavailable adapter capabilities reported honestly",
+    "Mobile layout without horizontal overflow"
+  ],
+  "simulated": [],
+  "unavailable": [
+    "TGG Trace and runtime sensors",
+    "AI proxy, anomaly engine and security incidents",
+    "Live Sentinel and Quality Forge adapters",
+    "Repository/CI/GitHub connection",
+    "Hosted authentication, multi-user permissions and remote audit",
+    "Response actions",
+    "Navigation link from existing pages"
+  ],
+  "connected": {
+    "tggForge": "read-only local storage",
+    "externalProviders": [],
+    "hostedServices": []
+  },
+  "pushed": false,
+  "deployed": false,
+  "recoveryBundle": null
+}

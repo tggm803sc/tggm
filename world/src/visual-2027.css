@@ -1,0 +1,12 @@
+/* Creative Universe 2027: preserve editor geometry and input contracts. */
+:root{--bg:#080b15;--bg-2:#0b1020;--panel:#10182a;--panel-2:#152038;--panel-3:#1c2942;--line:rgba(180,205,255,.14);--line-strong:rgba(180,205,255,.27);--text:#f3f6ff;--muted:#b0bfd6;--muted-2:#94a4bf;--amber:#b9d8ff;--amber-2:#8ca9e9;--amber-soft:rgba(147,180,255,.15);--radius:14px}
+body{background:radial-gradient(ellipse at 80% 0%,#1d2948,transparent 55%),var(--bg)}
+.topbar{background:linear-gradient(110deg,#131e35,#0c1324);border-color:var(--line)}
+.brand-mark,.splash-mark,.fatal-mark{background:linear-gradient(140deg,#e1f6ff,#a9bfff);color:#101a30;box-shadow:none;border-radius:12px}
+.brand-text strong{font-size:14px;letter-spacing:-.02em}
+.mode-btn.active,.icon-btn.active{background:#293c60;color:#e0edff;border-color:#6684b8}
+.btn{border-radius:10px;background:rgba(135,167,230,.08)}
+.btn.primary,.btn.primary:hover{background:linear-gradient(110deg,#d4f2ff,#b4c8ff);border-color:#dbe8ff;color:#101a30;box-shadow:none}
+:focus-visible{outline:2px solid #b8ddff;outline-offset:2px}
+#boot-splash{background:radial-gradient(ellipse at 50% 40%,#25365b,#080b15 70%)}
+@media(prefers-reduced-motion:reduce){.splash-grid i{animation:none}.btn,.mode-btn{transition:none}}

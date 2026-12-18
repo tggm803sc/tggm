@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "TGG CONNECT Launcher",
+  "version": "0.1.0",
+  "description": "Open the private TGG CONNECT operator console from Chrome.",
+  "permissions": ["storage", "tabs"],
+  "action": {
+    "default_title": "TGG CONNECT",
+    "default_popup": "popup.html"
+  }
+}

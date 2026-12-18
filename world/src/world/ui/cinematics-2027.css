@@ -1,0 +1,481 @@
+/**
+ * TGG World 2027 — cinematics and the timeline editor.
+ *
+ * The player is a letterboxed title card over the live frame: condensed display
+ * type, one gold rule, a progress rail and a skip that is always reachable.
+ * Camera moves are expressed as slow scale/translate on the stage, never on the
+ * giant type, so large text stays on the paint path.
+ */
+
+.tgg-cine {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: auto;
+  background:
+    radial-gradient(120% 90% at 22% 8%, rgba(216, 168, 80, 0.16) 0%, transparent 46%),
+    radial-gradient(90% 80% at 84% 96%, rgba(95, 139, 255, 0.12) 0%, transparent 54%),
+    linear-gradient(168deg, #0a0f18 0%, #04060b 58%, #020306 100%);
+  color: var(--tgg-platinum, #ece8dd);
+  font-family: var(--tgg-body, 'Inter', system-ui, sans-serif);
+  transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tgg-cine.is-on {
+  opacity: 1;
+}
+
+.tgg-cine.is-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tgg-cine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.14;
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 3px);
+  mix-blend-mode: overlay;
+}
+
+.tgg-cine-frame {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(20px, 5vh, 56px) clamp(20px, 6vw, 96px);
+  cursor: pointer;
+}
+
+.tgg-cine-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(28px, 5vh, 64px);
+  background: #000;
+  z-index: 2;
+}
+
+.tgg-cine-bar.is-top {
+  top: 0;
+  border-bottom: 1px solid rgba(236, 232, 221, 0.08);
+}
+
+.tgg-cine-bar.is-bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(236, 232, 221, 0.08);
+}
+
+/* --------------------------------------------------------------- the stage */
+
+.tgg-cine-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(8px, 1.4vh, 14px);
+  margin: auto 0;
+  max-width: min(980px, 100%);
+  padding: clamp(10px, 2vh, 20px) 0;
+  animation: tgg-cine-fade 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tgg-cine-kicker {
+  font-size: clamp(9px, 1vw, 11px);
+  font-weight: 700;
+  letter-spacing: 0.46em;
+  text-transform: uppercase;
+  color: var(--tgg-gold, #d8a850);
+}
+
+.tgg-cine-title {
+  font-family: var(--tgg-display, 'Bahnschrift SemiCondensed', 'DIN Condensed', system-ui, sans-serif);
+  font-size: clamp(44px, 9vw, 132px);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  color: #fbf6ea;
+  text-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+
+.tgg-cine-sub {
+  font-size: clamp(11px, 1.4vw, 15px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--tgg-muted, #9c978c);
+}
+
+/* Subtitles are the spoken line: readable over the card, never a second voice. */
+.tgg-cine-subtitle {
+  margin: 4px 0 0;
+  max-width: 46ch;
+  padding: 8px 12px;
+  border-left: 2px solid var(--tgg-gold, #d8a850);
+  background: rgba(3, 5, 9, 0.62);
+  font-size: clamp(12px, 1.3vw, 15px);
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  color: #f4efe4;
+}
+
+.tgg-cine-subtitle[hidden] {
+  display: none;
+}
+
+.tgg-cine-rule {
+  display: block;
+  width: clamp(80px, 22vw, 280px);
+  height: 1px;
+  margin-top: clamp(6px, 1.4vh, 14px);
+  background: linear-gradient(90deg, var(--tgg-gold, #d8a850), transparent);
+}
+
+.tgg-cine-stage.is-in .tgg-cine-rule {
+  animation: tgg-cine-rule 1100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tgg-cine-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tgg-cine-rule {
+  from { transform: scaleX(0); transform-origin: left; }
+  to { transform: scaleX(1); transform-origin: left; }
+}
+
+/* Camera moves: the frame drifts, the type does not. */
+.tgg-cine-stage.is-push { animation: tgg-cine-push 5200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.tgg-cine-stage.is-pull { animation: tgg-cine-pull 5200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.tgg-cine-stage.is-pan-left { animation: tgg-cine-pan-left 5200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.tgg-cine-stage.is-pan-right { animation: tgg-cine-pan-right 5200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.tgg-cine-stage.is-crane-up { animation: tgg-cine-crane 5200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes tgg-cine-push {
+  from { transform: scale(0.985) translateY(6px); }
+  to { transform: none; }
+}
+
+@keyframes tgg-cine-pull {
+  from { transform: scale(1.03); }
+  to { transform: none; }
+}
+
+@keyframes tgg-cine-pan-left {
+  from { transform: translateX(26px); }
+  to { transform: none; }
+}
+
+@keyframes tgg-cine-pan-right {
+  from { transform: translateX(-26px); }
+  to { transform: none; }
+}
+
+@keyframes tgg-cine-crane {
+  from { transform: translateY(30px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* ------------------------------------------------------------------- foot */
+
+.tgg-cine-foot {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 2vw, 22px);
+  padding-top: clamp(8px, 1.6vh, 14px);
+  border-top: 1px solid rgba(236, 232, 221, 0.08);
+}
+
+.tgg-cine-hint {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.34);
+}
+
+.tgg-cine-progress {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.tgg-cine-progress i {
+  display: block;
+  width: clamp(20px, 4vw, 40px);
+  height: 2px;
+  background: rgba(236, 232, 221, 0.16);
+  transition: background 320ms ease, box-shadow 320ms ease;
+}
+
+.tgg-cine-progress i.is-past {
+  background: rgba(216, 168, 80, 0.5);
+}
+
+.tgg-cine-progress i.is-now {
+  background: var(--tgg-gold-hi, #f4d391);
+  box-shadow: 0 0 14px rgba(244, 211, 145, 0.6);
+}
+
+.tgg-cine-skip {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid rgba(236, 232, 221, 0.2);
+  border-radius: 2px;
+  background: rgba(236, 232, 221, 0.04);
+  color: rgba(236, 232, 221, 0.8);
+  font-family: var(--tgg-body, system-ui, sans-serif);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.tgg-cine-skip:hover {
+  border-color: var(--tgg-gold, #d8a850);
+  background: rgba(216, 168, 80, 0.12);
+  color: var(--tgg-gold-hi, #f4d391);
+}
+
+/* ----------------------------------------------------------------- editor */
+
+.tgg-timeline {
+  position: fixed;
+  inset: clamp(8px, 2vh, 28px);
+  z-index: 148;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  border-top: 2px solid var(--tgg-gold, #d8a850);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(14, 19, 28, 0.98), rgba(4, 5, 9, 0.99));
+  box-shadow: var(--tgg-shadow, 0 30px 80px rgba(0, 0, 0, 0.55));
+  color: var(--tgg-platinum, #ece8dd);
+  font-family: var(--tgg-body, system-ui, sans-serif);
+  overflow: hidden;
+}
+
+.tgg-timeline-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--tgg-line-soft, rgba(236, 232, 221, 0.07));
+}
+
+.tgg-timeline-title {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: clamp(18px, 2.4vw, 26px);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.tgg-timeline-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tgg-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px 4px;
+  list-style: none;
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.tgg-timeline-shot {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--tgg-line-soft, rgba(236, 232, 221, 0.07));
+  border-left: 2px solid var(--tgg-gold-dim, rgba(216, 168, 80, 0.42));
+  background: rgba(10, 14, 21, 0.7);
+}
+
+.tgg-timeline-order {
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  color: var(--tgg-gold, #d8a850);
+  padding-bottom: 6px;
+}
+
+.tgg-timeline-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tgg-timeline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tgg-timeline-field span {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tgg-muted, #9c978c);
+}
+
+.tgg-timeline-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--tgg-platinum, #ece8dd);
+  font: inherit;
+  font-size: 12px;
+}
+
+.tgg-timeline-field input:focus {
+  outline: none;
+  border-color: var(--tgg-gold, #d8a850);
+}
+
+.tgg-timeline-tools {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 2px;
+}
+
+.tgg-timeline-tool {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--tgg-line, rgba(236, 232, 221, 0.14));
+  border-radius: 2px;
+  background: rgba(236, 232, 221, 0.04);
+  color: rgba(236, 232, 221, 0.8);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tgg-timeline-tool:hover:not(:disabled) {
+  border-color: var(--tgg-gold, #d8a850);
+  color: var(--tgg-gold-hi, #f4d391);
+}
+
+.tgg-timeline-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tgg-timeline-tool.is-danger:hover {
+  border-color: #ff9a8d;
+  color: #ff9a8d;
+}
+
+.tgg-timeline-add {
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px dashed var(--tgg-gold-dim, rgba(216, 168, 80, 0.42));
+  border-radius: 2px;
+  background: rgba(216, 168, 80, 0.06);
+  color: var(--tgg-gold-hi, #f4d391);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tgg-timeline-status {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--tgg-muted, #9c978c);
+}
+
+/* --------------------------------------------------------------- handheld */
+
+@media (max-width: 620px) {
+  .tgg-cine-frame {
+    padding: 16px 18px;
+  }
+
+  .tgg-cine-bar {
+    height: 24px;
+  }
+
+  .tgg-cine-title {
+    font-size: clamp(38px, 13vw, 68px);
+  }
+
+  .tgg-cine-hint {
+    display: none;
+  }
+
+  .tgg-cine-progress {
+    margin-left: 0;
+  }
+
+  .tgg-cine-skip {
+    margin-left: auto;
+    min-height: 44px;
+  }
+
+  .tgg-timeline {
+    inset: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+
+  .tgg-timeline-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tgg-timeline-shot {
+    flex-wrap: wrap;
+  }
+
+  .tgg-timeline-tool {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgg-cine,
+  .tgg-cine-stage,
+  .tgg-cine-stage.is-push,
+  .tgg-cine-stage.is-pull,
+  .tgg-cine-stage.is-pan-left,
+  .tgg-cine-stage.is-pan-right,
+  .tgg-cine-stage.is-crane-up,
+  .tgg-cine-stage.is-in .tgg-cine-rule {
+    animation: none;
+    transition: opacity 200ms linear;
+  }
+}

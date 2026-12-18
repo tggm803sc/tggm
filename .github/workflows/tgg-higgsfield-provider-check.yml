@@ -1,0 +1,26 @@
+name: TGG Higgsfield Provider Verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "TGG-PROJECT.json"
+      - "tgg-higgsfield/**"
+      - "scripts/verify-tgg-higgsfield-provider.mjs"
+      - ".github/workflows/tgg-higgsfield-provider-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-provider-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate provider catalog, game routes and safety boundaries
+        run: node scripts/verify-tgg-higgsfield-provider.mjs

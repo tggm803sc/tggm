@@ -1,0 +1,24 @@
+diff --git a/world/src/world/game/weather-fx.js b/world/src/world/game/weather-fx.js
+index 68bad7f..99c7fa2 100644
+--- a/world/src/world/game/weather-fx.js
++++ b/world/src/world/game/weather-fx.js
+@@ -100,11 +100,16 @@ export function createWeatherFx({ scene, profile = 'pc' } = {}) {
+       positions[base + 3] = positions[base] + windX * 0.08;
+       positions[base + 4] = positions[base + 1] - 0.9;
+       positions[base + 5] = positions[base + 2] + windZ * 0.08;
+-      if (!rainIntersectsRoof(positions[base], positions[base+1], positions[base+2],
++      if (rainIntersectsRoof(positions[base], positions[base+1], positions[base+2],
+         positions[base+3], positions[base+4], positions[base+5], exclusions)) {
+-        const dest = drawnCount++ * 6;
+-        for (let k = 0; k < 6; k += 1) drawn[dest+k] = positions[base+k];
++        // A streak that enters a roof volume is sent back to the sky. Hiding it
++        // only while it was inside the box made it reappear under the roof on
++        // the far side, which is rain falling indoors through the ceiling.
++        respawn(i, center.x, center.z);
++        continue;
+       }
++      const dest = drawnCount++ * 6;
++      for (let k = 0; k < 6; k += 1) drawn[dest+k] = positions[base+k];
+     }
+     count = drawnCount;
+     geometry.setDrawRange(0, count * 2);

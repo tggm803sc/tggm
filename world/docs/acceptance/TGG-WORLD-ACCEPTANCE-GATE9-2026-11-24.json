@@ -1,0 +1,311 @@
+{
+  "report": "TGG World acceptance — Gate 9 handoff, save continuity, phone mission gating",
+  "schema": "tgg-acceptance/1",
+  "generated": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "commit": "ffbc4a64b85dd0a4b63c134cf9aa709bd5d7f0c2",
+  "environment": {
+    "runtime": "Vite 5.4.21 dev server, port 3000, TGG_PREVIEW_HOST set",
+    "browser": "Cloud browser (Chromium), 1280x720 viewport",
+    "url": "https://pv-e1c48f12cf7c-0be9b0d7-7099-4218-aeb1-18ad9a5b72f2.style.dev/world.html",
+    "storage_key": "tgg-world:saves:v1",
+    "save_version": 1
+  },
+  "method": {
+    "driver": "Playwright against the live page; keyboard/pointer for menus and phone; window.__TGG_WORLD__ QA hooks for mission objective events",
+    "input_scope": "Menu, phone and career creation were driven as a player. The six m1-01 objectives were advanced with session.debugDispatch (runtime state machine), not WASD/driving/hold-to-load input.",
+    "save_inspection": "localStorage['tgg-world:saves:v1'].slots[0] read directly after each step"
+  },
+  "summary": {
+    "checks": 20,
+    "pass": 14,
+    "fail": 0,
+    "blocked": 2,
+    "not_tested": 4,
+    "defects_fixed": 0
+  },
+  "checks": [
+    {
+      "id": "GATE9-01",
+      "area": "Gate 9",
+      "requirement": "Starting the opening mission writes gate9-called through the shared start path",
+      "state": "PASS",
+      "evidence": {
+        "career": "Acceptance One (Music Artist)",
+        "session_mission": "m1-01-deadline-gate-9",
+        "flags": { "gate9-called": true },
+        "persisted_to_storage": true,
+        "missions_completed_before_play": []
+      },
+      "artifact": "artifacts/acceptance-gate9-start.png"
+    },
+    {
+      "id": "GATE9-02",
+      "area": "Gate 9",
+      "requirement": "gate9-called survives a page reload",
+      "state": "PASS",
+      "evidence": {
+        "after_reload_flags": { "gate9-called": true },
+        "after_reload_completed": ["m1-01-deadline-gate-9"],
+        "save_version": 1
+      }
+    },
+    {
+      "id": "GATE9-03",
+      "area": "Gate 9",
+      "requirement": "Deferral dialogue offers the defer choice and writes gate9-deferred",
+      "state": "BLOCKED",
+      "evidence": {
+        "runtime_mission_count": 13,
+        "runtime_has_act_1_5_mission": false,
+        "callers_of_recordGate9Call_with_deferred_in_src": 0,
+        "observed_flags_after_start": { "gate9-called": true },
+        "note": "Act 1.5 (ch-a1-05, sc-a1-23..25) exists only in docs/TGG-WORLD-ACT1-SCREENPLAY.md and MISSION-GRAPH; progression.js supports the deferred state but no runtime dialogue passes deferred:true."
+      }
+    },
+    {
+      "id": "GATE9-04",
+      "area": "Gate 9",
+      "requirement": "gate9-deferred persists across reload",
+      "state": "BLOCKED",
+      "evidence": { "depends_on": "GATE9-03", "note": "No runtime path can set the flag, so persistence cannot be observed in the browser." }
+    },
+    {
+      "id": "PROG-01",
+      "area": "Mission progression",
+      "requirement": "The opening mission completes through the runtime state machine and pays its rewards",
+      "state": "PASS",
+      "evidence": {
+        "objectives": "6/6",
+        "dispatch_results": [
+          { "type": "dialogue-complete", "next": "reach-van" },
+          { "type": "enter-vehicle", "next": "drive-cargo" },
+          { "type": "arrive-pickup", "next": "load-cargo" },
+          { "type": "cargo-loaded", "next": "deliver-studio" },
+          { "type": "arrive-delivery", "next": "unload-cargo" },
+          { "type": "cargo-unloaded", "complete": true }
+        ],
+        "cash_before": 850,
+        "cash_after": 2050,
+        "reputation_after": 22,
+        "xp_after": 250,
+        "districts": ["old-meridian", "studio-row"],
+        "phone_alert": "Deadline at Gate 9 complete · Paid $1200 · +8 rep · +250 XP"
+      }
+    },
+    {
+      "id": "PROG-02",
+      "area": "Mission progression",
+      "requirement": "Completing m1-01 opens exactly the next mission in the chain",
+      "state": "PASS",
+      "evidence": {
+        "menu_after_reload": {
+          "locked": 11,
+          "playable": 2,
+          "rows": [
+            { "id": "m1-01", "state": "done", "control": "Replay" },
+            { "id": "m1-02", "state": "available", "control": "Play" },
+            { "id": "m1-03..m3-04", "state": "locked", "control": null }
+          ],
+          "continue_label": "Continue · Acceptance One",
+          "next_line": "Next: The Room"
+        },
+        "play_started": "m1-02-the-room"
+      },
+      "artifact": "artifacts/acceptance-menu-after-reload.png"
+    },
+    {
+      "id": "PHONE-01",
+      "area": "Phone catalogue",
+      "requirement": "The Missions tab renders locked missions without a Play/Replay control and names the blocker",
+      "state": "PASS",
+      "evidence": {
+        "locked_rows": 11,
+        "locked_rows_with_buttons": 0,
+        "examples": [
+          { "title": "Play It for the City", "detail": "Finish The Room first." },
+          { "title": "Signature", "detail": "Finish Meridian Sound first." }
+        ],
+        "done_row": { "title": "Deadline at Gate 9", "control": "Replay" },
+        "available_row": { "title": "The Room", "control": "Play" },
+        "active_card": "The Room · 1/5 · Walk Into Studio 808"
+      },
+      "artifact": "artifacts/acceptance-phone-missions.png"
+    },
+    {
+      "id": "PHONE-02",
+      "area": "Phone catalogue",
+      "requirement": "Clicking a locked catalogue row changes nothing",
+      "state": "PASS",
+      "evidence": {
+        "clicked_row": "Signature",
+        "row_buttons": 0,
+        "mission_before": "m1-02-the-room",
+        "mission_after": "m1-02-the-room",
+        "objective_after": "enter-studio",
+        "save_unchanged": true
+      }
+    },
+    {
+      "id": "PHONE-03",
+      "area": "Phone catalogue",
+      "requirement": "A direct start request through the phone's own handler is rejected without touching the scene or save",
+      "state": "PASS",
+      "evidence": {
+        "call": "session.phoneAction('startMission', { missionId: 'm3-04-signature' })",
+        "reason_shown": "Finish Meridian Sound first.",
+        "mission_after": "m1-02-the-room",
+        "objective_after": "enter-studio",
+        "progress_after": { "done": 0, "total": 5, "percent": 0 },
+        "scene_after": "studio",
+        "canvas_alive": true,
+        "save_byte_identical": true,
+        "locked_rows_still": 11
+      }
+    },
+    {
+      "id": "SAVE-01",
+      "area": "Save compatibility",
+      "requirement": "A fresh save starts from zero: no career, no completed missions, only the opening mission",
+      "state": "PASS",
+      "evidence": {
+        "existing_career_deleted_via_ui": true,
+        "continue_card_after_delete": 0,
+        "storage_after_delete": null,
+        "fresh_career": "Acceptance One",
+        "fresh_flags_before_start": {},
+        "fresh_completed": []
+      }
+    },
+    {
+      "id": "SAVE-02",
+      "area": "Save compatibility",
+      "requirement": "Completed missions, chapter access, career and flags persist across reload",
+      "state": "PASS",
+      "evidence": {
+        "completed": ["m1-01-deadline-gate-9"],
+        "flags": { "gate9-called": true },
+        "career": "Music Artist",
+        "cash": 2050,
+        "districts": ["old-meridian", "studio-row"],
+        "cash_on_manualload": 2050,
+        "locked": 11,
+        "playable": 2,
+        "version": 1
+      }
+    },
+    {
+      "id": "SAVE-03",
+      "area": "Save compatibility",
+      "requirement": "State survives opening the game in a new browser page",
+      "state": "PASS",
+      "evidence": {
+        "completed": ["m1-01-deadline-gate-9"],
+        "flags": { "gate9-called": true },
+        "cash": 2050,
+        "locked": 11,
+        "playable": 2,
+        "continue_label": "Continue · Acceptance One"
+      }
+    },
+    {
+      "id": "SAVE-04",
+      "area": "Save compatibility",
+      "requirement": "State survives a full browser process restart",
+      "state": "NOT TESTED",
+      "evidence": {
+        "reason": "The cloud browser session persists between runs; reload and a second page in the same profile were used instead.",
+        "next": "Close the cloud browser tab, reopen, and re-check the menu and localStorage."
+      }
+    },
+    {
+      "id": "SAVE-05",
+      "area": "Save compatibility",
+      "requirement": "A pre-existing version-1 save loads and remains playable",
+      "state": "PASS",
+      "evidence": {
+        "loaded_at_session_start": true,
+        "continue_card": 1,
+        "save_version": 1,
+        "note": "The save created in the previous acceptance turn loaded with cash/rep/flags intact, then was deleted through the UI to start the fresh-save case."
+      }
+    },
+    {
+      "id": "REG-01",
+      "area": "Regression",
+      "requirement": "Automated suite",
+      "state": "PASS",
+      "evidence": { "command": "npm test", "tests": 821, "pass": 821, "fail": 0, "exit": 0 }
+    },
+    {
+      "id": "REG-02",
+      "area": "Regression",
+      "requirement": "Production build",
+      "state": "PASS",
+      "evidence": { "command": "npm run build", "vite": "built in 5.79s", "exit": 0 }
+    },
+    {
+      "id": "REG-03",
+      "area": "Regression",
+      "requirement": "No console errors, page errors, failed requests or 4xx/5xx during the flow",
+      "state": "PASS",
+      "evidence": {
+        "console_errors": [],
+        "page_errors": [],
+        "failed_requests": [],
+        "http_errors": [],
+        "warnings": ["4x WebGL GPU stall (ReadPixels) performance warnings from the headless GPU"],
+        "final_state": { "mission": "m1-02-the-room", "objective": "enter-studio", "locked_rows": 11 }
+      }
+    },
+    {
+      "id": "SCOPE-01",
+      "area": "Scope",
+      "requirement": "Seven career three-gig ladders",
+      "state": "NOT TESTED",
+      "evidence": { "reason": "Outside this pass (career scene). Only the artist career was created; no gigs were run." }
+    },
+    {
+      "id": "SCOPE-02",
+      "area": "Scope",
+      "requirement": "Act 4 runtime counterparts for the 28 screenplay scenes",
+      "state": "NOT TESTED",
+      "evidence": { "reason": "Act 4 is a screenplay only; no SCENES rows or mission ids exist for 4.1-4.5 in runtime." }
+    },
+    {
+      "id": "SCOPE-03",
+      "area": "Scope",
+      "requirement": "Chapter unlock points across the full spine",
+      "state": "NOT TESTED",
+      "evidence": { "reason": "Only the ch1 1.1 -> 1.2 hand-off was exercised; m1-02..m3-04 completion chain was not played." }
+    }
+  ],
+  "defects": [],
+  "blockers": [
+    {
+      "id": "GATE9-DEFERRAL",
+      "state": "BLOCKED",
+      "title": "Gate 9 deferral has no runtime scene",
+      "detail": "The screenplay puts the call in Act 1.5.3 (sc-a1-25). Runtime has 13 missions and no ch-a1-05; nothing in src calls recordGate9Call with deferred:true. The flag and gate9State are unit-tested, not reachable from play.",
+      "suggested_fix": "Build the Act 1.5.3 call scene (or a Gate 9 call beat in the m1-01 intro) with call/defer options wired to recordGate9Call({deferred}), then add the gate9-called read at m1-01 entry and a browser check of both branches."
+    }
+  ],
+  "playable_scope": {
+    "runtime_missions": 13,
+    "missions_exercised_this_pass": ["m1-01-deadline-gate-9 (completed)", "m1-02-the-room (started)"],
+    "chapters_in_runtime": 3,
+    "act4_runtime_scenes": 0,
+    "career_gigs_exercised": 0,
+    "note": "The game is playable from a new career through the opening mission and into The Room. It is not complete: Act 1 (1.1-1.5), Act 4 and Act 5 are screenplays only, and chapter unlock strings still do not equal chapter completion."
+  },
+  "verification": {
+    "suite": { "command": "npm test", "pass": 821, "fail": 0 },
+    "build": { "command": "npm run build", "exit": 0 },
+    "production_code_changed": false
+  },
+  "artifacts": [
+    "artifacts/acceptance-gate9-start.png",
+    "artifacts/acceptance-menu-after-reload.png",
+    "artifacts/acceptance-phone-missions.png"
+  ]
+}

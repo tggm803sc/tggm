@@ -1,0 +1,24 @@
+.s4-court{width:min(42rem,94vw);max-height:91dvh;overflow:auto;background:#131c25;color:#fff2d1;border:1px solid #8c754b;border-radius:18px;padding:1rem;box-shadow:0 12px 60px #0009;font:500 1rem/1.3 system-ui,sans-serif}
+.s4-court::backdrop{background:#070a0dbd}
+.s4-court h2{margin:.18rem 0 .6rem;font-size:clamp(1.2rem,4vw,1.9rem)}
+.s4-kicker{font-size:.72rem;letter-spacing:.16em;color:#efbc63;margin:0}
+.s4-score{font-size:1.15rem;font-weight:750;text-align:center;margin:.3rem 0;font-variant-numeric:tabular-nums}
+.s4-court svg{display:block;width:100%;max-height:45dvh}
+.s4-court progress{display:block;width:100%;accent-color:#efbc63;margin:.25rem 0 .65rem;height:1rem}
+.s4-readout{font-variant-numeric:tabular-nums;font-size:.86rem;color:#cbdccd}
+.s4-court button{border:1px solid #8c754b;background:#253542;color:#fff2d1;min-height:44px;border-radius:9px;padding:.45rem .75rem;touch-action:none}
+.s4-court button:focus-visible{outline:2px solid #f6ce79;outline-offset:2px}
+.s4-mode,.s4-controls{display:flex;gap:.45rem;flex-wrap:wrap}
+.s4-mode[hidden],.s4-controls[hidden]{display:none}
+
+/* Chester's world camera renders the actual players; retain a compact keyboard-
+   focusable court map and keep the touch controls below the 3D play area. */
+.s4-court.s4-live-3d{position:fixed;inset:auto 0 max(.3rem,env(safe-area-inset-bottom)) 0;margin:auto;width:min(48rem,97vw);max-height:36dvh;padding:.4rem .7rem;background:#131c25e8;box-shadow:0 6px 32px #0009;font-size:.86rem}
+.s4-court.s4-live-3d::backdrop{background:transparent}
+.s4-live-3d .s4-kicker,.s4-live-3d h2,.s4-live-3d h2~p:not(.s4-score,.s4-readout,[data-streetball-status]){display:none}
+.s4-court.s4-live-3d svg{float:right;width:min(20vw,8rem);max-height:13dvh;margin:0 0 .2rem .45rem}
+.s4-court.s4-live-3d progress{width:66%;height:.62rem;margin:.15rem 0}
+.s4-live-3d .s4-readout,.s4-live-3d [data-streetball-status]{margin:.2rem 0}
+.s4-live-3d .s4-controls{gap:.25rem}
+.s4-court.s4-live-3d button{padding:.25rem .5rem;min-height:36px}
+@media (pointer:coarse){.s4-court.s4-live-3d button{min-height:44px}}

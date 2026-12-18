@@ -1,0 +1,108 @@
+name: TGG World App Check
+
+# The browser game that lives in world/. It has its own lockfile and suite, so it
+# installs, tests and builds on its own; the canonical platform `npm run check`
+# is unrelated and does not run it.
+
+# The `pull_request` trigger is deliberately unfiltered. This job is a required
+# status check on main, and GitHub cannot require a check that a path filter may
+# never report: a docs-only PR would wait forever. Push builds stay filtered so
+# unrelated merges do not re-run the World suite.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    paths:
+      - "world/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-world-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, build and prove the bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+
+      - name: Install from the lockfile
+        run: npm ci
+
+      - name: Full test suite
+        run: npm test
+
+      - name: Build the production application
+        run: npm run build
+
+      - name: Prove the bundle is complete
+        run: node scripts/verify-pages-bundle.mjs
+
+      - name: Install Chromium for production smoke tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Serve and smoke-test the production bundle
+        env:
+          TGG_WORLD_EVIDENCE: ${{ runner.temp }}/tgg-world-smoke
+        run: |
+          mkdir -p "$TGG_WORLD_EVIDENCE"
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/smoke-pages.mjs http://127.0.0.1:4173
+          node scripts/check-player-identity-release.mjs http://127.0.0.1:4173 "$TGG_WORLD_EVIDENCE/player-identity"
+          node scripts/browser/smoke-production-supervisors.mjs http://127.0.0.1:4173
+          node tools/tgg-browser/run.mjs --base http://127.0.0.1:4173 --only mission,mobile --evidence "$TGG_WORLD_EVIDENCE/browser-runs"
+          node scripts/measure-world-perf.mjs http://127.0.0.1:4173 "$TGG_WORLD_EVIDENCE/perf/world-perf.json"
+
+      # Keep the screenshots, reports and performance sample even when gameplay
+      # fails: a failure without evidence cannot be fixed.
+      - name: Upload browser and performance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/tgg-world-smoke/
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Cheap guard: the Gate 9 dialogue fix and the browser engine must still be
+      # present in source. A regression here is a deadlock in the opening mission.
+      - name: Guard the Gate 9 cancellation path
+        run: |
+          set -euo pipefail
+          grep -q 'if (choice == null) return;' src/world/game/session.js
+          grep -q 'hud.cancelDialogue?.();' src/world/game/session.js
+          test -f tools/tgg-browser/src/engine.mjs
+          test -f tools/tgg-browser/suites/living-city.mjs
+          node --check tools/tgg-browser/bootstrap.mjs
+          node --check scripts/measure-world-perf.mjs
+          echo "Gate 9 cancellation guard and browser engine present."
+
+      # Keep the exact verified production bundle available for the intended
+      # FreeBuff handoff. This is an artifact only; it does not deploy anywhere.
+      - name: Upload verified TGG World build
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-world-dist-${{ github.sha }}
+          path: world/dist/
+          if-no-files-found: error
+          retention-days: 14

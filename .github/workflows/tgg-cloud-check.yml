@@ -1,0 +1,31 @@
+name: TGG Cloud Adapter Checks
+
+on:
+  pull_request:
+    paths:
+      - "tgg-cloud/**"
+      - "package.json"
+      - ".github/workflows/tgg-cloud-check.yml"
+  push:
+    branches:
+      - main
+      - "feat/tgg-cloudflare-pages-readonly-adapter"
+    paths:
+      - "tgg-cloud/**"
+      - "package.json"
+      - ".github/workflows/tgg-cloud-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cloudflare-pages-adapter:
+    name: Cloudflare Pages adapter tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run TGG Cloud adapter tests
+        run: npm run check:tgg-cloud

@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TGG Server — Control Panel</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #07090d;
+      --panel: #0d1118;
+      --panel-2: #121822;
+      --line: #1e2633;
+      --text: #e8edf5;
+      --muted: #8894a6;
+      --accent: #62e6c5;
+      --accent-2: #7aa7ff;
+      --warn: #ffb35c;
+      --bad: #ff6b7a;
+      --radius: 14px;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(1200px 700px at 12% -8%, #12302c 0%, transparent 55%), var(--bg); color: var(--text); min-height: 100vh; }
+    a { color: var(--accent-2); }
+    button, input, select { font: inherit; }
+    .shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
+    .shell[hidden] { display: none; }
+    aside { border-right: 1px solid var(--line); padding: 22px 16px; background: rgba(8,11,16,.82); position: sticky; top: 0; height: 100vh; }
+    .brand { display: flex; align-items: center; gap: 11px; margin-bottom: 26px; }
+    .mark { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(145deg, #143d36, #0d1a26); border: 1px solid #24544b; display: grid; place-items: center; color: var(--accent); font-weight: 800; letter-spacing: -.06em; }
+    .brand h1 { font-size: 15px; margin: 0; letter-spacing: .02em; }
+    .brand p { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+    nav { display: grid; gap: 4px; }
+    nav button { text-align: left; padding: 10px 12px; border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer; }
+    nav button:hover { background: #121924; color: var(--text); }
+    nav button[aria-current="page"] { background: #10201d; border-color: #21473f; color: var(--accent); }
+    .foot { position: absolute; bottom: 18px; left: 16px; right: 16px; font-size: 11px; color: var(--muted); display: grid; gap: 8px; }
+    main { padding: 28px clamp(18px, 4vw, 46px) 60px; max-width: 1320px; min-width: 0; }
+    header.page { display: flex; justify-content: space-between; align-items: end; gap: 18px; margin-bottom: 22px; flex-wrap: wrap; }
+    header.page h2 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+    header.page p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+    .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+    .grid { display: grid; gap: 14px; }
+    .cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+    .card { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 17px; }
+    .card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; }
+    .card .value { font-size: 25px; font-weight: 650; margin-top: 8px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .card .hint { color: var(--muted); font-size: 12px; margin-top: 5px; }
+    .good { color: var(--accent); } .warn { color: var(--warn); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+    section.panel { background: rgba(13,17,24,.78); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-top: 16px; }
+    section.panel h3 { margin: 0 0 4px; font-size: 15px; }
+    section.panel .sub { margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { text-align: left; color: var(--muted); font-weight: 550; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    td { padding: 10px; border-bottom: 1px solid #151c27; vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .badge { display: inline-flex; padding: 2px 7px; border-radius: 999px; font-size: 11px; border: 1px solid #2a3a4d; color: var(--muted); }
+    .badge.live { color: var(--accent); border-color: #24594d; background: #0e211d; }
+    button.primary, button.ghost, button.danger { border-radius: 9px; padding: 9px 13px; cursor: pointer; border: 1px solid transparent; }
+    button.primary { background: var(--accent); color: #04211b; font-weight: 650; }
+    button.ghost { background: #121a25; border-color: #243043; color: var(--text); }
+    button.danger { background: #2a1217; border-color: #51212a; color: var(--bad); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    input, select { background: #0a0f16; border: 1px solid #243043; color: var(--text); border-radius: 9px; padding: 9px 11px; min-width: 0; }
+    input:focus { outline: 2px solid #2b5c51; outline-offset: 1px; }
+    label.field { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
+    .meter { height: 8px; border-radius: 99px; background: #16202c; overflow: hidden; margin-top: 10px; }
+    .meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #4b9bd6); width: 0; }
+    .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; }
+    @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } aside { position: static; height: auto; } .foot { position: static; margin-top: 20px; } .split { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) {
+      .cards { grid-template-columns: 1fr; }
+      main { padding-left: 16px; padding-right: 16px; }
+      header.page h2 { font-size: 23px; }
+      /* Deployment history becomes readable cards instead of a clipped table. */
+      .mobile-deployments { display: block; width: 100%; }
+      .mobile-deployments thead { display: none; }
+      .mobile-deployments tbody { display: grid; gap: 8px; }
+      .mobile-deployments tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+      .mobile-deployments td { display: block; width: 100%; border: 0; padding: 2px 0; min-width: 0; overflow-wrap: anywhere; }
+      #deployments-table td:nth-child(1), #all-deployments td:nth-child(1),
+      #deployments-table td:nth-child(2), #all-deployments td:nth-child(2) { grid-column: 1 / -1; }
+      #deployments-table td:nth-child(3), #deployments-table td:nth-child(4),
+      #all-deployments td:nth-child(4), #all-deployments td:nth-child(5) { color: var(--muted); font-size: 12px; }
+      #deployments-table td:nth-child(3)::before { content: 'Files '; }
+      #deployments-table td:nth-child(4)::before { content: 'Size '; }
+      #all-deployments td:nth-child(4)::before { content: 'Files '; }
+      #all-deployments td:nth-child(5)::before { content: 'Size '; }
+      #deployments-table td:nth-child(5), #all-deployments td:nth-child(3),
+      #deployments-table td:nth-child(6), #all-deployments td:nth-child(6) { grid-column: 1 / -1; }
+      #deployments-table td:nth-child(6) button, #all-deployments td:nth-child(6) button { width: 100%; }
+    }
+    .toast { position: fixed; right: 18px; bottom: 18px; background: #10201d; border: 1px solid #255c50; color: var(--text); padding: 12px 15px; border-radius: 10px; max-width: 420px; z-index: 40; box-shadow: 0 16px 40px rgba(0,0,0,.5); display: none; }
+    .toast.show { display: block; }
+    .toast.error { border-color: #5c2530; background: #211015; }
+    .login { position: fixed; inset: 0; background: rgba(4,6,9,.86); display: grid; place-items: center; z-index: 50; padding: 20px; }
+    .login[hidden] { display: none; }
+    .login form { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px; display: grid; gap: 14px; }
+    .login h2 { margin: 0 0 2px; font-size: 20px; }
+    .login p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .hidden { display: none !important; }
+    .stack { display: grid; gap: 10px; }
+    .deploy-detail { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+    .scroll { overflow-x: auto; max-width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="login" id="login" hidden>
+    <form id="login-form">
+      <div class="mark" style="width:44px;height:44px">TGG</div>
+      <h2>TGG Server</h2>
+      <p>Sign in with the administrator token from this server's data directory. The token never leaves this machine unless you send it.</p>
+      <label class="field">Administrator token
+        <input id="login-token" type="password" autocomplete="current-password" required minlength="16" placeholder="Paste token">
+      </label>
+      <button class="primary" type="submit">Sign in</button>
+      <p id="login-error" class="bad" role="alert"></p>
+    </form>
+  </div>
+
+  <div class="shell" id="shell">
+    <aside>
+      <div class="brand">
+        <div class="mark">TGG</div>
+        <div><h1>TGG Server</h1><p>Control panel</p></div>
+      </div>
+      <nav id="nav">
+        <button data-tab="overview" aria-current="page">Overview</button>
+        <button data-tab="applications">Applications</button>
+        <button data-tab="deployments">Deployments</button>
+        <button data-tab="storage">Storage</button>
+        <button data-tab="logs">Logs</button>
+        <button data-tab="settings">Settings</button>
+      </nav>
+      <div class="foot">
+        <span id="server-state"><span class="badge">checking…</span></span>
+        <a href="/api/v1/health" target="_blank" rel="noreferrer">Health JSON</a>
+      </div>
+    </aside>
+
+    <main>
+      <header class="page">
+        <div>
+          <h2 id="page-title">Overview</h2>
+          <p id="page-sub">Measured values from this server. Nothing here is simulated.</p>
+        </div>
+        <div class="row">
+          <button class="ghost" id="refresh">Refresh</button>
+          <button class="danger" id="logout">Sign out</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast" role="status"></div>
+
+      <div id="view-overview">
+        <div class="grid cards" id="overview-cards"></div>
+        <div class="split">
+          <section class="panel">
+            <h3>Storage</h3>
+            <p class="sub">Local filesystem backend, content addressed by SHA-256.</p>
+            <div id="storage-summary"></div>
+            <div class="meter"><i id="storage-meter"></i></div>
+          </section>
+          <section class="panel">
+            <h3>Runtime</h3>
+            <p class="sub">Process and host readings.</p>
+            <table><tbody id="runtime-table"></tbody></table>
+          </section>
+        </div>
+        <section class="panel">
+          <h3>Applications</h3>
+          <p class="sub">Each application has its own deployment history and current version.</p>
+          <div class="scroll"><table>
+            <thead><tr><th>Application</th><th>Current</th><th>Deployments</th><th>Health</th><th></th></tr></thead>
+            <tbody id="overview-apps"></tbody>
+          </table></div>
+        </section>
+      </div>
+
+      <div id="view-applications" class="hidden">
+        <section class="panel">
+          <h3>Create application</h3>
+          <p class="sub">Ids are permanent, lowercase and used in the application URL.</p>
+          <form id="create-app" class="form-grid">
+            <label class="field">Application id<input name="id" placeholder="living-city" pattern="[a-z0-9][a-z0-9-]{1,63}" required></label>
+            <label class="field">Display name<input name="name" placeholder="TGG World — Living City"></label>
+            <button class="primary" type="submit">Create</button>
+          </form>
+        </section>
+        <section class="panel">
+          <h3>Applications</h3>
+          <div class="scroll"><table>
+            <thead><tr><th>Id</th><th>Name</th><th>Current</th><th>Updated</th><th></th></tr></thead>
+            <tbody id="apps-table"></tbody>
+          </table></div>
+        </section>
+        <section class="panel hidden" id="app-detail">
+          <h3 id="app-detail-title">Application</h3>
+          <p class="sub" id="app-detail-sub"></p>
+          <form id="deploy-form" class="form-grid">
+            <label class="field">Build directory on this server<input name="directory" placeholder="/home/tgg/builds/living-city" required></label>
+            <label class="field">Version (optional)<input name="version" placeholder="auto"></label>
+            <button class="primary" type="submit">Deploy</button>
+          </form>
+          <form id="zip-deploy-form" class="form-grid" style="margin-top:12px">
+            <label class="field">Application ZIP<input name="file" type="file" accept=".zip,application/zip" required></label>
+            <label class="field">Version (optional)<input name="version" placeholder="auto"></label>
+            <button class="primary" type="submit">Upload ZIP</button>
+          </form>
+          <p id="zip-progress" class="sub"></p>
+          <form id="retention-form" class="form-grid" style="margin-top:12px">
+            <label class="field">Keep newest<input name="retain" type="number" min="1" max="1000" value="5" required></label>
+            <label class="field">Protect versions<input name="protect" placeholder="v1,v2"></label>
+            <button class="ghost" type="submit">Preview cleanup</button>
+            <button class="ghost" id="retention-apply" type="button">Apply cleanup</button>
+          </form>
+          <p id="retention-result" class="sub"></p>
+          <div class="deploy-detail">
+            <div class="scroll"><table class="mobile-deployments">
+              <thead><tr><th>Version</th><th>Created</th><th>Files</th><th>Bytes</th><th>Status</th><th></th></tr></thead>
+              <tbody id="deployments-table"></tbody>
+            </table></div>
+          </div>
+        </section>
+      </div>
+
+      <div id="view-deployments" class="hidden">
+        <section class="panel">
+          <h3>All deployments</h3>
+          <p class="sub">Snapshots are immutable. Rollback switches the current pointer without rebuilding.</p>
+          <div class="scroll"><table class="mobile-deployments">
+            <thead><tr><th>Application</th><th>Version</th><th>Created</th><th>Files</th><th>Bytes</th><th></th></tr></thead>
+            <tbody id="all-deployments"></tbody>
+          </table></div>
+        </section>
+      </div>
+
+      <div id="view-storage" class="hidden">
+        <section class="panel">
+          <h3>Usage</h3>
+          <div id="storage-page-summary"></div>
+          <div class="meter"><i id="storage-page-meter"></i></div>
+        </section>
+        <section class="panel">
+          <h3>Upload an asset</h3>
+          <p class="sub">Assets live outside the application bundle. The application can request them at <code>/assets/&lt;key&gt;</code> or as a fallback under <code>/apps/&lt;id&gt;/&lt;path&gt;</code>.</p>
+          <form id="upload-form" class="form-grid">
+            <label class="field">Storage key<input name="key" placeholder="living-city/assets/model.glb" required></label>
+            <label class="field">File<input name="file" type="file" required></label>
+            <button class="primary" type="submit">Upload</button>
+          </form>
+          <p id="upload-progress" class="sub"></p>
+        </section>
+        <section class="panel">
+          <h3>Assets</h3>
+          <div class="row" style="margin-bottom:10px">
+            <input id="storage-filter" placeholder="Filter by key prefix" style="flex:1;min-width:180px">
+            <button class="ghost" id="storage-reload">Load</button>
+            <button class="ghost" id="backup">Back up everything</button>
+          </div>
+          <div class="scroll"><table>
+            <thead><tr><th>Key</th><th>Type</th><th>Size</th><th>SHA-256</th><th></th></tr></thead>
+            <tbody id="assets-table"></tbody>
+          </table></div>
+        </section>
+        <section class="panel">
+          <div class="row" style="justify-content:space-between">
+            <div><h3>Full backups</h3><p class="sub">Registry, deployments, configuration, storage objects and upload metadata. The admin token is excluded.</p></div>
+            <button class="ghost" id="backups-reload">Refresh</button>
+          </div>
+          <div class="scroll"><table>
+            <thead><tr><th>Backup</th><th>Created</th><th>Files</th><th>Size</th><th>Apps</th><th></th></tr></thead>
+            <tbody id="backups-table"></tbody>
+          </table></div>
+        </section>
+      </div>
+
+      <div id="view-logs" class="hidden">
+        <section class="panel">
+          <div class="row" style="justify-content:space-between">
+            <div><h3>Runtime log</h3><p class="sub">Newest first. In-memory ring buffer, also printed by the service.</p></div>
+            <button class="ghost" id="logs-reload">Refresh</button>
+          </div>
+          <div class="scroll"><table>
+            <thead><tr><th>Time</th><th>Level</th><th>Event</th><th>Detail</th></tr></thead>
+            <tbody id="logs-table"></tbody>
+          </table></div>
+        </section>
+      </div>
+
+      <div id="view-settings" class="hidden">
+        <section class="panel">
+          <h3>This server</h3>
+          <table><tbody id="settings-table"></tbody></table>
+        </section>
+        <section class="panel">
+          <h3>Security defaults</h3>
+          <p class="sub">Binds to loopback unless configured otherwise. The management API requires a token. Uploads and deployments require an administrator session. There is no default password and no public console.</p>
+          <p class="sub">To expose an application on a network, put a TLS reverse proxy in front of this server. Do not forward the panel port straight to the internet.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const state = { status: null, apps: [], selectedApp: null, tab: 'overview', timer: null, token: null, zipUploading: false };
+      const $ = (id) => document.getElementById(id);
+      const bytes = (value) => {
+        if (value == null || !Number.isFinite(Number(value))) return 'Unavailable';
+        const n = Number(value);
+        const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+        let index = 0;
+        let size = n;
+        while (size >= 1024 && index < units.length - 1) { size /= 1024; index += 1; }
+        return `${size.toFixed(size >= 100 || index === 0 ? 0 : 1)} ${units[index]}`;
+      };
+      const duration = (seconds) => {
+        if (seconds == null) return 'Unavailable';
+        const s = Math.floor(seconds);
+        if (s < 60) return `${s}s`;
+        if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+        return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+      };
+      const when = (value) => value ? new Date(value).toLocaleString() : '—';
+      const encodeKey = (key) => key.split('/').map(encodeURIComponent).join('/');
+      const cell = (text, className) => {
+        const td = document.createElement('td');
+        td.textContent = text == null ? '—' : String(text);
+        if (className) td.className = className;
+        return td;
+      };
+      const toast = (message, error) => {
+        const el = $('toast');
+        el.textContent = message;
+        el.className = `toast show${error ? ' error' : ''}`;
+        clearTimeout(el.timer);
+        el.timer = setTimeout(() => { el.className = 'toast'; }, 5000);
+      };
+
+      async function api(path, options = {}) {
+        const response = await fetch(path, {
+          credentials: 'same-origin',
+          headers: {
+            ...(options.body && !(options.body instanceof Blob) ? { 'content-type': 'application/json' } : {}),
+            ...(state.token && options.auth !== false ? { authorization: `Bearer ${state.token}` } : {}),
+          },
+          ...options,
+          body: options.body && !(options.body instanceof Blob) ? JSON.stringify(options.body) : options.body,
+        });
+        if (response.status === 401) {
+          showLogin();
+          throw new Error('Sign in to continue.');
+        }
+        const type = response.headers.get('content-type') || '';
+        const data = type.includes('json') ? await response.json() : await response.text();
+        if (!response.ok) throw new Error(data.error || data || `Request failed (${response.status})`);
+        return data;
+      }
+
+      function showLogin() {
+        state.token = null;
+        state.status = null;
+        state.apps = [];
+        $('login').hidden = false;
+        $('shell').hidden = true;
+        $('server-state').innerHTML = '<span class="badge bad">signed out</span>';
+        clearInterval(state.timer);
+      }
+
+      function hideLogin() {
+        $('login').hidden = true;
+        $('shell').hidden = false;
+        $('server-state').innerHTML = '<span class="badge live">online</span>';
+      }
+
+      function startRefresh() {
+        clearInterval(state.timer);
+        state.timer = setInterval(() => {
+          if (state.tab === 'overview' && !document.hidden) loadStatus().catch(() => {});
+        }, 15000);
+      }
+
+      function setTab(tab) {
+        state.tab = tab;
+        document.querySelectorAll('#nav button').forEach((button) => {
+          if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        });
+        ['overview', 'applications', 'deployments', 'storage', 'logs', 'settings'].forEach((name) => {
+          $('view-' + name).classList.toggle('hidden', name !== tab);
+        });
+        const titles = {
+          overview: ['Overview', 'Measured values from this server. Nothing here is simulated.'],
+          applications: ['Applications', 'Register a project, deploy a build and roll back by snapshot.'],
+          deployments: ['Deployments', 'Immutable snapshots with an atomic current pointer.'],
+          storage: ['Storage', 'Large assets outside the application bundle.'],
+          logs: ['Logs', 'Server events you can act on.'],
+          settings: ['Settings', 'Server identity and security posture.'],
+        };
+        $('page-title').textContent = titles[tab][0];
+        $('page-sub').textContent = titles[tab][1];
+        if (tab === 'storage') { loadStorage().catch(() => {}); loadBackups().catch(() => {}); }
+        if (tab === 'logs') loadLogs().catch(() => {});
+        if (tab === 'applications' || tab === 'deployments') loadApps().catch(() => {});
+        if (tab === 'settings') renderSettings();
+      }
+
+      function renderOverview() {
+        const status = state.status;
+        if (!status) return;
+        const storage = status.storage;
+        const percent = storage && storage.quotaBytes ? Math.min(100, (storage.bytes / storage.quotaBytes) * 100) : 0;
+        const cards = [
+          { label: 'Applications', value: status.apps, hint: `${status.deployments} deployments` },
+          { label: 'Requests', value: status.requests, hint: `${status.errors} errors` },
+          { label: 'Storage used', value: bytes(storage?.bytes), hint: `${bytes(storage?.remainingBytes)} free of ${bytes(storage?.quotaBytes)}` },
+          { label: 'Uptime', value: duration(status.server.uptimeSeconds), hint: `PID ${status.server.pid}` },
+          { label: 'Memory (RSS)', value: bytes(status.process.rssBytes), hint: `Heap ${bytes(status.process.heapUsedBytes)}` },
+          { label: 'Load average', value: (status.system.loadAverage || []).map((n) => n.toFixed(2)).join(' / '), hint: `${status.system.cpus} CPUs` },
+        ];
+        $('overview-cards').replaceChildren(...cards.map((card) => {
+          const el = document.createElement('div');
+          el.className = 'card';
+          const label = document.createElement('div'); label.className = 'label'; label.textContent = card.label;
+          const value = document.createElement('div'); value.className = 'value'; value.textContent = card.value;
+          const hint = document.createElement('div'); hint.className = 'hint'; hint.textContent = card.hint;
+          el.append(label, value, hint);
+          return el;
+        }));
+        $('storage-summary').innerHTML = '';
+        const rows = [
+          ['Files', storage?.files ?? 'Unavailable'],
+          ['Objects (deduplicated)', storage?.objects ?? 'Unavailable'],
+          ['Used', bytes(storage?.bytes)],
+          ['Quota', bytes(storage?.quotaBytes)],
+        ];
+        const table = document.createElement('table');
+        const tbody = document.createElement('tbody');
+        rows.forEach(([key, value]) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(key, 'muted'), cell(value));
+          tbody.append(tr);
+        });
+        table.append(tbody);
+        $('storage-summary').append(table);
+        $('storage-meter').style.width = `${percent}%`;
+        const runtime = [
+          ['Platform', `${status.system.platform} / ${status.system.arch}`],
+          ['Total memory', bytes(status.system.totalMemoryBytes)],
+          ['Free memory', bytes(status.system.freeMemoryBytes)],
+          ['Disk free', status.disk ? bytes(status.disk.freeBytes) : 'Unavailable'],
+          ['Disk size', status.disk ? bytes(status.disk.totalBytes) : 'Unavailable'],
+          ['Node', status.server.node],
+        ];
+        $('runtime-table').replaceChildren(...runtime.map(([key, value]) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(key, 'muted'), cell(value));
+          return tr;
+        }));
+        const appsBody = $('overview-apps');
+        appsBody.replaceChildren();
+        if (!state.apps.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No applications yet.', 'muted'));
+          tr.lastChild.colSpan = 5;
+          appsBody.append(tr);
+        }
+        state.apps.forEach((app) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(app.id), cell(app.current || '—'), cell(app.deployments));
+          const health = document.createElement('td');
+          const badge = document.createElement('span');
+          badge.className = 'badge' + (app.current ? ' live' : '');
+          badge.textContent = app.current ? 'deployed' : 'not deployed';
+          health.append(badge);
+          tr.append(health);
+          const action = document.createElement('td');
+          const open = document.createElement('button');
+          open.className = 'ghost'; open.textContent = 'Open';
+          open.addEventListener('click', () => { state.selectedApp = app.id; setTab('applications'); showApp(app.id); });
+          action.append(open);
+          tr.append(action);
+          appsBody.append(tr);
+        });
+      }
+
+      async function loadStatus() {
+        state.status = await api('/api/v1/status');
+        hideLogin();
+        renderOverview();
+        renderSettings();
+      }
+
+      async function loadApps() {
+        const data = await api('/api/v1/apps');
+        state.apps = data.apps;
+        $('apps-table').replaceChildren();
+        if (!data.apps.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No applications yet. Create one above.', 'muted'));
+          tr.lastChild.colSpan = 5;
+          $('apps-table').append(tr);
+        }
+        data.apps.forEach((app) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(app.id, 'mono'), cell(app.name), cell(app.current || '—'), cell(when(app.updatedAt)));
+          const action = document.createElement('td');
+          const open = document.createElement('button');
+          open.className = 'ghost'; open.textContent = 'Manage';
+          open.addEventListener('click', () => showApp(app.id));
+          action.append(open); tr.append(action); $('apps-table').append(tr);
+        });
+        const all = $('all-deployments');
+        all.replaceChildren();
+        for (const app of data.apps) {
+          const detail = await api('/api/v1/apps/' + app.id);
+          detail.app.deployments.forEach((deployment) => {
+            const tr = document.createElement('tr');
+            tr.append(cell(app.id, 'mono'), cell(deployment.version, 'mono'), cell(when(deployment.createdAt)), cell(deployment.files), cell(bytes(deployment.bytes)));
+            const action = document.createElement('td');
+            if (app.current !== deployment.version) {
+              const rollback = document.createElement('button');
+              rollback.className = 'ghost'; rollback.textContent = 'Make current';
+              rollback.addEventListener('click', () => rollbackTo(app.id, deployment.version));
+              action.append(rollback);
+            } else {
+              const badge = document.createElement('span'); badge.className = 'badge live'; badge.textContent = 'current';
+              action.append(badge);
+            }
+            tr.append(action); all.append(tr);
+          });
+        }
+        if (!all.children.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No deployments yet.', 'muted'));
+          tr.lastChild.colSpan = 6;
+          all.append(tr);
+        }
+        // The overview is rendered before the app list arrives; refresh it now.
+        if (state.status) renderOverview();
+      }
+
+      async function showApp(appId) {
+        state.selectedApp = appId;
+        const data = await api('/api/v1/apps/' + appId);
+        const app = data.app;
+        $('app-detail').classList.remove('hidden');
+        $('app-detail-title').textContent = app.name + ' — ' + app.id;
+        $('app-detail-sub').textContent = `Current: ${app.current || 'not deployed'} · ${app.deployments.length} snapshots · health ${app.health.ok ? 'ok' : (app.health.reason || 'unknown')}`;
+        $('deploy-form').elements.directory.value = '';
+        $('deploy-form').elements.version.value = '';
+        $('zip-deploy-form').reset();
+        $('zip-progress').textContent = '';
+        $('retention-form').reset();
+        $('retention-result').textContent = '';
+        const body = $('deployments-table');
+        body.replaceChildren();
+        app.deployments.forEach((deployment) => {
+          const tr = document.createElement('tr');
+          tr.append(
+            cell(deployment.version, 'mono'),
+            cell(when(deployment.createdAt)),
+            cell(deployment.files),
+            cell(bytes(deployment.bytes)),
+            cell(deployment.protected ? `${deployment.status} · protected` : deployment.status),
+          );
+          const action = document.createElement('td');
+          if (app.current !== deployment.version) {
+            const rollback = document.createElement('button');
+            rollback.className = 'ghost'; rollback.textContent = 'Roll back';
+            rollback.addEventListener('click', () => rollbackTo(app.id, deployment.version));
+            action.append(rollback);
+          } else {
+            const badge = document.createElement('span'); badge.className = 'badge live'; badge.textContent = 'current';
+            action.append(badge);
+          }
+          if (app.current !== deployment.version) {
+            const protect = document.createElement('button');
+            protect.className = 'ghost';
+            protect.textContent = deployment.protected ? 'Unprotect' : 'Protect';
+            protect.addEventListener('click', () => setProtection(app.id, deployment.version, !deployment.protected));
+            action.append(protect);
+          }
+          tr.append(action); body.append(tr);
+        });
+        if (!app.deployments.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No deployments yet. Deploy a build above.', 'muted'));
+          tr.lastChild.colSpan = 6;
+          body.append(tr);
+        }
+        document.querySelector('#view-applications .panel:last-child').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      async function setProtection(appId, version, protectedValue) {
+        try {
+          await api(`/api/v1/apps/${appId}/deployments/${encodeURIComponent(version)}/protection`, {
+            method: 'POST', body: { protected: protectedValue },
+          });
+          toast(`${protectedValue ? 'Protected' : 'Unprotected'} ${version}.`);
+          await loadApps(); await showApp(appId);
+        } catch (error) { toast(error.message, true); }
+      }
+
+      function retentionRequest(apply) {
+        if (!state.selectedApp) return;
+        const form = $('retention-form');
+        const retain = Number(new FormData(form).get('retain'));
+        const protect = String(new FormData(form).get('protect') || '')
+          .split(',').map((value) => value.trim()).filter(Boolean);
+        const result = $('retention-result');
+        const applyButton = $('retention-apply');
+        applyButton.disabled = true;
+        api(`/api/v1/apps/${state.selectedApp}/retention`, {
+          method: 'POST',
+          body: { retain, protect, apply: false },
+        }).then(async (preview) => {
+          const summary = `${preview.remove.length} snapshot(s), ${bytes(preview.reclaimedBytes)}; current ${preview.current || '(none)'} kept.`;
+          if (!apply) {
+            result.textContent = `${summary}${preview.unavailable.length ? ` ${preview.unavailable.length} incomplete record(s) skipped.` : ''}`;
+            return;
+          }
+          if (!preview.remove.length) {
+            result.textContent = `${summary} Nothing to remove.`;
+            return;
+          }
+          if (!confirm(`Permanently remove ${preview.remove.length} old snapshot(s) from ${state.selectedApp}? Current and protected snapshots are kept.`)) return;
+          const applied = await api(`/api/v1/apps/${state.selectedApp}/retention`, {
+            method: 'POST',
+            body: { retain, protect, apply: true },
+          });
+          const message = `Removed ${applied.removed.length} snapshot(s), reclaimed ${bytes(applied.reclaimedBytes)}${applied.failed.length ? `; ${applied.failed.length} failed` : ''}.`;
+          toast(message);
+          await loadApps(); await showApp(state.selectedApp); await loadStatus();
+          $('retention-result').textContent = message;
+        }).catch((error) => { result.textContent = error.message; toast(error.message, true); })
+          .finally(() => { applyButton.disabled = false; });
+      }
+
+      async function rollbackTo(appId, version) {
+        if (!confirm(`Make ${version} the current deployment of ${appId}?`)) return;
+        try {
+          await api(`/api/v1/apps/${appId}/rollback`, { method: 'POST', body: { version } });
+          toast(`Rolled ${appId} back to ${version}.`);
+          await loadApps(); await showApp(appId); await loadStatus();
+        } catch (error) { toast(error.message, true); }
+      }
+
+      async function loadBackups() {
+        const data = await api('/api/v1/backups');
+        const body = $('backups-table');
+        body.replaceChildren();
+        data.backups.forEach((backup) => {
+          const tr = document.createElement('tr');
+          const action = document.createElement('td');
+          const verify = document.createElement('button');
+          verify.className = 'ghost'; verify.textContent = 'Verify';
+          verify.addEventListener('click', async () => {
+            try {
+              let result;
+              try { result = await api('/api/v1/backups/verify', { method: 'POST', body: { source: backup.id } }); }
+              catch (error) { result = error.report || { ok: false, error: error.message }; }
+              toast(result.ok ? `${backup.id} passed verification.` : `${backup.id} failed verification.`, !result.ok);
+            } catch (error) { toast(error.message, true); }
+          });
+          action.append(verify);
+          const warnings = (backup.warnings?.missingDeployments?.length || 0) + (backup.warnings?.missingObjects?.length || 0);
+          tr.append(
+            cell(backup.id, 'mono'),
+            cell(new Date(backup.createdAt).toLocaleString()),
+            cell(backup.files),
+            cell(bytes(backup.bytes)),
+            cell(`${backup.apps} / ${backup.deployments} deploys${warnings ? ` · ${warnings} warning(s)` : ''}`),
+            action,
+          );
+          body.append(tr);
+        });
+        if (!data.backups.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No full backups yet.', 'muted'));
+          tr.lastChild.colSpan = 6;
+          body.append(tr);
+        }
+      }
+
+      async function loadStorage() {
+        const prefix = $('storage-filter')?.value || '';
+        const data = await api('/api/v1/storage' + (prefix ? '?prefix=' + encodeURIComponent(prefix) : ''));
+        const usage = data.usage;
+        const percent = usage.quotaBytes ? Math.min(100, (usage.bytes / usage.quotaBytes) * 100) : 0;
+        $('storage-page-summary').innerHTML = '';
+        const summary = document.createElement('div');
+        summary.className = 'grid cards';
+        [['Used', bytes(usage.bytes)], ['Quota', bytes(usage.quotaBytes)], ['Free', bytes(usage.remainingBytes)], ['Files', usage.files]].forEach(([label, value]) => {
+          const card = document.createElement('div'); card.className = 'card';
+          const l = document.createElement('div'); l.className = 'label'; l.textContent = label;
+          const v = document.createElement('div'); v.className = 'value'; v.textContent = value;
+          card.append(l, v); summary.append(card);
+        });
+        $('storage-page-summary').append(summary);
+        $('storage-page-meter').style.width = `${percent}%`;
+        const body = $('assets-table');
+        body.replaceChildren();
+        data.files.forEach((file) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(file.key, 'mono'), cell(file.type), cell(bytes(file.size)), cell(file.sha256.slice(0, 16) + '…', 'mono'));
+          const action = document.createElement('td');
+          const verify = document.createElement('button');
+          verify.className = 'ghost'; verify.textContent = 'Verify';
+          verify.addEventListener('click', async () => {
+            try {
+              const result = await api('/api/v1/storage/verify/' + encodeKey(file.key), { method: 'POST' });
+              toast(result.ok ? `${file.key} matches its SHA-256.` : `${file.key} failed verification.`, !result.ok);
+            } catch (error) { toast(error.message, true); }
+          });
+          const remove = document.createElement('button');
+          remove.className = 'danger'; remove.textContent = 'Delete'; remove.style.marginLeft = '6px';
+          remove.addEventListener('click', async () => {
+            if (!confirm(`Delete ${file.key} from storage? Deployments that fall back to it will lose it.`)) return;
+            try {
+              await api('/api/v1/storage/assets/' + encodeKey(file.key), { method: 'DELETE' });
+              toast(`Deleted ${file.key}.`); await loadStorage();
+            } catch (error) { toast(error.message, true); }
+          });
+          action.append(verify, remove); tr.append(action); body.append(tr);
+        });
+        if (!data.files.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No assets stored yet.', 'muted'));
+          tr.lastChild.colSpan = 5;
+          body.append(tr);
+        }
+      }
+
+      async function loadLogs() {
+        const data = await api('/api/v1/logs?limit=150');
+        const body = $('logs-table');
+        body.replaceChildren();
+        data.entries.forEach((entry) => {
+          const tr = document.createElement('tr');
+          tr.append(cell(when(entry.at)), cell(entry.level), cell(entry.message), cell(entry.data ? JSON.stringify(entry.data) : '', 'mono'));
+          body.append(tr);
+        });
+        if (!data.entries.length) {
+          const tr = document.createElement('tr');
+          tr.append(cell('No log entries yet.', 'muted'));
+          tr.lastChild.colSpan = 4;
+          body.append(tr);
+        }
+      }
+
+      function renderSettings() {
+        if (!state.status) return;
+        const status = state.status;
+        const rows = [
+          ['Server', 'TGG Server'],
+          ['Uptime', duration(status.server.uptimeSeconds)],
+          ['Node', status.server.node],
+          ['Platform', `${status.system.platform} / ${status.system.arch}`],
+          ['CPUs', status.system.cpus],
+          ['Requests served', status.requests],
+          ['Errors', status.errors],
+        ];
+        $('settings-table').replaceChildren(...rows.map(([key, value]) => {
+          const tr = document.createElement('tr'); tr.append(cell(key, 'muted'), cell(value)); return tr;
+        }));
+      }
+
+      $('nav').addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-tab]');
+        if (button) setTab(button.dataset.tab);
+      });
+      $('refresh').addEventListener('click', () => {
+        loadStatus().then(() => { if (state.tab === 'logs') return loadLogs(); if (state.tab === 'storage') return loadStorage(); return loadApps(); }).catch((error) => toast(error.message, true));
+      });
+      $('logout').addEventListener('click', async () => {
+        try { await api('/api/v1/auth/logout', { method: 'POST' }); } finally { showLogin(); }
+      });
+      $('login-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        $('login-error').textContent = '';
+        try {
+          const token = $('login-token').value;
+          await api('/api/v1/auth/login', { method: 'POST', body: { token }, auth: false });
+          state.token = token;
+          $('login-token').value = '';
+          await loadStatus(); await loadApps();
+          startRefresh();
+          toast('Signed in.');
+        } catch (error) { $('login-error').textContent = error.message; }
+      });
+      $('create-app').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        try {
+          await api('/api/v1/apps', { method: 'POST', body: { id: form.get('id'), name: form.get('name') || form.get('id') } });
+          toast('Application created.'); event.target.reset(); await loadApps(); await loadStatus();
+        } catch (error) { toast(error.message, true); }
+      });
+      $('zip-deploy-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!state.selectedApp || state.zipUploading) return;
+        const form = new FormData(event.target);
+        const file = form.get('file');
+        const version = String(form.get('version') || '').trim();
+        if (!file || !file.size) { toast('Choose a ZIP archive.', true); return; }
+        const progress = $('zip-progress');
+        if (file.size > 256 * 1024 * 1024) {
+          progress.textContent = 'Archive exceeds the 256 MiB deployment limit.';
+          toast('Archive exceeds the 256 MiB deployment limit.', true);
+          return;
+        }
+        const submit = event.target.querySelector('button[type="submit"]');
+        state.zipUploading = true;
+        submit.disabled = true;
+        const finish = () => { state.zipUploading = false; submit.disabled = false; };
+        progress.textContent = `Uploading ${bytes(file.size)}…`;
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/v1/apps/${state.selectedApp}/deploy/zip${version ? `?version=${encodeURIComponent(version)}` : ''}`);
+        xhr.setRequestHeader('authorization', `Bearer ${state.token}`);
+        xhr.setRequestHeader('content-type', 'application/zip');
+        xhr.upload.addEventListener('progress', (update) => {
+          if (update.lengthComputable) progress.textContent = `Uploading ${bytes(update.loaded)} / ${bytes(update.total)}…`;
+        });
+        xhr.addEventListener('load', async () => {
+          finish();
+          let data = null;
+          try { data = JSON.parse(xhr.responseText || '{}'); } catch { data = null; }
+          if (xhr.status < 200 || xhr.status >= 300) {
+            progress.textContent = data?.error || `Upload failed (${xhr.status}).`;
+            toast(data?.error || 'ZIP deployment failed.', true);
+            return;
+          }
+          const deployment = data.deployment;
+          const message = `Activated ${deployment.version}: ${deployment.files} files, ${bytes(deployment.bytes)}${data.warnings?.length ? ` · ${data.warnings.length} warning(s)` : ''}.`;
+          progress.textContent = message;
+          toast(`Deployed ${deployment.version}.`);
+          event.target.reset();
+          await loadApps(); await showApp(state.selectedApp); await loadStatus();
+          progress.textContent = message;
+        });
+        xhr.addEventListener('error', () => {
+          finish();
+          progress.textContent = '';
+          toast('ZIP upload failed before the server answered.', true);
+        });
+        xhr.addEventListener('abort', () => {
+          finish();
+          progress.textContent = '';
+          toast('ZIP upload was cancelled.', true);
+        });
+        xhr.send(file);
+      });
+
+      $('retention-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        retentionRequest(false);
+      });
+      $('retention-apply').addEventListener('click', () => retentionRequest(true));
+
+      $('deploy-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!state.selectedApp) return;
+        const form = new FormData(event.target);
+        try {
+          const result = await api(`/api/v1/apps/${state.selectedApp}/deploy`, {
+            method: 'POST',
+            body: { directory: form.get('directory'), version: form.get('version') || null },
+          });
+          toast(`Deployed ${result.deployment.version}.`);
+          await loadApps(); await showApp(state.selectedApp); await loadStatus();
+        } catch (error) { toast(error.message, true); }
+      });
+      $('upload-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        const file = form.get('file');
+        const key = form.get('key');
+        if (!file || !file.size) return toast('Choose a file.', true);
+        $('upload-progress').textContent = `Uploading ${bytes(file.size)}…`;
+        try {
+          const response = await fetch('/api/v1/storage/assets/' + encodeKey(key), {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: {
+              'content-type': 'application/octet-stream',
+              ...(state.token ? { authorization: `Bearer ${state.token}` } : {}),
+            },
+            body: file,
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Upload failed.');
+          $('upload-progress').textContent = `Stored ${key} (${bytes(data.asset.size)}).`;
+          event.target.reset(); await loadStorage(); await loadStatus();
+        } catch (error) { $('upload-progress').textContent = ''; toast(error.message, true); }
+      });
+      $('storage-reload').addEventListener('click', () => loadStorage().catch((error) => toast(error.message, true)));
+      $('backups-reload').addEventListener('click', () => loadBackups().catch((error) => toast(error.message, true)));
+      $('logs-reload').addEventListener('click', () => loadLogs().catch((error) => toast(error.message, true)));
+      $('backup').addEventListener('click', async () => {
+        try {
+          const result = await api('/api/v1/backups', { method: 'POST', body: {} });
+          toast(`Full backup written to ${result.destination} (${result.manifest.files.length} files).`);
+          await loadBackups();
+        } catch (error) { toast(error.message, true); }
+      });
+
+      (async function boot() {
+        // The admin token is kept in memory only, never in storage or a cookie,
+        // so a hosted app on this origin cannot borrow an authenticated write.
+        if (!state.token) {
+          showLogin();
+          return;
+        }
+        try {
+          await loadStatus();
+          await loadApps();
+          setTab('overview');
+          startRefresh();
+        } catch (error) {
+          showLogin();
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

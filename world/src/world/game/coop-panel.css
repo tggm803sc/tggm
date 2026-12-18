@@ -1,0 +1,28 @@
+.w-coop-panel { position: absolute; z-index: 14; top: max(54px, calc(env(safe-area-inset-top) + 48px)); right: 12px; color: #f5faf7; font: 600 13px system-ui,sans-serif; }
+.w-coop-panel summary, .w-coop-panel button, .w-coop-panel input, .w-coop-panel select { padding: 8px; color: inherit; border: 1px solid #557768; background: #14291f; border-radius: 6px; }
+.w-coop-panel summary { cursor: pointer; }
+.w-coop-panel > div { background: #14291f; border: 1px solid #557768; border-radius: 8px; margin-top: 4px; padding: 10px; max-width: min(260px, 80vw); display: grid; gap: 6px; }
+.w-coop-panel input, .w-coop-panel select, .w-coop-panel label { display: block; width: 100%; box-sizing: border-box; }
+.w-coop-panel [hidden] { display: none !important; }
+.w-coop-panel small { color: #c1d7cb; font-weight: 500; }
+.w-coop-panel li { overflow-wrap: anywhere; }
+.w-coop-panel ul { margin: 2px 0 0; padding-left: 1.2em; }
+.w-coop-panel > div { max-height: min(68vh, 440px); overflow-y: auto; }
+@media (pointer: coarse) { .w-coop-panel button, .w-coop-panel input, .w-coop-panel select { min-height: 44px; } }
+
+.w-coop-panel [data-room-tools] ul { list-style: none; padding: 0; }
+.w-coop-panel [data-room-tools] ul li { display: flex; gap: 4px; align-items: center; margin-block: 3px; }
+.w-coop-panel [data-room-tools] ul span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.w-coop-panel [data-room-tools] button:disabled { opacity: .55; }
+.w-coop-panel [data-room-tools] button[aria-pressed="true"] { border-color: #ffca7a; }
+.w-coop-panel [data-room-tools] p { margin: 5px 0; }
+
+/* Share the action rail instead of covering Phone at portrait widths. */
+.w-hud-buttons > .w-coop-panel { position: relative; top: auto; right: auto; flex: none; align-self: center; pointer-events: auto; }
+.w-hud-buttons > .w-coop-panel > summary { white-space: nowrap; box-sizing: border-box; }
+.w-hud-buttons > .w-coop-panel > div { position: absolute; inset: auto 0 100% auto; margin: 0 0 6px; width: min(260px, 80vw); box-sizing: border-box; }
+.w-hud.phone-open .w-coop-panel, .w-hud.paused .w-coop-panel { visibility: hidden; pointer-events: none; }
+@media (max-width: 910px), (pointer: coarse) {
+  .w-hud-buttons > .w-coop-panel > div { top: calc(100% + 6px); bottom: auto; margin: 0; max-height: min(55dvh, 440px); }
+  .w-hud-buttons > .w-coop-panel > summary { min-height: 44px; align-content: center; }
+}

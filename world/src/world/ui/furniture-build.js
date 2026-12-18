@@ -1,0 +1,673 @@
+import { mountUnrealExport } from './unreal-export.js';
+import * as roomStyles from '../life/furniture-room.js';
+import { furnitureAdvertisements, suggestFurnitureAction } from '../life/furniture-advertisements.js';
+import { readNeeds } from '../life/needs.js';
+import { FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, availableInBuildUnit, catalogFurniture, furnitureSwatches, PRO_ROOM_FORMAT, buildZone, FURNITURE_CATALOG, footprint, readRoom, changeRoom, validateRoom } from '../life/furniture-room.js';
+
+import { buildBuyHistory } from './build-buy-history.js';
+import { storefrontDefinition, storefrontIdFromUnit } from '../storefront-empire.js';
+import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
+import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
+import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
+import { createCatalogSearch } from '../life/tgg-catalog-search.js';
+import { TGG_CATALOG_SECTIONS, TGG_STYLE_THEMES, TGG_SIGNATURE_VARIANTS } from '../life/tgg-procedural-catalog.js';
+const browseCache=new Map();
+const scopedCatalog=unit=>{
+ const key=unit===FAMILY_YARD_UNIT?'yard':'indoors';
+ if(!browseCache.has(key)){
+  const catalogue=FURNITURE_CATALOG.filter(item=>availableInBuildUnit(item,unit));
+  browseCache.set(key,{catalogue,index:createCatalogSearch(catalogue)});
+ }
+ return browseCache.get(key);
+};
+const scheduledScopes=new Set();
+export function prepareFurnitureCatalog(unit){
+ if(typeof window==='undefined')return;
+ const key=unit===FAMILY_YARD_UNIT?'yard':'indoors';
+ if(browseCache.has(key)||scheduledScopes.has(key))return;
+ scheduledScopes.add(key);
+ const warm=()=>scopedCatalog(unit);
+ if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(warm,{timeout:3000});
+ else if(typeof window.setTimeout==='function')window.setTimeout(warm,300);
+ else scheduledScopes.delete(key);
+}
+
+const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
+const money=n=>'$'+Number(n).toLocaleString('en-US');
+const TOOL_PATHS=Object.freeze({
+ shelf:'M4 6h16M4 12h16M4 18h16',plan:'M4 4h16v16H4zM4 12h11m-3-8v16m4-8h4',
+ rotate:'M20 11a8 8 0 1 0-2 5m2-10v5h-5',copy:'M4 20l5-1L20 8l-4-4L5 15l-1 5M13 7l4 4m-9 5 2 2',
+ delete:'M5 5h14M9 5V3h6v2m3 0-1 16H7L6 5m4 4v8m4-8v8',undo:'M9 6l-5 5 5 5m-5-5h10a5 5 0 0 1 0 10',
+ redo:'M15 6l5 5-5 5m5-5H10a5 5 0 0 0 0 10',place:'M4 13l5 5L20 6',
+ save:'M4 4h13l3 3v13H4zm4 0v6h8V4m-8 16v-6h8v6',
+});
+function iconTool(button,key,visibleText=false){
+ const label=button.getAttribute('aria-label')||button.textContent;
+ button.setAttribute('aria-label',label);button.title=label;button.removeAttribute('style');
+ button.classList.add('w-build-tool');
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',TOOL_PATHS[key]);svg.append(path);
+ const text=make('span',button.textContent);text.className=visibleText?'w-build-tool-text':'w-build-sr-only';
+ button.replaceChildren(svg,text);
+ return button;
+}
+
+
+/** Keep only the newest pointer sample and never project more than once per
+ * frame. Cancel on commits, editor changes, pointer cancellation and close. */
+export function createBuildHoverQueue(request,cancel,onPointer){
+ let handle=null,x=0,y=0,altKey=false,fromCatalog=false;
+ function flush(){
+  handle=null;
+  onPointer(x,y,altKey,fromCatalog);
+ }
+ return {
+  push(clientX,clientY,useAlt,catalogDrag){
+   x=clientX;y=clientY;altKey=useAlt;fromCatalog=catalogDrag;
+   if(handle===null)handle=request(flush);
+  },
+  clear(){if(handle!==null){cancel(handle);handle=null;}},
+ };
+}
+
+/** Find a valid preview without staging a purchase or moving an existing item. */
+export function nearestPreviewTile(room,item,colliders){
+ const other=room.items.filter(i=>i.id!==item.id);
+ const zones=roomStyles.buildZones?.(room.unit)||[buildZone(room.unit)];
+ let best=null,distance=Infinity;
+ for(const zone of zones)for(let row=0;row<=(zone.maxZ-zone.minZ)*4;row++)for(let col=0;col<=(zone.maxX-zone.minX)*4;col++){
+  const x=zone.minX+col/4,z=zone.minZ+row/4;
+  const d=(x-item.x)**2+(z-item.z)**2;
+  if(d>=distance)continue;
+  if(!validateRoom({...room,items:[...other,{...item,x,z}]},{colliders}).ok)continue;
+  best={x,z};distance=d;
+  if(d===0)return best;
+ }
+ return best;
+}
+
+/** Small touch-friendly floor-plan editor. Draft changes never change cash or
+ * the world; Apply calls the existing career save owner once. */
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player}){
+ const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
+ const {catalogue,index}=scopedCatalog(unit);
+ const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
+ const roomName=storefront?.name || (yard?'Chester Family House · Yard':family?'Chester Family House · Living room':studio?'Studio 808':'Apartment 2B');
+ const zones=roomStyles.buildZones?.(unit)||[{...zone,id:'default',label:roomName}];
+ let activeZone=zones[0]||zone;
+ const gridLimit=7;
+
+ const options={colliders,unit,player};
+ let draft={...original,format:PRO_ROOM_FORMAT}, serial=0, selected=null, showCandidate=false, provisionalId=null;
+ const gridButtons=[],hoverResults=new Map();
+ let gridWindow=null, touchDrag=null, suppressClickUntil=0, disposed=false;
+ const hoverQueue=createBuildHoverQueue(
+  fn=>window.requestAnimationFrame(fn),handle=>window.cancelAnimationFrame(handle),applyHover);
+ let x=storefront?3.25:studio?5:yard?-4:family?-2.25:12.25,z=storefront?-1:studio?-3.5:yard?-9:family?6.25:7,rotation=180,swatch='original',snap=true;
+ const history=buildBuyHistory(draft);
+ function clearCandidate(){selected=null;showCandidate=false;provisionalId=null;}
+ function stage(next){draft=history.stage({...next,format:PRO_ROOM_FORMAT});clearCandidate();render();}
+ const dialog=make('dialog');dialog.className='w-build-buy-dock';
+ dialog.dataset.collapsed='false';
+ let collapsed=false,showFloorPlan=false;
+ const sectionId='build-buy-shelf',floorId='build-buy-floor-plan';
+ const shelf=make('div');shelf.className='w-build-shelf';shelf.id=sectionId;
+ const floor=make('section');floor.className='w-build-floor-plan';floor.id=floorId;
+ floor.hidden=true;floor.setAttribute('aria-label','2D Floor Plan');
+
+ dialog.setAttribute('aria-label',roomName+' Build and Buy');
+ const wide=!!onPreview;
+ const closeMode=make('button','Live Mode (B)');closeMode.type='button';
+ closeMode.className='w-build-mode-return';closeMode.addEventListener('click',()=>requestClose());
+ const previewSurface=make('div');previewSurface.className='w-build-preview-surface';
+ previewSurface.setAttribute('aria-label','3D furniture placement view');
+ const modeBar=make('div');modeBar.className='w-build-mode-bar';
+ modeBar.append(closeMode);
+ if(family||yard){
+  const unreal=make('button','Export Scene / Car to Unreal (.glb)');
+  unreal.type='button';unreal.className='w-build-mode-export';
+  unreal.addEventListener('click',()=>{
+   const source={save,draft:{unit,room:draft}};
+   mountUnrealExport({getSource:()=>source,note:'Exports the current placed draft, including unapplied furniture. Your career save is unchanged.'});
+  });
+  modeBar.append(unreal);
+ }
+ const heading=make('h2',roomName+' · Build / Buy Pro');heading.className='w-build-sr-only';
+ const note=make('p','Choose a prebuilt item or a furnished corner. Nothing is charged until you apply your layout.');
+ const status=make('p');status.setAttribute('role','status');
+ const draftNotice=make('p');draftNotice.setAttribute('role','status');
+ const checkout=make('div');checkout.setAttribute('aria-label','Layout checkout');
+ checkout.className='w-build-checkout';
+ const balance=make('p');balance.style.margin='0';balance.setAttribute('role','status');
+ const leaveWarning=make('p');leaveWarning.hidden=true;leaveWarning.setAttribute('role','alert');
+ let activeGroup=null;
+ const select=make('select');select.setAttribute('aria-label','Furniture catalog');
+ // Keep compatibility options for hand-authored fixtures; never add 5,000
+ // off-screen records to the browser's <select> or accessibility tree.
+ const pinned=catalogue.filter(item=>!item.generated&&!item.packId).slice(0,110);
+ const ensureOption=(id)=>{
+  const def=index.get(id);
+  if(!def)return;
+  if(!Array.from(select.options).some(o=>o.value===id)){
+   if(select.options.length>140){
+    const previous=[...select.options].find(o=>o.dataset.lazy&&o.value!==select.value);
+    previous?.remove();
+   }
+   const option=make('option',def.label+' · '+money(def.price));
+   option.value=id;option.dataset.lazy='true';select.append(option);
+  }
+ };
+ for(const c of pinned){const option=make('option',c.label+' · '+money(c.price));option.value=c.id;select.append(option);}
+ const selectById=id=>{ensureOption(id);select.value=id;};
+ const catalogPanel=make('section');catalogPanel.setAttribute('aria-label','Expandable furniture catalog');
+ const catalogHeading=make('h3','Furniture catalog');catalogHeading.tabIndex=-1;catalogHeading.className='w-build-sr-only';
+ const search=make('input');search.type='search';search.placeholder='Search furniture';search.setAttribute('aria-label','Search furniture');
+ const category=make('select');category.setAttribute('aria-label','Furniture category');
+ const theme=make('select');theme.setAttribute('aria-label','Furniture collection');
+ const colorFilter=make('select');colorFilter.setAttribute('aria-label','Signature color');
+ for(const [value,label] of [['','All signature colors'],...TGG_SIGNATURE_VARIANTS.map(c=>[c.id,c.label])]){
+  const o=make('option',label);o.value=value;colorFilter.append(o);
+ }
+ for(const [value,label] of [['','All categories'],...[...new Set([...BUILD_CATEGORIES,...FURNITURE_CATALOG.map(i=>i.category).filter(Boolean)])].map(c=>[c,c])]){const o=make('option',label);o.value=value;category.append(o);}
+ for(const [value,label] of [['','All collections'],...[...TGG_STYLE_THEMES,...BUILD_THEMES].map(c=>[c.id,c.label])]){const o=make('option',label);o.value=value;theme.append(o);}
+ const tiles=make('div');tiles.className='w-build-catalog-cards';
+ const catalogCount=make('p');catalogCount.setAttribute('role','status');
+ let page=0,expanded=false,drag=null;
+ const grid=make('div');grid.className='w-build-floor-grid';
+ const coords=make('p');
+ const planHeading=make('h3',roomName+' floor plan');planHeading.tabIndex=-1;
+ const planHint=make('p','Pick an item and choose a spot. Use Alt or toggle Free-placement for a precise position. Green is clear; red means placement is blocked.');
+ const catalogHint=make('p','Choose an item, then drag or click it into the 3D view. The optional 2D Floor Plan is in the toolbar.');
+ const description=make('input');description.type='text';description.maxLength=240;description.placeholder='Recording workspace under $200';description.setAttribute('aria-label','Describe furniture layout');description.style.width='100%';
+ const designStatus=make('p');designStatus.setAttribute('role','status');
+ const list=make('div');
+ const usePanel=make('section');usePanel.setAttribute('aria-label','Smart furniture previews');
+ const needs=readNeeds(save);
+ const json=make('textarea');json.rows=4;json.placeholder='Paste a JSON room blueprint';json.setAttribute('aria-label','Room blueprint JSON');json.style.width='100%';
+ const btn=(label,fn)=>{
+  const b=make('button',label);b.type='button';
+  Object.assign(b.style,{margin:'4px',minHeight:'42px',padding:'8px 10px',background:'#243447',color:'#f2f6f7',border:'1px solid #65748b',borderRadius:'7px',fontWeight:'600'});
+  b.addEventListener('click',fn);return b;
+ };
+ function report(s){if(status.textContent!==s)status.textContent=s;}
+ function placeDraft(){
+  hoverQueue.clear();
+  const next=proposed(),r=validateRoom(next,options);
+  if(!r.ok){report(r.reason);return false;}
+  const placed=r.room.items.at(-1);
+  stage(r.room);onPlace?.(placed);return true;
+ }
+ function gridPoint(event){
+  if(!showFloorPlan||collapsed)return null;
+  const r=grid.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)return null;
+  if(!r.width||!r.height)return null;
+  const u=(event.clientX-r.left)/r.width,v=(event.clientY-r.top)/r.height;
+  const {minX,maxX,minZ,maxZ}=gridWindow||gridBounds();
+  const cols=Math.min(gridLimit,Math.ceil((maxX-minX)*4)+1),rows=Math.min(gridLimit,Math.ceil((maxZ-minZ)*4)+1);
+
+  if(!snap||event.altKey)return {
+   x:Math.round((minX+u*(maxX-minX))*1000)/1000,
+   z:Math.round((minZ+v*(maxZ-minZ))*1000)/1000,
+  };
+  const col=Math.min(cols-1,Math.max(0,Math.floor(u*cols)));
+  const row=Math.min(rows-1,Math.max(0,Math.floor(v*rows)));
+  return {x:minX+col/4,z:minZ+row/4};
+ }
+ function chooseCatalogItem(item,{jump=false}={}){
+  if(!index.get(item.id))return;
+  selected=null;showCandidate=true;provisionalId=null;swatch='original';selectById(item.id);snapCandidate();render();
+  if(jump&&showFloorPlan){
+   planHeading.focus({preventScroll:true});
+   planHeading.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+ }
+ function renderCatalog(){
+  const result=index.search({query:search.value,category:category.value,theme:theme.value,color:colorFilter.value,
+   group:activeGroup||'',page,pageSize:expanded?24:8});
+  page=result.page;tiles.replaceChildren();
+  catalogCount.textContent=result.total.toLocaleString('en-US')+' matching items · page '+(page+1)+' / '+result.pages;
+  for(const item of result.items){
+   const tile=make('div');tile.className='w-build-catalog-card';
+   const label=item.label+' · '+money(item.price);
+   const choose=btn(label,()=>chooseCatalogItem(item,{jump:true}));
+   choose.removeAttribute('style');choose.className='w-build-catalog-choose';choose.setAttribute('aria-label',label);
+   const caption=make('span',item.label);caption.className='w-build-catalog-name';
+   const cost=make('span',money(item.price));cost.className='w-build-catalog-price';
+   const thumb=make('img');thumb.className='w-build-catalog-thumb';thumb.alt='';
+   thumb.loading='lazy';thumb.decoding='async';thumb.draggable=false;
+   thumb.width=120;thumb.height=64;thumb.src=furnitureThumbnailUrl(item);
+   choose.replaceChildren(thumb,caption,cost);
+   if(item.bonuses)choose.title='Comfort +'+item.bonuses.comfort+' · Hype +'+item.bonuses.hype+' · Studio +'+item.bonuses.studio;
+   choose.dataset.catalogId=item.id;
+   let lastDraggedAt=-Infinity;
+   const handle=btn('Drag to grid',event=>{
+    if(event.detail===0||performance.now()-lastDraggedAt>400)chooseCatalogItem(item,{jump:true});
+   });
+   handle.removeAttribute('style');handle.className='w-build-card-drag';handle.textContent='↕';handle.title='Drag to place';
+   handle.setAttribute('aria-label','Drag '+item.label+' to grid');
+   handle.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary||event.button!==0)return;
+    event.preventDefault();lastDraggedAt=-Infinity;chooseCatalogItem(item);
+    drag={pointerId:event.pointerId,x:event.clientX,y:event.clientY};handle.setPointerCapture(event.pointerId);
+   });
+   handle.addEventListener('pointermove',event=>{
+    if(drag?.pointerId!==event.pointerId)return;
+    hoverQueue.push(event.clientX,event.clientY,event.altKey,true);
+   });
+   handle.addEventListener('pointerup',event=>{
+    if(drag?.pointerId!==event.pointerId)return;
+    const {x:startX,y:startY}=drag;drag=null;hoverQueue.clear();
+    if(Math.hypot(event.clientX-startX,event.clientY-startY)<6){
+     chooseCatalogItem(item,{jump:true});lastDraggedAt=performance.now();return;
+    }
+    lastDraggedAt=performance.now();
+    const p=dropPoint(event);
+    if(p){setPointerTarget(p);if(!placeDraft())render();}
+    else report('Drop on the floor grid or use the 3D view.');
+   });
+   const cancelDrag=event=>{
+    if(drag?.pointerId===event.pointerId){drag=null;hoverQueue.clear();}
+   };
+   handle.addEventListener('pointercancel',cancelDrag);
+   handle.addEventListener('lostpointercapture',cancelDrag);
+   tile.append(choose,handle);tiles.append(tile);
+  }
+ }
+ let searchFrame=null;
+ function queueCatalog(){
+  page=0;
+  if(searchFrame!==null)cancelAnimationFrame(searchFrame);
+  searchFrame=requestAnimationFrame(()=>{searchFrame=null;renderCatalog();});
+ }
+ for(const input of [search,category,theme,colorFilter])input.addEventListener(input===search?'input':'change',queueCatalog);
+
+ const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';page=0;renderCatalog();});
+ const filters=make('div');filters.className='w-build-catalog-filters';
+ filters.append(search,category,theme,colorFilter,expand,btn('Previous items',()=>{page--;renderCatalog();}),
+  btn('Next items',()=>{page++;renderCatalog();}));
+ catalogPanel.append(catalogHeading,tiles,filters,catalogCount,catalogHint);
+
+ function candidate(){
+  let id=selected||provisionalId;
+  if(!id){
+   do{id='furniture-'+Date.now().toString(36)+'-'+(++serial);}while(draft.items.some(i=>i.id===id));
+   provisionalId=id;
+  }
+  return {id,catalogId:select.value,x,z,rotation,...(swatch==='original'?{}:{swatch})};
+ }
+ function proposed(){const item=candidate();return {...draft,items:[...draft.items.filter(i=>i.id!==item.id),item]};}
+ function snapCandidate(){
+  if(!snap)return;
+  const tile=nearestPreviewTile(draft,candidate(),colliders);
+  if(tile){x=tile.x;z=tile.z;}
+ }
+ function editItem(i,clone=false){
+  selected=clone?null:i.id;provisionalId=null;
+  showCandidate=true;selectById(i.catalogId);swatch=i.swatch||'original';rotation=i.rotation;
+  x=i.x;z=i.z;if(clone)snapCandidate();render();
+ }
+ const snapControl=btn('Grid snapping: On',()=>{
+  snap=!snap;
+  if(snap){x=Math.round(x*4)/4;z=Math.round(z*4)/4;}render();
+ });
+ const angle=make('input');angle.type='range';angle.min='0';angle.max='359.9';angle.step='0.1';
+ angle.setAttribute('aria-label','Smooth rotation');angle.addEventListener('input',()=>{
+  rotation=Number(angle.value);showCandidate=true;render();
+ });
+ const undo=btn('Undo',()=>{draft=history.undo();clearCandidate();render();});
+ const redo=btn('Redo',()=>{draft=history.redo();clearCandidate();render();});
+ const eyedropper=btn('Eyedropper (E)',()=>{const item=draft.items.find(i=>i.id===selected)||draft.items.at(-1);if(item)editItem(item,true);});
+ const swatches=make('div');swatches.className='w-build-swatches';swatches.setAttribute('role','group');
+ swatches.setAttribute('aria-label','Furniture finish swatches');
+ let shownSwatches=null,swatchButtons=[];
+ function renderSwatches(){
+  const options=furnitureSwatches(select.value);
+  if(shownSwatches!==options){
+   shownSwatches=options;
+   swatches.replaceChildren();
+   swatchButtons=options.map(finish=>{
+    const b=btn(finish.label,()=>{swatch=finish.id;showCandidate=true;render();});
+    b.removeAttribute('style');b.className='w-build-swatch';b.setAttribute('aria-label',finish.label);b.title=finish.label;
+    const dot=make('span');dot.className='w-build-swatch-dot';dot.setAttribute('aria-hidden','true');
+    if(finish.color)dot.style.background=finish.color;
+    const label=make('span',finish.label);label.className='w-build-sr-only';
+    b.replaceChildren(dot,label);
+    swatches.append(b);return b;
+   });
+  }
+  swatchButtons.forEach((b,n)=>b.setAttribute('aria-pressed',String(options[n].id===swatch)));
+ }
+ const cameraBar=make('div');cameraBar.className='w-build-camera-controls';cameraBar.setAttribute('aria-label','Build camera');
+ for(const [id,label] of [['overhead','Overhead'],['free','Free camera'],['left','Pan left'],['right','Pan right'],['up','Pan up'],['down','Pan down'],['orbit','Orbit camera'],['in','Zoom in'],['out','Zoom out'],['reset','Reset camera']])cameraBar.append(btn(label,()=>onCamera?.(id)));
+ const groupBar=make('nav');groupBar.className='w-build-categories';groupBar.setAttribute('aria-label','Build and Buy categories');
+ const finishPanel=make('section');finishPanel.hidden=true;finishPanel.setAttribute('aria-label','Walls & Floors');
+ const finishSelects={};
+ for(const [key,label,options] of [['wall','Wall finish',roomStyles.WALL_FINISHES||[]],['floor','Floor finish',roomStyles.FLOOR_FINISHES||[]]]) {
+  const selectFinish=make('select');selectFinish.setAttribute('aria-label',label);
+  for(const item of options){const o=make('option',item.label);o.value=item.id;selectFinish.append(o);}
+  if(options.length){const line=make('label',label+' ');line.append(selectFinish);finishPanel.append(line);}
+  finishSelects[key]=selectFinish;
+  selectFinish.addEventListener('change',()=>{
+   const finishes={...draft.finishes};if(selectFinish.value==='original')delete finishes[key];else finishes[key]=selectFinish.value;
+   const next={...draft};delete next.finishes;if(Object.keys(finishes).length)next.finishes=finishes;
+   stage(next);
+  });
+ }
+ const tabs=['All',...TGG_CATALOG_SECTIONS];
+ // Preserve named legacy controls for existing layouts and verified tests.
+ for(const label of [...tabs,'Electronics & Studio 808','Walls & Floors']){
+  const tab=btn(label,()=>{
+   activeGroup=label==='All'||label==='Walls & Floors'?null:label;
+   page=0;category.value='';
+   const finishing=!yard&&(label==='Walls & Floors'||label==='Walls/Floors/Doors/Windows');
+   finishPanel.hidden=!finishing;catalogPanel.hidden=false;
+   for(const b of groupBar.children)b.setAttribute('aria-pressed',String(b===tab));
+   renderCatalog();
+   (finishing?finishPanel:catalogPanel).scrollIntoView({block:'nearest'});
+  });
+  tab.setAttribute('aria-pressed',String(label==='All'));groupBar.append(tab);
+ }
+ const roomPick=make('select');roomPick.setAttribute('aria-label','Furnishing room');
+ for(const entry of zones){const o=make('option',entry.label||entry.id);o.value=entry.id;roomPick.append(o);}
+ roomPick.addEventListener('change',()=>{
+  activeZone=zones.find(item=>item.id===roomPick.value)||zones[0];
+  x=Math.round((activeZone.minX+activeZone.maxX)*2)/4;z=Math.round((activeZone.minZ+activeZone.maxZ)*2)/4;
+  onCamera?.({x,z});render();
+ });
+ function gridBounds(){
+  const fit=(lo,hi,n)=>{
+   const start=Math.max(lo,Math.min(hi-(gridLimit-1)/4,Math.round((n-.75)*4)/4));
+   return [start,Math.min(hi,start+(gridLimit-1)/4)];
+  };
+  const [minX,maxX]=fit(activeZone.minX,activeZone.maxX,x);
+  const [minZ,maxZ]=fit(activeZone.minZ,activeZone.maxZ,z);
+  return {minX,maxX,minZ,maxZ};
+ }
+ function viewPoint(event){
+  const p=projectBuildFloor?.(event.clientX,event.clientY);if(!p)return null;
+  const precision=snap&&!event.altKey?4:1000;
+  return {x:Math.round(p.x*precision)/precision,z:Math.round(p.z*precision)/precision};
+ }
+ function dropPoint(event){
+  const gridHit=gridPoint(event);if(gridHit)return gridHit;
+  const r=previewSurface.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)return null;
+  return viewPoint(event);
+ }
+ function setPointerTarget(point){
+  x=point.x;z=point.z;
+  const at=zones.find(q=>x>=q.minX&&x<=q.maxX&&z>=q.minZ&&z<=q.maxZ);
+  if(at&&at!==activeZone){activeZone=at;roomPick.value=at.id;}
+ }
+ function applyHover(clientX,clientY,altKey,fromCatalog){
+  if(disposed||!dialog.open||!showCandidate)return;
+  const sample={clientX,clientY,altKey};
+  const p=fromCatalog?dropPoint(sample):viewPoint(sample);
+  if(!p||(p.x===x&&p.z===z))return;
+  x=p.x;z=p.z;
+  renderHover();
+ }
+ function placeFromView(event){
+  hoverQueue.clear();
+  const p=viewPoint(event);if(!p)return;
+  if(!showCandidate){
+   const target=draft.items.find(item=>contains(footprint(item),p.x,p.z));
+   if(target){editItem(target);return;}
+  }
+  showCandidate=true;setPointerTarget(p);
+  if(!placeDraft())render();
+ }
+ previewSurface.addEventListener('pointerdown',event=>{
+  suppressClickUntil=0;
+  if(!showCandidate||event.pointerType!=='touch'||!event.isPrimary)return;
+  touchDrag={id:event.pointerId,startX:event.clientX,startY:event.clientY,moved:false};
+  previewSurface.setPointerCapture?.(event.pointerId);
+ });
+ previewSurface.addEventListener('pointermove',event=>{
+  if(!showCandidate)return;
+  if(event.pointerType==='touch'){
+   if(touchDrag?.id!==event.pointerId)return;
+   touchDrag.moved||=Math.hypot(event.clientX-touchDrag.startX,event.clientY-touchDrag.startY)>=6;
+   if(!touchDrag.moved)return;
+  }
+  hoverQueue.push(event.clientX,event.clientY,event.altKey,false);
+ });
+ previewSurface.addEventListener('pointerup',event=>{
+  if(touchDrag?.id!==event.pointerId)return;
+  const moved=touchDrag.moved;
+  touchDrag=null;
+  if(!moved)return;
+  suppressClickUntil=performance.now()+400;
+  const rect=previewSurface.getBoundingClientRect();
+  if(event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom)placeFromView(event);
+  else hoverQueue.clear();
+ });
+ for(const type of ['pointercancel','lostpointercapture'])previewSurface.addEventListener(type,event=>{
+  if(touchDrag?.id===event.pointerId){touchDrag=null;hoverQueue.clear();}
+ });
+ previewSurface.addEventListener('pointerleave',event=>{
+  if(event.pointerType==='mouse')hoverQueue.clear();
+ });
+ previewSurface.addEventListener('click',event=>{
+  if(suppressClickUntil>performance.now()){suppressClickUntil=0;return;}
+  placeFromView(event);
+ });
+ grid.addEventListener('click',event=>{
+  if(snap&&!event.altKey||event.detail===0)return;
+  const p=gridPoint(event);if(p){event.stopPropagation();event.preventDefault();x=p.x;z=p.z;showCandidate=true;render();}
+ },{capture:true});
+ // Picking an item rebuilds its row and may leave focus on the document
+ // (especially after touch). Keep shortcuts modal-scoped even in that case.
+ function handleBuildKey(event){
+  if(!dialog.open||event.repeat||event.isComposing)return;
+  if(event.target?.closest?.('input:not([type=range]),textarea,select,[contenteditable="true"]'))return;
+  const key=event.key.toLowerCase(),primary=event.ctrlKey||event.metaKey;
+  const consume=()=>{event.preventDefault();event.stopPropagation();};
+  if(key==='b'&&!primary&&!event.altKey){consume();requestClose();return;}
+  if(key==='g'&&!primary&&!event.altKey){consume();setFloorPlan(collapsed||!showFloorPlan);return;}
+  if(key==='r'&&!primary&&!event.altKey){consume();rotation=(rotation+90)%360;showCandidate=true;render();return;}
+  if(key==='delete'&&!primary&&!event.altKey){
+   consume();
+   if(selected)stage({...draft,items:draft.items.filter(i=>i.id!==selected)});
+   else report('Select a staged item before removing it.');
+   return;
+  }
+  if(primary&&(key==='z'||key==='y')){
+   consume();
+   if(key==='y'||event.shiftKey)redo.click();else undo.click();
+  }else if(key==='e'&&!event.altKey&&!primary){consume();eyedropper.click();}
+ }
+ function contains(box,gx,gz){return box&&gx>=box.minX&&gx<=box.maxX&&gz>=box.minZ&&gz<=box.maxZ;}
+ function setGrid(){
+  grid.replaceChildren();gridButtons.length=0;
+  gridWindow=gridBounds();
+  const {minX,maxX,minZ,maxZ}=gridWindow;
+  grid.style.gridTemplateColumns='repeat('+(Math.round((maxX-minX)*4)+1)+',1fr)';
+  // A draft change, not a pointer sample, recalculates existing silhouettes.
+  const footprints=draft.items.filter(i=>i.id!==selected).map(footprint);
+  for(let row=0;row<=Math.round((maxZ-minZ)*4);row++)for(let col=0;col<=Math.round((maxX-minX)*4);col++){
+   const gx=minX+col/4,gz=minZ+row/4;
+   const b=btn('·',()=>{x=gx;z=gz;showCandidate=true;render();});
+   b.setAttribute('aria-label','Grid '+gx+', '+gz);
+   Object.assign(b.style,{margin:'0',minHeight:'32px',padding:'0',color:'#fff',border:'1px solid #718098'});
+   gridButtons.push({b,x:gx,z:gz,base:footprints.some(box=>contains(box,gx,gz))?'#365f59':'#293647',color:'',marked:null});
+   grid.append(b);
+  }
+ }
+ function presentHover(item,bounds,valid){
+  const gx=item?.x??x,gz=item?.z??z,yaw=item?.rotation??rotation;
+  const text=(snap?'Grid ':'Free ')+gx.toFixed(2)+', '+gz.toFixed(2)+' · '+yaw+'°';
+  if(coords.textContent!==text)coords.textContent=text;
+  onPreview?.(item?{item,valid:valid.ok,wide}:null);
+  const activeColor=valid?.ok?'#287d6a':'#a64747';
+  for(const cell of gridButtons){
+   const color=contains(bounds,cell.x,cell.z)?activeColor:cell.base;
+   if(color!==cell.color){cell.color=color;cell.b.style.background=color;}
+   const marked=cell.x===gx&&cell.z===gz;
+   if(marked!==cell.marked){
+    cell.marked=marked;cell.b.textContent=marked?'●':'·';cell.b.setAttribute('aria-pressed',String(marked));
+   }
+  }
+  report(valid?(valid.ok?catalogFurniture(item.catalogId).label+' fits here. Choose Place / move to stage it.':valid.reason):
+   'Doorway clearance is enforced before placing or applying.');
+ }
+ function renderHover(){
+  const p=proposed(),item=p.items.at(-1),bounds=footprint(item);
+  const key=item.x+':'+item.z+':'+item.rotation;
+  let validity=hoverResults.get(key);
+  if(!validity){
+   const checked=validateRoom(p,options);
+   validity={ok:checked.ok,reason:checked.reason};
+   // Cache only a small window of data, not a snapshot per tile or event.
+   if(hoverResults.size===32)hoverResults.delete(hoverResults.keys().next().value);
+   hoverResults.set(key,validity);
+  }
+  presentHover(item,bounds,validity);
+ }
+ function render(){
+  hoverQueue.clear();hoverResults.clear();onLayout?.(draft);
+  list.replaceChildren();
+  for(const [key,ui] of Object.entries(finishSelects))ui.value=draft.finishes?.[key]||'original';
+  if(showFloorPlan)setGrid();
+  snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
+  snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
+  undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
+  renderSwatches();
+  const p=showCandidate?proposed():null,item=p?.items.at(-1);
+  const valid=p?validateRoom(p,options):null;
+  presentHover(item,item?footprint(item):null,valid);
+  for(const i of draft.items){
+   const c=catalogFurniture(i.catalogId);
+   const row=make('div');
+   row.append(make('span',c.label+' · '+i.x+', '+i.z),
+    btn('Move',()=>editItem(i)),
+    btn('Select for sledgehammer',()=>editItem(i)),
+    btn('Clone '+c.label,()=>editItem(i,true)),
+    btn('Sell',()=>stage({...draft,items:draft.items.filter(v=>v.id!==i.id)})));
+   list.append(row);
+  }
+  const actions=furnitureAdvertisements(valid?.ok?valid.room:draft,{colliders});
+  const suggestion=suggestFurnitureAction(needs,actions,{planned:true});
+  usePanel.replaceChildren(make('h3','Smart furniture'));
+  if(!actions.length)usePanel.append(make('p','Place a seat or fridge to preview what it could do.'));
+  for(const o of actions)usePanel.append(make('p',o.label+' · '+(o.action==='sit'?'Sit':'Grab snack')+
+    (o.clear?' · Clear approach':' · Approach blocked')+(o.availableInLive?'':' · Planned interaction')));
+  if(suggestion)usePanel.append(make('p','Best match for current needs: '+suggestion.option.label+' · '+suggestion.need+'. Preview only.'));
+  const result=changeRoom(save,draft,options);
+  const changed=hasChanges();
+  if(!changed)leaveWarning.hidden=true;
+  apply.disabled=!changed||!result.ok;
+  apply.style.opacity=apply.disabled?'0.55':'1';
+  balance.textContent=result.ok
+   ? 'Cash '+money(save.profile.cash)+' · '+(changed?(result.cost<0?'Refund ':'Layout cost ')+money(Math.abs(result.cost))+' · After '+money(save.profile.cash-result.cost):'No pending purchase')
+   : result.reason;
+ }
+ function hasChanges(){
+  const comparable=room=>JSON.stringify({
+   items:[...room.items].sort((a,b)=>a.id.localeCompare(b.id)),
+   wall:room.finishes?.wall||'original',floor:room.finishes?.floor||'original',
+  });
+  return comparable(draft)!==comparable(original);
+ }
+ function stopPointerWork(){hoverQueue.clear();drag=null;touchDrag=null;}
+ function setCollapsed(next){
+  collapsed=next;stopPointerWork();dialog.dataset.collapsed=String(collapsed);shelf.hidden=collapsed;
+  const label=collapsed?'Expand Build / Buy dock':'Collapse Build / Buy dock';
+  collapse.setAttribute('aria-label',label);collapse.title=label;
+  collapse.setAttribute('aria-expanded',String(!collapsed));
+  floorToggle.setAttribute('aria-expanded',String(showFloorPlan&&!collapsed));
+ }
+ function setFloorPlan(next){
+  showFloorPlan=next;stopPointerWork();floor.hidden=!next;
+  floorToggle.setAttribute('aria-expanded',String(next));
+  if(next){
+   if(collapsed)setCollapsed(false);
+   setGrid();if(showCandidate)renderHover();
+   else presentHover(null,null,null);
+   floor.scrollIntoView({block:'nearest'});
+   planHeading.focus({preventScroll:true});
+  }
+ }
+
+ function close(){stopPointerWork();dialog.close();}
+ function requestClose(){
+  stopPointerWork();
+  if(!hasChanges()){close();return;}
+  if(collapsed)setCollapsed(false);
+  leaveWarning.hidden=false;
+  leaveWarning.textContent='Your draft has changes. Apply to save and return to Live Mode, or choose Discard draft to leave without charging.';
+  checkout.scrollIntoView({block:'nearest'});
+  (apply.disabled?discard:apply).focus({preventScroll:true});
+ }
+ const apply=btn('Apply layout & return',()=>{
+  const result=onApply(draft);
+  if(result?.ok)close();else report(result?.reason||'Layout was not saved.');
+ });
+ apply.setAttribute('aria-label','Apply layout');
+ Object.assign(apply.style,{background:'#a2dfbd',color:'#112419',borderColor:'#a2dfbd'});
+ const starterPanel=make('section');starterPanel.setAttribute('aria-label','Starter furnishings');
+ starterPanel.append(make('h3','Furnish a corner'));
+ for(const choice of FIRST_FURNISHINGS){
+  const preview=btn('Preview '+choice.label,()=>{
+   const plan=previewFirstFurnishing(save,draft,colliders,choice.id);
+   if(!plan.ok){draftNotice.textContent=plan.reason;return;}
+   if(!plan.added.length){draftNotice.textContent=choice.label+' is already in your draft.';return;}
+   stage(plan.room);
+   draftNotice.textContent=choice.label+' staged · '+money(plan.cost)+' in additions. Apply to place it in 2B.';
+   render();
+  });
+  preview.title=choice.detail;
+  starterPanel.append(preview);
+ }
+ starterPanel.append(draftNotice);
+ const discard=btn('Discard draft',close);
+ checkout.append(balance,leaveWarning,discard);
+ const toolbar=make('nav');toolbar.className='w-build-tool-bar';toolbar.setAttribute('aria-label','Build / Buy actions');
+ const collapse=iconTool(btn('Collapse Build / Buy dock',()=>setCollapsed(!collapsed)),'shelf');
+ collapse.setAttribute('aria-controls',sectionId);collapse.setAttribute('aria-expanded','true');
+ const floorToggle=iconTool(btn('2D Floor Plan',()=>setFloorPlan(collapsed||!showFloorPlan)),'plan');
+ floorToggle.setAttribute('aria-controls',floorId);floorToggle.setAttribute('aria-expanded','false');
+ floorToggle.setAttribute('aria-keyshortcuts','G');
+ const tools=make('div');tools.className='w-build-tool-scroll';
+ tools.append(iconTool(btn('Rotate 90°',()=>{rotation=(rotation+90)%360;showCandidate=true;render();}),'rotate'),
+  iconTool(undo,'undo'),iconTool(redo,'redo'),iconTool(eyedropper,'copy'),
+  iconTool(btn('Sledgehammer (Delete)',()=>{if(selected)stage({...draft,items:draft.items.filter(i=>i.id!==selected)});else report('Select a staged item before removing it.');}),'delete'));
+ toolbar.append(collapse,floorToggle,tools,iconTool(btn('Place / move',placeDraft),'place'),iconTool(apply,'save'));
+ toolbar.lastChild.classList.add('w-build-tool-save');
+ const finishes=make('div');finishes.className='w-build-finishes';
+ finishes.append(swatches,status);
+ const browse=btn('Browse prebuilt furniture',()=>{
+  if(collapsed)setCollapsed(false);
+  catalogHeading.focus({preventScroll:true});catalogPanel.scrollIntoView({block:'start',inline:'nearest'});
+ });
+ floor.append(planHeading,planHint,coords,grid,snapControl,angle);
+ shelf.append(groupBar,catalogPanel,finishes,checkout,finishPanel,cameraBar,note,browse,
+  ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
+  floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
+  ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),
+  make('p','Describe additions to your current draft. Supported: chair, stool, sofa, table, recording workspace, lounge or minimal room. No purchases until Apply.'),
+  description,btn('Generate layout preview',()=>{
+    const quote=changeRoom(save,draft,options);
+    if(!quote.ok){designStatus.textContent=quote.reason;return;}
+    const result=designRoom(description.value,{room:draft,colliders,cash:Math.max(0,save.profile.cash-quote.cost)});
+    if(!result.ok){designStatus.textContent=result.reason;return;}
+    const finalQuote=changeRoom(save,result.room,options);
+    if(!finalQuote.ok){designStatus.textContent=finalQuote.reason;return;}
+    stage(result.room);
+    designStatus.textContent=result.label+' · '+result.added.length+' additions · '+money(result.cost)+' additional catalog cost. Review and Apply to commit.';
+  }),designStatus]),
+  json,btn('Export blueprint',()=>{json.value=JSON.stringify(draft,null,2);}),
+  btn('Load blueprint',()=>{const r=validateRoom(json.value,options);if(!r.ok){report(r.reason);return;}stage(r.room);}),
+  );
+ dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
+ select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
+ dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
+ dialog.addEventListener('close',()=>{disposed=true;stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
+ // Frame the actual first furnishing area, not the midpoint of the whole lot.
+ // Every room-picker change can subsequently pan or set a different center.
+ onCamera?.({x:(activeZone.minX+activeZone.maxX)/2,z:(activeZone.minZ+activeZone.maxZ)/2});
+ return {close:()=>{stopPointerWork();if(dialog.open)dialog.close();else dialog.remove();}};
+}

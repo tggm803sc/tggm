@@ -1,0 +1,32 @@
+name: TGG Unreal Project Scaffold
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "game/unreal/**"
+      - ".github/workflows/tgg-unreal-scaffold-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "game/unreal/**"
+      - ".github/workflows/tgg-unreal-scaffold-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-project-structure:
+    name: Verify Unreal project structure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate project descriptor and module graph
+        run: node game/unreal/scripts/verify-project.mjs

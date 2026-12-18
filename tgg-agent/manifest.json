@@ -1,0 +1,43 @@
+{
+  "owner": "TGG",
+  "agent": "kilo-code",
+  "app": "tgg-agent",
+  "name": "Kilo Code TGG Agent",
+  "description": "Kilo Code integration layer for the TGG development ecosystem. Builds on TGG Source, TGG Projects and TGG Higgsfield without duplicating them.",
+  "version": "agent-foundation-v2",
+  "status": "active-integration-foundation",
+  "health": "/health",
+  "manifest": "/.well-known/tgg-agent.json",
+  "protocol": "tgg-agent-coordination.v1",
+  "integrates_with": ["tgg-source", "tgg-projects", "tgg-higgsfield"],
+  "capabilities": [
+    "agent-registration",
+    "agent-health",
+    "source-repo",
+    "source-branch",
+    "source-commit",
+    "source-check-run",
+    "source-repos",
+    "higgsfield-job",
+    "higgsfield-job-status",
+    "higgsfield-cancel",
+    "higgsfield-retry",
+    "projects-checkpoint",
+    "projects-event",
+    "projects-registry",
+    "agent-recovery"
+  ],
+  "job_states": ["queued", "running", "completed", "failed", "cancelled"],
+  "honest_job_status": true,
+  "external_connection_required": "none (uses existing TGG Source/Projects/Higgsfield HTTP APIs)",
+  "default_ports": {
+    "tgg_source": 10030,
+    "tgg_projects": 10020,
+    "tgg_higgsfield": 10040,
+    "tgg_agent": 10050
+  },
+  "auth": "none by default (local control plane). Set TGG_SOURCE_GIT_TOKEN on TGG Source for authenticated git push.",
+  "secrets_boundary": "no secrets are logged by tgg-agent; no shell execution is exposed through any endpoint",
+  "mobile_first": "HTTP JSON endpoints suitable for an Android-first build command center",
+  "note": "Phase 1 foundation. Kilo Code itself is the agent runtime. This layer exposes TGG ecosystem operations to Kilo Code agents through existing supported TGG service APIs only."
+}

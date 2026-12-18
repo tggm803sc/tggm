@@ -1,0 +1,142 @@
+{
+  "schemaVersion": "1.0.0",
+  "product": "TGG VFX Supervisor",
+  "status": "foundation",
+  "separation": {
+    "unrealProject": "game/unreal",
+    "browserProject": "tgg-game3d",
+    "sharedRuntime": false,
+    "interchange": [
+      "glTF",
+      "GLB",
+      "texture-maps",
+      "animation-metadata"
+    ]
+  },
+  "departments": [
+    "supervision-art-direction",
+    "environment-world-art",
+    "lighting-lookdev",
+    "materials-surfacing",
+    "character-creature-fx",
+    "vehicle-hard-surface-fx",
+    "simulation-dynamics",
+    "compositing-cinematics",
+    "animation-mocap",
+    "technical-art-pipeline",
+    "performance-device-qa",
+    "capture-review"
+  ],
+  "workspaces": [
+    "supervisor-dashboard",
+    "shot-scene-lab",
+    "world-lookdev-lab",
+    "material-forge",
+    "fx-graph",
+    "asset-forge",
+    "character-vehicle-look-lab",
+    "cinematic-compositing-bay",
+    "performance-command",
+    "review-delivery"
+  ],
+  "lifecycle": [
+    "brief",
+    "reference-art-direction",
+    "blockout",
+    "asset-fx-build",
+    "look-development",
+    "integration",
+    "device-runtime-validation",
+    "supervisor-review",
+    "approved-version",
+    "delivery"
+  ],
+  "reviewStates": [
+    "draft",
+    "in-progress",
+    "needs-fix",
+    "technical-review",
+    "visual-review",
+    "approved",
+    "rejected",
+    "released"
+  ],
+  "platforms": {
+    "unreal": {
+      "adapter": "native-unreal",
+      "effects": "niagara",
+      "cinematics": [
+        "sequencer",
+        "movie-render-queue"
+      ]
+    },
+    "browser": {
+      "adapter": "threejs",
+      "effects": "webgl-compatible",
+      "interchange": [
+        "glTF",
+        "GLB"
+      ]
+    }
+  },
+  "qualityTiers": [
+    "low",
+    "medium",
+    "high",
+    "ultra"
+  ],
+  "qualityGates": [
+    "visual-intent",
+    "asset-integrity",
+    "target-renderer-lookdev",
+    "continuity",
+    "measured-performance",
+    "runtime-proof",
+    "visual-regression",
+    "supervisor-approval",
+    "delivery-provenance"
+  ],
+  "requiredAssetMetadata": [
+    "assetId",
+    "department",
+    "owner",
+    "version",
+    "targetProjects",
+    "sourceDependencies",
+    "units",
+    "scale",
+    "pivot",
+    "orientation",
+    "materialChannels",
+    "colorSpace",
+    "geometryMetrics",
+    "textureMetrics",
+    "rigCompatibility",
+    "provenance",
+    "license",
+    "platformVariants",
+    "validation",
+    "reviewer",
+    "evidence"
+  ],
+  "initialVerticalSlice": {
+    "scene": "Midtown golden-hour-to-night vehicle drive",
+    "deliverables": [
+      "unreal-scene",
+      "browser-scene",
+      "pc-profile",
+      "android-profile",
+      "camera-captures",
+      "performance-report",
+      "visual-approval"
+    ],
+    "runtimeProofRequired": true
+  },
+  "constraints": {
+    "noRuntimeGemini": true,
+    "apiKeysRequiredForCoreAuthoring": false,
+    "preserveGameplayAndSaves": true,
+    "conceptArtIsNotRuntimeProof": true,
+    "unrealAndBrowserRuntimesRemainSeparate": true
+  }
+}

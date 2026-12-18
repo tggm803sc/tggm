@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "baseline": "1b740b3",
+  "phase": "4.0",
+  "addedIn": "8d8b36b",
+  "note": "Intentional Phase 4.0 additions, kept separate from the unmodified 1b740b3 project-type baseline. Apply these insertions after the named baseline file to reconstruct the current plan.",
+  "families": {
+    "immersive": {
+      "files": [
+        {
+          "path": "world-lab.html",
+          "owner": "systems-architect",
+          "after": "asset-lab.css"
+        },
+        {
+          "path": "world-lab.css",
+          "owner": "ux-designer",
+          "after": "world-lab.html"
+        },
+        {
+          "path": "src/world-lab.js",
+          "owner": "gameplay-engineer",
+          "after": "src/placed-asset.js"
+        },
+        {
+          "path": "src/world-document.js",
+          "owner": "systems-architect",
+          "after": "src/world-lab.js"
+        },
+        {
+          "path": "src/world-store.js",
+          "owner": "systems-architect",
+          "after": "src/world-document.js"
+        },
+        {
+          "path": "src/terrain.js",
+          "owner": "gameplay-engineer",
+          "after": "src/world-store.js"
+        },
+        {
+          "path": "src/terrain-mesh.js",
+          "owner": "gameplay-engineer",
+          "after": "src/terrain.js"
+        },
+        {
+          "path": "tests/world-document.test.mjs",
+          "owner": "test-automation-engineer",
+          "after": "tests/asset.test.mjs"
+        }
+      ]
+    }
+  }
+}

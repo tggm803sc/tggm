@@ -1,0 +1,36 @@
+name: TGG Film Production Supervisor Suite
+on:
+  pull_request:
+    paths:
+      - "world/film-studio/**"
+      - "world/vite.config.js"
+      - "world/src/forge/catalog.js"
+      - ".github/workflows/tgg-film-production-supervisors.yml"
+  push:
+    paths:
+      - "world/film-studio/**"
+      - "world/vite.config.js"
+      - "world/src/forge/catalog.js"
+      - ".github/workflows/tgg-film-production-supervisors.yml"
+permissions:
+  contents: read
+jobs:
+  film-supervisors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install Creative Universe dependencies
+        run: npm ci --prefix world
+      - name: Syntax checks
+        run: |
+          node --check world/film-studio/src/domain.js
+          node --check world/film-studio/src/app.js
+      - name: Film supervisor domain tests
+        run: node --test world/film-studio/test/*.test.mjs
+      - name: Build Creative Universe
+        run: npm --prefix world run build

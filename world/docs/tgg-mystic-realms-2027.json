@@ -1,0 +1,67 @@
+{
+  "franchise": "TGG Mystic Realms 2027",
+  "tagline": "EVERY MOVE CHANGES THE WORLD.",
+  "registryCommit": "2f017c8c6c202f9366bc5ed1285239b560dbed8b",
+  "status": "vertical-slice-playable",
+  "branch": "feat/mystic-realms",
+  "ip": "All realms, hazards, guardians, seals, companions, heroes and realm copy in this registry are original to TGG. No third-party characters, branding, dialogue, music or assets are copied.",
+  "artifact": {
+    "id": "atlas-of-echoes",
+    "title": "Atlas of Echoes",
+    "location": "family-home living room, and the pause menu / main menu",
+    "voluntary": true,
+    "note": "Reading the Atlas never happens on its own and never blocks free roam, Moving Day, Charlotte, education or vehicle production."
+  },
+  "games": [
+    { "id": "awakening", "title": "Mystic Realms: The Awakening", "biome": "jungle", "seal": "Seal of First Light" },
+    { "id": "wild-kingdom", "title": "Mystic Realms: Wild Kingdom", "biome": "savanna", "seal": "Seal of the Long Grass" },
+    { "id": "beyond-stars", "title": "Mystic Realms: Beyond the Stars", "biome": "void", "seal": "Seal of the Quiet Orbit" },
+    { "id": "hollow-house", "title": "Mystic Realms: The Hollow House", "biome": "house", "seal": "Seal of the Last Room" },
+    { "id": "forgotten-island", "title": "Mystic Realms: Forgotten Island", "biome": "island", "seal": "Seal of the Second Shore" },
+    { "id": "city-of-gold", "title": "Mystic Realms: City of Gold", "biome": "city", "seal": "Seal of the Quiet Vault" },
+    { "id": "temple-of-time", "title": "Mystic Realms: Temple of Time", "biome": "temple", "seal": "Seal of the Still Hour" },
+    { "id": "tiny-world", "title": "Mystic Realms: Tiny World", "biome": "garden", "seal": "Seal of the Small Door" },
+    { "id": "lost-dimensions", "title": "Mystic Realms: Lost Dimensions", "biome": "fold", "seal": "Seal of the Fourth Wall" },
+    { "id": "world-party", "title": "Mystic Realms: World Party", "biome": "festival", "seal": "Seal of the Last Dance" },
+    { "id": "expedition", "title": "Mystic Realms: Expedition", "biome": "tundra", "seal": "Seal of the White Line" },
+    { "id": "infinite-worlds", "title": "Mystic Realms: Infinite Worlds", "biome": "multiverse", "seal": "Seal of the Open Book" }
+  ],
+  "departments": [
+    { "id": "mystic-board", "name": "Mystic Board Engine", "module": "src/world/mystic/board.js", "state": "playable" },
+    { "id": "realm", "name": "Realm Engine", "module": "src/world/mystic/atlas.js", "state": "playable", "note": "12 realms as data" },
+    { "id": "survival", "name": "Survival Engine", "module": "src/world/mystic/expedition.js", "state": "playable", "note": "stamina, mist cost, exhaustion" },
+    { "id": "expedition", "name": "Expedition Engine", "module": "src/world/mystic/expedition.js", "state": "playable" },
+    { "id": "wildlife", "name": "Wildlife Engine", "module": "src/world/mystic/expedition.js", "state": "playable", "note": "wary / startled / calm creatures" },
+    { "id": "puzzle", "name": "Puzzle Intelligence", "module": "src/world/mystic/puzzle.js", "state": "playable", "note": "cooperative Echo Lock, companion assist" },
+    { "id": "portal", "name": "Portal Engine", "module": "src/world/mystic/portal.js", "state": "playable", "note": "seal-gated realm opening" },
+    { "id": "companion", "name": "Companion AI", "module": "src/world/mystic/companion.js", "state": "playable", "note": "5 companions, hints, wildlife calming" },
+    { "id": "physics", "name": "Adventure Physics", "module": "src/world/mystic/expedition.js", "state": "playable", "note": "tile collision, stamina cost" },
+    { "id": "procedural", "name": "Procedural World Engine", "module": "src/world/mystic/expedition.js", "state": "playable", "note": "seeded jungle with pond, mist band, ruins" },
+    { "id": "cinematic", "name": "Cinematic Engine", "module": "src/world/mystic/portal.js", "state": "playable", "note": "shot lists played as caption cards" },
+    { "id": "qc", "name": "Adventure QC", "module": "src/world/mystic/qc.js", "state": "passing", "note": "plays all twelve realms headlessly" }
+  ],
+  "verticalSlice": {
+    "steps": [
+      "Atlas of Echoes opened voluntarily from the menu or the pause menu",
+      "Board game with two deterministic dice",
+      "Character choice (three heroes or the existing avatar)",
+      "Dice roll moves the token",
+      "Portal opens the jungle realm",
+      "Jungle exploration on a generated map with collision and stamina",
+      "Hazard (Breathing Mist) raises threat",
+      "Cooperative Echo Lock puzzle with companion assistance",
+      "Realm Seal recovered at the altar",
+      "Escape through the portal you came in by",
+      "Return to TGG World",
+      "Save and reload preserve seals, runs and the career"
+    ],
+    "savePath": "save.world.mystic"
+  },
+  "multiplayer": {
+    "offlineSinglePlayer": "shipped",
+    "aiCompanions": "shipped",
+    "localMultiplayer": "planned",
+    "onlineMultiplayer": "planned",
+    "determinism": "seeded xorshift32; no Math.random in the adventure stack"
+  }
+}

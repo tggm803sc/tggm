@@ -1,0 +1,483 @@
+{
+  "milestone": "TGG 3D Forge and TGG Gameplay Forge — Connected Local Production Pipeline",
+  "date": "2026-11-27",
+  "parentPlatform": "TGG Creative Universe",
+  "baselineCommit": "4b7df5b",
+  "milestoneCommit": "c3cbbb8",
+  "docsCommit": null,
+  "verificationNote": "The source/UI commit is c3cbbb8. This acceptance record and the README are committed separately after the browser run; the full history bundle is created after that documentation commit. The hash of this docs commit is reported in the final handoff, because a commit cannot contain its own hash.",
+  "repositoryAudit": {
+    "existingDedicatedGameplayForgeModuleFound": false,
+    "method": "Repository-wide search of the working tree and Git history before implementation.",
+    "finding": "No dedicated Gameplay Forge module, store, asset-to-gameplay workflow or playtest runtime existed in this repository before this work. The previously supplied Gameplay Forge work order had no implementation here. This change therefore adds the first Forge implementation; it does not replace an existing module.",
+    "preservedSurfaces": [
+      "the existing Universe hub and nine studio workspaces",
+      "TGG World browser and the separate licensed TGG World runtime",
+      "the licensed Casual Man / Quaternius identity assets",
+      "TGG World Vehicle Architecture 2.5 and the 2.5 seat/leg fit",
+      "the prior acceptance records and recovery bundles"
+    ]
+  },
+  "implemented": {
+    "pipeline": [
+      "one connected local pipeline: create → texture → node-rig → animate → validate → export → stage gameplay → test → record provenance",
+      "a shared project registry, asset library, job queue, credit ledger, project memory and audit trail inside the Forge",
+      "the Forge is a separate forge.html entry, additive to the existing studios"
+    ],
+    "tgg3dForge": [
+      "TGG Local Procedural: a rule-based (explicitly non-AI) Courier Mech character, Relay Beacon prop and Cargo Crate prop, with prompt/seed routing, procedural panel texture, node hierarchy and Idle/Walk clips",
+      "TGG Local Image Relief: an upload-to-displaced-textured-mesh local tool, explicitly not AI multi-view reconstruction",
+      "GLB and self-contained glTF import; external texture/buffer URIs are rejected rather than fetched",
+      "real Three.js OrbitControls viewport with Fit, Idle/Walk clip selection, thumbnail capture and a live scene",
+      "geometry, UV, material/PBR, texture, clip, joint, mesh-name and dimension inspection",
+      "supported scale, material and weld/optimise editing controls; automatic retopology is not implemented",
+      "structural GLB/glTF validation and procedural/no-texture warnings",
+      "GLB binary and embedded-image glTF JSON export through THREE.GLTFExporter, with a mandatory GLTFLoader reopen and re-measure before download",
+      "IndexedDB asset bytes plus localStorage metadata, revisions, hashes, thumbnail and provenance",
+      "asset creation, import, selection, deletion, project staging, commit and rollback",
+      "a model registry that honestly labels local, import-only, simulated and unavailable models",
+      "the plan/credit/admin/developer/settings views and a local window.TGGForge JavaScript API"
+    ],
+    "tggGameplayForge": [
+      "NPC Patrol and Prop Collect scenarios with project, asset, mechanic, speed, budget and arena metadata",
+      "deterministic fixed-step playtest checks for asset presence, kind, rig, animation, waypoints, arena bounds, time budget and actual movement",
+      "a real live Three.js gameplay runtime using the validated GLB and the committed scenario",
+      "project scenario staging, commit and rollback, with per-version history",
+      "gameplay job records, audit events and a downloaded tgg-forge-game manifest",
+      "manifest asset id, format, hash, dimensions, texture/clip/joint stats, licence, provenance, dependencies, scenario and recorded playtest",
+      "browser runtime verified; Unreal, Unity and the licensed TGG World runtime are listed as unverified/unavailable rather than claimed"
+    ],
+    "sharedServices": [
+      "append-only ledger with grant, hold, capture, release, refund and adjustment entries",
+      "idempotency keys for job charges, retries, purchases and webhook events",
+      "Free/Creator/Studio/Enterprise entitlements, asset/storage/concurrency enforcement and monthly-period allocation",
+      "local-owner project memory used only by the local rule engine; no LLM or external agent",
+      "audit trail, ledger balance/tamper check and JSON audit export",
+      "draft plan pricing configurable in the admin console",
+      "sandbox purchase, plan-change, cancellation and webhook-replay controls; no provider is contacted"
+    ],
+    "ui": [
+      "Forge navigation: Overview, 3D Forge, Gameplay Forge, Asset Library, Projects, Credits & Plans, Developer/API, Admin & Billing, Settings/Help",
+      "Universe hub cards for TGG 3D Forge and TGG Gameplay Forge, opening forge.html#3d / forge.html#gameplay in named tabs",
+      "links from the Forge to the existing Character Studio, MotionForge, VFX Supervisor, World Builder, Destruction Lab, Sound FX and Creative Universe",
+      "responsive layout at a 390×844 Chromium viewport and at 1280 desktop width",
+      "explicit local/no-auth, sandbox/no-money, unavailable-model and unverified-engine labels"
+    ],
+    "notDelivered": [
+      "a hosted Forge backend, HTTP API, sign-in, team permissions or multi-user sync",
+      "real Stripe/PayPal checkout, subscriptions, credit purchases or production invoices",
+      "external AI text-to-3D, multi-view, concept-image, AI texturing or AI animation providers",
+      "video motion capture or automatic retopology inside the Forge",
+      "FBX export/import and verified Unreal/Unity/TGG World importers",
+      "skinned character authoring, skin-weight painting or facial rigs",
+      "a production-quality sculpt/retopology tool or a physical Android/iOS certification"
+    ]
+  },
+  "tested": {
+    "fullSuite": {
+      "command": "npm test",
+      "result": "1055 pass, 0 fail, 0 cancelled, 0 skipped",
+      "durationSeconds": 20.248,
+      "note": "Run after the responsive CSS fix and before the docs commit. It includes the 24 new Forge tests."
+    },
+    "focusedForge": {
+      "command": "node --test test/forge-store.test.js test/forge-gameplay.test.js test/forge-validation.test.js",
+      "result": "24 pass, 0 fail",
+      "coverage": [
+        "fresh Free grant and auditable ledger",
+        "single hold/capture charge and no double charge",
+        "failed-job release and retry hold",
+        "queued-job cancellation release",
+        "one-time succeeded-job refund with a balanced ledger",
+        "sandbox pack idempotency by webhook event id",
+        "sandbox subscription entitlements and period-end cancellation",
+        "monthly allocation guarded by the open period",
+        "Free asset cap without an extra record",
+        "Free concurrency enforcement",
+        "project scenario staging/commit/rollback",
+        "ledger tamper detection",
+        "sandbox disable and configurable prices",
+        "patrol pass and rig/animation failure cases",
+        "prop collect pass/failure cases",
+        "unreachable route and missing-asset failures",
+        "manifest dependency/provenance/licence/playtest record",
+        "staged-vs-committed scenario diff",
+        "textured/rigged mesh inspection and empty/untextured cases",
+        "real licensed Casual Man GLB container/document validation",
+        "bad GLB containers and invalid glTF documents rejected",
+        "readable byte formatting"
+      ]
+    },
+    "build": {
+      "command": "npm run build",
+      "result": "pass",
+      "viteSeconds": 5.87,
+      "forgeEntry": "dist output includes forge.html and the forge chunk; Vite input forge was added"
+    },
+    "browser": {
+      "environment": "Freebuff cloud Chromium, software WebGL; 932×363 browser panel capture, 1280×800 and 390×844 CSS viewport checks",
+      "result": "The full acceptance workflow completed; no JavaScript or network errors were reported. One WebGL driver performance warning (GPU stall due to ReadPixels) was observed and is not an application error.",
+      "limitations": "Cloud browser, not a physical phone or hardware performance benchmark. The 390×844 mobile check is Chromium viewport emulation."
+    }
+  },
+  "browserAcceptance": {
+    "workflow": [
+      {
+        "step": 1,
+        "name": "Create",
+        "result": "Generated Courier Mech 27 from “Courier mech for a night-market patrol”, seed 27, for 3 credits. A queued job succeeded; balance 200 → 197."
+      },
+      {
+        "step": 2,
+        "name": "Preview",
+        "result": "The real Three.js viewport rendered the Courier. The editor reported 21 meshes, 504 vertices, 252 triangles, 3 materials, 1 texture, 2 clips, 17 joints and 0.82 × 2.08 × 0.4925 m. The node hierarchy and Idle/Walk clips were listed."
+      },
+      {
+        "step": 3,
+        "name": "Process",
+        "result": "The procedural generator created the panel texture, node rig and Idle/Walk clips; the inspector reports them and the asset is stored as validated GLB. The Edit tab exposes scale/material/weld controls. No live scale or material mutation was applied in this acceptance run; the processed result is the generated textured, node-rigged, animated asset."
+      },
+      {
+        "step": 4,
+        "name": "Validate",
+        "result": "Validation passed. Geometry VALID, UVs PRESENT, STANDARD MATERIAL, skin weights N/A (node hierarchy), 21 mesh names. The GLB header/document validator reported no issues."
+      },
+      {
+        "step": 5,
+        "name": "Export",
+        "result": "The export control serialized the scene, reopened it with GLTFLoader, re-measured it and downloaded a 59,420-byte GLB. The file has glTF magic, version 2, declared length 59,420, 21 meshes, 40 nodes, 3 materials, 1 texture, 1 image, 2 animations (Idle, Walk) and 1 scene. The stored revision 1 asset is 57,872 bytes; the two hashes are recorded below."
+      },
+      {
+        "step": 6,
+        "name": "Import into a connected game project",
+        "result": "The Gameplay Forge attached the validated asset as a required dependency of TGG Forge Production. The asset dependency panel showed kind character, format GLB, revision 1, hash, licence and project. The game manifest was downloaded at 6,473 bytes. This is the TGG Browser Runtime only; Unreal/Unity/TGG World are not verified."
+      },
+      {
+        "step": 7,
+        "name": "Run a gameplay test",
+        "result": "The NPC Patrol playtest passed 8/8 checks: asset exists, character attached, 17 joints, 2 clips, 3/3 waypoints in 4.65 s, maximum 4.03 m from origin inside the 6×6 m arena, 4.65 s of the 12 s budget and 8.35 m travelled. The live Three.js runtime displayed the same scenario."
+      },
+      {
+        "step": 8,
+        "name": "Record results and provenance",
+        "result": "The playtest record, project version 1 (committed), asset hash, licence, generated prompt/seed, generation timestamp, dependency and manifest were stored. The admin audit trail recorded the generation, asset save, gameplay staging, commit and playtest. The manifest is retained at artifacts/2026/courier-mech-27.game.json."
+      }
+    ],
+    "asset": {
+      "name": "Courier Mech 27",
+      "id": "courier-f2c2a941-4632-48fb-a19b-301062bd6439",
+      "kind": "character",
+      "format": "glb",
+      "revision": 1,
+      "storedBytes": 57872,
+      "storedSha256": "f28c561b786e01dea9682be0fcc6f012045027c1dbaa5ff667052787f6b8d932",
+      "generatedAt": "2026-11-27T19:49:24.008Z",
+      "prompt": "Courier mech for a night-market patrol",
+      "seed": 27,
+      "source": "TGG Local Procedural",
+      "stats": {
+        "meshes": 21,
+        "vertices": 504,
+        "triangles": 252,
+        "materials": 3,
+        "textures": 1,
+        "texture": "tgg-courier-panel, 256×256, map, sRGB",
+        "animations": [
+          { "name": "Idle", "durationSeconds": 2, "tracks": 5 },
+          { "name": "Walk", "durationSeconds": 1, "tracks": 8 }
+        ],
+        "joints": 17,
+        "rigType": "node hierarchy",
+        "skinnedMeshes": 0,
+        "hasSkin": false,
+        "hasUV": true,
+        "dimensionsMeters": { "x": 0.82, "y": 2.08, "z": 0.4925 }
+      },
+      "licence": {
+        "name": "TGG Procedural Output — project use",
+        "commercialUse": "permitted-for-tgg-generated-output",
+        "restriction": "No third-party model or source-asset rights are granted by this local generator. Review TGG terms before external distribution."
+      },
+      "provenance": {
+        "creator": "local-owner",
+        "source": "TGG Local Procedural",
+        "model": "tgg-local-procedural",
+        "owner": "local-owner"
+      }
+    },
+    "export": {
+      "path": "artifacts/2026/courier-mech-27-export.glb",
+      "bytes": 59420,
+      "sha256": "719725df9f8d31a20244835d655a6a828cf29eeb6e20410b028c17c600af2bf3",
+      "magic": "glTF",
+      "version": 2,
+      "declaredLength": 59420,
+      "validatorIssues": [],
+      "document": {
+        "assetVersion": "2.0",
+        "generator": "THREE.GLTFExporter",
+        "meshes": 21,
+        "nodes": 40,
+        "materials": 3,
+        "textures": 1,
+        "images": 1,
+        "animations": ["Idle", "Walk"],
+        "scenes": 1
+      },
+      "note": "The stored revision-1 asset and this live re-export have different hashes because the export serializes the current scene bytes; both were opened/validated. The game manifest references the stored revision-1 hash."
+    },
+    "gameplay": {
+      "scenario": "NPC Patrol",
+      "project": "TGG Forge Production",
+      "playtestId": "playtest-f276769a-0d0d-4a4a-86a6-1275cf37dcb6",
+      "status": "pass",
+      "version": 1,
+      "engine": "TGG Browser Runtime (headless-deterministic + live Three.js)",
+      "checksPassed": 8,
+      "checks": [
+        { "id": "asset", "detail": "Courier Mech 27 (character)", "pass": true },
+        { "id": "character", "detail": "Asset kind: character.", "pass": true },
+        { "id": "rig", "detail": "17 joints.", "pass": true },
+        { "id": "animation", "detail": "2 clips.", "pass": true },
+        { "id": "route", "detail": "3/3 waypoints in 4.65 s.", "pass": true },
+        { "id": "bounds", "detail": "Max distance from origin 4.03 m; arena 6 × 6 m.", "pass": true },
+        { "id": "time", "detail": "4.65 s of 12.0 s.", "pass": true },
+        { "id": "motion", "detail": "8.35 m travelled.", "pass": true }
+      ],
+      "manifestPath": "artifacts/2026/courier-mech-27.game.json",
+      "manifestBytes": 6473,
+      "manifestDependencies": [
+        {
+          "id": "courier-f2c2a941-4632-48fb-a19b-301062bd6439",
+          "type": "glb-or-gltf-asset",
+          "embeddedTextures": true,
+          "externalUris": false,
+          "required": true
+        }
+      ]
+    },
+    "responsiveness": {
+      "mobileViewport": "390×844 CSS, Chromium emulation",
+      "beforeFixScrollWidth": 417,
+      "afterFixScrollWidth": 375,
+      "viewportWidth": 390,
+      "horizontalOverflowAfterFix": false,
+      "fix": "Added min-width: 0 to the shared .panel surface so the bottom-strip grid and job rows can shrink below their min-content width on narrow screens.",
+      "desktopViewport": "1280×800 CSS; scrollWidth 1280, no horizontal overflow",
+      "note": "This is viewport emulation, not physical Android hardware certification."
+    },
+    "hub": {
+      "cardsRendered": true,
+      "cards": [
+        { "title": "TGG 3D Forge", "href": "./forge.html#3d", "openVerified": true },
+        { "title": "TGG Gameplay Forge", "href": "./forge.html#gameplay", "openVerified": false }
+      ],
+      "launch": "The TGG 3D Forge card opened forge.html#3d in a named tab. The Gameplay Forge card uses the same launchStudio path and href but was not separately clicked; the Gameplay Forge itself was exercised through the Forge sidebar.",
+      "note": "The hub is a named-window launch; a blocked popup shows an Allow pop-ups toast."
+    },
+    "consoleNetwork": {
+      "javascriptErrors": 0,
+      "networkFailures": 0,
+      "observedWarning": "WebGL GL Driver performance warning: GPU stall due to ReadPixels",
+      "assets": "All Forge modules and Three.js/GLTFLoader chunks returned 200; no missing asset request."
+    }
+  },
+  "simulated": {
+    "description": "The billing surfaces below are explicitly sandbox simulations. No payment provider is configured, no checkout page exists and no real money moved.",
+    "items": [
+      "confirmed 500-credit sandbox pack purchase (+500)",
+      "replay of the same pack webhook (ignored; one idempotency key, no second grant)",
+      "Studio sandbox plan activation (+3,600 allocation; 500-asset, 5,000 MB, 15-concurrency entitlements)",
+      "sandbox plan cancellation at period end (plan remains Studio; no immediate downgrade)",
+      "injected generation failure with ledger hold/release",
+      "refund of the last succeeded 3-credit generation",
+      "admin plan-price configuration, failure-injection toggle and audit export",
+      "auto monthly allocation is implemented and unit-tested; it was not invoked from the browser because the plan's current period was already allocated"
+    ],
+    "notSimulated": [
+      "real card or PayPal payment",
+      "real webhook delivery from Stripe/PayPal",
+      "real invoice, tax, dunning or chargeback handling"
+    ]
+  },
+  "unavailable": {
+    "externalAI": [
+      "AI text-to-3D provider",
+      "AI multi-view reconstruction",
+      "AI concept-image generation",
+      "AI animation model",
+      "AI PBR texturing model",
+      "video-to-motion capture provider",
+      "automatic retopology service"
+    ],
+    "engineAndFormat": [
+      "FBX export and import",
+      "verified Unreal Engine import or plugin",
+      "verified Unity import or editor bridge",
+      "TGG World licensed-runtime bridge"
+    ],
+    "platform": [
+      "hosted HTTP Forge API",
+      "user sign-in / accounts / team permissions / multi-user sync",
+      "cloud asset storage or cross-device library sync",
+      "real Stripe/PayPal billing, subscriptions or credit checkout"
+    ],
+    "content": [
+      "imported-mesh auto-rigging, skin-weight authoring and facial rigs",
+      "production-grade sculpting, retopology or photoreal asset generation",
+      "physical Android/iOS/Safari/touch-hardware certification",
+      "a blanket commercial licence over third-party assets"
+    ],
+    "registryNote": "The model registry and UI label these unavailable. TGG Local Procedural and TGG Local Image Relief are local rule-based tools, not AI models. TGG MotionForge/Motion Studio and Scanner Studio remain separate existing surfaces; their captures are not imported by this Forge."
+  },
+  "blocked": {
+    "items": [
+      {
+        "capability": "External AI model generation",
+        "reason": "No provider, model weights, API key or server-side route was supplied or configured. The build must not fabricate an AI result."
+      },
+      {
+        "capability": "Real payment processing",
+        "reason": "No Stripe/PayPal account, restricted key, server endpoint or webhook secret was supplied. The sandbox must not be presented as a checkout."
+      },
+      {
+        "capability": "Unreal/Unity acceptance",
+        "reason": "No Unreal project/plugin or Unity project/editor bridge exists in this workspace, so import cannot be verified."
+      },
+      {
+        "capability": "Hosted API/auth/team permissions",
+        "reason": "The project is a browser-only static build; no backend or identity provider is configured."
+      },
+      {
+        "capability": "Physical mobile certification",
+        "reason": "No physical Android or iOS device was available. The 390×844 result is Chromium viewport emulation."
+      }
+    ]
+  },
+  "creditTrace": {
+    "currency": "credits",
+    "sandbox": true,
+    "realMoneyMoved": false,
+    "steps": [
+      { "step": "initial Free grant", "delta": 200, "balance": 200, "evidence": "account.created; Free plan" },
+      { "step": "Courier generation", "delta": -3, "balance": 197, "evidence": "job hold + capture; succeeded" },
+      { "step": "confirmed 500-credit sandbox pack", "delta": 500, "balance": 697, "evidence": "evt_sandbox_pack_demo; billing.sandbox_purchase" },
+      { "step": "replay same pack webhook", "delta": 0, "balance": 697, "evidence": "Duplicate webhook ignored; no second credit grant; one event row" },
+      { "step": "Studio sandbox activation", "delta": 3600, "balance": 4297, "evidence": "evt_sandbox_studio_demo; plan Studio; 500 assets, 5,000 MB, 15 concurrency" },
+      { "step": "sandbox cancellation", "delta": 0, "balance": 4297, "evidence": "evt_sandbox_cancel_demo; cancel at period end; plan remains Studio" },
+      { "step": "second successful generation", "delta": -3, "balance": 4294, "evidence": "2 assets, 4 jobs" },
+      { "step": "injected failed generation", "delta": 0, "balance": 4294, "evidence": "3-credit hold released; job failed; no double deduction" },
+      { "step": "refund last succeeded generation", "delta": 3, "balance": 4297, "evidence": "job.refunded; Admin sandbox refund test; ledger balanced" }
+    ],
+    "final": {
+      "plan": "TGG Studio",
+      "balance": 4297,
+      "ledger": "balanced",
+      "assets": "2 / 500",
+      "storage": "113.0 KB / 5000 MB",
+      "jobs": 4,
+      "webhookEvents": 3,
+      "lastObserved": "2026-11-27 browser session"
+    },
+    "idempotency": {
+      "packEvent": "evt_sandbox_pack_demo",
+      "studioEvent": "evt_sandbox_studio_demo",
+      "cancelEvent": "evt_sandbox_cancel_demo",
+      "duplicatePackResult": "ignored; no second grant",
+      "jobRetry": "unit-tested: failed hold is released and a retry holds once more, never twice"
+    },
+    "tests": [
+      "a generation charges once on hold, captures on success and never double-charges",
+      "a failed job releases its hold, and a retry holds once more",
+      "cancelling a job returns the held credits",
+      "a successful job can be refunded once and the ledger stays balanced",
+      "a sandbox credit pack is idempotent by webhook event id",
+      "a sandbox subscription changes entitlements, grants once and cancels at period end",
+      "monthly allocation respects the open period and records a new grant",
+      "the free asset cap is enforced without writing an extra record",
+      "the Free concurrency limit blocks a second running job",
+      "the ledger rejects a tampered balance and the store reports it",
+      "sandbox billing can be disabled and prices are configurable"
+    ]
+  },
+  "pricing": {
+    "draft": true,
+    "realCheckout": false,
+    "providers": {
+      "stripe": "not configured",
+      "paypal": "not configured"
+    },
+    "source": "src/forge/catalog.js; prices editable from the local Admin & Billing console",
+    "plans": [
+      { "id": "free", "name": "TGG Free", "priceUsd": 0, "cadence": "month", "credits": 200, "assets": 50, "concurrency": 1, "storageMb": 100 },
+      { "id": "creator", "name": "TGG Creator", "priceUsd": 12, "cadence": "month", "credits": 1200, "assets": 200, "concurrency": 3, "storageMb": 1000 },
+      { "id": "studio", "name": "TGG Studio", "priceUsd": 29, "cadence": "month", "credits": 3600, "assets": 500, "concurrency": 15, "storageMb": 5000 },
+      { "id": "enterprise", "name": "TGG Enterprise", "priceUsd": null, "cadence": "custom", "credits": null, "assets": null, "concurrency": 15, "storageMb": null }
+    ],
+    "creditPacks": [
+      { "id": "pack-500", "credits": 500, "priceUsd": 5 },
+      { "id": "pack-1200", "credits": 1200, "priceUsd": 10 },
+      { "id": "pack-3000", "credits": 3000, "priceUsd": 22 },
+      { "id": "pack-8000", "credits": 8000, "priceUsd": 50 }
+    ],
+    "policy": "Credits are held per operation; subscription credits, purchased credits, expiry and refunds require real terms and a provider before being offered. No unlimited generation is advertised. The Enterprise API and usage-based billing are not available in this build."
+  },
+  "evidence": {
+    "screenshots": [
+      "artifacts/2026/tgg-forge-home.png",
+      "artifacts/2026/tgg-forge-3d-empty.png",
+      "artifacts/2026/tgg-forge-create.png",
+      "artifacts/2026/tgg-forge-courier.png",
+      "artifacts/2026/tgg-forge-export.png",
+      "artifacts/2026/tgg-forge-gameplay.png",
+      "artifacts/2026/tgg-forge-playtest.png",
+      "artifacts/2026/tgg-forge-admin.png",
+      "artifacts/2026/tgg-forge-sandbox-pack.png",
+      "artifacts/2026/tgg-forge-mobile-fixed.png"
+    ],
+    "exportedGlb": "artifacts/2026/courier-mech-27-export.glb",
+    "gameManifest": "artifacts/2026/courier-mech-27.game.json",
+    "source": {
+      "entry": "forge.html",
+      "ui": "src/forge/main.js",
+      "styles": "src/forge.css",
+      "store": "src/forge/store.js",
+      "ledger": "src/forge/ledger.js",
+      "assetBytes": "src/forge/asset-db.js",
+      "models": "src/forge/procedural.js",
+      "validation": "src/forge/validate.js",
+      "export": "src/forge/exporter.js",
+      "gameplay": "src/forge/gameplay.js",
+      "viewport": "src/forge/viewport.js",
+      "hubCards": "src/ui/universe.js",
+      "viteInput": "vite.config.js",
+      "tests": [
+        "test/forge-store.test.js",
+        "test/forge-gameplay.test.js",
+        "test/forge-validation.test.js"
+      ]
+    }
+  },
+  "limitations": [
+    "The local Courier is stylized and low-poly (252 triangles). Its rig is a 17-node hierarchy; there are no skin weights, facial rig or production-grade deformation.",
+    "The Forge's Edit surface is limited to supported scale/material/weld controls. Automatic retopology, UV authoring, texture painting and imported-mesh auto-rigging are unavailable.",
+    "The asset validator is structural (GLB container, glTF document, buffers/images) and the export uses GLTFLoader reopen/re-measure. It is not Khronos conformance certification or a guarantee that every third-party viewer renders identically.",
+    "The gameplay playtest is a deterministic, rule-based scenario simulator plus a live Three.js visual runtime. It is not a physics-complete game engine, combat system or network gameplay.",
+    "The Forge uses a single local owner workspace with no auth. It has no multi-user permissions, hosted project database, cloud asset sync or team administration.",
+    "The plan and credit system is a local sandbox architecture. Stripe/PayPal are not configured; no real charge, invoice, tax, dunning or payment webhook exists. The draft prices and packs are not active offers.",
+    "The monthly allocation is guarded by the open period and unit-tested; the plan cancellation is recorded at period end and is not driven by a production billing scheduler.",
+    "The external AI, motion-capture, retopology, FBX, Unreal, Unity, TGG World bridge and hosted API/auth surfaces are not implemented and are labelled unavailable. Existing MotionForge/Scanner surfaces are linked, not data-integrated.",
+    "The browser acceptance used Freebuff cloud Chromium. The 390×844 responsive check is emulation; no physical Android/iOS hardware was certified. The cloud frame rate is not a hardware benchmark.",
+    "The hub's Forge cards launch a named tab; a popup blocker can require the user to allow pop-ups. The 3D card opening was verified; the Gameplay card's direct hub click was not separately repeated.",
+    "No live scale/material change was applied before the acceptance export; the processed asset is the generated textured, node-rigged, animated output.",
+    "The asset licence for generated output is project use, not a blanket commercial licence; third-party imported assets retain their own rights.",
+    "The screenshots are browser evidence in the chat workspace and are not part of the Git source commit; the exported GLB and manifest are evidence files, not runtime dependencies."
+  ],
+  "preserved": {
+    "baseline": "4b7df5b (TGG World Vehicle Architecture 2.5 seat/leg fit); full suite before the Forge work was 1031 pass / 0 fail.",
+    "existingStudios": "The existing Universe hub and the nine studio workspaces were not replaced; src/ui/universe.js only adds the two Forge cards and the href launch path.",
+    "licensedAssets": "No licensed Casual Man or Quaternius GLB, rig, texture, TGG World file or vehicle source was edited.",
+    "existingTests": "The prior 1031 tests remain and the full suite is 1055 pass / 0 fail; no prior assertion was weakened.",
+    "recovery": "Prior bundles are retained; the new complete-history bundle is created after this documentation commit and verified by git bundle verify plus a clone check."
+  }
+}

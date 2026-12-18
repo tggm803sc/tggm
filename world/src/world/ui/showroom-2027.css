@@ -1,0 +1,606 @@
+/**
+ * TGG World 2027 — vehicle showroom.
+ *
+ * Full-bleed stage, cinematic copy rail on the left, turntable behind, and a
+ * horizontal collection dock. Obsidian ground, legacy gold selection, platinum
+ * type, one electric-blue rim. Scoped to .w-showroom so the old menu pages keep
+ * their own layout until they are redesigned in turn.
+ */
+
+.w-screen.w-showroom {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  padding: 0;
+  background:
+    radial-gradient(120% 90% at 64% 36%, #121a29 0%, #070a11 46%, #04060a 100%);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+  isolation: isolate;
+}
+
+.w-showroom .sr-canvas-host {
+  position: absolute;
+  inset: 0 0 0 22%;
+  z-index: 0;
+}
+
+.w-showroom .sr-canvas-host canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
+  cursor: grab;
+}
+
+.w-showroom .sr-canvas-host canvas:active {
+  cursor: grabbing;
+}
+
+/* A flat fallback if WebGL is unavailable: the screen still reads as a game. */
+.w-showroom .sr-canvas-host.is-flat {
+  background:
+    radial-gradient(46% 30% at 58% 50%, rgba(95, 139, 255, 0.22), transparent 70%),
+    radial-gradient(40% 26% at 46% 46%, rgba(216, 168, 80, 0.18), transparent 72%);
+}
+
+.w-showroom .sr-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(58% 54% at 62% 46%, transparent 30%, rgba(3, 4, 8, 0.55) 100%),
+    linear-gradient(180deg, rgba(3, 4, 8, 0.72) 0%, transparent 20%, transparent 58%, rgba(3, 4, 8, 0.88) 100%),
+    linear-gradient(90deg, rgba(4, 6, 10, 0.9) 0%, rgba(4, 6, 10, 0.36) 26%, transparent 48%);
+}
+
+.w-showroom .sr-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px clamp(16px, 3.2vw, 46px);
+}
+
+.w-showroom .sr-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.w-showroom .sr-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--tgg-gold-dim);
+  color: var(--tgg-gold);
+  font-family: var(--tgg-display);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+
+.w-showroom .sr-brand-rule {
+  width: 28px;
+  height: 1px;
+  background: var(--tgg-gold);
+  opacity: 0.6;
+}
+
+.w-showroom .sr-brand-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+  white-space: nowrap;
+}
+
+.w-showroom .sr-brand-year {
+  font-family: var(--tgg-display);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--tgg-gold);
+}
+
+.w-showroom .sr-top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.w-showroom .sr-cash {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--tgg-line);
+  background: rgba(8, 11, 17, 0.6);
+  backdrop-filter: blur(10px);
+}
+
+.w-showroom .sr-cash em {
+  font-style: normal;
+  font-size: 8px;
+  letter-spacing: 0.26em;
+  color: var(--tgg-gold);
+}
+
+.w-showroom .sr-cash b {
+  font-family: var(--tgg-display);
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+.w-showroom .sr-back {
+  appearance: none;
+  border: 1px solid var(--tgg-line);
+  background: rgba(8, 11, 17, 0.6);
+  color: var(--tgg-platinum);
+  font-family: var(--tgg-body);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  padding: 11px 18px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: border-color 180ms var(--tgg-ease), color 180ms var(--tgg-ease), background 180ms var(--tgg-ease);
+}
+
+.w-showroom .sr-back:hover {
+  border-color: var(--tgg-gold);
+  color: var(--tgg-gold-hi);
+  background: rgba(216, 168, 80, 0.1);
+}
+
+.w-showroom .sr-copy {
+  position: absolute;
+  left: clamp(18px, 4.4vw, 74px);
+  top: 50%;
+  transform: translateY(-56%);
+  z-index: 4;
+  width: min(430px, 35vw);
+  pointer-events: none;
+  animation: sr-copy-in 700ms var(--tgg-ease) both;
+}
+
+@keyframes sr-copy-in {
+  from { opacity: 0; transform: translateY(-50%); }
+  to { opacity: 1; transform: translateY(-56%); }
+}
+
+.w-showroom .sr-title {
+  margin: 14px 0 10px;
+  font-family: var(--tgg-display);
+  font-size: clamp(46px, 6.6vw, 92px);
+  line-height: 0.9;
+  letter-spacing: 0.005em;
+  font-weight: 600;
+  color: var(--tgg-platinum);
+  text-shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
+}
+
+.w-showroom .sr-tagline {
+  margin: 0 0 26px;
+  max-width: 34ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--tgg-muted);
+}
+
+.w-showroom .sr-spec {
+  border-left: 1px solid var(--tgg-gold-dim);
+  padding-left: 18px;
+  min-height: 132px;
+}
+
+.w-showroom .sr-spec-name {
+  margin: 0;
+  font-family: var(--tgg-display);
+  font-size: 25px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--tgg-platinum);
+}
+
+.w-showroom .sr-spec-blurb {
+  margin: 6px 0 16px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--tgg-muted);
+  max-width: 38ch;
+}
+
+.w-showroom .sr-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.w-showroom .sr-spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.w-showroom .sr-spec-cell em,
+.w-showroom .sr-meter em,
+.w-showroom .sr-paints-label {
+  font-style: normal;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--tgg-gold);
+}
+
+.w-showroom .sr-spec-cell b {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--tgg-platinum);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-showroom .sr-spec-cell b[data-owned='true'] {
+  color: var(--tgg-gold-hi);
+}
+
+.w-showroom .sr-meters {
+  display: flex;
+  gap: 18px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.w-showroom .sr-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.w-showroom .sr-meter-track {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  background: rgba(236, 232, 221, 0.14);
+  overflow: hidden;
+}
+
+.w-showroom .sr-meter-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--tgg-gold), var(--tgg-gold-hi));
+  transition: width 420ms var(--tgg-ease);
+}
+
+.w-showroom .sr-meter-value {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--tgg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.w-showroom .sr-paints {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 22px;
+  pointer-events: auto;
+}
+
+.w-showroom .sr-paints-label {
+  margin-right: 4px;
+}
+
+.w-showroom .sr-paint {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(236, 232, 221, 0.28);
+  background: var(--swatch, #101319);
+  cursor: pointer;
+  transition: transform 160ms var(--tgg-ease), box-shadow 160ms var(--tgg-ease);
+}
+
+.w-showroom .sr-paint:hover {
+  transform: scale(1.14);
+}
+
+.w-showroom .sr-paint.is-active {
+  box-shadow: 0 0 0 2px #05070c, 0 0 0 3px var(--tgg-gold);
+}
+
+.w-showroom .sr-hint {
+  margin: 16px 0 0;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(156, 151, 140, 0.64);
+}
+
+.w-showroom .sr-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding: 40px 0 14px;
+  background: linear-gradient(180deg, transparent 0%, rgba(3, 4, 8, 0.72) 42%, rgba(3, 4, 8, 0.96) 100%);
+}
+
+.w-showroom .sr-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 clamp(16px, 3.2vw, 46px) 10px;
+}
+
+.w-showroom .sr-rail-count {
+  font-family: var(--tgg-display);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: var(--tgg-muted);
+}
+
+.w-showroom .sr-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  padding: 4px clamp(16px, 3.2vw, 46px) 8px;
+  scrollbar-width: none;
+  /* The rail scrolls to the selected car; fading the edges makes the clipped
+     neighbours read as a carousel rather than a layout bug. */
+  mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+}
+
+.w-showroom .sr-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.w-showroom .sr-car {
+  flex: 0 0 auto;
+  width: 238px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 13px 14px;
+  text-align: left;
+  color: var(--tgg-platinum);
+  background: rgba(7, 10, 16, 0.78);
+  border: 1px solid var(--tgg-line-soft);
+  border-left: 1px solid transparent;
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+  backdrop-filter: blur(14px);
+  scroll-snap-align: center;
+  cursor: pointer;
+  transition: transform 180ms var(--tgg-ease), border-color 180ms var(--tgg-ease), background 180ms var(--tgg-ease);
+}
+
+.w-showroom .sr-car:hover {
+  transform: translateY(-2px);
+  border-color: var(--tgg-gold-dim);
+  background: rgba(14, 18, 27, 0.9);
+}
+
+.w-showroom .sr-car.is-active,
+.w-showroom .sr-car.is-current {
+  border-color: var(--tgg-gold-dim);
+  border-left-color: var(--tgg-gold);
+  background: linear-gradient(90deg, rgba(216, 168, 80, 0.16), rgba(7, 10, 16, 0.88) 58%);
+}
+
+.w-showroom .sr-car.is-disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.w-showroom .sr-car-index {
+  grid-row: 1 / span 2;
+  font-family: var(--tgg-display);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--tgg-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.w-showroom .sr-car-body {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.w-showroom .sr-car-name {
+  display: block;
+  font-family: var(--tgg-display);
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--tgg-platinum);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-showroom .sr-car-class {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tgg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-showroom .sr-car-tag {
+  position: static;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: start;
+  margin: 0;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--tgg-gold);
+  white-space: nowrap;
+}
+
+/* Short laptop viewports: keep the car, the title and the rail; drop the prose. */
+@media (max-height: 720px) and (min-width: 761px) {
+  .w-showroom .sr-copy {
+    transform: translateY(-50%);
+  }
+  .w-showroom .sr-tagline,
+  .w-showroom .sr-spec-blurb {
+    display: none;
+  }
+  .w-showroom .sr-title {
+    font-size: clamp(40px, 5vw, 66px);
+  }
+  .w-showroom .sr-spec {
+    margin-top: 14px;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .w-showroom .sr-canvas-host {
+    inset: 0;
+  }
+  .w-showroom .sr-vignette {
+    background:
+      radial-gradient(70% 46% at 62% 40%, transparent 20%, rgba(3, 4, 8, 0.5) 100%),
+      linear-gradient(180deg, rgba(3, 4, 8, 0.82) 0%, transparent 26%, transparent 52%, rgba(3, 4, 8, 0.92) 100%);
+  }
+  .w-showroom .sr-top {
+    padding: 12px 14px;
+  }
+  .w-showroom .sr-brand-rule,
+  .w-showroom .sr-brand-name,
+  .w-showroom .sr-brand-year {
+    display: none;
+  }
+  .w-showroom .sr-mark {
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+  }
+  .w-showroom .sr-copy {
+    top: 68px;
+    left: 16px;
+    right: 16px;
+    width: auto;
+    transform: none;
+    animation: none;
+  }
+  .w-showroom .sr-title {
+    margin: 8px 0 0;
+    font-size: clamp(40px, 13vw, 58px);
+  }
+  .w-showroom .sr-tagline,
+  .w-showroom .sr-meters,
+  .w-showroom .sr-spec-blurb,
+  .w-showroom .sr-paints,
+  .w-showroom .sr-hint {
+    display: none;
+  }
+  .w-showroom .sr-spec {
+    min-height: 0;
+    margin-top: 14px;
+    padding-left: 12px;
+  }
+  .w-showroom .sr-spec-name {
+    font-size: 19px;
+  }
+  .w-showroom .sr-spec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    margin-top: 8px;
+  }
+  .w-showroom .sr-spec-cell:nth-child(3),
+  .w-showroom .sr-spec-cell:nth-child(5) {
+    display: none;
+  }
+  .w-showroom .sr-dock {
+    padding: 26px 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .w-showroom .sr-rail-head {
+    padding: 0 14px 6px;
+  }
+  .w-showroom .sr-rail {
+    padding: 2px 14px 6px;
+    gap: 6px;
+  }
+  .w-showroom .sr-car {
+    width: 172px;
+    padding: 10px 11px;
+    gap: 9px;
+  }
+  .w-showroom .sr-car-name {
+    font-size: 15px;
+  }
+  .w-showroom .sr-car-tag {
+    font-size: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-showroom .sr-copy {
+    animation: none;
+  }
+  .w-showroom .sr-car,
+  .w-showroom .sr-meter-track i,
+  .w-showroom .sr-paint {
+    transition: none;
+  }
+}
+
+
+/* Inspection controls are independent from the purchase cards and fit 320px. */
+.w-showroom .sr-rail-head { align-items: center; flex-wrap: wrap; gap: 6px; }
+.w-showroom .sr-inspect-controls {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.w-showroom .sr-inspect-button {
+  appearance: none; border: 1px solid var(--tgg-line);
+  background: #141a24; color: #f0eadf; border-radius: 4px;
+  min-width: 36px; min-height: 36px; padding: 5px 9px;
+  font: 600 11px var(--tgg-body); cursor: pointer; touch-action: manipulation;
+}
+.w-showroom .sr-inspect-button[aria-pressed="true"] { border-color: var(--tgg-gold); }
+.w-showroom .sr-inspect-button:focus-visible { outline: 2px solid #f0eadf; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .w-showroom .sr-inspect-controls { gap: 4px; }
+  .w-showroom .sr-inspect-button { min-width: 44px; min-height: 44px; padding: 4px 7px; }
+  .w-showroom .sr-rail-head { padding-bottom: 4px; }
+}

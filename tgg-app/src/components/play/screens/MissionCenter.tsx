@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Badge, Btn, Panel, ScreenHead } from '@/components/play/ui';
+import { getCareerBriefing, loadPlayerProfile } from '@/lib/play/player-profile';
 import { ACT_ONE, LATER_ACTS, missionStatus } from '@/lib/play/content';
 import type { MissionStage, PlayApi } from '@/lib/play/types';
 
@@ -13,6 +15,17 @@ const ACTION_BY_STAGE: Record<MissionStage, { label: string; screen: 2 | 6 | 7 |
 };
 
 export function MissionCenter({ api }: { api: PlayApi }) {
+  const [briefing, setBriefing] = useState<ReturnType<typeof getCareerBriefing>>(null);
+
+  useEffect(() => {
+    try {
+      const saved = loadPlayerProfile(window.localStorage);
+      setBriefing(getCareerBriefing(saved.profile));
+    } catch {
+      setBriefing(null);
+    }
+  }, []);
+
   const action = ACTION_BY_STAGE[api.state.missionStage];
 
   return (
@@ -23,6 +36,37 @@ export function MissionCenter({ api }: { api: PlayApi }) {
         subtitle="The Sound of the Streets · Act I"
         onBack={() => api.go(2)}
       />
+
+      {briefing ? (
+        <Panel
+          title={briefing.career?.label ?? 'Your career'}
+          subtitle={briefing.firstMove}
+          tag={<Badge tone="sim">CAREER DOSSIER</Badge>}
+        >
+          <div className="tgg-career-dossier">
+            <div>
+              <span className="tgg-kicker">YOUR CONTACT</span>
+              <strong>{briefing.contact}</strong>
+            </div>
+            <div>
+              <span className="tgg-kicker">YOUR ADVANTAGE</span>
+              <strong>{briefing.advantage}</strong>
+            </div>
+            <div>
+              <span className="tgg-kicker">STARTING BACKGROUND</span>
+              <p>{briefing.background}</p>
+            </div>
+            <div>
+              <span className="tgg-kicker">YOUR PRESSURE POINT</span>
+              <p>{briefing.pressure}</p>
+            </div>
+            <div>
+              <span className="tgg-kicker">AVATAR LOOK</span>
+              <strong>{briefing.avatarStyle?.label ?? 'Default'}</strong>
+            </div>
+          </div>
+        </Panel>
+      ) : null}
 
       <Panel
         title="Act I"

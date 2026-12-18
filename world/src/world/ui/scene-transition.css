@@ -1,0 +1,94 @@
+/* TGG World 2027 — scene title card. */
+
+.tgg-scene-card {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  background:
+    linear-gradient(180deg, rgba(4, 6, 11, 0.72) 0%, rgba(4, 6, 11, 0.12) 38%, rgba(4, 6, 11, 0.12) 62%, rgba(4, 6, 11, 0.72) 100%);
+}
+.tgg-scene-card.is-on { opacity: 1; }
+.tgg-scene-card.is-off { opacity: 0; }
+
+/* A chapter arrives with a letterbox: two black bars draw in over the first
+   frames, then release with the title. The overlay stays pointer-transparent. */
+.tgg-scene-card::before,
+.tgg-scene-card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(18px, 8vh, 62px);
+  z-index: 0;
+  background: #020306;
+  transform: scaleY(0);
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.tgg-scene-card::before { top: 0; transform-origin: top; }
+.tgg-scene-card::after { bottom: 0; transform-origin: bottom; }
+.tgg-scene-card.is-on::before,
+.tgg-scene-card.is-on::after { transform: scaleY(1); }
+.tgg-scene-card.is-off::before,
+.tgg-scene-card.is-off::after { transform: scaleY(0); }
+.tgg-scene-card-inner { position: relative; z-index: 1; }
+
+.tgg-scene-card-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  text-align: center;
+  transform: translateY(10px);
+  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tgg-scene-card.is-on .tgg-scene-card-inner { transform: none; }
+
+.tgg-scene-kicker {
+  font-family: var(--tgg-body, system-ui, sans-serif);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.52em;
+  text-transform: uppercase;
+  color: var(--tgg-gold, #d8a850);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
+}
+
+.tgg-scene-title {
+  font-family: var(--tgg-display, system-ui, sans-serif);
+  font-size: clamp(42px, 8.4vw, 120px);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: #f7f2e6;
+  text-shadow: 0 26px 90px rgba(0, 0, 0, 0.85);
+}
+
+.tgg-scene-sub {
+  font-size: clamp(11px, 1.1vw, 13px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(236, 232, 221, 0.62);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+}
+
+.tgg-scene-rule {
+  display: block;
+  width: 0;
+  height: 1px;
+  margin-top: 12px;
+  background: linear-gradient(90deg, transparent, var(--tgg-gold, #d8a850), transparent);
+  transition: width 900ms 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tgg-scene-card.is-on .tgg-scene-rule { width: min(340px, 52vw); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tgg-scene-card { display: none; }
+}

@@ -1,0 +1,74 @@
+{
+  "format": "tgg.acceptance.graphics-studio.v1",
+  "date": "2026-11-28",
+  "branch": "freebuff/767dbf7e4a43a86e1d6056d8",
+  "baseline": "4d8cbd1",
+  "workspace": "graphics.html",
+  "pipeline": ["import", "inspect", "optimize", "material presets", "export GLB", "validate", "re-import", "budget report"],
+  "profiles": {
+    "pc": { "triangles": 120000, "drawCalls": 40, "texture": 2048, "bytes": 4194304, "cellRatio": 0.004 },
+    "mobile": { "triangles": 40000, "drawCalls": 16, "texture": 512, "bytes": 1572864, "cellRatio": 0.01 }
+  },
+  "presets": {
+    "materials": ["tgg-neon-sign", "tgg-painted-steel", "tgg-brushed-aluminium", "tgg-wet-asphalt", "tgg-dark-glass", "tgg-studio-canvas"],
+    "lighting": ["tgg-night-street", "tgg-neon-forecourt", "tgg-studio-key-fill", "tgg-overcast-day"]
+  },
+  "showcase": {
+    "script": "scripts/build-studio-showcase.mjs",
+    "report": "public/assets/studio/studio-monolith-report.json",
+    "source": { "file": "studio-monolith-source.glb", "drawCalls": 35, "triangles": 21360, "bytes": 521248 },
+    "pc": { "file": "studio-monolith-pc.glb", "drawCalls": 3, "triangles": 8712, "bytes": 198440, "budgetsPass": true },
+    "mobile": { "file": "studio-monolith-mobile.glb", "drawCalls": 3, "triangles": 3152, "bytes": 75636, "budgetsPass": true },
+    "actions": ["merge-by-material", "simplify", "material-presets"]
+  },
+  "world": {
+    "module": "src/world/game/studio-showcase.js",
+    "placement": { "x": 44.4, "z": -34.6, "heading": -0.34, "scale": 1.12 },
+    "chip": "STUDIO · OPTIMIZED · 3 draws · 8.7k tris · 193.8 kB",
+    "sourceChip": "STUDIO · SOURCE · 35 draws · 21.4k tris · 509.2 kB",
+    "toggle": "G key or chip tap",
+    "qaHook": "session.debugShowcase(mode)",
+    "measured": {
+      "source": { "drawCalls": 35, "triangles": 21360, "bytes": 521440 },
+      "optimized": { "drawCalls": 3, "triangles": 8712, "bytes": 198440 }
+    }
+  },
+  "browserRun": {
+    "studio": {
+      "sample": "TGG Studio Monolith (source) · 509.0 kB",
+      "pc": { "drawCalls": "35 → 3", "drawPercent": 91.4, "triangles": "21360 → 8712", "triPercent": 59.2, "bytes": "509.0 kB → 193.6 kB", "bytePercent": 62 },
+      "mobile": { "drawCalls": "35 → 3", "triangles": "21360 → 3152", "triPercent": 85.2, "bytes": "509.0 kB → 73.7 kB", "budgetRows": "4/4 pass" },
+      "validation": "GLB validated · 193.6 kB · re-imported with 3 meshes",
+      "materialPreset": "Applied TGG Neon Sign to 3 materials",
+      "abToggle": "source row shows 35 draws · 21.4k tris · 509.0 kB",
+      "note": "in-browser exports are ~200 bytes smaller than the script files; the world loads the script output"
+    },
+    "world": {
+      "scene": "scene-district",
+      "showcaseReady": true,
+      "defaultMode": "optimized",
+      "file": "studio-monolith-pc.glb",
+      "toggleToSource": "passed"
+    }
+  },
+  "evidence": [
+    "artifacts/studio/graphics-studio.png",
+    "artifacts/studio/world-optimized.png",
+    "artifacts/studio/world-source.png"
+  ],
+  "checks": [
+    { "id": "graphics-suite", "status": "pass", "command": "node --test test/graphics-studio.test.js", "tests": 15 },
+    { "id": "full-suite", "status": "pass", "command": "npm test", "counts": { "tests": 1242, "pass": 1242, "fail": 0 } },
+    { "id": "production-build", "status": "pass", "command": "npm run build", "exitCode": 0, "durationSeconds": 5.29 },
+    { "id": "shipped-artifacts", "status": "pass", "detail": "the shipped GLBs are re-parsed and must match the report" }
+  ],
+  "notVerified": [
+    "texture downscale on a textured asset in a browser (no image maps in the showcase)",
+    "skinned-mesh optimization (deliberately skipped to preserve bone binding)",
+    "world placement collision (the monolith adds no collider)",
+    "studio layout at the cloud panel's ~350 px height (verified at desktop and narrow widths)"
+  ],
+  "untouched": ["Workbench", "Unreal TGG World", "release artifacts"],
+  "pushed": false,
+  "deployed": false
+}

@@ -1,0 +1,12 @@
+[Unit]
+Description=TGG FORGE - verified engine backup
+After=forgejo.service
+
+[Service]
+Type=oneshot
+User=tggforge
+Group=tggforge
+WorkingDirectory=/srv/tgg-forge/app
+ExecStart=/usr/bin/node platform/forge/scripts/backup.mjs --forgejo /usr/local/bin/forgejo --config /etc/tgg-forge/app.ini --out /backups/tgg-forge --keep 7
+Nice=10
+IOSchedulingClass=idle

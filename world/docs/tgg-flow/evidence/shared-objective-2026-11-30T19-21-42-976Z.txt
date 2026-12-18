@@ -1,0 +1,28 @@
+# TGG FLOW shared-objective harness run
+recorded: 2026-11-30T19:21:51.568Z
+commit: 72556411741adcf30a590843cbbbae93aef3428f
+flow dir: /workspace/chats/7b6f3350b192c26765c6c45c/artifacts/kilo48full/tgg-flow
+temp root: /tmp/tgg-e2e-Mr2XKX
+host: Linux 7.0.0-38-generic, node v24.22.1, uid 129530325
+
+PASS    S0 server starts on a temporary root — TGG_FLOW_ROOT=/tmp/tgg-e2e-Mr2XKX/flow
+PASS    S1 objective submitted and decomposed into tasks — execute=202 executions=1 tasks=2
+PASS    S2 dependency blocks until its predecessor completes — before=false after=true dep_on=tgg-flow-task-1796066503219-52fcbb5977
+PASS    S3 project lock L2 acquired by the planner — status=200 owner=kilo-planner
+BLOCKED S4 FreeBuff acquires its real installation mutex — provider=unavailable code=L1_UNAVAILABLE production=false
+BLOCKED S5 FreeBuff performs a protected mutation under L1 — requires S4
+PASS    S6 a separate process executes the task and the output is on disk — exit=0 disk_status=completed (local executor plumbing, not FreeBuff agent work)
+PASS    S7 evidence recorded against the correct task id — event=201 task_id=tgg-flow-task-1796066503209-62160a7aa4 on_disk=3
+BLOCKED S8 L2 released; L1 release reported honestly — release=200 locks_left=0 l1_release=unavailable (no L1 held)
+PASS    S9 SIGKILL + restart preserves task state — restarted=true before=completed after=completed
+PASS    S10 filesystem audit finds no orphaned locks, tasks or executions — locks=0 running_tasks=0 executions_without_tasks=0 tmp_files=0
+FAIL    S11 D1: a refused execute creates no execution — status=409 error=joint_lock_failed executions_before=0 after=1
+FAIL    S12 D2/F18: a dead owner's expired lock is recoverable with a new token — owner_offline=true holder_still=kilo-planner takeover=409 token_rotated=false
+PASS    S13 a live owner is never displaced — holder_live=true challenger=409 error=lock_held
+
+passed=9 failed=2 blocked=3
+Phase 5: NO-GO
+
+Categories: S0-S3, S6-S13 are independent/local checks. S4-S5 require the
+real FreeBuff installation mutex and are BLOCKED. No step here certifies
+Kilo + FreeBuff joint execution.

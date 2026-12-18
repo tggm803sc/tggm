@@ -1,0 +1,25 @@
+[Unit]
+Description=TGG FORGE - application layer
+After=forgejo.service
+Requires=forgejo.service
+
+[Service]
+Type=simple
+User=tggforge
+Group=tggforge
+WorkingDirectory=/srv/tgg-forge/app
+# FORGE_ENGINE_URL, FORGE_PORT and FORGE_SERVICE_TOKEN live here, mode 0600,
+# owned by tggforge. They are never committed to the repository.
+EnvironmentFile=/etc/tgg-forge/forge.env
+ExecStart=/usr/bin/node platform/forge/server.mjs
+Restart=on-failure
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/tgg-forge
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildApartments } from '../src/world/game/apartment-scene.js';
+import { useLaundry, WASH_MINUTES, DRY_MINUTES } from '../src/world/life/apartment-laundry.js';
+
+const at = m => ({day:1,hour:(m + 0.001) / 60});
+test('the mounted washers and dryers visually follow the persisted cycle', () => {
+  const scene = buildApartments({ settings: { dynamicLights: 0 } });
+  const wash = scene.root.getObjectByName('apartment-laundry-washer-0-clothes');
+  const dry = scene.root.getObjectByName('apartment-laundry-dryer-2-clothes');
+  const label = scene.root.getObjectByName('apartment-laundry-wash-label');
+  const lamp = scene.root.getObjectByName('apartment-laundry-washer-0-status-lamp');
+  assert.ok(wash.isMesh && dry.isMesh && lamp.isMesh);
+  assert.ok(label.isMesh || label.userData.mergedBounds);
+  assert.deepEqual([wash.visible, dry.visible], [false,false]);
+  let save = { profile:{cash:18}, world:{day:1,hour:10,life:{apartment:{lease:{number:'2B'},keys:true}}} };
+  const dryStart = 600 + WASH_MINUTES;
+  save = JSON.parse(JSON.stringify(useLaundry(save,'wash',at(600)).save));
+  scene.laundryDisplay.update(save,at(600),0.05);
+  assert.deepEqual([wash.visible, dry.visible], [true,false]);
+  assert.ok(wash.rotation.z > 0);
+  assert.equal(lamp.material.color.getHexString(), '80d0ab');
+  const settledWash = wash.rotation.z;
+  scene.laundryDisplay.update(save,at(dryStart),0.05);
+  assert.equal(wash.rotation.z, settledWash);
+  save = useLaundry(save,'dry',at(dryStart)).save;
+  scene.laundryDisplay.update(save,at(dryStart),0.05);
+  assert.deepEqual([wash.visible, dry.visible], [false,true]);
+  assert.ok(dry.rotation.z < 0);
+  const collectAt = at(dryStart + DRY_MINUTES);
+  scene.laundryDisplay.update(save,collectAt,0.05);
+  assert.equal(dry.visible,true);
+  save = useLaundry(save,'collect',collectAt).save;
+  scene.laundryDisplay.update(save,collectAt,0.05);
+  assert.deepEqual([wash.visible, dry.visible], [false,false]);
+  assert.equal(lamp.material.color.getHexString(),'474e48');
+});

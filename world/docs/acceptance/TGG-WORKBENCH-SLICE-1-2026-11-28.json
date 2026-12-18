@@ -1,0 +1,157 @@
+{
+  "milestone": "TGG Workbench — Vertical slice 1 (platform shell)",
+  "date": "2026-11-28",
+  "baselineCommit": "98d68fe",
+  "codeCommit": "1168229",
+  "concept": "A platform shell over one versioned local store: workspace records, a work-order board with validated status moves, checkpoints with a SHA-256 digest and forward-only restore, activity history, self-verifying JSON export and the shared Engineering audit chain.",
+  "explicitlyNotBuilt": [
+    "any execution, provisioning or isolated runtime",
+    "any model call or AI generation",
+    "GitHub, Build Studio, Agent Studio, Skills Library, tool adapters or remote sync",
+    "authentication or multi-user access"
+  ],
+  "isolation": {
+    "page": "workbench.html",
+    "uiModules": [
+      "src/workbench/workbench.js",
+      "src/workbench/workbench-model.js",
+      "src/workbench/workbench.css"
+    ],
+    "foundationModules": [
+      "src/workbench/contracts.js",
+      "src/workbench/store.js",
+      "src/workbench/service.js",
+      "src/workbench/index.js"
+    ],
+    "tests": [
+      "test/workbench-store.test.js",
+      "test/workbench-service.test.js",
+      "test/workbench-model.test.js"
+    ],
+    "contractCoverage": "record shapes, status graph, limits, digest and export verification are exercised through the store and service suites",
+    "storageKey": "tgg-workbench:v1",
+    "auditKey": "tgg-engineering-audit:v1 (shared Engineering chain)",
+    "flowRuntimeModified": false,
+    "projectforgeModulesModified": false,
+    "existingPagesModified": false,
+    "sharedChanges": [
+      "src/engineering/permissions.js — four additive actions: workbench.read, workbench.manage, workbench.restore, workbench.export",
+      "vite.config.js — workbench input; TGG_PREVIEW_HOSTS accepts a comma-separated host list (no hostname committed)"
+    ]
+  },
+  "views": [
+    { "id": "command", "capabilities": ["workspace, open, blocked, review, done and checkpoint metrics", "blocked and in-review attention list", "recent activity", "honest in/out-of-slice boundary"] },
+    { "id": "spaces", "capabilities": ["create workspace", "branch and optional ProjectForge reference", "per-workspace counts", "archive and unarchive"] },
+    { "id": "orders", "capabilities": ["progress bar", "create work order", "six-column board", "only allowed status moves offered", "blocked reason required and retained on refusal"] },
+    { "id": "activity", "capabilities": ["append-only records with sequence", "filters by workspace, work order, checkpoint", "actor and relative time"] },
+    { "id": "checkpoints", "capabilities": ["capture with digest", "verify digest", "restore preview", "confirm restore", "checkpoint retained after restore"] },
+    { "id": "settings", "capabilities": ["local identity", "store counts and load error", "raw corrupt text and two-step discard", "audit chain verification", "JSON export and hash", "limits", "cross-product links"] }
+  ],
+  "storeContract": {
+    "workOrderStatuses": ["backlog", "in-progress", "blocked", "review", "done", "cancelled"],
+    "transitions": {
+      "backlog": ["in-progress", "cancelled"],
+      "in-progress": ["blocked", "review", "done", "cancelled"],
+      "blocked": ["in-progress", "cancelled"],
+      "review": ["in-progress", "done", "cancelled"],
+      "done": ["in-progress"],
+      "cancelled": ["backlog"]
+    },
+    "blockedRequiresReason": true,
+    "archivedWorkspaceRefusesNewWork": true,
+    "limits": {
+      "workspaces": 50,
+      "workOrdersPerWorkspace": 200,
+      "checkpointsPerWorkspace": 50
+    },
+    "unreadableOrNewerDocument": "refused for writes, raw text retained, discarded only by explicit reset"
+  },
+  "tests": {
+    "newTestFiles": 3,
+    "newTests": 17,
+    "focusedCommand": "node --test test/workbench-model.test.js test/workbench-store.test.js test/workbench-service.test.js",
+    "focusedResult": { "tests": 17, "pass": 17, "fail": 0, "exitCode": 0 },
+    "fullSuiteCommand": "npm test",
+    "fullSuiteResult": { "tests": 1187, "pass": 1187, "fail": 0, "exitCode": 0 },
+    "previousFullSuite": 1170
+  },
+  "build": {
+    "command": "npm run build",
+    "exitCode": 0,
+    "durationSeconds": 5.47,
+    "entry": "dist/workbench.html",
+    "workbenchBundle": "dist/assets/workbench-BeT8hW9u.js",
+    "workbenchBundleKiB": 53.57,
+    "workbenchBundleGzipKiB": 15.55
+  },
+  "browser": {
+    "origin": "https://pv-767dbf7e4a43-agent37-4c0c22de-eed8-494e-a693-a417cf1a1960.freebuff.site/workbench.html",
+    "browser": "Chromium (cloud browser panel), desktop viewport applied with Playwright setViewportSize",
+    "viewports": ["440x879", "1440x900"],
+    "observed": [
+      "empty store: all metrics zero, no seeded data, empty-state copy present",
+      "create workspace 'Harbour notes release' with branch release/harbour: heading, branch chip and six-column board render",
+      "add two work orders: cards appear in Backlog, progress reads 0 of 2 completed",
+      "move to In progress: offer list is exactly In progress (now), Blocked, Review, Done, Cancelled",
+      "move to Blocked without a reason: refused with 'Moving a work order to blocked requires a reason.' and the typed draft is kept",
+      "move to Blocked with a reason: card shows the reason and only In progress and Cancelled are offered",
+      "checkpoint 'Before review': digest e7c8b266bbf5a661…, verify reports DIGEST VERIFIED",
+      "move to Review, preview restore: 'Add intake form — status: Review → Blocked, blocking reason', confirm restores the blocked status",
+      "checkpoint survives the restore; activity reads #9 checkpoint.restored '1 updated, 0 skipped'",
+      "export: harbour-notes-release-workbench-export.json, 9891 bytes, payload counts 2 work orders / 1 checkpoint / 9 activities",
+      "downloaded file verified in-page with verifyExportDocument: ok, no issues",
+      "audit chain: CHAIN VERIFIED, 20 records",
+      "reload: workspace auto-selected, revision r9, metrics 1 workspace / 2 open / 1 blocked / 1 checkpoint",
+      "corrupt 72-byte document: block view 'The stored Workbench document cannot be read', chips store unreadable and r0",
+      "settings shows the raw corrupt text and invalid_workbench_store, then a two-step discard clears the key and starts empty",
+      "440px: rail static above content, nav is a horizontal scroller with natural-width items, board is one 373px column, no horizontal overflow (425/440)",
+      "1440px: rail 248x900 sticky, six visible nav items, six metrics in one row, board six columns at ~213px, form grid 3x361px, no horizontal overflow (1425/1440)"
+    ],
+    "notObserved": [
+      "Android hardware or non-Chromium browser",
+      "1440px screenshot (cloud screenshot framing stays at panel width; desktop geometry was measured instead)",
+      "multi-user or authenticated access; there is none in this build",
+      "any execution, provisioning, model or GitHub behaviour; none exists in this slice"
+    ]
+  },
+  "defectsFoundAndFixed": [
+    "The displayed export hash did not cover the downloaded file; export is now a self-verifying document whose SHA-256 covers its payload exactly as written.",
+    "A refused blocked move discarded the typed blocker; the draft is now kept until the move succeeds.",
+    "Mobile nav buttons stretched to full rail width and hid the other sections; they are now natural width in a scrollable row.",
+    "The checkpoint preview said '1 work orders'; counts are pluralised."
+  ],
+  "dataProtection": {
+    "credentialsAcceptedOrStored": false,
+    "domInjection": "all user text is written with textContent; no innerHTML",
+    "autoSync": "none; Workbench writes only its own store",
+    "workOrderProjectForgeReference": "a recorded link; Workbench does not read or write the ProjectForge store"
+  },
+  "limitations": [
+    "Work orders are planning records. Nothing in this slice executes code, provisions an environment or reports a build or test result.",
+    "There is no DevSpaces runtime, no isolated execution and no preview pipeline in this slice.",
+    "There is no import of an exported file; export is one-way.",
+    "Checkpoint restore is forward-only: it re-applies captured fields to work orders that still exist, never deletes, and reports work orders created after the capture as skipped.",
+    "The local owner is an unauthenticated bootstrap identity for one browser profile; the permission actions are a local policy contract, not authentication.",
+    "The rest of workstream 3 (Agent Studio, Skills Library, tool adapter registry, GitHub Center, Build Studio, orchestration) and workstreams 1, 2, 4, 5, 6 are not part of this increment.",
+    "TGG DevSpaces is not started."
+  ],
+  "recovery": {
+    "branch": "freebuff/767dbf7e4a43a86e1d6056d8",
+    "commits": ["1168229", "the commit that contains this record"],
+    "bundleCutThisIncrement": false,
+    "bundleReason": "artifacts/ is 3.2 GB against a 4 GiB checkpoint limit; no new 106 MB bundle was added.",
+    "lastVerifiedBundle": {
+      "path": "artifacts/backup/tggm-freebuff-5fdabdc.bundle",
+      "bytes": 106552602,
+      "sha256": "d7d0ddb11d70d62becd64f6fcf48e10ffb51e946f291b1542278a7485efebc07",
+      "covers": "5fdabdc"
+    },
+    "cleanClone": "not re-run for this increment",
+    "run": ["npm install", "npm test", "npm run build", "npm run dev", "open /workbench.html"]
+  },
+  "deployment": {
+    "pushed": false,
+    "deployed": false,
+    "note": "Nothing was pushed or deployed; the preview runs on the chat's local dev server."
+  }
+}

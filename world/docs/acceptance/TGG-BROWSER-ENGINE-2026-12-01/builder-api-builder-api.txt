@@ -1,0 +1,79 @@
+{
+  "health": {
+    "ok": true,
+    "service": "tgg-auto-builder",
+    "runtime": "sites-worker",
+    "storage": "r2",
+    "executor": "local-only",
+    "capabilities": {
+      "plan": true,
+      "persist": true,
+      "queue": true,
+      "tests": false,
+      "build": false,
+      "browser": false,
+      "package": false,
+      "commit": false
+    },
+    "note": "Planning, persistence and the dependency queue run here. Workspace execution (npm test/build, browser checks, packaging, git) needs builder-server.mjs locally.",
+    "projects": 4
+  },
+  "created": {
+    "id": "automation-engine-production-build-a665de",
+    "title": "Automation Engine Production Builder Check",
+    "brief": "Automation engine production builder check",
+    "mode": "new",
+    "type": {
+      "id": "website",
+      "label": "Website / web app",
+      "family": "web",
+      "dimensions": [
+        "2d"
+      ],
+      "tech": "HTML + CSS + JS",
+      "keywords": [
+        "website",
+        "landing",
+        "web app",
+        "dashboard",
+        "store"
+      ]
+    },
+    "dimension": "2d",
+    "deviceId": "auto",
+    "qualityId": "high",
+    "createdAt": 1796097429198,
+    "updatedAt": 1796097429198,
+    "status": "queued",
+    "progress": {
+      "total": 17,
+      "passed": 0,
+      "failed": 0,
+      "blocked": 0,
+      "running": 0,
+      "percent": 0
+    },
+    "previewUrl": "/builder-api/projects/automation-engine-production-build-a665de/preview/",
+    "exportUrl": "/builder-api/projects/automation-engine-production-build-a665de/export",
+    "commit": null,
+    "tests": null,
+    "build": null
+  },
+  "firstTask": {
+    "id": "brief",
+    "order": 1,
+    "title": "Receive and normalize project brief",
+    "phase": "intake",
+    "ownerId": "delivery-lead",
+    "dependencies": [],
+    "check": "A non-empty brief, selected mode and target device are recorded.",
+    "files": [],
+    "status": "passed",
+    "attempts": 0,
+    "startedAt": null,
+    "endedAt": null,
+    "output": "new · Website / web app · 2D · auto",
+    "error": ""
+  },
+  "listed": 5
+}

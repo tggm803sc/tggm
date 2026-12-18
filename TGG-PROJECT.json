@@ -170,9 +170,9 @@
   "github_role": "migration-bootstrap-only",
   "higgsfield": {
     "service": "tgg-higgsfield",
-    "status": "MULTIMODAL_PROVIDER_ROUTER_READY",
+    "status": "MULTIMODAL_PROVIDER_ROUTER_READY_LIVE_REFRESH_V5",
     "provider_catalog": "tgg-higgsfield/provider-catalog.json",
-    "provider_catalog_verified_on": "2026-09-26",
+    "provider_catalog_verified_on": "2026-12-01",
     "supported_modes": [
       "image",
       "video",
@@ -186,8 +186,8 @@
     "runtime_direct_provider_credentials": "NOT_CONFIGURED",
     "chat_connector_verified_available": true,
     "live_catalog_verification": "tgg-higgsfield/live-catalog-verification.json",
-    "live_verified_model_count": 21,
-    "live_catalog_status": "PASS_REFRESHED",
+    "live_verified_model_count": 153,
+    "live_catalog_status": "PASS_REFRESHED_V5",
     "runtime_bridge_status": "CATALOG_AND_ORCHESTRATION_READY_PROVIDER_AUTH_BOUNDARY_REMAINS",
     "provider_router": "tgg-higgsfield/provider-router.mjs",
     "provider_mode_default": "local-engine",
@@ -206,19 +206,18 @@
     "framework_ci_run": 36225243933,
     "provider_router_ci": "PASS",
     "game_asset_profile": "tgg-higgsfield/game-asset-profile.json",
-    "game_asset_profile_schema": "tgg.higgsfield.game-asset-profile.v4",
+    "game_asset_profile_schema": "tgg.higgsfield.game-asset-profile.v6",
     "game_asset_profile_endpoint": "/v1/provider/game-assets",
-    "game_asset_routes": 11,
+    "game_asset_routes": 23,
     "game_asset_catalog_source": "CONNECTED_HIGGSFIELD_LIVE_RECOMMENDATION",
-    "game_asset_profile_status": "READY_RUNTIME_AUTH_BOUNDARY_REMAINS",
+    "game_asset_profile_status": "READY_RUNTIME_AUTH_BOUNDARY_REMAINS_LIVE_ROUTES_REFRESHED",
     "current_routes": {
       "realistic_character_image": "soul_2",
       "cinematic_character_image": "soul_cinematic",
       "consistent_character_identity": "soul_cast",
       "environment_concept_image": "soul_location",
       "high_resolution_concept_image": "nano_banana_pro",
-      "sprite_animation": "autosprite",
-      "cinematic_video": "cinematic_studio_3_0",
+      "cinematic_video": "cinematic_studio_video_4_0",
       "cinematic_motion": "kling3_0",
       "fast_cinematic_motion": "kling2_6",
       "multimodal_video": "seedance_2_5",
@@ -226,16 +225,16 @@
       "human_body_3d": "sam_3_3d_body",
       "object_3d": "sam_3_3d",
       "character_or_prop_3d": "meshy_v7_image_to_3d",
-      "multi_view_3d": "multi_image_to_3d",
+      "multi_view_3d": "tripo_h3_1_multiview_to_3d",
       "alternate_image_to_3d": "tripo_h3_1_image_to_3d",
-      "remesh_retopology": "meshy_v5_remesh",
       "rig_and_animation": "3d_rigging",
       "precision_concept_image": "flux_2",
       "reference_edit_image": "seedream_v5_pro",
       "brand_vector_asset": "recraft_v4_1",
       "marketing_image": "marketing_studio_image",
       "marketing_video": "marketing_studio_video",
-      "reliable_motion": "seedance1_5"
+      "reliable_motion": "seedance_2_5",
+      "controlled_cinematic_video": "cinematic_studio_video_v2"
     },
     "production_generation_claim": false,
     "fallback_routes": {
@@ -255,6 +254,7 @@
         "seedance_2_5"
       ],
       "character_or_prop_3d": [
+        "meshy_v7_image_to_3d",
         "image_to_3d",
         "tripo_h3_1_image_to_3d"
       ]
@@ -265,6 +265,19 @@
     "asset_ingest_contract": "tgg-higgsfield/asset-ingest.schema.json",
     "asset_ingest_helper": "tgg-higgsfield/asset-ingest.mjs",
     "provider_credentials_persisted": false,
-    "live_route_refresh": "PASS"
+    "live_route_refresh": "PASS_REFRESHED_V5",
+    "live_reconfirmed_model_count": 24,
+    "unavailable_routes": {
+      "sprite_animation": {
+        "status": "NO_LIVE_PROVIDER_MODEL",
+        "previous_model": "autosprite",
+        "fallback": "TGG_LOCAL_SPRITE_PIPELINE"
+      },
+      "remesh_retopology": {
+        "status": "NO_LIVE_PROVIDER_MODEL",
+        "previous_model": "meshy_v5_remesh",
+        "fallback": "MANUAL_OR_ALTERNATE_3D_TOOL_REQUIRED"
+      }
+    }
   }
 }

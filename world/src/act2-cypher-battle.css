@@ -1,0 +1,49 @@
+.act2-cypher-duel {
+  align-items: end;
+  padding: 0 max(.7rem,env(safe-area-inset-right)) max(.65rem,env(safe-area-inset-bottom)) max(.7rem,env(safe-area-inset-left));
+  background: linear-gradient(180deg,transparent 0%,transparent 28%,#080810ba 72%,#080810f2 100%);
+  backdrop-filter: none;
+}
+.act2-cypher-duel .act2-radio-panel {
+  --cypher-accent:#f4cf81;
+  width:min(100%,62rem); max-height:59dvh; overflow:hidden; overscroll-behavior:contain; border-color:#b98b57;
+  display:flex; flex-direction:column; padding:clamp(.45rem,1.4vw,1rem);
+  background:#151621f5; color:#f5f1e9; box-shadow:0 7px 24px #07070f90;
+}
+.act2-cypher-duel .act2-radio-head {display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.16rem .7rem; flex:none; margin-bottom:.25rem;}
+.act2-cypher-duel .act2-radio-head .cypher-mast{grid-column:1/-1;letter-spacing:.14em;color:var(--cypher-accent);font-size:.75rem;}
+.act2-cypher-duel .act2-radio-head h2 {margin:0;}
+.act2-cypher-duel .act2-radio-head button {justify-self:end;}
+.cypher-flow {min-height:0; overflow:auto; overscroll-behavior:contain; padding-right:.22rem;}
+.cypher-phase,.cypher-opponent,.cypher-notice {margin:.25rem 0;}
+.cypher-phase {position:sticky; top:0; z-index:1; background:#151621; padding:.16rem 0; font-weight:670;font-variant-numeric:tabular-nums;}
+.cypher-opponent {color:#d4d5df;}
+.cypher-meter-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;}
+.cypher-meter {padding:.3rem .48rem;border:1px solid #69615b;border-radius:.4rem;min-width:0;}
+.cypher-meter label {display:flex;justify-content:space-between;gap:.25rem;font-size:.82rem;}
+.cypher-meter progress {display:block;width:100%;height:.55rem;accent-color:var(--cypher-accent);}
+.cypher-meter:nth-child(2) progress {accent-color:#88c3ee;}
+.cypher-meter:nth-child(3) progress {accent-color:#b8e3ad;}
+.cypher-notice {min-height:1.2rem;color:var(--cypher-accent);font-size:.86rem;}
+.cypher-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;}
+.act2-cypher-duel .cypher-cards button {margin:0;text-align:left;min-height:44px;line-height:1.15;padding:.25rem .4rem;}
+.cypher-cards button[data-rebuttal="true"]:not(:disabled){border-color:var(--cypher-accent);}
+.cypher-cards button[data-played="true"] .cypher-card-tag{color:#501b19;}
+.cypher-card-text,.cypher-card-tag{display:block;}
+.cypher-card-tag{font-size:.76rem;color:#273a29;margin-top:.17rem;}
+.cypher-beat{display:inline-block;border-radius:.3rem;font-size:.78rem;letter-spacing:.06em;font-weight:700;padding:.16rem .36rem;margin:.16rem 0;color:#cbd1de;}
+.cypher-beat[data-live="true"]{background:#f4cf81;color:#24201a;}
+.cypher-stakes {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;margin:.4rem 0;}
+.cypher-result {margin:.3rem 0;padding-left:1.2rem;}
+@media(max-width:600px){
+  .act2-cypher-duel .act2-radio-panel{max-height:65dvh;padding:.55rem;}
+  .act2-cypher-duel .act2-radio-head h2{font-size:1.06rem}
+  .act2-cypher-duel .act2-radio-head button{min-height:44px}
+  .cypher-cards{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .cypher-meter label{font-size:.71rem;}
+}
+@media(prefers-reduced-motion:reduce){
+  .act2-cypher-duel *{animation:none!important;transition:none!important;}
+}
+
+.cypher-opponent + .cypher-player { margin:.2rem 0 .38rem; }

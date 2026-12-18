@@ -1,0 +1,87 @@
+name: TGG World Chester Family House
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - world/src/world/entry.js
+      - world/src/world/game/family-home.js
+      - world/src/world/game/chapter-one-props.js
+      - world/scripts/accept-family-house-rebuild.mjs
+      - world/scripts/accept-chester-build-buy.mjs
+      - world/scripts/accept-chester-property-continuity.mjs
+      - world/scripts/accept-chester-walk-seam.mjs
+      - world/scripts/accept-chester-floor-depth.mjs
+      - world/src/world/game/connected-chester.js
+      - world/scripts/accept-chester-item-motion.mjs
+      - world/src/world/game/chester*.js
+      - world/src/world/ui/furniture-build.js
+      - world/src/world/life/furniture-room.js
+      - world/src/world/life/tgg-*catalog*.js
+      - world/src/world/game/chester-traffic*.js
+      - world/scripts/accept-chester-night-catalog.mjs
+      - .github/workflows/tgg-world-family-house-rebuild.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-family-house-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chester-opening:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-concurrency=2 test/*.test.js
+      - name: Build the game using disposable career storage
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Use runner Chrome or install Playwright Chromium
+        run: |
+          if browser="$(command -v google-chrome || command -v chromium)"; then
+            echo "TGG_CHROME=$browser" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Walk the opening and capture actual game frames
+        env:
+          TGG_FAMILY_VIEWPORT: portrait
+          TGG_EVIDENCE: ${{ runner.temp }}/chester-opening
+        run: |
+          mkdir -p "$TGG_EVIDENCE"
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort > "$TGG_EVIDENCE/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          preview=http://127.0.0.1:4173/world.html
+          curl -fsS --retry 12 --retry-connrefused "$preview" -o /dev/null
+          node scripts/accept-chester-floor-depth.mjs "$preview" "$TGG_EVIDENCE/floor-depth"
+          TGG_EVIDENCE_DIR="$TGG_EVIDENCE/play" node scripts/accept-family-house-rebuild.mjs "$preview" play
+          node scripts/accept-chester-build-buy.mjs "$preview" "$TGG_EVIDENCE/build-buy"
+          node scripts/accept-chester-property-continuity.mjs "$preview" "$TGG_EVIDENCE/property"
+          TGG_WALK_SEAM_KITCHEN=1 node scripts/accept-chester-walk-seam.mjs "$preview" "$TGG_EVIDENCE/walk-seam"
+          node scripts/accept-chester-item-motion.mjs "$preview" "$TGG_EVIDENCE/item-motion"
+          TGG_TEST_SHA=$(git rev-parse HEAD) node scripts/accept-chester-night-catalog.mjs "$preview" "$TGG_EVIDENCE/night"
+          node scripts/capture-chester-garage-approach.mjs "$preview" "$TGG_EVIDENCE/garage-approach"
+          node scripts/capture-chester-outbound.mjs "$preview" "$TGG_EVIDENCE/outbound"
+          node scripts/accept-chester-spectrum.mjs "$preview" "$TGG_EVIDENCE/spectrum"
+          TGG_EVIDENCE_DIR="$TGG_EVIDENCE/captures" node scripts/accept-family-house-rebuild.mjs "$preview" captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-family-house-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/chester-opening
+          retention-days: 14
+          if-no-files-found: warn

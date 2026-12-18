@@ -1,0 +1,63 @@
+.w-motors-yard{
+  pointer-events:auto;
+  color:#f3f4f0;background:#141b1f;border:1px solid #4a6262;border-radius:16px;
+  box-sizing:border-box;width:min(760px,calc(100vw - 20px));max-width:100%;
+  max-height:calc(100dvh - 26px);padding:0;margin:auto;overflow:auto;
+  font:500 14px/1.35 system-ui,-apple-system,sans-serif;
+}
+.w-motors-yard::backdrop{background:#080c12d9}
+.w-motors-yard .w-motors-head{
+  display:flex;gap:12px;align-items:flex-start;justify-content:space-between;
+  background:linear-gradient(141deg,#263737,#171f23);padding:15px 16px;
+  border-bottom:1px solid #3d5757;
+}
+.w-motors-yard h2{font-size:clamp(23px,4.5vw,35px);line-height:1.12;margin:3px 0;font-weight:800}
+.w-motors-eyebrow,.w-motors-total span{color:#a8dbc9;font-size:10px;letter-spacing:.12em;font-weight:750}
+.w-motors-yard p,.w-motors-yard h3{margin:0}
+.w-motors-yard p,.w-motors-yard small{color:#c7d1d2}
+.w-motors-yard .w-motors-body{padding:12px;display:grid;gap:10px}
+.w-motors-yard .w-motors-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.w-motors-yard .w-motors-reserve{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 11px;
+  background:#1d2b30;border:1px solid #395457;border-radius:12px;
+}
+.w-motors-yard .w-motors-identity{margin-right:auto;min-width:140px;max-width:100%;display:grid;gap:2px}
+.w-motors-yard .w-motors-identity label{font-size:11px;color:#cbdfe0}
+.w-motors-yard .w-motors-total{display:grid;gap:3px;padding-right:8px}
+.w-motors-yard .w-motors-total strong{font-size:17px;font-variant-numeric:tabular-nums}
+.w-motors-yard :is(button,select){
+  font:750 13px system-ui,sans-serif;box-sizing:border-box;color:#f0faf7;min-height:44px;
+  border:1px solid #426669;border-radius:8px;background:#24383d;padding:5px 9px;
+}
+.w-motors-yard select{max-width:100%}
+.w-motors-yard button:not(:disabled){cursor:pointer}
+.w-motors-yard button:not(:disabled):is(:hover,:active){background:#315054;border-color:#a5ddce}
+.w-motors-yard :is(button,select):focus-visible{outline:2px solid #f4e0a8;outline-offset:3px}
+.w-motors-yard button:disabled{opacity:.72}
+.w-motors-yard .w-motors-selected{color:#b4eadb;background:#172b2a}
+.w-motors-yard .w-motors-close{flex:none}
+.w-motors-yard .w-motors-card{background:#202b30;padding:11px;border:1px solid #3a5659;border-radius:10px;min-width:0}
+.w-motors-yard .w-motors-card h3{font-size:16px;margin:0 0 4px}
+.w-motors-yard .w-motors-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.w-motors-yard .w-motors-tunes,.w-motors-yard .w-motors-journal ol{list-style:none;display:grid;gap:6px;margin:8px 0 0;padding:0}
+.w-motors-yard .w-motors-tunes li,.w-motors-yard .w-motors-journal li{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;background:#192226;border-radius:7px;padding:5px 7px;
+}
+.w-motors-yard .w-motors-tunes button{flex:none}
+.w-motors-yard .w-motors-tunes small{display:block}
+.w-motors-yard .w-motors-report{margin-top:9px}
+.w-motors-yard .w-motors-no-report{margin-top:8px}
+.w-motors-yard table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.w-motors-yard caption{text-align:left;color:#a8dbc9;font-weight:750;padding-bottom:6px}
+.w-motors-yard th,.w-motors-yard td{text-align:left;padding:4px 6px;border-bottom:1px solid #415259}
+.w-motors-yard th:first-child{padding-left:0}
+.w-motors-yard td:last-child{color:#bce8d9;font-weight:750}
+.w-motors-yard .w-motors-status{
+  padding:9px 14px;border-top:1px solid #45605d;background:#253634;color:#e5f5ed;min-height:20px;
+}
+@media(max-width:600px){
+  .w-motors-yard .w-motors-grid{grid-template-columns:1fr}
+  .w-motors-yard .w-motors-body{padding:8px}
+  .w-motors-yard .w-motors-head{padding:11px 9px}
+  .w-motors-yard .w-motors-close{max-width:98px}
+}

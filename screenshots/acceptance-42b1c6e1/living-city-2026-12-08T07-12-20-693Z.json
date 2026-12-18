@@ -1,0 +1,118 @@
+{
+  "title": "TGG World — Living City · production verification",
+  "runId": "living-city-2026-12-08T07-12-20-693Z",
+  "baseURL": "http://127.0.0.1:4175",
+  "environment": {
+    "chromium": "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "node": "v24.22.0",
+    "suite": "living-city",
+    "adapters": "browser-use:absent,stagehand:absent"
+  },
+  "generatedAt": "2026-12-08T07:13:32.391Z",
+  "summary": {
+    "tasks": 2,
+    "passed": 2,
+    "failed": 0,
+    "steps": 5,
+    "passedSteps": 5,
+    "failedSteps": 0,
+    "durationMs": 71514
+  },
+  "tasks": [
+    {
+      "name": "mission-rewards-android",
+      "viewport": "pixel7",
+      "baseURL": "http://127.0.0.1:4175",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796713940995,
+      "durationMs": 29152,
+      "steps": [
+        {
+          "index": 0,
+          "action": "check",
+          "label": "play mission to completion",
+          "status": "passed",
+          "detail": "6/6 objectives · $850 → $2050 · xp 0 → 250 · 6 events",
+          "error": null,
+          "at": 1796713966313
+        },
+        {
+          "index": 1,
+          "action": "check",
+          "label": "rewards survive reload",
+          "status": "passed",
+          "detail": "mission reward is in the persisted save after reload",
+          "error": null,
+          "at": 1796713970146
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "mission-rewards-android",
+        "viewport": "pixel7",
+        "url": "http://127.0.0.1:4175/world.html",
+        "requests": 53,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [],
+        "badResponses": [],
+        "durationMs": 29151
+      },
+      "video": null
+    },
+    {
+      "name": "mobile-touch",
+      "viewport": "pixel7",
+      "baseURL": "http://127.0.0.1:4175",
+      "status": "passed",
+      "failure": null,
+      "startedAt": 1796713970315,
+      "durationMs": 41732,
+      "steps": [
+        {
+          "index": 0,
+          "action": "check",
+          "label": "touch layer",
+          "status": "passed",
+          "detail": "412px · buttons GAS/BRAKE/ACT/CHASE · joystick true",
+          "error": null,
+          "at": 1796713992123
+        },
+        {
+          "index": 1,
+          "action": "check",
+          "label": "tap controls",
+          "status": "passed",
+          "detail": "tapped ACT and BRAKE · mode foot · interact held null → false",
+          "error": null,
+          "at": 1796713994590
+        },
+        {
+          "index": 2,
+          "action": "check",
+          "label": "drive with the gas pedal and release it",
+          "status": "passed",
+          "detail": "GAS moved the vehicle 15.37 m · throttle returned to neutral",
+          "error": null,
+          "at": 1796714012047
+        }
+      ],
+      "screenshots": [],
+      "values": {},
+      "evidence": {
+        "name": "mobile-touch",
+        "viewport": "pixel7",
+        "url": "http://127.0.0.1:4175/world.html#debug",
+        "requests": 54,
+        "consoleErrors": [],
+        "pageErrors": [],
+        "failedRequests": [],
+        "badResponses": [],
+        "durationMs": 41733
+      },
+      "video": null
+    }
+  ]
+}

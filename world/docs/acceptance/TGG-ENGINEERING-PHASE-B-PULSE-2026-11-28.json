@@ -1,0 +1,136 @@
+{
+  "milestone": "TGG Engineering Phase B — control plane and Pulse foundation",
+  "date": "2026-11-28",
+  "baselineCommit": "7b4024a9993321bba0889f447f8d3f562fdae75d",
+  "baselineLabel": "7b4024a",
+  "codeCommit": "a44e57a51b0985aeef2c3105027cd019f654c2d7",
+  "docsCommit": null,
+  "scope": "Additive local control plane and Pulse page. Existing pages and navigation were not changed. No TGG Trace runtime sensors, AI proxy, anomaly engine, incident claims or response actions were added.",
+  "preserved": {
+    "phaseAContracts": true,
+    "existingPages": true,
+    "forgeAssets": true,
+    "previousRecoveryBundles": true,
+    "unmodifiedForgeStorage": true
+  },
+  "implemented": {
+    "page": "engineering.html",
+    "views": ["Pulse", "Control plane"],
+    "files": [
+      "engineering.html",
+      "src/engineering-app.js",
+      "src/engineering.css",
+      "src/engineering/pulse-ingest.js",
+      "src/engineering/pulse-service.js",
+      "test/engineering-pulse.test.js"
+    ],
+    "sharedChanges": [
+      "src/engineering/contracts.js: Web Crypto-only SHA-256 path",
+      "src/engineering/event.js: namespace-driven event type regex and shared isIsoDate",
+      "src/engineering/adapters.js: shared failed-health result",
+      "vite.config.js: engineering.html build input"
+    ],
+    "pulse": {
+      "source": "tgg-forge-v1 localStorage; read-only",
+      "projectRegistry": "EngineeringProjectRegistry populated from real Forge projects",
+      "eventProjection": "project-scoped Forge audit rows mapped to versioned pulse.* events",
+      "eventStorage": "tgg-engineering-events:v1",
+      "auditStorage": "tgg-engineering-audit:v1",
+      "eventDeduplication": "deterministic pulse-forge-audit-<forgeAuditId> IDs",
+      "skippedRows": "global account/billing/admin rows are counted, not guessed into a project",
+      "filters": ["project", "type", "7/14/30-day window"],
+      "inspector": "event ID, source event ID, project/native IDs, adapter, transport, payload, source link",
+      "export": "events, audit and combined local snapshot"
+    },
+    "controlPlane": {
+      "adapters": ["tgg-forge", "tgg-creative-universe", "repository-metadata", "test-results"],
+      "health": "connected only after a real read succeeds",
+      "registry": "shared Engineering ID plus native source and revision",
+      "audit": "sequence and SHA-256 chain verification",
+      "permissions": "local owner admin, explicitly unauthenticated; default deny for unknown actions",
+      "unavailable": ["Sentinel", "Quality Forge", "repository/CI", "runtime collectors", "hosted identity"]
+    }
+  },
+  "reviewSimplifications": [
+    "Event type regex now uses ENGINEERING_EVENT_TYPE_PREFIXES.",
+    "Browser build no longer externalizes node:crypto; Web Crypto is required.",
+    "Adapter failure health is centralized in failedHealth().",
+    "Event module reuses the shared isIsoDate helper.",
+    "Forge reads use a read-only state projection rather than constructing a ForgeStore."
+  ],
+  "verification": {
+    "focused": {
+      "command": "node --test test/engineering-*.test.js",
+      "passed": 27,
+      "failed": 0,
+      "covers": [
+        "Forge audit rows map to project-scoped Pulse events",
+        "global rows are skipped instead of guessed",
+        "event persistence and duplicate protection",
+        "project isolation filters",
+        "audit chain verification",
+        "missing/corrupt Forge state creates no events and is not overwritten",
+        "existing Phase A contracts and adapters"
+      ]
+    },
+    "full": {
+      "command": "npm test",
+      "passed": 1094,
+      "failed": 0,
+      "durationMs": 21763.952116
+    },
+    "build": {
+      "command": "npm run build",
+      "ok": true,
+      "seconds": 6.81,
+      "engineeringBundle": "dist/assets/engineering-fr2T7wES.js"
+    },
+    "browser": {
+      "url": "https://pv-767dbf7e4a43-agent37-9d59b357-92a5-4517-b394-55d470448ec1.freebuff.site/engineering.html",
+      "source": "existing local Forge workspace, not a fixture",
+      "projects": 1,
+      "forgeAuditRows": 42,
+      "projectScopedEvents": 41,
+      "skippedGlobalRows": 1,
+      "engineeringAuditRecords": 2,
+      "auditVerified": true,
+      "consoleErrors": 0,
+      "mobileViewport": {
+        "width": 390,
+        "documentScrollWidth": 375,
+        "horizontalOverflow": false
+      },
+      "interaction": "Selected a real observation; inspector exposed event ID, payload and Forge source link.",
+      "notClaimed": "The local workspace numbers are not customer, production or incident data."
+    }
+  },
+  "functional": [
+    "Real local Forge project registry",
+    "Real project-scoped Forge audit ingestion",
+    "Persisted Pulse events with deterministic deduplication",
+    "Project/type/time filters",
+    "Evidence inspector",
+    "Shared audit chain",
+    "Read-only adapter health",
+    "Responsive page layout"
+  ],
+  "simulated": [],
+  "unavailable": [
+    "TGG Trace and its runtime/agent security sensors",
+    "Process, network, credential or kernel telemetry",
+    "AI triage, AI proxy, anomalies and incident classifications",
+    "Live Sentinel and Quality Forge adapters",
+    "Live repository/CI/GitHub data",
+    "Hosted authentication, multi-user permissions or remote audit",
+    "Response/containment actions",
+    "Navigation link from existing pages"
+  ],
+  "connected": {
+    "tggForge": "read-only local storage",
+    "externalProviders": [],
+    "hostedServices": []
+  },
+  "pushed": false,
+  "deployed": false,
+  "recoveryBundle": null
+}

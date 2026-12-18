@@ -1,0 +1,229 @@
+{
+  "gate": "Act 4 — ending save reload/Continue replay and a complete fresh Music Producer career through its festival room and ending",
+  "date": "2026-11-24",
+  "branch": "tgg-world/phase-3",
+  "base_commit": "3289c32",
+  "checkpoint_id": "TGG_WORLD_PRODUCER_ENDING_VERIFIED_2026-11-24",
+  "summary": "Reloaded the saved Music Artist Act 4 ending and pressed Continue: the ending and every festival decision persisted and the replay paid nothing. Then created a genuinely new Music Producer career through the player-facing creation flow and played all 34 missions with ordinary controls — including the 120 career XP gate, the producer festival room, the shared festival finale, the racing chapter and the Pier 12 ending — choosing Accept Crown. The run also exposed the stale-tab save clobber that had cost progress earlier; slot writes now carry a monotonic revision and a tab holding older progress can no longer overwrite slot-1. 878 tests and the production build pass, and two live tabs confirmed the guard: the older tab's unload write was refused and a fresh tab loaded the newer progress.",
+  "standard": {
+    "controls": "WASD and Shift walking, the real driving keys and vehicles, E interactions and held E for holds, HUD dialogue and choice buttons, the phone and menu as shipped",
+    "no_seeding": "No career XP, cash, mission completion, story flag, careerId or festival state was seeded for either run",
+    "no_debug_tricks": "No debug positioning and no debug time skips; debugState was read only for coordinates",
+    "time": "In-game time was passed by standing and waiting on the world clock (one in-game hour is 24 s)",
+    "saves": "Both runs used v1 career saves; no accepted save, fixture or Batch Four evidence was overwritten",
+    "not_authorized": "No push and no deployment"
+  },
+  "ending_reload_replay": {
+    "save": "artifacts/freshcert-final-save.json",
+    "career": "Music Artist",
+    "missions_before": 34,
+    "menu_row": "Act 4 ending · Crown's Crown · Music Artist",
+    "continue_target": "m4-33-pier-twelve",
+    "beats_played": 3,
+    "decision": {
+      "choiceId": "catalog-crown",
+      "label": "Accept Crown — the catalog is his"
+    },
+    "totals": {
+      "before": { "cash": 54230, "reputation": 504, "xp": 17283, "careerXp": 145, "missions": 34 },
+      "after": { "cash": 54230, "reputation": 504, "xp": 17283, "careerXp": 145, "missions": 34 }
+    },
+    "completion_card": "The replay card said the ending paid nothing; no cash, reputation, global XP, career XP or mission count moved.",
+    "reload_after_replay": {
+      "menu_row": "Act 4 ending · Crown's Crown · Music Artist",
+      "ending_persisted": true,
+      "festival_decisions_persisted": true,
+      "save": "artifacts/ending-after-continue-replay.json"
+    }
+  },
+  "fresh_producer_career": {
+    "save_name": "Fresh Producer",
+    "career_selected_through_creation_ui": "Music Producer",
+    "missions_completed": 34,
+    "mission_order": [
+      "m1-01-deadline-gate-9",
+      "m1-02-the-room",
+      "m1-03-play-it-for-the-city",
+      "m1-04-first-drop",
+      "m2-01-crown-offer",
+      "m2-02-the-vault-set",
+      "m2-03-harborline-money",
+      "m2-04-flats-invite",
+      "m2-05-depot-session",
+      "m3-01-the-split",
+      "m3-02-live-at-the-current",
+      "m3-03-meridian-sound",
+      "m3-04-signature",
+      "m4-01-the-price-of-a-name",
+      "m4-02-the-better-version",
+      "m4-03-the-letter",
+      "m4-02-the-second-page",
+      "m4-05-the-four-folders",
+      "m4-06-the-thursday",
+      "m4-07-the-room-rate",
+      "m4-08-three-minutes",
+      "m4-09-the-block",
+      "m4-04-meridian-festival",
+      "m4-22-producer-room",
+      "m4-28-last-twenty",
+      "m4-10-sunday-run",
+      "m4-11-the-pit",
+      "m4-12-the-straight",
+      "m4-13-route-nine",
+      "m4-29-the-envelope",
+      "m4-30-the-partnership",
+      "m4-31-the-split",
+      "m4-32-the-corner-booth",
+      "m4-33-pier-twelve"
+    ],
+    "career_ladder": {
+      "gigs": [
+        { "id": "producer-vault-pitch", "venue": "the-vault", "day": 2, "cash": 160, "careerXp": 65 },
+        { "id": "producer-depot-rehearse", "venue": "west-depot", "day": 4, "cash": 210, "careerXp": 70 }
+      ],
+      "milestones": ["producer-first-credit", "producer-room-sound"],
+      "career_xp_before_room": 135,
+      "rank_before_room": "Session producer"
+    },
+    "career_xp_gate": {
+      "mission": "m4-22-producer-room",
+      "requiresCareerXp": 120,
+      "cleared_by": "The Vault pitch and the West Depot rehearsal on real days, not by seeding or debug",
+      "locked_observed": "The room reported the remaining career XP before the two gigs and opened at 120"
+    },
+    "final_state": {
+      "cash": 56435,
+      "reputation": 538,
+      "xp": 17553,
+      "level": 11,
+      "careerXp": 255,
+      "careerRank": "Session producer",
+      "missions": 34
+    },
+    "save": "artifacts/freshproducer-ending.json"
+  },
+  "festival_and_ending": {
+    "festival_site": {
+      "mission": "m4-04-meridian-festival",
+      "choice": "open-both",
+      "label": "Open both turnstiles and take the cash",
+      "page_flags": ["festival-screen-lena", "festival-clause-zara", "festival-gates-open"]
+    },
+    "producer_room": {
+      "mission": "m4-22-producer-room",
+      "choice": "take-exec-chair",
+      "label": "Take the executive chair",
+      "effect": "+$300 · +120 career XP",
+      "flag": "producer-exec-crown",
+      "career_xp_after": 255
+    },
+    "finale": {
+      "mission": "m4-28-last-twenty",
+      "choice": "give-night-crown",
+      "label": "Give the night to Crown",
+      "flags": ["festival-crown", "festival-stake"]
+    },
+    "ending": {
+      "mission": "m4-33-pier-twelve",
+      "choiceId": "catalog-crown",
+      "label": "Accept Crown — the catalog is his",
+      "effect": "+$4,000 · −6 reputation",
+      "ending_title": "Crown's Crown",
+      "flag": "catalog-crown"
+    },
+    "final_flags": [
+      "gate9-called",
+      "crown-deal",
+      "crown-signed",
+      "festival-open",
+      "festival-screen-lena",
+      "festival-clause-zara",
+      "festival-gates-open",
+      "producer-exec-crown",
+      "festival-crown",
+      "festival-stake",
+      "catalog-crown"
+    ],
+    "reload_after_ending": {
+      "menu_row": "Act 4 ending · Crown's Crown · Music Producer",
+      "festival_summary_rows_shown": true,
+      "missions": 34,
+      "cash": 56435,
+      "reputation": 538,
+      "xp": 17553,
+      "careerXp": 255
+    }
+  },
+  "bugs_found_and_fixed": [
+    {
+      "bug": "A tab that had loaded slot-1 earlier wrote its whole in-memory career on beforeunload, overwriting newer progress saved by the tab the player was actually using. It cost one run's progress during this certification.",
+      "cause": "writeSave replaced the slot unconditionally, and the unload handler persisted RUNTIME.save with no notion of which copy was newer.",
+      "fix": "Each slot write now stamps a monotonic revision. writeSave refuses a write whose revision is older than the stored slot (returning stale:true), and the app adopts the new revision in place after every successful write. The unload handler never forces a write; a deliberate new-career replacement of slot-1 passes force:true.",
+      "files": ["src/world/save.js", "src/world/main.js"],
+      "regression_tests": [
+        "a stale tab cannot overwrite newer progress in slot-1",
+        "a rewritten save keeps writing after its own write"
+      ]
+    }
+  ],
+  "live_two_tab_race": {
+    "date": "2026-11-25",
+    "environment": "Vite dev server on the preview host; headless Chromium via Playwright with two live tabs on the same origin and slot-1",
+    "snapshot": "The player's stored slot-1 was copied byte-for-byte before the test and restored afterwards. The race itself ran on a copy of artifacts/freshproducer-ending.json seeded into slot-1, so the accepted Producer save was never the write target.",
+    "seeded_state": { "name": "Fresh Producer", "cash": 56435, "missions": 34, "revision": null },
+    "tab_a": {
+      "action": "Both tabs booted the seeded slot first; Tab A then advanced it with applyMissionResult for qa-race-write (+$5,000, +7 reputation, +123 XP, qa-race-flag) and writeSave",
+      "result": { "ok": true, "revision": 1, "cash": 61435, "missions": 35 }
+    },
+    "tab_b": {
+      "state": "Booted from the same seeded slot before Tab A wrote, so its in-memory career was revision 0",
+      "unload_events_fired": 1,
+      "write_attempted": true,
+      "refused": true,
+      "console_warning": "[TGG World] unload save skipped Another tab saved newer progress for this career. Reload to continue it.",
+      "also_closed_for_real": "page.close({ runBeforeUnload: true }) so the browser itself fired beforeunload"
+    },
+    "stored_after_stale_write": { "revision": 1, "cash": 61435, "missions": 35, "qa_race_flag": true },
+    "reload_after_race": {
+      "tab": "A brand-new tab opened after Tab B closed",
+      "read_via": "loadSave('slot-1') — the same loader boot uses",
+      "revision": 1,
+      "cash": 61435,
+      "missions": 35,
+      "qa_race_flag": true
+    },
+    "restore": {
+      "restored_exact": true,
+      "bytes": 44437,
+      "name": "Fresh Producer",
+      "cash": 56435,
+      "missions": 34,
+      "qa_race_flag": false,
+      "menu_after_restore": "Continue · Fresh Producer"
+    },
+    "result": "PASS — the stale tab was refused both on a dispatched unload event and on a real page close, Tab A's newer progress stayed in storage, and a fresh tab loaded it."
+  },
+  "artifacts": [
+    "artifacts/freshproducer-ending.json",
+    "artifacts/freshproducer-after-career-120.json",
+    "artifacts/freshproducer-after-m4-22.json",
+    "artifacts/freshproducer-after-m4-28.json",
+    "artifacts/freshproducer-after-m4-32.json",
+    "artifacts/freshproducer-progress-11.json through artifacts/freshproducer-progress-32.json",
+    "artifacts/freshcert-final-save.json",
+    "artifacts/ending-after-continue-replay.json"
+  ],
+  "artifacts_note": "This run captured save checkpoints rather than screenshots. The earlier artist ending screenshots (artifacts/cert-ending-*.png) belong to the fixture-based certification and are not evidence for this run.",
+  "checks": {
+    "unit": { "command": "npm test", "result": "878 passed, 0 failed" },
+    "build": { "command": "npm run build", "result": "exit 0" },
+    "browser_two_tab": { "command": "Playwright, two live tabs on the dev server, seeded slot-1 snapshot", "result": "PASS — stale unload refused; newer progress survived a reload" }
+  },
+  "not_tested": [
+    "The reloaded tab's progress was read through loadSave, the boot loader, and through slot storage; the background tab's menu pixels were not compared.",
+    "No new screenshots were taken of the Producer festival room or ending.",
+    "The third producer gig (producer-crown-side) was not needed: the two earlier gigs plus the room's 120 XP reached 255.",
+    "Act 5 consequences of catalog-crown remain out of runtime.",
+    "One runner restart interrupted the session mid-run; play resumed from the same save and the final career contains a single reload interruption."
+  ]
+}

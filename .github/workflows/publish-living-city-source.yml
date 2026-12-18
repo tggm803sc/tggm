@@ -1,0 +1,45 @@
+name: Publish immutable Living City source snapshot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-living-city-source.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: living-city-source-f1ee213
+  cancel-in-progress: false
+
+jobs:
+  package-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact verified game source
+        uses: actions/checkout@v4
+        with:
+          ref: f1ee2131216b649b8375628a8ca5af04e4add41f
+          fetch-depth: 1
+
+      - name: Package source and calculate checksum
+        shell: bash
+        run: |
+          git archive --format=zip --output=/tmp/tgg-world-source-f1ee213.zip f1ee2131216b649b8375628a8ca5af04e4add41f
+          sha256sum /tmp/tgg-world-source-f1ee213.zip
+          stat -c 'Archive bytes: %s' /tmp/tgg-world-source-f1ee213.zip
+
+      - name: Publish source archive
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tgg-living-city-source-f1ee213
+          target_commitish: f1ee2131216b649b8375628a8ca5af04e4add41f
+          name: TGG World Living City source snapshot f1ee213
+          body: "Immutable source snapshot generated from exact commit f1ee2131216b649b8375628a8ca5af04e4add41f."
+          files: /tmp/tgg-world-source-f1ee213.zip
+          draft: false
+          prerelease: false
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

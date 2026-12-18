@@ -1,0 +1,952 @@
+[
+  {
+    "path": "assets/asphalt_02_ao_1k-QEjeV5nJ.jpg",
+    "status": 200,
+    "expectedBytes": 533336,
+    "bytes": 533336,
+    "contentType": "image/jpeg",
+    "expectedSha256": "c7397b4187c53203592c68d1d52ce92cc42981c2154b15b9a685f2b5205a260d",
+    "sha256": "c7397b4187c53203592c68d1d52ce92cc42981c2154b15b9a685f2b5205a260d",
+    "ok": true
+  },
+  {
+    "path": "assets/asphalt_02_arm_1k-Crsd7J12.jpg",
+    "status": 200,
+    "expectedBytes": 296770,
+    "bytes": 296770,
+    "contentType": "image/jpeg",
+    "expectedSha256": "56bd8e591a3db579846fcb5185f60b0651e0bd4ea85c3529c339e6746243c9cf",
+    "sha256": "56bd8e591a3db579846fcb5185f60b0651e0bd4ea85c3529c339e6746243c9cf",
+    "ok": true
+  },
+  {
+    "path": "assets/asphalt_02_diff_1k-DfXf3ZNz.jpg",
+    "status": 200,
+    "expectedBytes": 731707,
+    "bytes": 731707,
+    "contentType": "image/jpeg",
+    "expectedSha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+    "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+    "ok": true
+  },
+  {
+    "path": "assets/asphalt_02_nor_1k-BkoCGRVJ.jpg",
+    "status": 200,
+    "expectedBytes": 1240122,
+    "bytes": 1240122,
+    "contentType": "image/jpeg",
+    "expectedSha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+    "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+    "ok": true
+  },
+  {
+    "path": "assets/asphalt_02_rough_1k-YxTxeE4m.jpg",
+    "status": 200,
+    "expectedBytes": 544032,
+    "bytes": 544032,
+    "contentType": "image/jpeg",
+    "expectedSha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712",
+    "sha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712",
+    "ok": true
+  },
+  {
+    "path": "assets/cast-clips-CUrbHUVb.glb",
+    "status": 200,
+    "expectedBytes": 685344,
+    "bytes": 685344,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "045344e403a61a5be8f07d05cd5ae9b7834e6bef4340fc269bd1dfe508d7ebc7",
+    "sha256": "045344e403a61a5be8f07d05cd5ae9b7834e6bef4340fc269bd1dfe508d7ebc7",
+    "ok": true
+  },
+  {
+    "path": "assets/casual-man-rigged-CvErv8cs.glb",
+    "status": 200,
+    "expectedBytes": 13051272,
+    "bytes": 13051272,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f",
+    "sha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f",
+    "ok": true
+  },
+  {
+    "path": "assets/cesium-man-CUftZDKT.glb",
+    "status": 200,
+    "expectedBytes": 438044,
+    "bytes": 438044,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9",
+    "sha256": "b7001eaeea8254bd44773bcd247e78696d94169388fbb2a1800fc69434e777d9",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_floor_02_ao_1k-DrIxtiOg.jpg",
+    "status": 200,
+    "expectedBytes": 376977,
+    "bytes": 376977,
+    "contentType": "image/jpeg",
+    "expectedSha256": "93bcfcebe7adcca531d0dfdc69f08e6b26b3005f15ce7879d099289233b0ace6",
+    "sha256": "93bcfcebe7adcca531d0dfdc69f08e6b26b3005f15ce7879d099289233b0ace6",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_floor_02_arm_1k-Bwu86hK6.jpg",
+    "status": 200,
+    "expectedBytes": 146483,
+    "bytes": 146483,
+    "contentType": "image/jpeg",
+    "expectedSha256": "01d80e4cb4eb4605902d1c1362da1c309fdba5907039acddd9226d893bbd8946",
+    "sha256": "01d80e4cb4eb4605902d1c1362da1c309fdba5907039acddd9226d893bbd8946",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_floor_02_diff_1k-DKJBQqWT.jpg",
+    "status": 200,
+    "expectedBytes": 776097,
+    "bytes": 776097,
+    "contentType": "image/jpeg",
+    "expectedSha256": "6db84a6d87dc50508b9d134d6fbd2b7e876b8081a5f43a118a249ca18de73af5",
+    "sha256": "6db84a6d87dc50508b9d134d6fbd2b7e876b8081a5f43a118a249ca18de73af5",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_floor_02_nor_1k-Crpa8hio.jpg",
+    "status": 200,
+    "expectedBytes": 192757,
+    "bytes": 192757,
+    "contentType": "image/jpeg",
+    "expectedSha256": "fcda391b57a816d646ae15544688be53790478da5cd48dbe514b3c6901415e61",
+    "sha256": "fcda391b57a816d646ae15544688be53790478da5cd48dbe514b3c6901415e61",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_floor_02_rough_1k-BNAmty_m.jpg",
+    "status": 200,
+    "expectedBytes": 318550,
+    "bytes": 318550,
+    "contentType": "image/jpeg",
+    "expectedSha256": "c7f026a611b7859903c61ec7fd4574944157223e9e7796413dd6e2a66eaeac7a",
+    "sha256": "c7f026a611b7859903c61ec7fd4574944157223e9e7796413dd6e2a66eaeac7a",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_wall_ao_1k-BDY8pAii.jpg",
+    "status": 200,
+    "expectedBytes": 903053,
+    "bytes": 903053,
+    "contentType": "image/jpeg",
+    "expectedSha256": "02a8595ac86a34fe8abc98f86d43752732af18573a7cb1880c094528a482969d",
+    "sha256": "02a8595ac86a34fe8abc98f86d43752732af18573a7cb1880c094528a482969d",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_wall_diff_1k-B_0mXDi0.jpg",
+    "status": 200,
+    "expectedBytes": 531968,
+    "bytes": 531968,
+    "contentType": "image/jpeg",
+    "expectedSha256": "446261c8d9ae49e5ca9858fe590a71a53cbd3c3b5fcf54f6adcc5c14a649c14f",
+    "sha256": "446261c8d9ae49e5ca9858fe590a71a53cbd3c3b5fcf54f6adcc5c14a649c14f",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_wall_nor_1k-CDZ7F8Ih.jpg",
+    "status": 200,
+    "expectedBytes": 993350,
+    "bytes": 993350,
+    "contentType": "image/jpeg",
+    "expectedSha256": "91fb0da4686d6735e6091974c235c0eefd26fd27840547cbfe03b1e6fcde3544",
+    "sha256": "91fb0da4686d6735e6091974c235c0eefd26fd27840547cbfe03b1e6fcde3544",
+    "ok": true
+  },
+  {
+    "path": "assets/concrete_wall_rough_1k-DuatTKYr.jpg",
+    "status": 200,
+    "expectedBytes": 233170,
+    "bytes": 233170,
+    "contentType": "image/jpeg",
+    "expectedSha256": "ca10ef32dd1cc81c87fbb6a711ede7fde317a4caa0b4f574cc8203b642c05d03",
+    "sha256": "ca10ef32dd1cc81c87fbb6a711ede7fde317a4caa0b4f574cc8203b642c05d03",
+    "ok": true
+  },
+  {
+    "path": "assets/female-punk-DYpuWD9D.glb",
+    "status": 200,
+    "expectedBytes": 906776,
+    "bytes": 906776,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "805828669af182f60ab909f709bb09eb357fc7f0a917869d060c06dc24822ab9",
+    "sha256": "805828669af182f60ab909f709bb09eb357fc7f0a917869d060c06dc24822ab9",
+    "ok": true
+  },
+  {
+    "path": "assets/female-suit-DeGepFDl.glb",
+    "status": 200,
+    "expectedBytes": 935584,
+    "bytes": 935584,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "b898f1a7175c26992307dac5af99f2b7504a8020561d7d687b32eac9c77ec0db",
+    "sha256": "b898f1a7175c26992307dac5af99f2b7504a8020561d7d687b32eac9c77ec0db",
+    "ok": true
+  },
+  {
+    "path": "assets/LICENSE-3ghVb5BE.md",
+    "status": 200,
+    "expectedBytes": 8494,
+    "bytes": 8494,
+    "contentType": "text/markdown; charset=utf-8",
+    "expectedSha256": "8755dabe4289ffaedc6dc2cc9ff9ceacb151c922ec0afaef204be0f87cb8e198",
+    "sha256": "8755dabe4289ffaedc6dc2cc9ff9ceacb151c922ec0afaef204be0f87cb8e198",
+    "ok": true
+  },
+  {
+    "path": "assets/male-hoodie-DHCULdRx.glb",
+    "status": 200,
+    "expectedBytes": 921608,
+    "bytes": 921608,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "0c8086e98592236829ee104a9a52444cfbc50934258d1d6a33ca91b687dda1cf",
+    "sha256": "0c8086e98592236829ee104a9a52444cfbc50934258d1d6a33ca91b687dda1cf",
+    "ok": true
+  },
+  {
+    "path": "assets/male-suit-BqM45jw6.glb",
+    "status": 200,
+    "expectedBytes": 955164,
+    "bytes": 955164,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "ca006381fbc30a5e9fc9041116d59edf5a5bb9bca8455e8cf8cfe6187be37771",
+    "sha256": "ca006381fbc30a5e9fc9041116d59edf5a5bb9bca8455e8cf8cfe6187be37771",
+    "ok": true
+  },
+  {
+    "path": "assets/meridian-festival-B65FssBx.jpg",
+    "status": 200,
+    "expectedBytes": 67071,
+    "bytes": 67071,
+    "contentType": "image/jpeg",
+    "expectedSha256": "8cb6febf765514567af408705294667100acab5786e4e4ea3062c1b4f93472f4",
+    "sha256": "8cb6febf765514567af408705294667100acab5786e4e4ea3062c1b4f93472f4",
+    "ok": true
+  },
+  {
+    "path": "assets/metal_plate_ao_1k-WfJc1Jy6.jpg",
+    "status": 200,
+    "expectedBytes": 565996,
+    "bytes": 565996,
+    "contentType": "image/jpeg",
+    "expectedSha256": "715f90d663af5366ff7839369161b6ad42786aed5f3fc1409ba20fa635aaeacd",
+    "sha256": "715f90d663af5366ff7839369161b6ad42786aed5f3fc1409ba20fa635aaeacd",
+    "ok": true
+  },
+  {
+    "path": "assets/metal_plate_diff_1k-BDFqcIP1.jpg",
+    "status": 200,
+    "expectedBytes": 692234,
+    "bytes": 692234,
+    "contentType": "image/jpeg",
+    "expectedSha256": "c6b6739eac2c75ccc898e753d7833df24eafbdb9aa92fb6eabfb92abd1a680a5",
+    "sha256": "c6b6739eac2c75ccc898e753d7833df24eafbdb9aa92fb6eabfb92abd1a680a5",
+    "ok": true
+  },
+  {
+    "path": "assets/metal_plate_nor_1k-B-V-k_xH.jpg",
+    "status": 200,
+    "expectedBytes": 770307,
+    "bytes": 770307,
+    "contentType": "image/jpeg",
+    "expectedSha256": "994f851a84d52b51e97906021a1b7070ee6eac9a789fef041132268de47d8e6b",
+    "sha256": "994f851a84d52b51e97906021a1b7070ee6eac9a789fef041132268de47d8e6b",
+    "ok": true
+  },
+  {
+    "path": "assets/metal_plate_rough_1k-Zm_YpI4I.jpg",
+    "status": 200,
+    "expectedBytes": 775206,
+    "bytes": 775206,
+    "contentType": "image/jpeg",
+    "expectedSha256": "756308485ce742a52831453c296452f48cf0adead7d85adfffd34c08dce23ec1",
+    "sha256": "756308485ce742a52831453c296452f48cf0adead7d85adfffd34c08dce23ec1",
+    "ok": true
+  },
+  {
+    "path": "assets/neon-room-BIyAqDM5.jpg",
+    "status": 200,
+    "expectedBytes": 104045,
+    "bytes": 104045,
+    "contentType": "image/jpeg",
+    "expectedSha256": "03114c23b01aff62cedb5aef1b7debb1528029fbbac253ff57322f8fbdf11d2d",
+    "sha256": "03114c23b01aff62cedb5aef1b7debb1528029fbbac253ff57322f8fbdf11d2d",
+    "ok": true
+  },
+  {
+    "path": "assets/quaternius-hero-DgG-BKQV.glb",
+    "status": 200,
+    "expectedBytes": 1561840,
+    "bytes": 1561840,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "7b491e767843370b8b786f53f8f2f0ef4aa74428f5504b563f569fc1ccdc2cd6",
+    "sha256": "7b491e767843370b8b786f53f8f2f0ef4aa74428f5504b563f569fc1ccdc2cd6",
+    "ok": true
+  },
+  {
+    "path": "assets/red_brick_03_ao_1k-DGOqHXhQ.jpg",
+    "status": 200,
+    "expectedBytes": 400013,
+    "bytes": 400013,
+    "contentType": "image/jpeg",
+    "expectedSha256": "6177d16144d78cd36535f56d4de3c4f7facc30318f6a9631237c94662886dd94",
+    "sha256": "6177d16144d78cd36535f56d4de3c4f7facc30318f6a9631237c94662886dd94",
+    "ok": true
+  },
+  {
+    "path": "assets/red_brick_03_arm_1k-BcCcreCQ.jpg",
+    "status": 200,
+    "expectedBytes": 162734,
+    "bytes": 162734,
+    "contentType": "image/jpeg",
+    "expectedSha256": "31d8d33a9c44af49cd082eae8f49016aaca6d55f2fd80be2183e2ba9185bd8cf",
+    "sha256": "31d8d33a9c44af49cd082eae8f49016aaca6d55f2fd80be2183e2ba9185bd8cf",
+    "ok": true
+  },
+  {
+    "path": "assets/red_brick_03_diff_1k-C5GSXYas.jpg",
+    "status": 200,
+    "expectedBytes": 694500,
+    "bytes": 694500,
+    "contentType": "image/jpeg",
+    "expectedSha256": "9c58254c099b2d211478f50a427fcdde622af24249ff2e94da41fb836f8c857f",
+    "sha256": "9c58254c099b2d211478f50a427fcdde622af24249ff2e94da41fb836f8c857f",
+    "ok": true
+  },
+  {
+    "path": "assets/red_brick_03_nor_1k-Bx4DJNrd.jpg",
+    "status": 200,
+    "expectedBytes": 955430,
+    "bytes": 955430,
+    "contentType": "image/jpeg",
+    "expectedSha256": "9bfd45e24720d851017c1e1678b70219c72239b2ac6b25e11d57d458bdab8503",
+    "sha256": "9bfd45e24720d851017c1e1678b70219c72239b2ac6b25e11d57d458bdab8503",
+    "ok": true
+  },
+  {
+    "path": "assets/red_brick_03_rough_1k-ChbAqTRU.jpg",
+    "status": 200,
+    "expectedBytes": 286623,
+    "bytes": 286623,
+    "contentType": "image/jpeg",
+    "expectedSha256": "cd865623c1422926848024e877103e9dfe857b2ca8221fce49264b74c9ff48b1",
+    "sha256": "cd865623c1422926848024e877103e9dfe857b2ca8221fce49264b74c9ff48b1",
+    "ok": true
+  },
+  {
+    "path": "assets/sky_day_1k-C35ymwQp.hdr",
+    "status": 200,
+    "expectedBytes": 1435119,
+    "bytes": 1435119,
+    "contentType": "image/vnd.radiance",
+    "expectedSha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798",
+    "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798",
+    "ok": true
+  },
+  {
+    "path": "assets/sky_dusk_1k-DcLIcNHv.hdr",
+    "status": 200,
+    "expectedBytes": 1440400,
+    "bytes": 1440400,
+    "contentType": "image/vnd.radiance",
+    "expectedSha256": "92fe2b29b1957828fb8925a57633540bbba5bf380d9285ed553443e834249352",
+    "sha256": "92fe2b29b1957828fb8925a57633540bbba5bf380d9285ed553443e834249352",
+    "ok": true
+  },
+  {
+    "path": "assets/sky_night_1k-D5014Be6.hdr",
+    "status": 200,
+    "expectedBytes": 1745132,
+    "bytes": 1745132,
+    "contentType": "image/vnd.radiance",
+    "expectedSha256": "6861489f983cdc0c22435b781a3487171bd25f25f9cc52c46ac402d48e08249e",
+    "sha256": "6861489f983cdc0c22435b781a3487171bd25f25f9cc52c46ac402d48e08249e",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/handoff-report.json",
+    "status": 200,
+    "expectedBytes": 7177,
+    "bytes": 7177,
+    "contentType": "application/json",
+    "expectedSha256": "ecd18c8e77fd1b69472c82a75c38c728d115853c6d836312133d05b933147d1f",
+    "sha256": "ecd18c8e77fd1b69472c82a75c38c728d115853c6d836312133d05b933147d1f",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/lod-report.json",
+    "status": 200,
+    "expectedBytes": 7345,
+    "bytes": 7345,
+    "contentType": "application/json",
+    "expectedSha256": "22e2131fa5fef0e2afa6b61f7723e77a813351ac38a797f8b2ab9c1092df0c43",
+    "sha256": "22e2131fa5fef0e2afa6b61f7723e77a813351ac38a797f8b2ab9c1092df0c43",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/studio-monolith-mobile.glb",
+    "status": 200,
+    "expectedBytes": 75636,
+    "bytes": 75636,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "5348a0413a842310b77940b81bfac5bd42e006c2e0dcddb6a1ede1afdf70fa4e",
+    "sha256": "5348a0413a842310b77940b81bfac5bd42e006c2e0dcddb6a1ede1afdf70fa4e",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/studio-monolith-pc.glb",
+    "status": 200,
+    "expectedBytes": 198440,
+    "bytes": 198440,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "47018a8d3e65d14339656767728d78cf7ccad891becf8141990ca3de5ad280ca",
+    "sha256": "47018a8d3e65d14339656767728d78cf7ccad891becf8141990ca3de5ad280ca",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/studio-monolith-report.json",
+    "status": 200,
+    "expectedBytes": 15136,
+    "bytes": 15136,
+    "contentType": "application/json",
+    "expectedSha256": "18f8d62adaadef65fba7b9d84a0ea4097622b424bede0911652e60cf42b4916f",
+    "sha256": "18f8d62adaadef65fba7b9d84a0ea4097622b424bede0911652e60cf42b4916f",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/studio-monolith-source.glb",
+    "status": 200,
+    "expectedBytes": 521248,
+    "bytes": 521248,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+    "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/textured-block-report.json",
+    "status": 200,
+    "expectedBytes": 1027,
+    "bytes": 1027,
+    "contentType": "application/json",
+    "expectedSha256": "11cf6e6d04244d055711be9c66a0f3e158e0840452aab9675b4f83317a663c11",
+    "sha256": "11cf6e6d04244d055711be9c66a0f3e158e0840452aab9675b4f83317a663c11",
+    "ok": true
+  },
+  {
+    "path": "assets/studio/textured-block-source.glb",
+    "status": 200,
+    "expectedBytes": 1913876,
+    "bytes": 1913876,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+    "sha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+    "ok": true
+  },
+  {
+    "path": "assets/the-crown-BN9B-9SF.jpg",
+    "status": 200,
+    "expectedBytes": 116031,
+    "bytes": 116031,
+    "contentType": "image/jpeg",
+    "expectedSha256": "8e03bc6ec0c6d12f85adcb8678298b4a50093a43cb48cc036530496737aa5b30",
+    "sha256": "8e03bc6ec0c6d12f85adcb8678298b4a50093a43cb48cc036530496737aa5b30",
+    "ok": true
+  },
+  {
+    "path": "assets/the-vault-BhVtUad8.jpg",
+    "status": 200,
+    "expectedBytes": 92575,
+    "bytes": 92575,
+    "contentType": "image/jpeg",
+    "expectedSha256": "7085ee783c3ac106d730125b332040a61b130761bc4abfcfb65266c53cb7d92d",
+    "sha256": "7085ee783c3ac106d730125b332040a61b130761bc4abfcfb65266c53cb7d92d",
+    "ok": true
+  },
+  {
+    "path": "assets/wood_planks_ao_1k-v1WobDdG.jpg",
+    "status": 200,
+    "expectedBytes": 351488,
+    "bytes": 351488,
+    "contentType": "image/jpeg",
+    "expectedSha256": "9ab36d73298d789b7bf9c6a873db79e09fbd3fc987217e3ec4cc6110786f05b5",
+    "sha256": "9ab36d73298d789b7bf9c6a873db79e09fbd3fc987217e3ec4cc6110786f05b5",
+    "ok": true
+  },
+  {
+    "path": "assets/wood_planks_diff_1k-Bxu-lRVx.jpg",
+    "status": 200,
+    "expectedBytes": 609525,
+    "bytes": 609525,
+    "contentType": "image/jpeg",
+    "expectedSha256": "3b0669f683e4bf10f5a55a381cfa9669a7b8dfd921901829daa3b35acc2bbdec",
+    "sha256": "3b0669f683e4bf10f5a55a381cfa9669a7b8dfd921901829daa3b35acc2bbdec",
+    "ok": true
+  },
+  {
+    "path": "assets/wood_planks_nor_1k-ETqh0RuG.jpg",
+    "status": 200,
+    "expectedBytes": 652441,
+    "bytes": 652441,
+    "contentType": "image/jpeg",
+    "expectedSha256": "d02abf113e17a8abe97e1be3e9d6d88add242e8c2291e2200d37aa8c68909f25",
+    "sha256": "d02abf113e17a8abe97e1be3e9d6d88add242e8c2291e2200d37aa8c68909f25",
+    "ok": true
+  },
+  {
+    "path": "assets/wood_planks_rough_1k-gh5lDCsf.jpg",
+    "status": 200,
+    "expectedBytes": 299757,
+    "bytes": 299757,
+    "contentType": "image/jpeg",
+    "expectedSha256": "1b7f115bfa25619b0a2db554eb1ab88a6fc5ef0b74ba4890611eae04d00b9829",
+    "sha256": "1b7f115bfa25619b0a2db554eb1ab88a6fc5ef0b74ba4890611eae04d00b9829",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/asset-ledger.json",
+    "status": 200,
+    "expectedBytes": 780,
+    "bytes": 780,
+    "contentType": "application/json",
+    "expectedSha256": "034e143c97e9fac709a09ce3e292af3ef35bde6525ae02fbc90ecb32c3826cc3",
+    "sha256": "034e143c97e9fac709a09ce3e292af3ef35bde6525ae02fbc90ecb32c3826cc3",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/lod/android/lod0.glb",
+    "status": 200,
+    "expectedBytes": 1432,
+    "bytes": 1432,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "c5f0dd6474f170d3e215720d3f8b8974bee39145ed2b6b9a0ca230b2c8e2dbae",
+    "sha256": "c5f0dd6474f170d3e215720d3f8b8974bee39145ed2b6b9a0ca230b2c8e2dbae",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/lod/pc/lod0.glb",
+    "status": 200,
+    "expectedBytes": 1432,
+    "bytes": 1432,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "c5f0dd6474f170d3e215720d3f8b8974bee39145ed2b6b9a0ca230b2c8e2dbae",
+    "sha256": "c5f0dd6474f170d3e215720d3f8b8974bee39145ed2b6b9a0ca230b2c8e2dbae",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/optimized.glb",
+    "status": 200,
+    "expectedBytes": 1632,
+    "bytes": 1632,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "145708c991f90b5af90aea36bca536a42b29410aae1585fb3beeb0ceeb4b054f",
+    "sha256": "145708c991f90b5af90aea36bca536a42b29410aae1585fb3beeb0ceeb4b054f",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/scene-ref.android.json",
+    "status": 200,
+    "expectedBytes": 1454,
+    "bytes": 1454,
+    "contentType": "application/json",
+    "expectedSha256": "ab5eda38387a37b7876126f28445dbf784756971f0ddb95348d0587eb25e5095",
+    "sha256": "ab5eda38387a37b7876126f28445dbf784756971f0ddb95348d0587eb25e5095",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/scene-ref.pc.json",
+    "status": 200,
+    "expectedBytes": 1439,
+    "bytes": 1439,
+    "contentType": "application/json",
+    "expectedSha256": "bf7e328ddaca51d892c107a189843293524e491cdcbe354e3490460cc22eb956",
+    "sha256": "bf7e328ddaca51d892c107a189843293524e491cdcbe354e3490460cc22eb956",
+    "ok": true
+  },
+  {
+    "path": "assets/world-qa/tgg.qa.uri-texture/0.0.0-qa/source.glb",
+    "status": 200,
+    "expectedBytes": 1628,
+    "bytes": 1628,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "0f8ab4aa129f02db0471e82371609859c98133ee3dd1665273db6d2b9002f84b",
+    "sha256": "0f8ab4aa129f02db0471e82371609859c98133ee3dd1665273db6d2b9002f84b",
+    "ok": true
+  },
+  {
+    "path": "assets/world/asset-ledger.json",
+    "status": 200,
+    "expectedBytes": 2050,
+    "bytes": 2050,
+    "contentType": "application/json",
+    "expectedSha256": "688d8efe6224d59bb96a6253e37e4bbfafc84ffc97a40f8e996a2e278df6e9c6",
+    "sha256": "688d8efe6224d59bb96a6253e37e4bbfafc84ffc97a40f8e996a2e278df6e9c6",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/android/lod0.glb",
+    "status": 200,
+    "expectedBytes": 75604,
+    "bytes": 75604,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "ce6930110a0e8ca6e1a5c05831a9ef661a0de3ba67620b4390502497051a911c",
+    "sha256": "ce6930110a0e8ca6e1a5c05831a9ef661a0de3ba67620b4390502497051a911c",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/android/lod1.glb",
+    "status": 200,
+    "expectedBytes": 15268,
+    "bytes": 15268,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "793bac8c4ce2542e0f9cd0ed60f058132d1ec8250b126c894e9e98472f90ceb9",
+    "sha256": "793bac8c4ce2542e0f9cd0ed60f058132d1ec8250b126c894e9e98472f90ceb9",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/android/lod2.glb",
+    "status": 200,
+    "expectedBytes": 5812,
+    "bytes": 5812,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "e57edb94d0ad1f0c1eff9c7efcb2f1242dd8f7986fee3754538d13184a30538b",
+    "sha256": "e57edb94d0ad1f0c1eff9c7efcb2f1242dd8f7986fee3754538d13184a30538b",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/pc/lod0.glb",
+    "status": 200,
+    "expectedBytes": 198408,
+    "bytes": 198408,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "d4d92b77528a3e64ac00b6148dee4658a2bdfcf614ff52c9ae41a4a594aa868c",
+    "sha256": "d4d92b77528a3e64ac00b6148dee4658a2bdfcf614ff52c9ae41a4a594aa868c",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/pc/lod1.glb",
+    "status": 200,
+    "expectedBytes": 35824,
+    "bytes": 35824,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "f7f4baac59d71824733e7334b6507230cd7464feaee91f2913072547f7fd77e7",
+    "sha256": "f7f4baac59d71824733e7334b6507230cd7464feaee91f2913072547f7fd77e7",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/pc/lod2.glb",
+    "status": 200,
+    "expectedBytes": 15584,
+    "bytes": 15584,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "2eee8b01b9459b8c944f2ce52fe93f45fac868a8bd7ef2f46dcbacb8a866e84f",
+    "sha256": "2eee8b01b9459b8c944f2ce52fe93f45fac868a8bd7ef2f46dcbacb8a866e84f",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/lod/pc/lod3.glb",
+    "status": 200,
+    "expectedBytes": 6788,
+    "bytes": 6788,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "75e3e702a8c2b628d1f35017a6a97799a35cd8756679876c9058b873543727de",
+    "sha256": "75e3e702a8c2b628d1f35017a6a97799a35cd8756679876c9058b873543727de",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/optimized.glb",
+    "status": 200,
+    "expectedBytes": 198244,
+    "bytes": 198244,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "db47a666b6987b1d4306894dbb34f4242588481e061a24544e5bdad11bc3ba13",
+    "sha256": "db47a666b6987b1d4306894dbb34f4242588481e061a24544e5bdad11bc3ba13",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/scene-ref.android.json",
+    "status": 200,
+    "expectedBytes": 2101,
+    "bytes": 2101,
+    "contentType": "application/json",
+    "expectedSha256": "1b169d1dafefa86cdad805f7392408e87026a9811cfa38c7c2f6306859d590d3",
+    "sha256": "1b169d1dafefa86cdad805f7392408e87026a9811cfa38c7c2f6306859d590d3",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/scene-ref.pc.json",
+    "status": 200,
+    "expectedBytes": 2335,
+    "bytes": 2335,
+    "contentType": "application/json",
+    "expectedSha256": "9777fadd2927011c042d0c6990fc80225e7b50cd4d113c25b628924591338abe",
+    "sha256": "9777fadd2927011c042d0c6990fc80225e7b50cd4d113c25b628924591338abe",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.0/source.glb",
+    "status": 200,
+    "expectedBytes": 521248,
+    "bytes": 521248,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+    "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/android/lod0.glb",
+    "status": 200,
+    "expectedBytes": 75800,
+    "bytes": 75800,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "babbb9222643e3e6d5017edd3c07fccf53d80432fda5ec4a0e4fcf151ec84e51",
+    "sha256": "babbb9222643e3e6d5017edd3c07fccf53d80432fda5ec4a0e4fcf151ec84e51",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/android/lod1.glb",
+    "status": 200,
+    "expectedBytes": 15464,
+    "bytes": 15464,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "7c74cef358079a51d55b820118fa5f0ccaa96962e97333098319e3ae01167cf4",
+    "sha256": "7c74cef358079a51d55b820118fa5f0ccaa96962e97333098319e3ae01167cf4",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/android/lod2.glb",
+    "status": 200,
+    "expectedBytes": 6008,
+    "bytes": 6008,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "a52ea46b98ab26838a969ae8708920b30dfcd91ab98d77f6cc632822236aba2d",
+    "sha256": "a52ea46b98ab26838a969ae8708920b30dfcd91ab98d77f6cc632822236aba2d",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/pc/lod0.glb",
+    "status": 200,
+    "expectedBytes": 198604,
+    "bytes": 198604,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "0e5cadeb15f46dd441a185b44b0dee884abea14b34bbccfae2c032ef7d84f568",
+    "sha256": "0e5cadeb15f46dd441a185b44b0dee884abea14b34bbccfae2c032ef7d84f568",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/pc/lod1.glb",
+    "status": 200,
+    "expectedBytes": 36020,
+    "bytes": 36020,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "f0d82d48ad0ce90ba0beb9b675728e7779a0ce4da9a168abacafaf88a0644fd2",
+    "sha256": "f0d82d48ad0ce90ba0beb9b675728e7779a0ce4da9a168abacafaf88a0644fd2",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/pc/lod2.glb",
+    "status": 200,
+    "expectedBytes": 15780,
+    "bytes": 15780,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "136a7f1f6fb4bce81448c0072548c5e60fda96061a4462e8725aafb931a1f41c",
+    "sha256": "136a7f1f6fb4bce81448c0072548c5e60fda96061a4462e8725aafb931a1f41c",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/lod/pc/lod3.glb",
+    "status": 200,
+    "expectedBytes": 6984,
+    "bytes": 6984,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "57ce9fda247d1c392e8d303da4de3b5be7b98a7eb285496244b5429506539878",
+    "sha256": "57ce9fda247d1c392e8d303da4de3b5be7b98a7eb285496244b5429506539878",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/optimized.glb",
+    "status": 200,
+    "expectedBytes": 198440,
+    "bytes": 198440,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "f8e8f583b3a364502f2ef4370267d96772aeaa78980db2864a343622762c2069",
+    "sha256": "f8e8f583b3a364502f2ef4370267d96772aeaa78980db2864a343622762c2069",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/scene-ref.android.json",
+    "status": 200,
+    "expectedBytes": 2101,
+    "bytes": 2101,
+    "contentType": "application/json",
+    "expectedSha256": "580dcdc351687da7c1cacf1169b436da01a0795e73c32132dd93892f4c89a8a4",
+    "sha256": "580dcdc351687da7c1cacf1169b436da01a0795e73c32132dd93892f4c89a8a4",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/scene-ref.pc.json",
+    "status": 200,
+    "expectedBytes": 2335,
+    "bytes": 2335,
+    "contentType": "application/json",
+    "expectedSha256": "88e71d56838b1780027660ac69062b03bca14f8e3fabebaf9963556d28809ee1",
+    "sha256": "88e71d56838b1780027660ac69062b03bca14f8e3fabebaf9963556d28809ee1",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.studio-monolith/1.0.1/source.glb",
+    "status": 200,
+    "expectedBytes": 521248,
+    "bytes": 521248,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+    "sha256": "8cd484249c07cad6312f86753f2b19157aaf65cf23be16fb4a7d277a63a94856",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/android/lod0.glb",
+    "status": 200,
+    "expectedBytes": 1472316,
+    "bytes": 1472316,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "2ca4de4e2ea28c5dbc6ed57cdeea3593799874a4b5bd1d0394b2e3c4b93bfd94",
+    "sha256": "2ca4de4e2ea28c5dbc6ed57cdeea3593799874a4b5bd1d0394b2e3c4b93bfd94",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/android/lod1.glb",
+    "status": 200,
+    "expectedBytes": 1408496,
+    "bytes": 1408496,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "19f1b1925f66fc0c3a656c8eddcc03f8df88eb5caa57d14c347bf5c1b0f6385a",
+    "sha256": "19f1b1925f66fc0c3a656c8eddcc03f8df88eb5caa57d14c347bf5c1b0f6385a",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/android/lod2.glb",
+    "status": 200,
+    "expectedBytes": 1403184,
+    "bytes": 1403184,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "910b8655052514b85d86257e92da2d8fe00fdbfc5285ba3d1d1383e770c957dc",
+    "sha256": "910b8655052514b85d86257e92da2d8fe00fdbfc5285ba3d1d1383e770c957dc",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/pc/lod0.glb",
+    "status": 200,
+    "expectedBytes": 2326704,
+    "bytes": 2326704,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "dcded3da9a70415659acb445ac9805582432ee9c876b6f6e43d4d93ef38b6a24",
+    "sha256": "dcded3da9a70415659acb445ac9805582432ee9c876b6f6e43d4d93ef38b6a24",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/pc/lod1.glb",
+    "status": 200,
+    "expectedBytes": 2266800,
+    "bytes": 2266800,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "c22dd2d099704bf07656d91b275a43f09efcdb7f4a3467be356020c4db5ec5a2",
+    "sha256": "c22dd2d099704bf07656d91b275a43f09efcdb7f4a3467be356020c4db5ec5a2",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/pc/lod2.glb",
+    "status": 200,
+    "expectedBytes": 2258016,
+    "bytes": 2258016,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "1d8988472aea11458cd0e752c738e9d39ddfa8f0a76fcda8e1ea903de1b6707a",
+    "sha256": "1d8988472aea11458cd0e752c738e9d39ddfa8f0a76fcda8e1ea903de1b6707a",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/lod/pc/lod3.glb",
+    "status": 200,
+    "expectedBytes": 2255188,
+    "bytes": 2255188,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "196c2cc961fa69a24831e426bd29edfeeea86116e32fb9c64f67dc2618e27d40",
+    "sha256": "196c2cc961fa69a24831e426bd29edfeeea86116e32fb9c64f67dc2618e27d40",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/optimized.glb",
+    "status": 200,
+    "expectedBytes": 2326588,
+    "bytes": 2326588,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "48f0b67fe07b8aad8afb4e24be190afaf5744bfb9132af75b1af0706f6d7f405",
+    "sha256": "48f0b67fe07b8aad8afb4e24be190afaf5744bfb9132af75b1af0706f6d7f405",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/scene-ref.android.json",
+    "status": 200,
+    "expectedBytes": 2732,
+    "bytes": 2732,
+    "contentType": "application/json",
+    "expectedSha256": "8869412f80c266f1f2c6471c8fd5dc2be26730ccf16cfa82bf8689676c5286cd",
+    "sha256": "8869412f80c266f1f2c6471c8fd5dc2be26730ccf16cfa82bf8689676c5286cd",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/scene-ref.pc.json",
+    "status": 200,
+    "expectedBytes": 2966,
+    "bytes": 2966,
+    "contentType": "application/json",
+    "expectedSha256": "1ffa6c850000dce7bea677a26b222bbb90b27129d592252a025f6329cbed4dd5",
+    "sha256": "1ffa6c850000dce7bea677a26b222bbb90b27129d592252a025f6329cbed4dd5",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/source.glb",
+    "status": 200,
+    "expectedBytes": 1913876,
+    "bytes": 1913876,
+    "contentType": "model/gltf-binary",
+    "expectedSha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+    "sha256": "acdd8f69fda0a4c3fbd60260b5596fa3828027dda6a6e8321507627525d4bd0d",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/textures/baseColor-0.png",
+    "status": 200,
+    "expectedBytes": 754072,
+    "bytes": 754072,
+    "contentType": "image/png",
+    "expectedSha256": "6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692",
+    "sha256": "6be95345cbcf1d7060b15ba806c6dd1bad5a62c46ca263d6a343079e1e5dd692",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/textures/metallicRoughness-2.png",
+    "status": 200,
+    "expectedBytes": 260036,
+    "bytes": 260036,
+    "contentType": "image/png",
+    "expectedSha256": "e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60",
+    "sha256": "e079725136fecced1bbc88fe10175656c50044a9ee7443c13546ff77d9903a60",
+    "ok": true
+  },
+  {
+    "path": "assets/world/tgg.textured-block/1.0.1/textures/normal-1.png",
+    "status": 200,
+    "expectedBytes": 821589,
+    "bytes": 821589,
+    "contentType": "image/png",
+    "expectedSha256": "48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe",
+    "sha256": "48603f2da05e3ee9f9c8fcc0c83f3768ef9c3fad22c8395ed8753b0529effafe",
+    "ok": true
+  }
+]

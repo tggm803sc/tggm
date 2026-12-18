@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="theme-color" content="#07090c" />
+    <title>__PROJECT_NAME__ — 3D / 4D preview</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Interactive 3D world"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header class="hud-top">
+      <div class="brand">
+        <span class="mark">TGG</span>
+        <div>
+          <strong>__PROJECT_NAME__</strong>
+          <span>__DIMENSION__ · __QUALITY__ · __DEVICE__</span>
+        </div>
+      </div>
+      <div class="hud-stats">
+        <span id="hud-time">DAY 1 · 08:30</span>
+        <span id="hud-weather">CLEAR</span>
+        <span id="hud-event">Rush hour</span>
+        <span id="hud-fps">0 FPS</span>
+        <span id="hud-quality">BALANCED</span>
+      </div>
+    </header>
+
+    <aside class="mission">
+      <span class="eyebrow">LIVE OBJECTIVE</span>
+      <p id="hud-objective">Find the three signal rings and change the city.</p>
+      <div class="mission-meta"><span id="hud-coords">0, 0</span><span>WASD / TOUCH</span></div>
+    </aside>
+
+    <div id="interact-prompt" class="prompt">E · change the signal</div>
+    <div id="toast" class="toast" role="status"></div>
+
+    <div class="hud-bottom">
+      <div class="controls">
+        <button id="speed-button" type="button">TIME 2×</button>
+        <button id="quality-button" type="button">QUALITY · BALANCED</button>
+        <button id="camera-button" type="button">CAMERA</button>
+        <button id="sound-button" type="button" aria-pressed="false">SOUND <span id="sound-state">OFF</span></button>
+        <a id="asset-lab-link" href="./asset-lab.html" target="_blank" rel="noopener">ASSET LAB</a>
+        <a id="world-lab-link" href="./world-lab.html" target="_blank" rel="noopener">WORLD LAB</a>
+      </div>
+      <div class="hint">WASD move · drag orbit · wheel zoom · E interact · V camera · M sound</div>
+    </div>
+
+    <div id="start-screen" class="start-screen">
+      <div class="start-card">
+        <span class="eyebrow">REAL-TIME 3D / 4D EXPERIENCE</span>
+        <h1>__PROJECT_NAME__</h1>
+        <p>__BRIEF__</p>
+        <div class="start-features">
+          <span>WEBGL WORLD</span>
+          <span>TIME + WEATHER</span>
+          <span>SPATIAL AUDIO</span>
+          <span>TOUCH READY</span>
+          <span>ASSET PIPELINE</span>
+        </div>
+        <button id="start-button" type="button">ENTER WORLD →</button>
+        <small>Click to unlock audio. No account, network or API key required.</small>
+      </div>
+    </div>
+
+    <div class="touch-controls">
+      <div id="stick" class="stick" aria-label="Movement stick"><span id="stick-knob"></span></div>
+      <div class="touch-actions">
+        <a id="touch-asset-lab" href="./asset-lab.html" target="_blank" rel="noopener">LAB</a>
+        <button id="touch-camera" type="button">CAM</button>
+        <button id="touch-quality" type="button">GFX</button>
+        <button id="touch-action" type="button">E</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
