@@ -44,3 +44,32 @@ test('Chester has textured-board backing and shows the genuine pickup clocks and
   assert.equal(view.getObjectByName('chester-court-baller-6').visible,false);
   assert.equal(buildStreetballCourt(scene,WEST_END_COURT).life,null);
 });
+
+test('Chester 3D pickup wears the saved kit only on the controlled actor', () => {
+  const scene = new Group();
+  const venue = buildStreetballCourt(scene,CHESTER_COURT);
+  const game = createStreetballGame({courtId:'chester',mode:'3v3',seed:65});
+  const hero = scene.getObjectByName('chester-court-baller-'+(game.actors.findIndex(a=>a.id===game.playerId)+1));
+  const teammate = scene.getObjectByName('chester-court-baller-2');
+  const base = hero.getObjectByName('chester-court-shirt').material;
+  const teammateColor = teammate.getObjectByName('chester-court-shirt').material.color.getHexString();
+  venue.life.setLook({drip:{top:'chester-hoodie',sneakers:'uptown-hi',hat:'chester-cap',chain:'gold-rope',
+    hair:'short-locs',hairColor:'copper'}});
+  venue.life.setGame(game);
+  const wardrobe=hero.getObjectByName('chester-court-player-wardrobe');
+  assert.ok(wardrobe?.visible);
+  assert.equal(hero.getObjectByName('chester-court-shirt').material.color.getHexString(),'606a45');
+  assert.equal(hero.getObjectByName('chester-court-sneaker').material.color.getHexString(),'7b3139');
+  assert.equal(wardrobe.getObjectByName('chester-court-player-hat').visible,true);
+  assert.equal(wardrobe.getObjectByName('chester-court-player-chain').visible,true);
+  assert.equal(wardrobe.getObjectByName('chester-court-player-hood').visible,true);
+  assert.equal(wardrobe.getObjectByName('chester-court-player-hair').visible,false);
+  assert.equal(teammate.getObjectByName('chester-court-shirt').material.color.getHexString(),teammateColor);
+  venue.life.setLook({drip:{hair:'short-locs',hairColor:'copper'},streetballGear:{sneakerColor:'#00baba'}});
+  assert.equal(wardrobe.getObjectByName('chester-court-player-hair').visible,true);
+  assert.equal(hero.getObjectByName('chester-court-sneaker').material.color.getHexString(),'00baba');
+  venue.life.setGame(null);
+  assert.equal(hero.getObjectByName('chester-court-shirt').material,base);
+  assert.equal(hero.getObjectByName('chester-court-player-wardrobe'),undefined);
+  assert.equal(wardrobe.visible,false);
+});
