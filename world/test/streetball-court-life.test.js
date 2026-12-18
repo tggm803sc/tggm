@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Group } from 'three';
+import { Group, PerspectiveCamera } from 'three';
 import { createStreetballGame, stepStreetballGame } from '../src/world/streetball.js';
 import { courtMotion, courtScoreboard } from '../src/world/game/streetball-court-life.js';
 import { buildStreetballCourt, CHESTER_COURT, WEST_END_COURT } from '../src/world/game/streetball-venues.js';
@@ -42,7 +42,15 @@ test('Chester has textured-board backing and shows the genuine pickup clocks and
   venue.life.update(.08,{x:54,z:30});
   assert.equal(screen.userData.scoreboard.status,'PICKUP READY');
   assert.equal(view.getObjectByName('chester-court-baller-6').visible,false);
-  assert.equal(buildStreetballCourt(scene,WEST_END_COURT).life,null);
+  const west=buildStreetballCourt(scene,WEST_END_COURT);
+  assert.equal(west.life.cameraView(),null);
+  west.life.setGame(createStreetballGame({courtId:'west-end',mode:'3v3',seed:65,live:true}));
+  west.life.update(.08,{x:-69.5,z:23});
+  const camera=west.life.cameraView();
+  assert.ok(camera && camera.hero.x===-69.5 && camera.hero.z===23);
+  assert.ok(camera.hoop.z>camera.hero.z && camera.position.z<camera.hero.z);
+  assert.ok(camera.position.y-camera.hero.y<3);
+
 });
 
 test('Chester 3D pickup wears the saved kit only on the controlled actor', () => {
@@ -72,4 +80,35 @@ test('Chester 3D pickup wears the saved kit only on the controlled actor', () =>
   assert.equal(hero.getObjectByName('chester-court-shirt').material,base);
   assert.equal(hero.getObjectByName('chester-court-player-wardrobe'),undefined);
   assert.equal(wardrobe.visible,false);
+});
+
+test('console court projects a real shot arc and a stamina ring only for live play', () => {
+  const scene = new Group();
+  const {life} = buildStreetballCourt(scene, CHESTER_COURT);
+  const camera = new PerspectiveCamera();
+  const practice=createStreetballGame({courtId:'chester',mode:'practice',seed:12,live:true});
+  life.setGame(practice,{showPreview:true});
+  life.update(.016);
+  assert.deepEqual(life.indicators(),{stamina:false,arc:false});
+  const game=createStreetballGame({courtId:'chester',mode:'3v3',seed:12,live:true});
+  game.stamina=.5;
+  life.setGame(game);
+  life.update(.016);
+  const stamina=life.dynamicRoot.getObjectByName('court-stamina-ring');
+  assert.equal(stamina.children[1].geometry.drawRange.count,144);
+  assert.deepEqual(life.indicators(),{stamina:true,arc:false});
+  game.shot={active:true,meter:.55,sweetSpot:.66};
+  life.setGame(game);life.update(.016);
+  life.updateShotArc(life.cameraView().meterView,camera);
+  const arc=life.dynamicRoot.getObjectByName('court-world-shot-arc');
+  assert.equal(arc.children[2].geometry.drawRange.count,132);
+  assert.equal(life.indicators().arc,true);
+  game.shot={active:false};
+  game.shotFeedback={green:true,time:1.2};
+  life.setGame(game);life.update(.016);
+  life.updateShotArc(life.cameraView().meterView,camera);
+  assert.equal(arc.children[2].material.color.getHex(),0x53ff8e);
+  assert.equal(arc.children[2].geometry.drawRange.count,240);
+  life.setGame(null);life.update(.016);life.updateShotArc(null,camera);
+  assert.deepEqual(life.indicators(),{stamina:false,arc:false});
 });

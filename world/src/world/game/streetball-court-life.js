@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { STREETBALL_BOUNDS } from '../streetball.js';
+import { baselineCourtCamera, courtLocalPoint } from './on-court-camera.js';
+import { courtCarryPose } from './court-grip.js';
 import { resolveDrip } from '../avatar/drip.js';
 
 const PERIOD = 16;
@@ -10,7 +11,7 @@ export function courtScoreboard(game) {
   return {
     home: game.score.home, away: game.score.away,
     clock: Math.max(0, Math.ceil(game.clock)), shot: Math.max(0, Math.ceil(game.possessionClock)),
-    status: game.result ? 'FINAL' : game.overtime ? 'OVERTIME' : 'LIVE PICKUP',
+    status: game.mode==='practice' ? 'SHOOTAROUND' : game.result ? 'FINAL' : game.overtime ? 'OVERTIME' : 'LIVE PICKUP',
   };
 }
 export function courtMotion(time, hoopX) {
@@ -170,47 +171,131 @@ function makeBoard(parent,width,y) {
   };
 }
 
-export function mountChesterCourtLife(parent,{length,width,y}) {
+export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
+  const {length,width,y}=plan;
   const root=new THREE.Group();root.name='chester-court-ambient-pickup';parent.add(root);
   const people=COURT_PALETTE.map((_,i)=>player(root,i));
   const ball=new THREE.Group();ball.name='chester-court-basketball';root.add(ball);
   mesh(ball,geometry.ball,ballMaterial,0,0,0);
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
-  const board=makeBoard(root,width,y);
+  const board=ambient ? makeBoard(root,width,y) : ()=>{};
   const outfit=makeCourtLook(root);
-  let time=0,game=null;
+  const ring=new THREE.Group();ring.name='court-stamina-ring';root.add(ring);ring.visible=false;
+  const ringMesh=(color,opacity)=>{
+    const solid=mesh(ring,new THREE.RingGeometry(.53,.60,48,1),
+      new THREE.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false}),0,0,0);
+    solid.rotation.x=-Math.PI/2;
+    return solid;
+  };
+  const staminaRail=ringMesh(0x131d2a,.80);
+  const staminaFill=ringMesh(0x66eaca,.96);
+  staminaRail.position.y=.002;
+  staminaFill.position.y=.004;
+  // One reusable world-space meter. Billboard the arc toward the active
+  // camera, but place it using the actual grip/ball position in the scene.
+  const aim=new THREE.Group();aim.name='court-world-shot-arc';aim.visible=false;root.add(aim);
+  const sweep=2.55,start=-sweep/2,segments=40;
+  const arcMesh=(a,b,n,from,through,color,z,opacity=1)=>{
+    const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false});
+    const arc=mesh(aim,new THREE.RingGeometry(a,b,n,1,from,through),material,0,0,z);
+    return arc;
+  };
+  const rail=arcMesh(.232,.307,segments,start,sweep,0x07182d,0,.95);
+  const sweet=arcMesh(.245,.295,8,-sweep*.065,sweep*.13,0x80dda1,.002);
+  const fill=arcMesh(.249,.29,segments,start,sweep,0x8ee9f4,.004);
+  rail.renderOrder=2;sweet.renderOrder=3;fill.renderOrder=4;
+  const arcPlace=new THREE.Vector3(),arcOffset=new THREE.Vector3(),parentAim=new THREE.Quaternion();
+  function updateShotArc(grip,camera){
+    const shot=game?.shot;
+    const green=game?.shotFeedback?.green&&game.shotFeedback.time>0;
+    aim.visible=!!grip&&!preview&&!!(shot?.active||green);
+    if(!aim.visible)return;
+    arcOffset.set(.24,.25,.09).applyQuaternion(camera.quaternion);
+    arcPlace.copy(grip).add(arcOffset);
+    aim.position.copy(root.worldToLocal(arcPlace));
+    aim.quaternion.copy(root.getWorldQuaternion(parentAim).invert().multiply(camera.quaternion));
+    sweet.rotation.z=start+sweep*(shot?.sweetSpot??.66);
+    const value=green?1:Math.max(0,Math.min(1,shot?.meter||0));
+    fill.geometry.setDrawRange(0,Math.round(segments*value)*6);
+    fill.material.color.setHex(green?0x53ff8e:0x8ee9f4);
+  }
+  let time=0,game=null,externalHero=false,liveView=null,preview=false,gather=0;
   function update(delta,focus){
-    if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
+    root.visible=Boolean(ambient||game);
+    if(!root.visible||(!game&&focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95))return;
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
-    const dims=STREETBALL_BOUNDS;
-    const project=(x,z)=>[z/(dims.maxZ-dims.minZ)*(length-1.2),x/(dims.maxX-dims.minX)*(width-1.0)];
+    const offenseYaw=Math.atan2(-1,0);
     for(const [i,{g,arms,legs}] of people.entries()){
       const actor=game?.actors[i];
-      g.visible=!!actor||(!game&&i<show.lineup.length);
+      g.visible=(!!actor&&!(externalHero&&actor.id===game.playerId))||(!game&&i<show.lineup.length);
       if(!g.visible)continue;
-      const lineup=actor?project(actor.x,actor.z):null;
-      const pose=lineup?{x:lineup[0],z:lineup[1],yaw:actor.team==='home'?-Math.PI/2:Math.PI/2,stride:.34}:show.lineup[i];
+      const point=actor?courtLocalPoint(actor.x,actor.z,plan):null;
+      const stride=point&&delta>0?Math.min(1,Math.hypot(point.x-g.position.x,point.z-g.position.z)/(delta*3.1)):.44;
+      const aim=actor ? (actor.team==='home'?offenseYaw:-offenseYaw) : show.lineup[i]?.yaw;
+      const pose=point?{...point,yaw:aim,stride}:show.lineup[i];
       const step=Math.sin(time*9+i*1.7)*pose.stride;
-      g.position.set(pose.x,y+Math.abs(step)*.055,pose.z);g.rotation.y=pose.yaw;
+      const firing=actor?.id&&game?.flight?.shooterId===actor.id?1-game.flight.remaining/game.flight.duration:0;
+      g.position.set(pose.x,y+Math.abs(step)*.055+Math.sin(firing*Math.PI)*.26,pose.z);g.rotation.y=pose.yaw;
       legs[0].rotation.x=step*.50;legs[1].rotation.x=-step*.50;
       arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
-      arms[1].rotation.x=-.22-step*.49;
+      arms[1].rotation.x=(actor&&game.ball.ownerId===actor.id?-.68-.4*Math.sin(time*8):-.22)-step*.35;
+      if(firing>0){arms[0].rotation.x-=firing*2.2;arms[1].rotation.x-=firing*2.2;}
     }
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
-      const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
-      ball.position.set(x,y+(owner?.id?(.24+.86*Math.abs(Math.sin(time*7))):1.6),z+.23);
-    }else ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
+      const point=courtLocalPoint(owner?.x??game.ball.x,owner?.z??game.ball.z,plan);
+      const jordan=owner?.id===game.playerId;
+      const charge=jordan&&game.shot?.active;
+      gather=jordan?gather+((charge?1:0)-gather)*(1-Math.exp(-delta*(charge?13:17))):0;
+      const carry=courtCarryPose(time,game.shot?.meter||0,jordan?gather:0);
+      const handed=owner?.team==='away'?-1:1;
+      ball.position.set(point.x-(owner?carry.forward*handed:0),y+(owner?carry.height:game.ball.height),
+        point.z-(owner?carry.side*handed:0));
+      liveView=game.actors.find(a=>a.id===game.playerId)||null;
+      ring.visible=!!liveView&&!preview;
+      if(ring.visible){
+        const point=courtLocalPoint(liveView.x,liveView.z,plan);
+        ring.position.set(point.x,y+.016,point.z);
+        const remaining=Math.max(0,Math.min(1,Number(game.stamina)||0));
+        staminaFill.geometry.setDrawRange(0,Math.round(48*remaining)*6);
+        staminaFill.material.color.setHex(remaining<.25?0xf3b266:0x66eaca);
+      }
+    }else {
+      liveView=null;ring.visible=false;aim.visible=false;gather=0;
+      ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
+    }
     ball.rotation.x=time*5.4;
   }
   board(courtScoreboard(null));update(0);
   return {
+    dynamicRoot:root,
+    courtId:ambient?'chester':'west-end',
     cameraFocus:{x:parent.position.x,z:parent.position.z},
+    cameraView(portrait=false){
+      if(!game||!liveView)return null;
+      const view=baselineCourtCamera(liveView,plan,portrait);
+      const flight=game.flight?.shooterId===game.playerId?game.flight:null;
+      const release=flight ? 1-flight.remaining/flight.duration : 0;
+      const leap=flight ? Math.sin(Math.PI*release)*(flight.style==='Dunk'?.70:.31)
+        : liveView.courtPose?.kind==='rebound'?Math.sin(Math.PI*liveView.courtPose.remaining/.3)*.36:0;
+      const carries=game.ball.ownerId===game.playerId;
+      const grip=carries?ball.getWorldPosition(new THREE.Vector3()):null;
+      const green=game.shotFeedback?.green&&game.shotFeedback.time>0;
+      const meterView=game.shot?.active?grip:green?new THREE.Vector3(
+        view.hero.x-Math.cos(view.heading)*.30+Math.sin(view.heading)*.43,view.hero.y+1.64+leap,
+        view.hero.z+Math.sin(view.heading)*.30+Math.cos(view.heading)*.43,
+      ):null;
+      return {...view,leap,meterView,grip,gather,release,actor:liveView,playing:game.phase==='playing'};
+    },
+    setExternalHero(value){externalHero=value===true;},
     update,
+    updateShotArc,
+    indicators:()=>({stamina:ring.visible,arc:aim.visible}),
     setLook(avatar){outfit.set(avatar);},
-    setGame(next){
-      game=next;
+    setGame(next,{showPreview=false}={}){
+      game=next;preview=showPreview;
+      if(!next)liveView=null;
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);
