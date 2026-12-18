@@ -421,6 +421,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let streetballPanel = null;
   let wardrobePanel = null;
   let openingDressHeld = false;
+  let streetballLiveCourt = null;
   let act2Director;
   let act2Gram;
   let act2Radio;
@@ -7961,6 +7962,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       animateLiveDialogue();
       if (applyLiveDialogueCamera(delta)) return;
     }
+    if (streetballLiveCourt && mode==='foot') {
+      const {x,z}=streetballLiveCourt;
+      const portrait=engine.camera.aspect<.8;
+      engine.camera.position.set(x+(portrait?1.5:5),portrait?24:17,z-(portrait?20:16));
+      engine.camera.lookAt(x,.55,z);
+      if(engine.camera.fov!==58){engine.camera.fov=58;engine.camera.updateProjectionMatrix();}
+      return;
+    }
     if (furnitureBuild && furnitureView && mode==='foot') {
       const {mode:shot,x,z,zoom,angle}=furnitureView;
       const ceiling=Number.isFinite(sceneInfo?.ceiling)?sceneInfo.ceiling:2.65;
@@ -8712,9 +8721,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (!destroyed) engine.renderer.domElement.focus?.();
     };
     if (spot.kind === 'court') {
+      const courtLife = sceneInfo?.streetballCourtLife;
+      courtLife?.setLook?.(withStreetballGearAppearance(save.profile?.avatar, save));
       streetballPanel = openStreetballCourt({
         courtId: spot.courtId || (spot.id === 'chester-court' ? 'chester' : 'west-end'),
         label: spot.label, save, onClose: close,
+        live3d: Boolean(courtLife),
+        onMatch: game => {
+          courtLife?.setGame(game);
+          streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
+        },
         onFinish: (game) => {
           const result = callbacks.onStreetballFinish?.(game);
           if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
@@ -9530,6 +9546,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     chesterHornPending=false;
     sceneInfo?.sidewalkLife?.update(delta);
+    sceneInfo?.streetballCourtLife?.update(delta,mode==='vehicle'?vanState:player);
     sceneInfo?.chesterSocial?.update(delta,{focus:mode==='vehicle'?vanState:player,
       viewer:mode==='foot'?player:null,hour:cityHour});
     // A marked attraction owns Interact inside its physical radius. Chester's

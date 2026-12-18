@@ -15,7 +15,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onMatch, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -59,6 +59,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   function start(mode) {
     game = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
     if (!game) { message('Couldn’t open this matchup.'); return; }
+    if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
     message(mode + ' pickup started.');
@@ -68,6 +69,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
     frame = requestAnimationFrame(tick);
   }
   function draw() {
+    onMatch?.(game);
     board.dataset.possession = game.possession;
     board.dataset.ballOwner = game.ball.ownerId || '';
     board.dataset.dribbleCooldown = game.dribbleCooldown;
@@ -81,8 +83,8 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
       const player = a.id === game.playerId;
       const pos = { 'data-team':a.team, 'data-actor':a.id, 'data-x':a.x.toFixed(3), 'data-z':a.z.toFixed(3) };
       if (!player) return svg('circle', { cx,cy,r:9,fill:a.team==='home'?'#57d9ba':'#df7889',stroke:'#101620','stroke-width':2,...pos });
-      // The playable pickup board is overhead 2D, not a separate 3D scene.
-      // Draw the worn outfit on Jordan's marker without touching simulation.
+      // Keep the overhead marker accurate on both 2D courts and Chester's
+      // compact live 3D scoreboard, without touching match simulation.
       const figure = svg('g', { ...pos, transform:`translate(${cx} ${cy})` });
       figure.append(svg('circle', { cx:0,cy:0,r:14,fill:'#101620',stroke:'#f5cb65','stroke-width':2 }),
         svg('rect', { x:-7,y:-1,width:14,height:10,rx:4,fill:topColor,'data-court-top':drip.top.id }),
@@ -138,7 +140,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose })
   }
   function close() {
     if (closed) return;
-    closed = true; cancelAnimationFrame(frame); dialog.remove(); onClose?.();
+    closed = true; cancelAnimationFrame(frame); dialog.remove(); onMatch?.(null); onClose?.();
   }
   const exit = node('button', 'Leave court', { type:'button' });
   exit.addEventListener('click', close);
