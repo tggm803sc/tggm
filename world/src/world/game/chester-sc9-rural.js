@@ -46,7 +46,7 @@ function trees(parent,points,kind){
   }
   mesh.computeBoundingSphere();mesh.name='sc9-rural-'+kind;parent.add(mesh);
 }
-export function buildChesterRuralApproach(roadMat){
+export function buildChesterRuralApproach(roadMat,{clearings=[]}={}){
   const root=new THREE.Group();root.name='chester-sc9-rural-approach';
   const half=SC9_WIDTH*.5;
   groupMesh(root,'sc9-rural-asphalt',roadMat,[band(-half,half,.06)]);
@@ -144,6 +144,8 @@ export function buildChesterRuralApproach(roadMat){
       if(x>SC9_EXIT_X-92)break;
       const p=sc9PointAt(x),side=n%2===0?1:-1;
       const z=p.z+side*(36+17*(1+Math.sin(n*4.61)));
+      const crown=5; // leave space for full branch/foliage envelope
+      if(clearings.some(a=>x+crown>=a.minX&&x-crown<=a.maxX&&z+crown>=a.minZ&&z-crown<=a.maxZ))continue;
       (n%3===0?oaks:pines).push([x,z,5.4+Math.sin(n*2.37)*2.2]);
     }
     trees(root,oaks,'oak');trees(root,pines,'pine');

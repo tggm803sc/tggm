@@ -56,6 +56,12 @@ import { CLT_SCENE, HUB_SCENE, TOUR_SPOTS, readWorldTour, worldTourView } from '
 import { buildStudio } from './studio.js';
 import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
+import { buildChesterStatePark,CHESTER_STATE_PARK_SCENE_ID,CHESTER_STATE_PARK_SPAWN } from './chester-state-park.js';
+import { CHESTER_PARK_GATE } from './chester-saluda-park-link.js';
+import { createChesterParkRun,advanceChesterParkRun } from './chester-park-run.js';
+
+const CHESTER_PARK_RUN_REGISTER=Object.freeze({x:1.45,z:11.1,radius:.56});
+import { CHESTER_CUTS,chesterBarberOpen } from './chester-haircut.js';
 import { addChapterOneShelf } from './chapter-one-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
@@ -464,6 +470,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let chesterHornPending=false,chesterHornAt=-Infinity;
   let furnitureBuild = null;
   let storefrontReturn = null;
+  let chesterParkReturn = null;
+  let chesterParkRun = null;
   let streetballPanel = null;
   let wardrobePanel = null;
   let openingDressHeld = false;
@@ -834,6 +842,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    sceneInfo?.carWash?.releasePaint?.();
+    chesterParkRun=null;
     clearCrewGuest();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
@@ -1632,7 +1642,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
     drawMap();
     if (freeRoam) {
-      hud.showTutorial('Free roam · your car is at the kerb, E to get in · P for the phone', 8);
+      hud.showTutorial(sceneId===CHESTER_STATE_PARK_SCENE_ID
+        ? 'Chester State Park · Follow the signed loop or walk down to the dock.'
+        : 'Free roam · your car is at the kerb, E to get in · P for the phone',8);
     } else if (isDay4Mission(missionId)) {
       hud.showTutorial('Mission active · the ring marks your objective · E to interact · P for the phone', 8);
     } else if (sceneId === 'scene-studio') {
@@ -2186,6 +2198,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === 'scene-apartments') {
       sceneInfo = buildApartments({ settings: engine.settings });
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group));
+    } else if (sceneId === CHESTER_STATE_PARK_SCENE_ID) {
+      sceneInfo=buildChesterStatePark({settings:engine.settings});
+      const register=new THREE.Mesh(new THREE.RingGeometry(.31,.37,24),
+        new THREE.MeshBasicMaterial({color:'#e4c580',side:THREE.DoubleSide,toneMapped:false}));
+      register.rotation.x=-Math.PI/2;
+      register.position.set(CHESTER_PARK_RUN_REGISTER.x,.105,CHESTER_PARK_RUN_REGISTER.z);
+      register.name='chester-park-run-register';
+      sceneInfo.root.add(register);
     } else if (sceneId === 'scene-wild-kingdom') {
       sceneInfo = buildWildKingdom({ settings: engine.settings });
     } else if (sceneId === 'scene-studio') {
@@ -4538,6 +4558,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * active missions keep their existing story checkpoint semantics. */
   function worldPosition() {
     if (!sceneInfo || destroyed) return undefined;
+    if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID)return chesterParkReturn||undefined;
     if (storefrontIdFromScene(currentSceneId)) return storefrontReturn || undefined;
     if (!currentMissionId && sceneInfo.venue && outside?.musicReturn) return outside.musicReturn;
     if(!currentMissionId&&sceneInfo.diningSpot&&outside?.mealReturn)return outside.mealReturn;
@@ -7820,7 +7841,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function trafficObstacleBoxes() {
-    return sceneInfo?.localTraffic?.obstacleBoxes() || traffic?.obstacleBoxes?.() || [];
+    const main=sceneInfo?.localTraffic?.obstacleBoxes() || traffic?.obstacleBoxes?.() || [];
+    const bypass=sceneInfo?.updatedStreetRoads?.obstacles();
+    return bypass?.length?[...main,...bypass]:main;
   }
 
   function updateFoot(delta, mealDelta=delta) {
@@ -9729,8 +9752,92 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  function chesterCityObjectives() {
+    if(currentMissionId||cinematicPlayer?.active||cultureOpen()||hud.dialogueOpen||furnitureSeat)return false;
+    if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&mode==='foot'&&distance(player,CHESTER_PARK_RUN_REGISTER)<=CHESTER_PARK_RUN_REGISTER.radius){
+      setPrompt('Press E · Chester Park timed 5K / marathon');
+      if(interactPressed){
+        interactPressed=false;
+        const boundScene=sceneInfo;
+        void hud.choose({
+          speaker:'Chester State Park',line:'Time a clockwise lap run.',
+          detail:'Simulated 5K and marathon distances · no career entry fee or reward.',
+          options:[{id:'fiveK',label:'Start 5K'},{id:'marathon',label:'Start marathon'},{id:'cancel',label:chesterParkRun?'Cancel timer':'Leave'}],
+        }).then(choice=>{
+          if(destroyed||sceneInfo!==boundScene||distance(player,CHESTER_PARK_RUN_REGISTER)>CHESTER_PARK_RUN_REGISTER.radius)return;
+          if(choice==='cancel'){chesterParkRun=null;return;}
+          const started=createChesterParkRun(choice,player);
+          if(started){chesterParkRun=started;hud.showToast('Timer running · follow the loop clockwise.',3.2);}
+        });
+      }
+      return true;
+    }
+    if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&mode==='foot'&&distance(player,CHESTER_STATE_PARK_SPAWN)<2.2){
+      setPrompt('Press E · Return to the Chester trailhead');
+      if(interactPressed){
+        interactPressed=false;
+        const back=chesterParkReturn;chesterParkReturn=null;
+        if(back)restoreWorldPosition(back);
+        else enterScene('scene-neighborhood',{spawn:CHESTER_PARK_GATE});
+      }
+      return true;
+    }
+    if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&chesterParkRun){
+      const run=chesterParkRun;
+      const label=run.target==='fiveK'?'5K':'Marathon';
+      const distanceLabel=(run.meters/1000).toFixed(2)+' / '+(run.targetMeters/1000).toFixed(2)+' km';
+      setPrompt(label+(run.status==='finished'?' finished · ':' · ')+distanceLabel+' · '+Math.floor(run.elapsed)+'s');
+      return true;
+    }
+    if(currentSceneId!=='scene-neighborhood')return false;
+    const park=sceneInfo?.parkGate;
+    if(park&&mode==='foot'&&footState.grounded&&distance(player,park)<=park.radius){
+      setPrompt('Press E · Enter Chester State Park');
+      if(interactPressed){
+        interactPressed=false;
+        chesterParkReturn=worldPosition()||null;
+        enterScene(CHESTER_STATE_PARK_SCENE_ID);
+      }
+      return true;
+    }
+    const wash=sceneInfo?.carWash;
+    if(wash&&mode==='vehicle'&&playerSeatId==='driver'&&!seatEntry&&!seatExit&&wash.isInBay(vanState)){
+      const rinse=wash.snapshot();
+      if(rinse.remaining>0)setPrompt('Palmetto Car Wash · Rinsing');
+      else setPrompt('Press E · Rinse vehicle · Free');
+      if(interactPressed){
+        interactPressed=false;
+        if(wash.start(vanState,vanMesh))audio.blip?.(410,.16,'sine',.07);
+      }
+      return true;
+    }
+    const barber=sceneInfo?.chesterBarber;
+    if(barber&&mode==='foot'&&footState.grounded&&distance(player,barber)<=barber.radius){
+      const open=chesterBarberOpen(cityHour);
+      setPrompt(open?'Press E · Chester Barbershop':'Chester Barbershop · Opens at 9:00');
+      if(interactPressed){
+        interactPressed=false;
+        if(open){
+          const boundScene=sceneInfo;
+          void hud.choose({speaker:'Chester Barbershop',line:'What are we doing today?',
+            detail:'The posted price is deducted from your in-game cash.',
+            options:[...CHESTER_CUTS.map(cut=>({id:cut.id,label:cut.label+' · $'+cut.price})),{id:'cancel',label:'Leave'}],
+          }).then(answer=>{
+            const cut=CHESTER_CUTS.find(row=>row.id===answer);
+            if(!cut||destroyed||sceneInfo!==boundScene||mode!=='foot'||distance(player,barber)>barber.radius)return;
+            const result=callbacks.onChesterHaircut?.(cut.id,{hour:cityHour,total:cut.price,confirm:true});
+            if(result?.ok&&result.save){save=result.save;hud.setSave(save);publicApi.setAvatar?.(save.profile.avatar);syncPhone();}
+            hud.showToast(result?.message||result?.reason||'The haircut was not saved.',3.7);
+          });
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
   function motorsYardObjectives() {
-    const bay = currentSceneId==='scene-district' ? sceneInfo?.motorsYard : null;
+    const bay = ['scene-district','scene-neighborhood'].includes(currentSceneId) ? sceneInfo?.motorsYard : null;
     if(!bay || mode!=='foot' || currentMissionId || furnitureSeat ||
         distance(player,bay)>bay.radius || cultureOpen()) return false;
     setPrompt('Press E to open TGG Motors Yard · repairs and rims');
@@ -10818,7 +10925,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     updateTransportPassenger(delta);
     // Scenes may animate their own scenery (neighbourhood traffic, wildlife
     // turning to look). It is presentation only; no gameplay state lives here.
-    sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null });
+    sceneInfo?.update?.(delta, { player, hour:cityHour, vehicle:mode==='vehicle'?vanState:null,vehicleMesh:vanMesh });
+    if(currentSceneId===CHESTER_STATE_PARK_SCENE_ID&&chesterParkRun?.status==='running'){
+      chesterParkRun=advanceChesterParkRun(chesterParkRun,player,delta);
+      if(chesterParkRun.status==='finished')hud.showToast('Park run complete · '+Math.floor(chesterParkRun.elapsed)+'s',4.5);
+    }
     const streetHorn=chesterHornPending;
     sceneInfo?.sidewalkLife?.update(delta,{vehicle:vanMesh?vanState:null,horn:streetHorn,
       trafficBoxes:sceneInfo?.localTraffic?.obstacleBoxes?.()});
@@ -10847,7 +10958,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
-    const atAttraction = crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
+    const atAttraction = chesterCityObjectives() || crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -12470,6 +12581,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         z: Number(ridePassenger.z.toFixed(2)),
         visible: passengerVisible(ridePassenger),
         figure: !!ridePassengerFigure?.ready,
+      };
+    },
+    debugChesterCity() {
+      return {
+        park:currentSceneId===CHESTER_STATE_PARK_SCENE_ID?{loop:sceneInfo.trailLength,joggers:sceneInfo.stats?.joggers,run:chesterParkRun}:null,
+        bypass:sceneInfo?.chesterBypass?.snapshot()||null, wash:sceneInfo?.carWash?.snapshot()||null,
       };
     },
     debugCast() {

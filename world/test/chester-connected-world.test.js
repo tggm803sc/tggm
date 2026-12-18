@@ -66,7 +66,9 @@ test('traffic physics, city props and house metadata are shifted exactly once',(
   same(house.home.npcs[0].position.z,street.home.npcs[0].position.z);
   same(house.street.weatherExclusions[0].minZ,street.street.weatherExclusions[0].minZ);
   same(house.sidewalkLife.snapshot().walkers[0].z,street.sidewalkLife.snapshot().walkers[0].z);
-  assert.equal(house.chesterSocial.snapshot().length,5);
+  assert.equal(house.chesterSocial.snapshot().length,7);
+  same(house.parkGate.z,street.parkGate.z);
+  same(house.carWash.bay.z,street.carWash.bay.z);
   const patron=street.chesterSocial.snapshot()[0];
   same(house.chesterSocial.snapshot()[0].z,patron.z);
   for(let i=0;i<105;i++){
