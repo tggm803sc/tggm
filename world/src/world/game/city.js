@@ -1,3 +1,4 @@
+import { buildUncCharlotteCampus } from './unc-charlotte-campus.js';
 import { districtCornerCrossing } from './street-right-of-way.js';
 /**
  * Midtown Meridian geometry.
@@ -2915,6 +2916,9 @@ export function buildDistrict({
   // camera.
   const detailLod = createDetailLod({ meshes: detailMeshes });
   const uptownPlaza=plan.id===MIDTOWN_DISTRICT.id ? buildUptownPlaza({settings,hour}) : null;
+  const university = plan.id === MIDTOWN_DISTRICT.id
+    ? buildUncCharlotteCampus({low:settings.mobile||settings.detail==='low'}) : null;
+  if(university)root.add(university.root);
   if(uptownPlaza)root.add(uptownPlaza.group);
 
   // Walkable surfaces for the on-foot solver. Built from the same rectangles the
@@ -2976,10 +2980,11 @@ export function buildDistrict({
     nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,
     uptownPlaza,
-    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? [])],
+    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? []), ...(university?.grounds ?? [])],
+    ...(university ? { cameraRooms: university.rooms } : {}),
     roadsideFood: driveThru?.points ?? [],
     streetballVenues,
-    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || [])],
+    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || []), ...(university?.colliders ?? [])],
     street2026: studioStreet,
     studioRow,
     sky,
@@ -3011,7 +3016,7 @@ export function buildDistrict({
       pedestrianCrossings,
       density: Math.max(0.4, Math.min(1, density)),
     },
-    map: plan.map,
+    map: university ? {...plan.map,buildings:[...plan.map.buildings,...university.buildings],zones:[...plan.map.zones,...university.zones]} : plan.map,
     // What the config built, so QA can read the mix without walking the scene.
     district: { id: plan.id, name: plan.name, ...plan.stats },
     // QA reads the plan, not the merged meshes: the static batch owns geometry.
