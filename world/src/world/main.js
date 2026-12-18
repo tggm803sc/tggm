@@ -53,6 +53,7 @@ import { app, loadPrefs } from '../core/state.js';
 import { bootstrapWorldProject } from './bootstrap.js';
 import { saveWorldProject, worldSummary } from './schema.js';
 import { addRelease, applyMissionResult, careerSummary, createCareerSave, deleteSave, loadSave, writeSave } from './save.js';
+import { transactSideHustle } from './side-hustles.js';
 import { beginRivalRace, readRivalBackup, rivalRaceOffers, settleRivalRace } from './act2-rival-race.js';
 import {
   clearAlerts,
@@ -138,6 +139,7 @@ import { finishBodyCare } from './life/body-care.js';
 import { laundryMenu, useLaundry } from './life/apartment-laundry.js';
 import { buyChesterGrocery, CHESTER_GROCERIES, eatChesterGrocery, eatHomeGrocery, isChesterMarketOpen, readChesterGroceries } from './life/chester-market.js';
 import { eatFamilyMeal, FAMILY_MOTHER, finishFamilyTv, talkToFamily } from './life/family-visits.js';
+import { buyRoadsideFood } from './life/roadside-food.js';
 import { buyRestaurantMeal } from './life/restaurant-meals.js';
 import {
   defaultWildRun,
@@ -1943,6 +1945,18 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
+      onSideHustle: (request, context) => {
+        const previous=RUNTIME.save;
+        const result=transactSideHustle(previous,request,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){
+          RUNTIME.save=previous;
+          return {ok:false,reason:written?.message || 'The contract was not saved or paid.'};
+        }
+        return {...result,save:RUNTIME.save};
+      },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
         RUNTIME.save = next;
@@ -2695,6 +2709,18 @@ function startGame(missionId, options = {}) {
         if(!persistSave()?.ok){
           RUNTIME.save=before;
           return {ok:false,reason:'The meal finished but its save was not written.'};
+        }
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
+      },
+      onPurchaseRoadsideFood: offerId => {
+        const before=RUNTIME.save;
+        const result=buyRoadsideFood(before,offerId,RUNTIME.session?.roadsideFoodContext?.());
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        if(!persistSave()?.ok){
+          RUNTIME.save=before;
+          return {ok:false,message:'Your order was canceled because the game could not save it.'};
         }
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};

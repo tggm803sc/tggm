@@ -455,6 +455,19 @@ export function createTrafficAI({
       bind(room <= 0.4 ? 0 : room * 1.6, 'pedestrian');
     }
 
+    // Reserve the physical zebra until the walker reaches the far curb.
+    // Project this lane's own z position across the stripes, not a midpoint
+    // that only happens to represent one of the two traffic directions.
+    let crossingGap=Infinity;
+    for(const crossing of context.crossings||[]){
+      if(axisForHeading(car.heading)!==crossing.axis||car.z<=crossing.nearZ||car.z>=crossing.farZ)continue;
+      const direction=Math.sign(Math.sin(car.heading));
+      const edge=crossing.x-direction*(crossing.halfWidth+CAR_HALF_LENGTH+.55);
+      const gap=(edge-car.x)*direction;
+      if(gap>=-.045&&gap<31)crossingGap=Math.min(crossingGap,Math.max(0,gap));
+    }
+    if(crossingGap<Infinity)bind(Math.sqrt(2*3.4*crossingGap),'crosswalk');
+
     // Buildings, kerbs and parked cars: never drive into the box.
     const blocked = laneBlockedAhead(car.points, car.distance, context.obstacles || []);
     if (blocked) {
@@ -479,7 +492,7 @@ export function createTrafficAI({
       break;
     }
 
-    return { car, target, reason, hold, leader };
+    return { car, target, reason, hold, leader, crossingGap };
   }
 
   function tick(dt, context) {
@@ -494,7 +507,9 @@ export function createTrafficAI({
       else car.speed = Math.min(plan.target, car.speed + ACCEL * dt);
       car.speed = clamp(car.speed, 0, car.cruise);
       const previous = car.distance;
-      car.distance = wrap(car.distance + car.speed * dt, car.length);
+      const intended=car.speed*dt;
+      car.distance=wrap(car.distance+Math.min(intended,plan.crossingGap),car.length);
+      if(plan.crossingGap<intended)car.speed=0;
       // Hard car-to-car guard: the spacing planner should make this rare, but
       // a leader that brakes hard must never end up overlapped.
       if (plan.leader) {
