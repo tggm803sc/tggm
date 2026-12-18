@@ -1,3 +1,4 @@
+import { controllerPlaytestActions } from './playtest-recorder.js';
 import { masteryBrakeForce, masteryPerk, masteryPlan } from '../life/mastery.js';
 import { proceduralStoryBoard } from '../procedural-stories.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
@@ -426,7 +427,7 @@ function speakerName(id) {
   return characterById(id)?.name || VENUES.find((venue) => venue.npc?.id === id)?.npc?.name || 'Unknown';
 }
 
-export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null }) {
+export function createSession({ container, hud, audio, save, displayProfile = 'auto', callbacks = {}, engine: providedEngine = null, recorder = null }) {
   const display = normalizeDisplayProfile(displayProfile || save?.settings?.displayProfile);
   // The browser always builds the real renderer. A headless test may inject an
   // engine so the mission-start path runs without a WebGL context.
@@ -5219,7 +5220,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     group.renderOrder = 999;
     engine.scene.add(group);
     collisionOverlay = { group, ring, colliders: solids.length, surfaces: grounds.length };
-    hud.showToast('Collision overlay · red solids, cyan floors, green capsule · F9 closes', 5);
+    hud.showToast('Collision overlay · red solids, cyan floors, green capsule · Shift+F9 closes', 5);
     return { on: true, colliders: solids.length, surfaces: grounds.length };
   }
 
@@ -7690,6 +7691,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function key(event, down) {
     const code = event.key;
+    if (down && code === 'F9' && !event.repeat && !event.defaultPrevented &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target) &&
+        !crewMeetPanel && !radioDialog && !cultureOpen() && !furnitureBuild && !streetballPanel &&
+        !wardrobePanel && !cinematicPlayer?.active && !photoMode && !hud.phoneOpen && !hud.dialogueOpen &&
+        !hud.state.completeOpen && !sequencerOpen && !studioConsoleOpen && !recordingOpen && !stadiumDirector &&
+        (hud.paused || !isMenuSurfaceOpen())) {
+      if (event.shiftKey) debugCollision();
+      else callbacks.onPlaytest?.();
+      event.preventDefault();
+      return;
+    }
+    if (recorder?.active && (!down || (!event.defaultPrevented && !document.hidden &&
+        !hud.paused && !hud.phoneOpen && !isMenuSurfaceOpen() && !photoMode && !cinematicPlayer?.active &&
+        !crewMeetPanel && !radioDialog && !cultureOpen() && !furnitureBuild && !streetballPanel &&
+        !wardrobePanel && !sequencerOpen && !studioConsoleOpen && !recordingOpen && !stadiumDirector))) {
+      recorder.key(event, down, mode);
+    }
     const desk = sceneInfo?.roomMixer && (sceneInfo.console || sceneInfo.venue?.activity);
     if (down && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && desk && mode==='foot' &&
         !hud.dialogueOpen && !hud.paused && !hud.phoneOpen && !studioConsoleOpen && !recordingOpen && !cinematicPlayer?.active &&
@@ -7755,11 +7773,6 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       event.preventDefault();
       return;
     }
-    if (down && code === 'F9') {
-      debugCollision();
-      event.preventDefault();
-      return;
-    }
     if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
       cycleVehicleCamera();
       event.preventDefault();
@@ -7816,6 +7829,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   listen(window, 'keyup', (event) => key(event, false));
   listen(window, 'blur', () => {
     vehiclePadExit.cancel();
+    recorder?.releaseKeyboard();
+    recorder?.pad([]);
     keys.clear();
     keyInteractHeld = false;
     interactHeld = false;
@@ -11406,6 +11421,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       (connectedPad && isMenuSurfaceOpen());
     const backUsedByMenu = menuGamepadButtonHeld(connectedPad, PAD.B) || menuGamepadButtonHeld(connectedPad, PAD.Y);
     const actUsedByMenu = menuGamepadButtonHeld(connectedPad, PAD.A) || menuGamepadButtonHeld(connectedPad, PAD.X);
+    if (recorder?.active && !synthetic) {
+      if (padBlocked || document.hidden) {
+        recorder.releaseKeyboard();
+        recorder.pad([]);
+      } else {
+        recorder.pad(controllerPlaytestActions(padFrame, connectedPad, mode));
+        recorder.sample(engine.stats?.fps, () => performance.memory?.usedJSHeapSize ?? null);
+      }
+    }
+    callbacks.onPlaytestFrame?.();
     livePad = padBlocked ? null : padFrame;
     liveController = padBlocked ? null : connectedPad;
     gamepadXActFrame = sampleWorldX(connectedPad,{ accept:!padBlocked&&(mode==='foot'||Boolean(chesterRaceStartCandidate())), consumed:actUsedByMenu });
@@ -12528,8 +12553,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
 
     /** Photo Mode's one hook: a real frame through the active post chain. */
-    captureFrame() {
-      return engine.captureFrame?.() || null;
+    captureFrame(copy) {
+      return engine.captureFrame?.(copy) || null;
+    },
+    playtestContext() {
+      return { profile: engine.profile, scene: currentSceneId };
     },
 
     /** Select a garage vehicle in the live world, not only in the save. */
@@ -12861,7 +12889,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Walkability report for the loaded interior. */
     debugWalkability,
     walkabilityGate,
-    /** Toggle the developer collision overlay (also F9). */
+    /** Toggle the developer collision overlay (also Shift+F9). */
     debugCollision,
     /** QA hook: where the walker and the camera actually are. */
     /** Read-only QA evidence from the real rendered actor, not a synthetic pose. */

@@ -1,0 +1,80 @@
+name: TGG Playtest Matrix
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/tgg-playtest-matrix.yml'
+      - 'world/scripts/**playtest**'
+      - 'world/src/world/**playtest**'
+      - 'world/test/playtest-*'
+      - 'tgg-cloud/beta/**'
+  workflow_dispatch:
+    inputs:
+      extended:
+        description: Include extended disposable checkpoints beyond smoke
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tgg-playtest-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install the existing World dependencies and Chromium
+        working-directory: world
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Test report and matrix contracts
+        run: |
+          node --test tgg-cloud/beta/reports.test.mjs tgg-cloud/beta/portal.test.mjs world/test/playtest-matrix.test.js world/test/playtest-recorder.test.js
+      - name: Build a disposable World QA bundle
+        working-directory: world
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: |
+          node --input-type=module <<'JS'
+          import {build} from 'vite';
+          import config from './vite.config.js';
+          await build({...config,configFile:false,build:{...config.build,minify:false,reportCompressedSize:false,
+            emptyOutDir:true,outDir:'.proof/playtest-build',
+            rollupOptions:{...config.build.rollupOptions,input:{world:'world.html'}}}});
+          JS
+      - name: Run serial Chromium profiles against loopback only
+        working-directory: world
+        env:
+          TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
+        run: |
+          mkdir -p .proof/playtest-matrix
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory .proof/playtest-build > .proof/playtest-matrix/http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl --fail --silent http://127.0.0.1:4173/world.html >/dev/null; then break; fi
+            sleep .25
+          done
+          args=()
+          if [[ "$TGG_MATRIX_EXTENDED" == true ]]; then args+=(--all); fi
+          npm run playtest:matrix -- --base http://127.0.0.1:4173/world.html --save-scope family-house --out .proof/playtest-matrix "${args[@]}"
+      - name: Publish synthetic QA scorecard and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-playtest-matrix-${{ github.sha }}
+          path: world/.proof/playtest-matrix/
+          if-no-files-found: warn
+          retention-days: 5
+          include-hidden-files: true

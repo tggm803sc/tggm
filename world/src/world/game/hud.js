@@ -391,6 +391,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
             h('span', { class: 'tgg-pause-group', text: 'SYSTEM' }),
             pauseItem('09', 'Settings', 'Display, audio and accessibility', () => call('settings')),
             pauseItem('10', 'Photo mode', 'Freeze the frame, choose a look, save a shot', () => call('photo'), { badge: 'PHOTO' }),
+            pauseItem('QA', 'TGG Playtest', 'Record and review a beta report', () => call('playtest'), { badge: 'F9' }),
             pauseItem('11', 'Save career', 'Write progress to this device', () => { setPaused(false); call('save'); }, { badge: 'SAVE' }),
             pauseItem('12', 'Mission recovery', 'Unstuck, leave the house or free roam', () => call('unstuck')),
             h('span', { class: 'tgg-pause-group', text: 'SAVE & EXIT' }),
