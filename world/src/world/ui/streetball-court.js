@@ -1,4 +1,5 @@
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
+import { PAD, connectedGamepad, gameplayPad, padPressed } from '../game/controller.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
 import { withStreetballGearAppearance } from '../streetball-merch.js';
@@ -39,8 +40,9 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   const keys = new Set();
   const pointers = new Map();
   const bindings = { arrowleft:'left',a:'left',arrowright:'right',d:'right',arrowup:'up',w:'up',arrowdown:'down',s:'down',j:'dribble',k:'pass',i:'steal',' ':'shoot',l:'shoot' };
-  let pending = {};
+  let pending = {}, previousPad = 0, releaseToShoot = false;
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
+  let paused = false, startHeld = false;
   const saved = readStreetball(save);
   const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
   const drip = resolveDrip(avatar.drip);
@@ -66,6 +68,10 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     }
     game = candidate;
     if(live3d)dialog.classList.add('s4-live-3d');
+    dialog.dataset.worldPadMode='court-play';
+    // The A used to tip off is not a shot: release before charging either
+    // shooting button (same physical hold-and-release used by Space).
+    const pad=connectedGamepad();releaseToShoot=padPressed(pad,PAD.A)||padPressed(pad,PAD.X);
     setup.hidden = true;
     controls.hidden = false;
     message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
@@ -125,15 +131,37 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
     message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
   }
+  function setCourtPaused(value) {
+    paused=value;
+    pauseControl.hidden=!value;
+    dialog.dataset.worldPadMode=value?'court-paused':'court-play';
+    if(value)resume.focus({preventScroll:true});
+    else board.focus({preventScroll:true});
+    keys.clear();pointers.clear();pending={};
+  }
   function tick(ts) {
     if (closed) return;
+    const padNow=connectedGamepad(), start=padPressed(padNow,PAD.START);
+    if(start&&!startHeld)setCourtPaused(!paused);
+    startHeld=start;
+    if (paused) {
+      last=null;frame=requestAnimationFrame(tick);return;
+    }
     const dt = last == null ? 0 : Math.min(.08, (ts-last)/1000); last = ts;
     if (dt > 0) {
       const scoreBefore=game.score;
+      const rawPad=padNow,pad=gameplayPad(rawPad);
+      const shoot=padPressed(rawPad,PAD.X)||padPressed(rawPad,PAD.A);
+      if(!shoot)releaseToShoot=false;
+      const padOptions=(padPressed(rawPad,PAD.Y)?1:0)|(padPressed(rawPad,PAD.B)?2:0)|(padPressed(rawPad,PAD.RB)?4:0);
+      const added=padOptions&~previousPad;previousPad=padOptions;
       game = stepStreetballGame(game, {
-        moveX: Number(pressed('down'))-Number(pressed('up')),
-        moveZ: Number(pressed('right'))-Number(pressed('left')),
-        shoot: pressed('shoot'), steal: pressed('steal') || pending.steal, pass: pressed('pass') || pending.pass, dribble: pressed('dribble') || pending.dribble,
+        moveX: -pad.y + Number(pressed('down'))-Number(pressed('up')),
+        moveZ: pad.x + Number(pressed('right'))-Number(pressed('left')),
+        shoot: pressed('shoot') || (shoot&&!releaseToShoot),
+        steal: pressed('steal') || pending.steal || !!(added&4),
+        pass: pressed('pass') || pending.pass || !!(added&1),
+        dribble: pressed('dribble') || pending.dribble || !!(added&2),
       }, dt);
       pending = {};
       if(onMadeShot){
@@ -141,14 +169,15 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
         if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
       }
       draw();
-      if (game.result) { controls.hidden = true; submit(); return; }
+      if (game.result) { delete dialog.dataset.worldPadMode; controls.hidden = true; exit.focus?.(); submit(); return; }
       if (game.lastEvent) message(typeof game.lastEvent === 'string' ? game.lastEvent : game.lastEvent.label || game.lastEvent.message || game.lastEvent.type);
     }
     frame = requestAnimationFrame(tick);
   }
   function key(event) {
+    if (event.type==='keydown' && event.key==='Escape') { event.preventDefault(); if(paused)setCourtPaused(false);else close(); return; }
     const action = bindings[event.key.toLowerCase()];
-    if (!action || !game || game.result || (event.key === ' ' && event.target === exit)) return;
+    if (!action || !game || game.result || paused || (event.key === ' ' && event.target === exit)) return;
     event.preventDefault(); event.stopPropagation();
     if (event.type === 'keydown') {
       keys.add(action); if (!event.repeat && (['pass','dribble','steal'].includes(action))) pending[action] = true;
@@ -160,6 +189,10 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   }
   const exit = node('button', 'Leave court', { type:'button' });
   exit.addEventListener('click', close);
+  const resume=node('button','Resume pickup',{type:'button'});
+  resume.addEventListener('click',()=>setCourtPaused(false));
+  const pauseControl=node('div','',{class:'s4-pad-pause',hidden:''});
+  pauseControl.append(resume);
   const retry = node('button', 'Save result', { type:'button' });
   retry.hidden = true; retry.addEventListener('click', submit);
   for (const mode of crewGuest ? ['3v3'] : ['1v1','3v3']) {
@@ -189,9 +222,9 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   dialog.addEventListener('focusout',e=>{if(!dialog.contains(e.relatedTarget)){keys.clear();pointers.clear();pending={};}});
   dialog.addEventListener('keydown',key);
   dialog.addEventListener('keyup',key);
-  dialog.addEventListener('cancel',event=>{ event.preventDefault(); close(); });
+  dialog.addEventListener('cancel',event=>{ event.preventDefault(); if(paused)setCourtPaused(false);else close(); });
   dialog.addEventListener('close',close,{once:true});
-  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,exit);
+  dialog.append(achievements,outfit,rules,intro,setup,score,board,meterLabel,meter,readout,controls,status,retry,pauseControl,exit);
   document.body.append(dialog); dialog.showModal();
   return { close };
 }

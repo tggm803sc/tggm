@@ -1,5 +1,6 @@
 @import "../ui/tgg-visual.css";
 @import "./game/custom-music-playback.css";
+@import "./game/controller-couch.css";
 /* TGG World — standalone game and production UI. */
 
 :root {

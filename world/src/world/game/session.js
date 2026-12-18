@@ -9,7 +9,7 @@ import { CREW_HANGOUT_CONTACTS, CREW_HANGOUTS, crewHangoutView, readCrewHangout 
 import { createWorldRadio } from './world-radio.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
-import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
+import { DEFAULT_WORLD_RADIO_STATION, WORLD_RADIO_STATIONS } from './world-radio-program.js';
 import { addMotorsYard } from './motors-yard.js';
 import { createRushDrivingCombo } from '../rush-driving-combo.js';
 import { I77_TREND_MPS, i77VortexTouringSpec, worldTrend } from '../life/world-reactions.js';
@@ -88,7 +88,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import { PAD, connectedGamepad, gameplayPad, padPressed, worldActButtons } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -692,7 +692,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let interactHeld = false;
   let keyInteractHeld = false;
   let touchInteractLatch = false;
-  let padInteractLatch = false;
+  let padInteractLatch = 0;
+  let padShoulderHeld = 0;
   let dragging = false;
   let lastPointer = { x: 0, y: 0 };
   let sequencerOpen = false;
@@ -7448,6 +7449,34 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   listen(window, 'keydown', (event) => key(event, true));
   listen(window, 'keyup', (event) => key(event, false));
+  listen(window,'tgg-world-pad',event=>{
+    const action=event.detail?.action;
+    if (destroyed || completed || recordingOpen || radioDialog || streetballPanel || wardrobePanel ||
+        furnitureBuild || sequencerOpen || studioConsoleOpen || cultureOpen() || cinematicPlayer?.active ||
+        nextAlbumsOverlay || darkDaysOverlay || stadiumDirector || photoMode || hud.dialogueOpen) return;
+    if (action==='pause') {
+      hud.setPaused(!hud.paused);
+    } else if (action==='phone-camera') {
+      if (hud.paused) return;
+      if (mode==='vehicle') {
+        const cameras=['chase','hood','cockpit'];
+        setVehicleCamera(cameras[(cameras.indexOf(vehicleCamera)+1)%cameras.length]);
+      } else {
+        clearCultureInput();
+        hud.togglePhone();
+      }
+    } else if (action==='next-station'||action==='previous-station') {
+      if (hud.paused || hud.phoneOpen || (mode!=='vehicle' && !nearestRadioSpeaker('range'))) return;
+      const index=WORLD_RADIO_STATIONS.findIndex(station=>station.id===worldRadio.snapshot().id);
+      const dir=action==='next-station'?1:-1;
+      const station=WORLD_RADIO_STATIONS[(Math.max(0,index)+dir+WORLD_RADIO_STATIONS.length)%WORLD_RADIO_STATIONS.length];
+      const result=worldRadio.tune(station.id);
+      if (result?.id===station.id) hud.showToast(station.name || station.label,2);
+    } else if (action==='live-back' && mode==='foot' && liveDialogue) {
+      endLiveDialogue();
+    } else return;
+    event.preventDefault();
+  });
   listen(window, 'blur', () => {
     keys.clear();
     keyInteractHeld = false;
@@ -7474,12 +7503,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // Stick up is negative; forward is positive.
       y += -touch.y;
     }
-    const pad = gameplayPad(connectedGamepad());
+    const rawPad = connectedGamepad();
+    const pad = gameplayPad(rawPad);
+    const padActions = worldActButtons(rawPad);
+    if (mode === 'vehicle') {
+      // A short left-shoulder tap is previous station; holding that same
+      // button gives the handbrake without tuning while a drift is underway.
+      padShoulderHeld = pad.handbrake ? padShoulderHeld + delta : 0;
+      pad.handbrake = padShoulderHeld >= .23;
+      pad.digitalBrake=padPressed(rawPad,PAD.B);
+      if (pad.digitalBrake) { pad.brake = 1; pad.accelerate = 0; }
+    } else padShoulderHeld = 0;
     x += pad.x;
     y += pad.y;
     if (mode === 'vehicle' && (pad.accelerate || pad.brake)) {
       y += pad.accelerate;
-      if (vanState.speed <= 0.5 && !pad.accelerate) y -= pad.brake;
+      if (vanState.speed <= 0.5 && !pad.accelerate && !pad.digitalBrake) y -= pad.brake;
     }
     if (delta > 0) {
       orbitYaw -= pad.lookX * delta * 1.8;
@@ -7487,10 +7526,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const touchInteract = !!hud.touchState.interact;
     if (hud.consumeTouchAction?.() ?? (touchInteract && !touchInteractLatch)) interactPressed = true;
-    if (pad.interact && !padInteractLatch) interactPressed = true;
+    if (padActions & ~padInteractLatch) interactPressed = true;
     touchInteractLatch = touchInteract;
-    padInteractLatch = pad.interact;
-    interactHeld = keyInteractHeld || touchInteract || pad.interact;
+    padInteractLatch = padActions;
+    interactHeld = keyInteractHeld || touchInteract || !!padActions;
     const length = Math.hypot(x, y);
     if (length > 1) {
       x /= length;
@@ -8062,7 +8101,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       throttle: canDrive ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
       steer: seatExit ? 0 : -input.x,
-      brake: seatExit || handbrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
+      brake: seatExit || handbrake || input.pad?.digitalBrake ? 1 : vanState.speed > 0.5 ? input.pad?.brake || 0 : 0,
     };
     const trafficBoxes = trafficObstacleBoxes();
     // Interior leaves are real walls to a car (a shut carriage door stops it).
@@ -10729,7 +10768,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (blocked) {
       hud.consumeTouchAction?.();
-      padInteractLatch = gameplayPad(connectedGamepad()).interact;
+      padInteractLatch = worldActButtons(connectedGamepad());
+      padShoulderHeld = 0;
       // Presentation-only life continues under a dialogue: the door slide has
       // to finish, or the player stays mid-entry with the van undrivable.
       if (seatEntry || seatExit) advanceSeatTransition(delta);

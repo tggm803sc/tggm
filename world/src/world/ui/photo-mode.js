@@ -280,31 +280,9 @@ export function openPhotoMode({ session, hud = null, doc = typeof document !== '
   touchArea.addEventListener('wheel', onWheel, { passive: false });
   doc.addEventListener('keydown', onKey, true);
 
-  // Controller: the right stick frames, X cycles the grade, A/Start captures,
-  // B exits. It runs beside the generic focus controller so photo mode is fully
-  // usable without a mouse.
-  let raf = 0;
-  let lastButtons = {};
-  function framePad() {
-    raf = requestAnimationFrame(framePad);
-    const pad = navigator.getGamepads?.()?.find?.((entry) => entry?.connected);
-    if (!pad) return;
-    const edge = (index) => pad.buttons?.[index]?.pressed && !lastButtons[index];
-    const x = pad.axes?.[2] || 0;
-    const y = pad.axes?.[3] || 0;
-    if (Math.abs(x) > 0.2 || Math.abs(y) > 0.2) {
-      applyPose({ yaw: pose.yaw - x * 0.035, pitch: pose.pitch - y * 0.025 });
-    }
-    if (edge(2)) setFilter(filterIndex + 1);
-    if (edge(0) || edge(9)) capture();
-    if (edge(1)) close();
-    lastButtons = {};
-    pad.buttons.forEach((button, index) => { lastButtons[index] = button.pressed; });
-  }
-  raf = requestAnimationFrame(framePad);
-
+  // The common controller owns the focus, cursor and Close button. Orbit
+  // and lens adjustments are available as ordinary on-screen controls.
   function removeListeners() {
-    cancelAnimationFrame(raf);
     touchArea.removeEventListener('pointerdown', onPointerDown);
     touchArea.removeEventListener('pointermove', onPointerMove);
     touchArea.removeEventListener('pointerup', onPointerUp);
