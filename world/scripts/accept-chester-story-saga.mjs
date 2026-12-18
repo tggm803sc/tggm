@@ -93,8 +93,11 @@ try{
         await padUntil(2,()=>page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-chester-second-spin'));
       }
       await reposition(sceneId,sagaPoint(step.site,sceneId));
-      await prompt.filter({hasText:`Episode ${String(epIndex+1).padStart(2,'0')}`}).waitFor();
-      await openEpisode();
+      await prompt.filter({hasText:`Episode ${String(epIndex+1).padStart(2,'0')} · ${step.prompt||episode.title}`}).waitFor();
+      try{await openEpisode();}catch(error){
+        const state=await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),prompt:document.querySelector('.w-prompt-label')?.textContent,errors:window.__sagaQA.reads}));
+        throw new Error('Could not open '+step.id+' · '+JSON.stringify(state)+' · '+errors.join('; '),{cause:error});
+      }
       await story.getByText(step.speaker,{exact:true}).waitFor();
       if(ix===0||ix===1){
         const before=await read();

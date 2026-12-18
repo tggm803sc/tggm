@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHESTER_SAGA, applyChesterSaga, chesterSagaView, sagaPoint, sagaNotesForCue } from '../src/world/chester-story-saga.js';
 import { createCareerSave, loadSave, writeSave } from '../src/world/save.js';
+import { CHESTER_CAREER_STAGES, chesterCareerPoint } from '../src/world/chester-career-route.js';
 import { CHESTER_HOUSE_SETBACK } from '../src/world/life/chester-property-layout.js';
 
 const seed=()=>createCareerSave({profile:{id:'chester-saga-unit',name:'Jordan',cash:120,careerId:'producer'}}).save;
@@ -83,4 +84,12 @@ test('each native Chester episode marker stands on real geometry without forcing
       assert.equal(check.depenetrated,false,`${row.id} walkable in ${id}`);
     }
   }}finally{dom.restore();}
+});
+
+test('saga square and park prompts do not shadow the existing Local Set prompts',()=>{
+  for(const [saga,route] of [['square-listen','square-show'],['park-playback','court-relay']]){
+    const story=sagaPoint(steps.find(step=>step.id===saga).site,'scene-neighborhood');
+    const original=chesterCareerPoint(CHESTER_CAREER_STAGES.find(step=>step.id===route).site,'scene-neighborhood');
+    assert.ok(Math.hypot(story.x-original.x,story.z-original.z)>story.radius+original.radius);
+  }
 });

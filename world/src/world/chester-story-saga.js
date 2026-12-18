@@ -15,18 +15,18 @@ export const CHESTER_SAGA=Object.freeze([
     actions:[option('purchase','Buy the tested interface · $40')],answer:'purchase',cost:40,note:'Used interface and the $40 receipt.',
   }),
   chapter('first-808','First 808 in the Bedroom',{
-    id:'sound-check',site:scene('family','Stackhouse bedroom · Jordan’s desk',-4.23,-4.9),speaker:'Jordan',
+    id:'sound-check',prompt:'Check interface input',site:scene('family','Stackhouse bedroom · Jordan’s desk',-4.23,-4.9),speaker:'Jordan',
     line:'The interface is in. Tap the kick first so I can check that the input light follows the low end.',
     actions:[option('kick','Tap the kick pad'),option('hat','Tap the hat pad')],answer:'kick',
     miss:'The top end is fine. I need the kick to test the low input first.',cue:0,note:'Kick input checked on the used interface.',
   },{
-    id:'bedroom-take',site:scene('family','Stackhouse bedroom · Jordan’s desk',-4.23,-4.9),speaker:'Jordan',
+    id:'bedroom-take',prompt:'Keep a bedroom take',site:scene('family','Stackhouse bedroom · Jordan’s desk',-4.23,-4.9),speaker:'Jordan',
     line:'That came through. Leave the space after two kicks. I’m keeping this take private; the courthouse gets a rough listen, not the master.',
     actions:[option('keep-gap','Play and keep the two-kick take'),option('fill-gap','Fill every gap')],answer:'keep-gap',
     miss:'That crowds the whole loop. Leave an opening after the second kick.',cue:1,note:'Private bedroom take: two hits and an open tail.',
   }),
   chapter('courthouse-concrete','Courthouse Concrete',{
-    id:'square-listen',site:scene('street','Historic courthouse square',-199.5,-175.9,1.15),speaker:'Tariq Vaughn',
+    id:'square-listen',site:scene('street','Historic courthouse square',-196.5,-175.9,1.15),speaker:'Tariq Vaughn',
     line:'You hear how the courthouse throws the bass back? Keep the little gap. Maya said bring that rough demo to the Meridian Diner out on the bypass.',
     actions:[option('note-gap','Audition the rough take in the square')],answer:'note-gap',cue:1,
     note:'Tariq’s square note: leave room after the second kick.',
@@ -42,7 +42,7 @@ export const CHESTER_SAGA=Object.freeze([
     line:'The speakers are already set up. Bring the rough take to the park on foot for one quiet test. No cash, no keys, no changes to your car.',
     actions:[option('take-cue','Take Dante’s speaker-test note')],answer:'take-cue',note:'Dante’s quiet trunk-speaker test is ready at Chester Park.',
   },{
-    id:'park-playback',site:scene('street','Chester Park Court · apron',49.6,33,1.1),speaker:'Dante',
+    id:'park-playback',site:scene('street','Chester Park Court · apron',47.1,34.3,1.1),speaker:'Dante',
     line:'Right here. Play the bedroom take once, just loud enough to hear the tail. That porch promise is good. Keep the master with you.',
     actions:[option('finish-take','Play the private take · finish the saga')],answer:'finish-take',cue:2,
     note:'Chester Park playback complete. The demo is still private.',

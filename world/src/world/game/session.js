@@ -12262,9 +12262,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const row=readChesterSaga().next,point=row?.point;
     const ctx=chesterSagaContext();
     if(!ctx.free||!ctx.onFoot||!ctx.grounded||!point||distance(player,point)>point.radius)return false;
-    setPrompt('E / X · Episode '+String(row.number).padStart(2,'0')+' · '+row.title);
+    setPrompt('E / X · Episode '+String(row.number).padStart(2,'0')+' · '+(row.prompt||row.title));
     if(!interactPressed)return true;
-    interactPressed=false;keys.clear();
+    interactPressed=false;keys.clear();setPrompt(null);
     const profileId=save.profile.id;
     chesterSagaPanel=openChesterSagaPanel(hud.overlayRoot||container,row,{
       voice:save.settings?.sound!==false ? text=>chesterSagaAudio.say(text) : null,
