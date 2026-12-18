@@ -40,13 +40,13 @@ export function mountPlayerDrip(model, drip) {
   // Tucking long pieces under headwear avoids hair poking through the cap.
   if (head && !drip.hat.color && drip.hair.id !== 'original') {
     const hair = groupFor(head, 'hair', drip.hairColor.color || '#21191a');
-    if (drip.hair.id === 'wave-fade') {
+    if (['wave-fade','fresh-wave-fade'].includes(drip.hair.id)) {
       for (let i=0; i<5; i++) {
         const z = -.088+i*.032;
         const y = 1.791 + Math.sin(i*.64)*.012;
         tube(hair, [[-.077,y-.016,z],[-.04,y,z+.008],[.01,y+.007,z+.005],[.057,y-.007,z-.002]], .006);
       }
-    } else if (drip.hair.id === 'textured-crop') {
+    } else if (['textured-crop','fresh-textured-crop'].includes(drip.hair.id)) {
       for (let i=0; i<15; i++) {
         const angle = i * 2.39996;
         const r = Math.sqrt((i+.4)/15);
@@ -81,6 +81,18 @@ export function mountPlayerDrip(model, drip) {
     tube(metal, [[-.083,1.472,.039],[-.074,1.432,.072],[-.046,1.390,.091],[0,1.372,.102],
       [.046,1.390,.091],[.074,1.432,.072],[.083,1.472,.039]], .0055);
     if (drip.chain.id === 'silver-link') ellipsoid(metal, 0, 1.351, .104, .016, .023, .005);
+  }
+  if (head && drip.grill?.color) {
+    const grill = groupFor(head, 'grill', drip.grill.color, { metalness:.65, roughness:.24 });
+    for (let i = -2; i <= 2; i++) box(grill, i*.008, 1.599, .104-Math.abs(i)*.002, .007, .004, .003);
+  }
+  const hand = model.getObjectByName('LeftHand') || model.getObjectByName('Hand.L');
+  if (hand?.isBone && drip.watch?.color) {
+    model.updateMatrixWorld(true);
+    const at = model.worldToLocal(hand.getWorldPosition(new THREE.Vector3()));
+    const wrist = groupFor(hand, 'watch', drip.watch.color, { metalness:.65, roughness:.28 });
+    ellipsoid(wrist, at.x, at.y, at.z, .033, .021, .033);
+    box(wrist, at.x, at.y + .022, at.z, .038, .008, .031);
   }
   const meshes = [];
   model.updateMatrixWorld(true);

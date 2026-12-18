@@ -24,10 +24,10 @@ function memoryStore() {
   };
 }
 
-test('all 23 venues, including the two Uptown clubs and arena, are complete and inside the district', () => {
-  assert.equal(VENUES.length, 23);
+test('all 25 venues, including the two Uptown clubs and arena, are complete and inside the district', () => {
+  assert.equal(VENUES.length, 25);
   const ids = new Set(VENUES.map((venue) => venue.id));
-  assert.deepEqual([...ids].sort(), ['afterline', 'crown-records', 'east-lofts', 'east-tower', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'the-crown', 'the-current', 'the-vault', 'uptown-arena', 'vega-casting', 'violet-switch', 'voss-office', 'west-annex', 'west-depot']);
+  assert.deepEqual([...ids].sort(), ['afterline', 'crown-records', 'east-lofts', 'east-tower', 'harborline', 'meridian-block', 'meridian-diner', 'meridian-festival', 'meridian-hall', 'nadine-salon', 'neon-room', 'pier-12', 'salt-flats', 'studio-808', 'tgg-boutique', 'the-crown', 'the-current', 'the-vault', 'uptown-arena', 'vega-casting', 'violet-switch', 'voss-office', 'west-annex', 'west-depot', 'west-end-jewels']);
   VENUES.forEach((venue) => {
     assert.ok(venue.name && venue.blurb, `${venue.id} has a name and a blurb`);
     assert.ok(venue.entrance, `${venue.id} has a door on the street`);

@@ -352,6 +352,31 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     const roomSign = signBoard('REHEARSAL', 'WEST DEPOT · ROOM ONE', { width: 5.6, height: 1.9, color: '#8fb6c9', background: '#121619' });
     roomSign.position.set(0, 3.2, -HALF_D + 0.8);
     root.add(roomSign);
+  } else if (['sneaker-shop','jewel-shop'].includes(venue.kind)) {
+    const jewel = venue.kind === 'jewel-shop';
+    const base = prop(jewel ? '#332b3b' : '#203e42');
+    const metal = prop(jewel ? '#dcb571' : '#dde5e8', {metalness:.55,roughness:.28});
+    const glass = material('#cde7e6',{transparent:true,opacity:.26});
+    solid(root,colliders,5,1,1.1,base,[0,.5,-5.3],'style-shop-register');
+    [3.6,-3.6].forEach(x => {
+      solid(root,colliders,2.2,1,1.2,base,[x,.5,-5.3],'style-shop-case');
+      panel(root,2.2,.42,1.2,glass,[x,1.2,-5.3]);
+      for(let n=0;n<3;n++) {
+        if (jewel) {
+          const chain = new THREE.Mesh(new THREE.TorusGeometry(.16,.027,8,20),metal);
+          chain.position.set(x+(n-1)*.61,1.18,-5.3);
+          chain.rotation.x = -.6;
+          root.add(chain);
+        } else {
+          panel(root,.28,.085,.39,metal,[x+(n-1)*.61,1.075,-5.3]);
+          panel(root,.25,.16,.22,prop(['#b96051','#467486','#decd9a'][n]),[x+(n-1)*.61,1.177,-5.36]);
+        }
+      }
+    });
+    const sign = signBoard(venue.name,jewel ? 'FINE JEWELRY' : 'LOCAL SNEAKER CULTURE',
+      {width:7,height:1.5,color:jewel?'#ffdc97':'#c4faff',background:'#151c26'});
+    sign.position.set(0,3.6,-HALF_D+.8);
+    root.add(sign);
   } else if (venue.kind === 'shop') {
     // Record shop: counter, crates, listening booth and a wall of sleeves.
     solid(root, colliders, 9, 1.05, 2, prop('#202725'), [1.5, 0.52, -6.3], 'counter');

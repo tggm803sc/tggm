@@ -1,3 +1,4 @@
+import { WEST_END_RETAIL } from './retail-shops.js';
 /**
  * Midtown Meridian — the first open city district.
  *
@@ -89,7 +90,7 @@ export const DISTRICT_BUILDINGS = [
   { id: 'east-lofts', name: 'East Lofts', x: 124, z: -61, w: 36, d: 46, height: 21, style: 'brick', storefront: true, landmarkId: 'east-lofts', sceneId: 'scene-east-lofts' },
   { id: 'the-vault', name: 'The Vault', x: -40, z: 23, w: 34, d: 46, height: 23, style: 'bank', storefront: true, landmarkId: 'the-vault' },
   { id: 'vega-casting', name: 'Vega Casting', x: 40, z: 23, w: 34, d: 46, height: 18, style: 'deco', storefront: true, landmarkId: 'vega-casting' },
-  { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true, landmarkId: 'meridian-diner' },
+  { id: 'west-shops', name: 'West End Shops', x: -124, z: 23, w: 36, d: 46, height: 16, style: 'brick', storefront: true, landmarkId: 'meridian-diner', storefrontUnits:WEST_END_RETAIL },
   { id: 'east-tower', name: 'East End Tower', x: 124, z: 23, w: 36, d: 46, height: 31, style: 'glass', storefront: true, landmarkId: 'east-tower', sceneId: 'scene-east-tower' },
   { id: 'crown-heights', name: 'Crown Heights', x: -40, z: 105, w: 34, d: 46, height: 44, style: 'glass', storefront: true, landmarkId: 'voss-office' },
   { id: 'harborline', name: 'Harborline', x: 40, z: 105, w: 34, d: 46, height: 29, style: 'glass', storefront: true, landmarkId: 'harborline', sceneId: 'scene-harborline' },
@@ -430,6 +431,9 @@ export const DISTRICT_LANDMARKS = [
   ...UPTOWN_VENUES.map(club=>({id:club.id,name:club.name,kind:'venue',
     opportunity:club.id==='uptown-arena'?'Uptown Charlotte · arena shows and Rooftop VIP Lounge':`Uptown Charlotte · late-night sets · ${club.promoter} books the room`,
     x:club.x,z:club.z,entrance:uptownDoor(club),marker:club.color})),
+  ...WEST_END_RETAIL.map(({id,name,opportunity,entrance})=>({
+    id,name,opportunity,entrance, x:entrance.x,z:entrance.z,marker:'#efbb7b', district:'West End', kind:'shop',
+  })),
 ];
 
 /**

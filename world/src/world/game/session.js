@@ -1,3 +1,4 @@
+import { STREET_SHOPS, streetShopMenu } from '../street-shops.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -3138,6 +3139,51 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     syncPhone();
   }
 
+  async function runStreetShop(venue) {
+    if (hud.dialogueOpen) return;
+    interactPressed = false;
+    keys.clear();
+    const menu = streetShopMenu(save, venue.id);
+    const choice = await hud.choose({
+      speaker: venue.name, line: 'What are you looking for?', detail: 'Cash $' + (save.profile?.cash || 0),
+      options: [
+        ...menu.filter(row => !row.serviced).map(row => ({id:row.id,label:row.label + (row.owned ? ' · Equip' : ' · $' + row.price)})),
+        ...(venue.id === 'tgg-boutique' ? [{id:'drops',label:'Browse earned court drops'}] : []),
+        {id:'leave',label:'Step away'},
+      ],
+    });
+    if (!choice || choice === 'leave' || destroyed || sceneInfo?.venue?.id !== venue.id ||
+        mode !== 'foot' || distance(player,venue.activity) > venue.activity.radius) return;
+    const refresh = result => {
+      if (result?.ok && result.save) {
+        save = result.save;
+        const point = {x:player.x,y:player.y,z:player.z,heading:player.heading};
+        releasePlayerMesh();
+        spawnPlayer(save.profile?.avatar || {},point);
+        hud.setSave(save);
+      }
+      return result;
+    };
+    if (choice === 'drops') {
+      const gear = (kind, val) => refresh(callbacks.onStreetballGear?.(kind,val));
+      streetballPanel = openStreetballBoutique({save,onClose:()=>{streetballPanel=null;keys.clear();},
+        onEquip:id=>gear('equip',id), onUnequip:slot=>gear('unequip',slot)});
+      return;
+    }
+    const item = menu.find(row => row.id === choice);
+    if (!item) return;
+    if (!item.owned) {
+      const confirm = await hud.choose({speaker:venue.name,line:'Confirm ' + item.label,
+        detail:'Cash $' + (save.profile?.cash || 0), options:[
+          {id:'buy',label:'Pay $' + item.price},{id:'cancel',label:'Cancel'}]});
+      if (confirm !== 'buy') return;
+    }
+    if (destroyed || sceneInfo?.venue?.id !== venue.id || mode !== 'foot' ||
+        distance(player,venue.activity) > venue.activity.radius) return;
+    const result = refresh(callbacks.onStreetShop?.(venue.id,choice,cityDay));
+    hud.showToast(result?.message || 'Shop transaction was not saved.',3);
+  }
+
   async function runVenueActivity(venue) {
     // THE CROWN runs a multi-phase live event through its own session loop.
     if (venue.id === 'the-crown') {
@@ -5177,6 +5223,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (distance(player, venue.activity) <= venue.activity.radius) {
+      if (Object.hasOwn(STREET_SHOPS,venue.id) && !currentMissionId) {
+        setPrompt(open ? 'Press E · Shop ' + venue.name : 'Closed · ' + hoursLabel);
+        if (open && interactPressed) void runStreetShop(venue);
+        return;
+      }
       // An unnamed second single is finished but not closed: the console is
       // where the name belongs, and it asks every time the player comes back.
       if (venue.id === STUDIO_BOOKING_VENUE && secondSingleExpects(save, 'master-named')) {
@@ -9852,6 +9903,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel) return false;
     const spot = sceneInfo?.streetballVenues?.find(entry => distance(player, entry) <= entry.radius);
     if (!spot) return false;
+    if (spot.id === 'tgg-boutique') {
+      setPrompt('Press E · Enter ' + spot.label);
+      if (interactPressed) { interactPressed=false; keys.clear(); enterVenue('tgg-boutique'); }
+      return true;
+    }
     setPrompt('Press E · ' + (spot.kind === 'court' ? 'Play ' : 'Enter ') + spot.label);
     if (!interactPressed) return true;
     interactPressed = false; keys.clear(); keyInteractHeld = false; interactHeld = false;

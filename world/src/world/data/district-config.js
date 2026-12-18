@@ -298,10 +298,13 @@ export function planDistrict(config = MIDTOWN_DISTRICT, {
   // The world follows the plan, not the Midtown constants: only landmarks whose
   // place was built, only NPCs whose workplace was built, colliders from the
   // planned footprints and furniture, and a map over the same buildings.
-  const landmarkIds = new Set(plannedBuildings.map((building) => building.landmarkId).filter(Boolean));
+  const landmarkIds = new Set(plannedBuildings.flatMap((building) => [
+    building.landmarkId,
+    ...(building.storefront ? (building.storefrontUnits || []).map(unit => unit.id) : []),
+  ]).filter(Boolean));
   const landmarks = DISTRICT_LANDMARKS.filter((landmark) => landmarkIds.has(landmark.id));
   const workplaceIds = new Set(
-    plannedBuildings.flatMap((building) => [building.id, building.landmarkId]).filter(Boolean),
+    [...plannedBuildings.map(building => building.id), ...landmarkIds],
   );
   const npcs = DISTRICT_NPCS.filter((npc) => workplaceIds.has(npc.workplace));
   const colliders = districtColliders({

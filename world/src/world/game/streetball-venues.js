@@ -7,7 +7,7 @@ const venue = (id, kind, label, x, z) => Object.freeze({ id, kind, label, x, z, 
 
 export const CHESTER_COURT = venue('chester-court', 'court', 'Chester Park Pickup', 54, 25.2);
 export const WEST_END_COURT = venue('west-end-court', 'court', 'West End Pickup', -79, 23);
-export const TGG_BOUTIQUE = venue('tgg-boutique', 'boutique', 'TGG Boutique', -103, 34);
+export const TGG_BOUTIQUE = venue('tgg-boutique', 'boutique', '808 Kicks Sneaker Boutique', -103, 34);
 
 const COURTS = {
   [CHESTER_COURT.id]: { x: 54, z: 30, turn: 0, length: 20, width: 12, y: 0.08, surface: 0x315b53, keys: 0x703f39, lane: 0xc1a285, path: { x: 54, z: 21.4, w: 2.8, d: 7.6 }, sign: { x: 56.5, z: 23.7, turn: Math.PI } },
@@ -171,6 +171,6 @@ export function buildStreetballBoutique(parent, anchor = TGG_BOUTIQUE) {
   box(material(0x434052), 0.18, 1.255, 0, 0.055, 2.5, 1.43);
   box(material(0xc48659), 0.24, 1.18, -0.44, 0.08, 0.24, 0.055);
   finish();
-  addBoard(root, 'TGG BOUTIQUE', 0.2, 3.0, 0, Math.PI / 2, 4.2, 0.66, { bg: '#222233' });
+  addBoard(root, '808 KICKS SNEAKER BOUTIQUE', 0.2, 3.0, 0, Math.PI / 2, 4.2, 0.66, { bg: '#222233' });
   addBoard(root, 'SNEAKERS • CREW APPAREL', 0.237, 1.87, 0, Math.PI / 2, 1.26, 0.36, { bg: '#302535' });
 }

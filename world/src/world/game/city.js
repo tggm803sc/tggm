@@ -2423,7 +2423,13 @@ export function buildDistrict({
 
   const streetballVenues = plan.id === MIDTOWN_DISTRICT.id ? [WEST_END_COURT, TGG_BOUTIQUE] : [];
   const streetballCourt = streetballVenues.length ? buildStreetballCourt(root, WEST_END_COURT) : null;
-  if (streetballCourt) buildStreetballBoutique(root);
+  if (streetballCourt) {
+    buildStreetballBoutique(root);
+    const jewelSign = signBoard('UPTOWN CUSTOM JEWELER', 'CHAINS · WATCHES · GRILLS', {width:4.4,height:.7,color:'#ffe4a1',background:'#35253c'});
+    jewelSign.position.set(-105.55, 3.03, 42);
+    jewelSign.rotation.y = Math.PI / 2;
+    root.add(jewelSign);
+  }
 
   // Buildings, colliders and landmark dressing.
   buildings.forEach((building) => {
