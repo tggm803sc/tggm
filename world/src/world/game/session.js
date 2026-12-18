@@ -4333,10 +4333,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
-  function offerFurnitureApproach(seats) {
+  function offerFurnitureApproach(seats, openingBreakfast = null) {
     if(furnitureApproach||furnitureSeat||currentMissionId||!footState.grounded||playerIdentityStatus==='loading'||!seats?.length)return false;
     const seat=nearestFurnitureApproach(seats.filter(freePlayerSeat),player,solidColliders(),{radius:1.45});
     if(!seat)return false;
+    // A physically reachable east dining chair is the same breakfast route
+    // during Moving Day, even just outside the tabletop's direct reach.
+    if (openingBreakfast && (seat.id === 'home-dining-1' || seat.id === 'home-dining-2')) {
+      offerHomeAnchor(openingBreakfast);
+      return true;
+    }
     setPrompt('Press E to walk to the '+seat.label);
     if(interactPressed){
       interactPressed=false;
@@ -4764,7 +4770,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(!near&&furnitureApproach){setPrompt('Walking to the '+furnitureApproach.seat.label+' · move to cancel');return;}
     if (!near && promptBuiltObjectUse()) return;
-    if(!near&&offerFurnitureApproach(seats))return;
+    const openingBreakfastByChair = !near && familyInterior?.id === 'kitchen' &&
+      movingDayBreakfastPending() && !movingDayFamilyPending()
+      ? sceneInfo.homeAnchors.find(anchor => anchor.id === 'breakfast') : null;
+    if(!near&&offerFurnitureApproach(seats,openingBreakfastByChair))return;
     if (!near && familyInterior) {
       const npc = nearestNpc(1.8);
       if (npc) {

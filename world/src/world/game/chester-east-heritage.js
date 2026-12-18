@@ -1,4 +1,5 @@
 import {Group} from 'three';
+import {buildChesterHighCampus,CHESTER_HIGH_CAMPUS} from './chester-high-campus.js';
 import {buildChesterSpringsteenVillage,CHESTER_SPRINGSTEEN} from './chester-springsteen-village.js';
 import {buildGadsdenFreightDepot,GADSDEN_DEPOT} from './chester-gadsden-depot.js';
 import {buildChesterCarmelChurch,CHESTER_CARMEL} from './chester-carmel-church.js';
@@ -18,11 +19,13 @@ export function buildEastChesterHeritage(settings) {
     places:[{id:GADSDEN_DEPOT.id,...GADSDEN_DEPOT.exhibit,action:'Read the Gadsden freight depot exhibit',
       text:'Southern Railway Freight Depot · The surviving roof core preserves hand-hewn rafters. The state survey dates this Gadsden Street freight shed to about 1855.'}]}]);
   entry.push([{...CHESTER_SPRINGSTEEN,...CHESTER_SPRINGSTEEN.marker},buildChesterSpringsteenVillage()]);
+  entry.push([CHESTER_HIGH_CAMPUS,buildChesterHighCampus(settings)]);
   for(const [,place] of entry)root.add(place.root);
   return {
     root,
     colliders:entry.flatMap(([,v])=>v.colliders||[]),
     grounds:entry.flatMap(([,v])=>v.grounds||[]),
+    roads:entry.flatMap(([,v])=>v.roads||[]),
     rooms:entry.flatMap(([,v])=>v.rooms||[v.room].filter(Boolean)),
     clearings:entry.flatMap(([,v])=>v.clearings||[]),
     buildings:entry.flatMap(([site,v])=>(v.buildings||[]).map(row=>mapBox(row,site))),
