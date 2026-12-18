@@ -6,6 +6,12 @@ World bundle and must point to an already present file under
 `public/audio/tgg-catalog/`. An absent manifest is an honest unavailable
 state, not an empty catalog that passed playback.
 
+Keep recordings in that ignored, local-only folder. Default builds and their
+ZIP/deploy artifacts include validated mission metadata, not the recordings.
+For private playback while developing, start the game on loopback with
+`npm run dev -- --host 127.0.0.1`. Build previews intentionally have no
+catalog audio even if the local folder is present.
+
 The supported manifest shape is an array of track rows or an object with a
 `tracks` array. A track has a stable `id`, a display `title`, and an
 `audioPath` relative to `./audio/tgg-catalog/` (or a filename alone).
