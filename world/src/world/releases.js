@@ -77,6 +77,10 @@ function normalizeTrack(raw) {
       paid: Number(track.revenue?.paid) || 0,
       days: Number(track.revenue?.days) || 0,
       ...(Number(track.revenue?.streams)>0 ? {streams:Number(track.revenue.streams)} : {}),
+      ...(Array.isArray(track.revenue?.streamDays) ? {
+        streamDays:track.revenue.streamDays.slice(-7).filter(row=>Number.isSafeInteger(row?.day) && row.day>0 && Number.isSafeInteger(row.streams) && row.streams>=0)
+          .map(({day,streams})=>({day,streams})),
+      } : {}),
     },
     history: Array.isArray(track.history) ? track.history.slice(-8) : [],
   };
@@ -486,7 +490,7 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
   const tracks = music.tracks.map((track) => {
     if (track.status !== 'released') return track;
     const id = `${track.id}:d${words}`;
-    if (seen.has(id)) return track;
+    if (seen.has(id) || track.revenue.streamDays?.some(row=>row.day===words)) return track;
     const gross = dailyGross(track, { day: words, following });
     if (!gross) return track;
     const rate = Math.max(0, Math.min(100, Number(track.release?.rate) || 0));
@@ -513,7 +517,8 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
         gross: track.revenue.gross + gross,
         paid: track.revenue.paid + payout,
         days: track.revenue.days + 1,
-        streams:(Number(track.revenue.streams)||0)+streams,
+        streams:(Number(track.revenue.streams)||Math.max(0,Number(track.revenue.gross)||0)*10)+streams,
+        streamDays:[...(track.revenue.streamDays||[]),{day:words,streams}].slice(-7),
       },
       history: [...track.history, { kind: 'settled', day: words, payout, at }].slice(-8),
     };

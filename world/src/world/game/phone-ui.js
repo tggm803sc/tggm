@@ -1,3 +1,4 @@
+import { renderMusicAwards } from './music-awards-panel.js';
 /**
  * TGG World — phone UI.
  *
@@ -37,6 +38,7 @@ const ICONS = {
   jobs: '⌂',
   bookings: '✦',
   records: '♪',
+  musicCharts: '♬',
   profile: '◍',
   mogul: '♫',
   culture: '✺',
@@ -57,6 +59,7 @@ export const PHONE_TABS = [
   { id: 'jobs', label: 'Jobs' },
   { id: 'bookings', label: 'Bookings' },
   { id: 'records', label: 'Records' },
+  { id: 'musicCharts', label: 'TGG Top 40' },
   { id: 'mogul', label: 'Label' },
   { id: 'culture', label: 'Culture' },
   { id: 'storefronts', label: 'Storefronts' },
@@ -86,6 +89,7 @@ export const PHONE_HOME_APPS = [
   { id: 'jobs', label: 'Jobs', icon: '⌂', tone: 'gold', group: 'Work' },
   { id: 'bookings', label: 'Bookings', icon: '✦', tone: 'violet', group: 'Work' },
   { id: 'records', label: 'Records', icon: '♪', tone: 'violet', group: 'Work' },
+  { id: 'musicCharts', label: 'TGG Top 40', icon: '♬', tone: 'gold', group: 'Work' },
   { id: 'mogul', label: 'Label', icon: '♫', tone: 'gold', group: 'Work' },
   { id: 'storefronts', label: 'Storefronts', icon: '▤', tone: 'mint', group: 'Work' },
   { id: 'profile', label: 'Profile', icon: '◍', tone: 'blue', group: 'Life' },
@@ -199,6 +203,8 @@ export function renderPhoneBody({ section, data, act, nav, state }) {
     body.appendChild(renderMogulPanel({ data, act, nav }));
   } else if (section === 'culture') {
     body.appendChild(renderCultureApp(act));
+  } else if (section === 'musicCharts') {
+    body.appendChild(renderMusicAwards({ view:data.musicAwards, act, nav }));
   } else if (section === 'storefronts') {
     body.appendChild(renderStorefrontPanel({ data, act }));
   } else if (section === 'profile') {
