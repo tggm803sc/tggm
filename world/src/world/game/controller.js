@@ -84,7 +84,7 @@ export function gameplayPad(pad, deadzone = 0.16) {
 }
 
 const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden])';
+const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden]), .w-dialogue[data-pad-choice][aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;
@@ -292,6 +292,14 @@ export function installController({
     const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
     lastScopedModal = scopedModal;
     if (enteringScopedModal) ensureFocus(visibleControls(scopedModal));
+    const scopedChoice=scopedModal?.hasAttribute?.('data-pad-choice');
+    // The simulation and menu poll on different clocks. Wait until the
+    // actual menu poll observes the opening face buttons released, rather
+    // than relying on a single frame's entering state. A held opener can
+    // never double-submit, and the next genuine edge can always select.
+    if(scopedChoice&&!pressed(current,PAD.X)&&!pressed(current,PAD.A))
+      scopedModal.setAttribute('data-pad-ready','');
+    const scopeCanSelect=scopedChoice?scopedModal.hasAttribute('data-pad-ready'):!enteringScopedModal;
 
     const creator = doc.querySelector?.('.w-creation[data-step]');
     const newLifeModal = doc.querySelector?.('.w-new-life-confirm[open]');
@@ -344,7 +352,7 @@ export function installController({
         }
       }
       lastDirection = direction;
-      if (edge(PAD.A) && !enteringScopedModal) {
+      if (edge(PAD.A) && scopeCanSelect) {
         consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
@@ -360,7 +368,9 @@ export function installController({
       if (edge(PAD.X)) {
         consumeMenuButton(current, PAD.X);
         // A courthouse entry tap must not submit an opening choice.
-        if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
+        if(scopedChoice){
+          if(scopeCanSelect)activate(scope,true);
+        }else if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
       }
     } else if (edge(PAD.X)) {
       if (!doc.querySelector('.w-hud')) onInteract?.({source:'gamepad-x'});

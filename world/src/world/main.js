@@ -1,3 +1,4 @@
+import { applyPilotCastEvent } from './game/carolinas-cast-pilot.js';
 import { applyProAmGame, startNextProAmSeason } from './pro-am-league.js';
 import { keepChesterRehearsal } from './life/chester-rehearsal.js';
 import { applyActionOpening } from './action-opening.js';
@@ -3022,6 +3023,20 @@ function startGame(missionId, options = {}) {
           return {ok:false,save:previous,reason:written?.message||'The curb invitation could not be saved.'};
         }
         return {ok:true,save:RUNTIME.save};
+      },
+      onCarolinasCastEvent:(id,event,context)=>{
+        const before=RUNTIME.save;
+        const result=applyPilotCastEvent(before,id,event,context);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        let written;
+        try {written=persistSave();}
+        finally {if(!written?.ok)RUNTIME.save=before;}
+        if(!written?.ok){
+          hud.showToast('Cast practice could not be saved. Try again.',3);
+          return {ok:false};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onChesterRehearsal:payload=>{
         const before=RUNTIME.save;
