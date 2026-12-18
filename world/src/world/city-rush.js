@@ -3,10 +3,11 @@
  *
  * The realistic career pays a metered fare (see `transportation.js`). This file
  * is the optional arcade activity on top: a clock, a destination streak, skill
- * bonuses and a score. It writes only `world.cityRush`, so a player who never
- * opens City Rush has a save that the arcade never touched, and a City Rush
- * score can never change a fare, a rating or a rank.
+ * bonuses and a score. Opt-in driving combos can bank a separate game-wallet
+ * bonus; a City Rush score cannot change the base fare, rating or rank.
  */
+import { drivingComboCash } from './rush-driving-combo.js';
+
 const RUSH_FARES_PER_RUN = 5;
 const RUSH_SECONDS = 210;
 
@@ -103,7 +104,7 @@ const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
  * Returns the updated run, whether the run finished and the breakdown, so the
  * HUD can show "FAST · CLEAN · ×2.3" without recomputing the rule.
  */
-export function recordRushFare(save, { elapsedSeconds = 0, estimateSeconds = 0, collisions = 0, satisfaction = 80, at = Date.now() } = {}) {
+export function recordRushFare(save, { elapsedSeconds = 0, estimateSeconds = 0, collisions = 0, satisfaction = 80, drivingCombo = null, at = Date.now() } = {}) {
   const rush = readRush(save);
   if (!rush.active) return { ok: false, reason: 'No City Rush run is live.' };
   const active = rush.active;
@@ -114,6 +115,7 @@ export function recordRushFare(save, { elapsedSeconds = 0, estimateSeconds = 0, 
     satisfaction,
     streak: active.streak,
   });
+  const comboCash = drivingComboCash(drivingCombo, { onTime:scored.onTime,collisions });
   const keepsStreak = scored.onTime && (Number(satisfaction) || 0) >= 75;
   const streak = keepsStreak ? active.streak + 1 : 0;
   const remaining = Math.max(0, active.remaining - Math.max(0, Number(elapsedSeconds) || 0));
@@ -151,9 +153,11 @@ export function recordRushFare(save, { elapsedSeconds = 0, estimateSeconds = 0, 
     runs: finished ? rush.runs + 1 : rush.runs,
     history,
   };
+  const wallet = comboCash ? { ...save, profile:{ ...save.profile,cash:(Number(save.profile?.cash)||0)+comboCash } } : save;
   return {
     ok: true,
-    save: withRush(save, next, at),
+    save: withRush(wallet, next, at),
+    comboCash,
     points: scored.points,
     breakdown: scored,
     streak,
@@ -166,7 +170,7 @@ export function recordRushFare(save, { elapsedSeconds = 0, estimateSeconds = 0, 
     best,
     line: `${scored.points.toLocaleString('en-US')} pts · ${scored.onTime ? 'on time' : 'late'}${
       scored.clean >= 150 ? ' · clean' : ''
-    } · ×${scored.multiplier}`,
+    } · ×${scored.multiplier}${comboCash ? ` · Driving combo +$${comboCash}` : ''}`,
   };
 }
 

@@ -14,6 +14,13 @@ export const PAINTS = [
   { id: 'oxblood', label: 'Oxblood', hex: '#6e2a2e' },
 ];
 
+export const GARAGE_RIMS = Object.freeze([
+  Object.freeze({ id:'graphite', label:'Graphite Alloy', color:'#343943', cost:145 }),
+  Object.freeze({ id:'bronze', label:'Carolina Bronze', color:'#a97e52', cost:195 }),
+  Object.freeze({ id:'bright-machined', label:'Machined Silver', color:'#c7d0d9', cost:165 }),
+]);
+export const garageRim = id => GARAGE_RIMS.find(rim => rim.id === id) || null;
+
 export const GARAGE_MAX = 100;
 export const REPAIR_COST_PER_POINT = 6;
 export const FUEL_COST_PER_POINT = 4;
@@ -110,6 +117,21 @@ export function paintVehicle(save, vehicleId, paintId, at = Date.now()) {
   if (!paint || !vehicle) return null;
   const next = withVehicle(save, vehicleId, (entry) => ({ ...entry, paint: paint.hex }), { at });
   return next ? { save: next, paint } : null;
+}
+
+/** Buy and install cosmetic alloy colors; re-equipping an owned finish is free. */
+export function installGarageRim(save, vehicleId, rimId, at = Date.now()) {
+  const rim = garageRim(rimId);
+  const vehicle = save?.world?.garage?.vehicles?.find?.(entry => entry?.id === vehicleId);
+  if (!rim || !vehicle) return { ok:false, save, reason:'Only owned vehicles can use a catalog rim finish.' };
+  const owned = (Array.isArray(vehicle.ownedRims) ? vehicle.ownedRims : []).filter(id => garageRim(id));
+  if (vehicle.rim === rim.id) return { ok:true, save, cost:0, unchanged:true, line:rim.label+' already installed.' };
+  const cost = owned.includes(rim.id) ? 0 : rim.cost;
+  if (!Number.isFinite(save.profile?.cash) || save.profile.cash < cost) {
+    return { ok:false,save,reason:rim.label+' costs $'+cost+' in game cash.' };
+  }
+  const next=withVehicle(save,vehicleId,entry=>({...entry,rim:rim.id,ownedRims:[...new Set([...owned,rim.id])]}),{cost,at});
+  return {ok:true,save:next,cost,rim,line:vehicle.name+' · '+rim.label+(cost?' · -$'+cost:' equipped')};
 }
 
 /** Install a fixed-price tune once, only on a vehicle actually owned by this save. */

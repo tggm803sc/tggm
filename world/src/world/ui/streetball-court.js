@@ -1,4 +1,4 @@
-import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS } from '../streetball.js';
+import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
 
 const node = (tag, text, attrs = {}) => {
   const el = document.createElement(tag);
@@ -13,7 +13,7 @@ const svg = (tag, attrs) => {
 };
 const bound = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onMatch, live3d=false }) {
+export function openStreetballCourt({ courtId, label, save, onFinish, onClose, onStake, onMatch, live3d=false }) {
   const dialog = node('dialog', '', { class: 's4-court', 'aria-label': label });
   dialog.append(node('p', 'TGG WORLD / PICKUP', { class: 's4-kicker' }), node('h2', label));
   const status = node('p', 'Choose a matchup.', { role: 'status', 'data-streetball-status': '' });
@@ -46,13 +46,18 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
-  function start(mode) {
-    game = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
-    if (!game) { message('Couldn’t open this matchup.'); return; }
+  function start(mode, paid = false) {
+    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now() });
+    if (!candidate) { message('Couldn’t open this matchup.'); return; }
+    if (paid) {
+      const entry = onStake?.(candidate);
+      if (!entry?.ok) { message(entry?.reason || 'Could not save your game-cash entry.'); return; }
+    }
+    game = candidate;
     if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
-    message(mode + ' pickup started.');
+    message(mode + ' pickup started.' + (paid ? ' $' + STREETBALL_ENTRY_CASH + ' game cash entered.' : ''));
     board.focus({ preventScroll:true });
     draw();
     last = null;
@@ -92,7 +97,7 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
     settled = true; retry.hidden = true;
     const title = game.score.home > game.score.away ? 'You won.' : game.score.home < game.score.away ? 'Away takes it.' : 'Draw.';
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
-    message(title + ' Match saved.' + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
+    message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
   }
   function tick(ts) {
     if (closed) return;
@@ -129,6 +134,13 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   for (const mode of ['1v1','3v3']) {
     const b = node('button', 'Play ' + mode, { type:'button', 'data-match-mode':mode });
     b.addEventListener('click',()=>start(mode)); setup.append(b);
+  }
+  if (onStake) {
+    const b = node('button', '3v3 cash game · $' + STREETBALL_ENTRY_CASH,
+      { type:'button', 'data-match-cash':'3v3' });
+    b.addEventListener('click', () => start('3v3', true));
+    setup.append(b, node('small', 'Game cash only. Win $' + (2*STREETBALL_ENTRY_CASH) +
+      ' total, draw returns the entry. Leaving forfeits your entry.'));
   }
   for (const [action,label] of [['left','←'],['up','↑'],['down','↓'],['right','→'],['dribble','Dribble'],['pass','Pass'],['steal','Steal'],['shoot','Hold to shoot']]) {
     const b=node('button',label,{type:'button','data-court-control':action});

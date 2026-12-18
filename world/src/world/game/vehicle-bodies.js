@@ -209,6 +209,7 @@ function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
   const halfTrack = Math.max(0.4, maxHalfW - wheelWidth * 0.5 - 0.02);
   const halfBase = ((dims.wheelbase ?? 3.05) / 2) / scale.z;
   const f = finishes(config);
+  group.userData.rimMaterial = f.trim;
   const wheelPivots = new Set();
   const wheels = [];
   for (const [front, z] of [
