@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { createCareerSave, SAVE_KEY, writeSave, readSaveSlots } from '../src/world/save.js';
 import { withWorldPosition } from '../src/world/world-position.js';
+import { CHESTER_BUS_STOPS } from '../src/world/game/chester-bus-service.js';
 
 const [address, out] = process.argv.slice(2);
 const url = new URL(address);
@@ -49,28 +50,35 @@ const sample=()=>page.evaluate(()=>{
     body:s.debugBody(), prompt:document.querySelector('.w-prompt-label')?.textContent,
     stopLine:document.querySelector('.w-local-bus-status__stop')?.textContent };
 });
-const press=async(...buttons)=>{
-  await page.evaluate(buttons=>{window.testPadButtons=buttons;},buttons);
-  await page.waitForTimeout(850);
-  await page.evaluate(()=>{window.testPadButtons=[];});
+const pressUntil=async(index,observed)=>{
+  await page.evaluate(button=>{window.testPadButtons=[button];},index);
+  try { await page.waitForFunction(observed,null,{polling:125,timeout:25000}); }
+  finally { await page.evaluate(()=>{window.testPadButtons=[];}); }
 };
 try {
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().dispatchEvent('click');
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.atStop,null,{polling:160,timeout:45000});
-  await page.evaluate(()=>{const s=window.__TGG_WORLD__.session;s.applyProfile('mobile-low');s.skipCinematic?.();s.debugTeleport(8.8,17.6,Math.PI);});
-  await page.waitForFunction(()=>document.querySelector('.w-prompt-label')?.textContent?.includes('Board Chester Local'),null,{polling:160,timeout:20000});
+  await page.evaluate(({x,z})=>{
+    const s=window.__TGG_WORLD__.session;
+    s.applyProfile('mobile-low');
+    s.skipCinematic?.();
+    // Stage on the actual sidewalk in a newly attached free-roam scene so
+    // shader compilation at Continue cannot consume the first dwell window.
+    s.enterScene('scene-neighborhood',{spawn:{x,z,heading:Math.PI}});
+    s.debugTeleport(x,z,Math.PI);
+  },CHESTER_BUS_STOPS[0].curb);
+  await page.waitForFunction(()=>document.querySelector('.w-prompt-label')?.textContent?.includes('Board Chester Local') &&
+    window.__TGG_WORLD__?.session?.debugChesterBus()?.dwell>3,null,{polling:130,timeout:45000});
   const before=await sample();
   console.log('Reached physical Main & 7th curb:',before.prompt);
   assert.equal(before.pose.scene,'scene-neighborhood');
   assert.match(before.prompt,/X/);
-  await press(2);
-  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.role==='passenger',null,{polling:150,timeout:18000});
+  await pressUntil(2,()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.role==='passenger');
   assert.equal(await readCash(),cashBefore-2);
   console.log('Boarded with Xbox X and paid $2');
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.speed>1,null,{polling:130,timeout:45000});
-  await press(1);
-  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.request,null,{polling:120,timeout:18000});
+  await pressUntil(1,()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.request);
   const aboard=await sample();
   assert.equal(aboard.bus.role,'passenger');
   assert.equal(aboard.pose.scene,before.pose.scene);
@@ -97,7 +105,7 @@ try {
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.role==='driver',null,{polling:150,timeout:18000});
   await page.keyboard.down('w');
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.speed>1,null,{polling:150,timeout:20000});
-  await press(1);
+  await pressUntil(1,()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.request);
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterBus()?.role===null,null,{polling:150,timeout:85000});
   await page.keyboard.up('w');
   const driver=await sample();

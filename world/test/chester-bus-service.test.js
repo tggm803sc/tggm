@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHESTER_BUS_STOPS, chesterBusBody, chesterBusPose, makeChesterBusService,settleChesterBus } from '../src/world/game/chester-bus-service.js';
-import { STREETS, SIDEWALKS } from '../src/world/life/neighborhood.js';
+import { BUS_STOP, STREETS, SIDEWALKS } from '../src/world/life/neighborhood.js';
+import { FAMILY_DRIVEWAY } from '../src/world/game/family-driveway-link.js';
 
 function runUntil(bus, predicate, inputs = {}) {
   for (let i = 0; i < 900; i++) {
@@ -25,6 +26,8 @@ test('Chester service travels on the main road with five sidewalks and supports 
       // Wheel tracks sit on asphalt along the whole loop.
       assert.ok(Math.abs(view.z-offset-main.from.z) < main.width/2);
       assert.ok(box.maxX<=main.to.x && box.minX>=main.from.x);
+      assert.ok(box.maxX<FAMILY_DRIVEWAY.x-FAMILY_DRIVEWAY.width/2,
+        'even the moving turn must leave the family approach outside the local loop');
       return view.atStop && view.stop.id===next.id;
     });
   }
@@ -87,4 +90,16 @@ test('all five exact boarding and exit points clear the built sidewalks and shop
     assert.equal(ground?.surface?.tag,'street-sidewalk',id);
     assert.equal(blockedByCapsule(scene.colliders,x,z,ground.top),null,id);
   }
+});
+
+
+test('parked Local buses leave the full family driveway and the ambient 77X berth clear',()=>{
+  const { x,width }=FAMILY_DRIVEWAY;
+  for (let i=0;i<CHESTER_BUS_STOPS.length;i++) {
+    const body=chesterBusBody(chesterBusPose(i));
+    assert.ok(body.maxX < x-width/2 || body.minX > x+width/2,
+      CHESTER_BUS_STOPS[i].name+' must not dwell across the garage approach');
+  }
+  const mainStop=chesterBusBody(chesterBusPose(0));
+  assert.ok(mainStop.maxX<BUS_STOP.x-4.95,'do not queue the 77X coach across the driveway');
 });
