@@ -4,9 +4,13 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { createCareerSave, SAVE_KEY, writeSave } from '../src/world/save.js';
+import { withWorldPosition } from '../src/world/world-position.js';
 
 const [url,out]=process.argv.slice(2);
 assert.ok(url&&out,'usage: node scripts/check-first-person-cockpit.mjs <world url> <evidence dir>');
+const entry=new URL(url);
+assert.ok(entry.protocol==='http:'&&['127.0.0.1','localhost'].includes(entry.hostname),'Use a disposable loopback game.');
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({
  ...(process.env.TGG_CHROMIUM_PATH?{executablePath:process.env.TGG_CHROMIUM_PATH}:{}),
@@ -17,10 +21,27 @@ const report=[];
 try{
  for(const [label,viewport] of [['desktop',{width:1280,height:800}],['portrait',{width:390,height:844}]]){
   const phone=label==='portrait';
-  const page=await browser.newPage({viewport,hasTouch:phone,isMobile:phone,deviceScaleFactor:1});
+  // Boot into a disposable, legal I-77 Continue checkpoint. Loading the
+  // whole Chester opening first doesn't exercise mirrors and needlessly
+  // holds two city scenes in the browser process during this proof.
+  const career=createCareerSave({profile:{id:'cockpit-proof',name:'Cockpit QA',careerId:'music-producer',cash:3000},stage:'chester',vehicleId:'family-sedan'}).save;
+  career.world.entry.starterGaragePending=false;
+  career.settings={...career.settings, sound:true, displayProfile:'performance'};
+  const pose={x:9.8,z:192,heading:0};
+  const starting=withWorldPosition(career,{version:1,sceneId:'scene-corridor',mode:'vehicle',player:{...pose,y:0},vehicle:{...pose,id:'family-sedan'},seatId:'driver'});
+  const data=new Map();
+  assert.ok(writeSave(starting,{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}).ok);
+  const raw=data.get(SAVE_KEY);
+  assert.equal(typeof raw,'string');
+  const context=await browser.newContext({viewport,hasTouch:phone,isMobile:phone,deviceScaleFactor:1,serviceWorkers:'block',
+   storageState:{cookies:[],origins:[{origin:entry.origin,localStorage:[
+    {name:'tgg-world:saves:v1',value:raw},{name:'tgg-world:qa:family-house:saves:v1',value:raw},
+   ]}]}});
+  const page=await context.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
+   window.__TGG_GEO__=false;
    window.__cockpitQaY=false;
    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[
     null,{connected:true,mapping:'standard',id:'Cockpit QA standard Xbox',axes:[0,0,0,0],
@@ -29,22 +50,18 @@ try{
   });
   await page.goto(url,{waitUntil:'domcontentloaded'});
   const press=locator=>phone?locator.tap():locator.click();
-  await press(page.getByRole('button',{name:/^start a new life/i}).first());
-  await page.getByLabel('Character name').first().fill('Cockpit QA');
-  const next=()=>press(page.getByRole('button',{name:/^continue$/i}).first());
-  await next();await press(page.locator('.w-card-choice').first());await next();await next();
-  await press(page.locator('.w-card-choice').filter({hasText:'Music Producer'}));await next();
-  await press(page.getByRole('button',{name:/^start career$/i}).first());
-  await page.getByRole('heading',{name:'Pick a car',exact:true}).waitFor();
-  await press(page.locator('.w-menu-entry:not(.is-disabled)').filter({hasText:'Meridian Horizon'}).first());
+  const menuContinue=page.getByRole('button',{name:/^continue(?:\s|$)/i}).first();
+  try { await press(menuContinue); }
+  catch (error) {
+   console.error('COCKPIT_MENU_FAILED',label,await page.locator('body').innerText().catch(()=>''),errors);
+   throw error;
+  }
   await page.waitForFunction(()=>!!window.__TGG_WORLD__?.session);
+  await page.locator('#world-loading').waitFor({state:'detached'});
   await page.evaluate(low=>{
    const session=window.__TGG_WORLD__.session;
    session.applyDisplayProfile(low?'mobile-low':'pc-high',{silent:true});
-   session.enterScene('scene-corridor');
    session.debugSetHour(18);
-   session.debugEnterVehicle('driver');
-   session.debugDrive({x:9.8,z:192,heading:0,speed:0});
   },phone);
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
   const setY=value=>page.evaluate(y=>{window.__cockpitQaY=y;},value);
@@ -74,7 +91,7 @@ try{
    return radio.id==='i77-bass'&&radio.audible&&display?.station==='I-77 Bass'&&display.title===radio.title&&display.status==='LIVE';
   });
   const radio=await page.evaluate(()=>window.__TGG_WORLD__.session.debugCockpitRadio());
-  await page.screenshot({path:join(out,label+'-cockpit.png')});
+  if(process.env.TGG_QA_SKIP_SCREENSHOTS!=='1') await page.screenshot({path:join(out,label+'-cockpit.png')});
   // Same vehicle at a new actual stretch of I-77, not a new texture asset:
   // the rear world and every active mirror should repaint to different pixels.
   await page.evaluate(()=>window.__TGG_WORLD__.session.debugDrive({x:9.8,z:310,heading:.18,speed:0}));
@@ -96,7 +113,7 @@ try{
   assert.deepEqual(await pixels(),[]);
   assert.deepEqual(errors,[]);
   report.push({label,viewport,live,scenePixels,radio,chase,errors});
-  await page.close();
+  await context.close();
  }
  await writeFile(join(out,'cockpit-mirrors.json'),JSON.stringify(report,null,2));
  console.log('COCKPIT_MIRRORS_WEBGL',JSON.stringify(report));
