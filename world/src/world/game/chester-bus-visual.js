@@ -2,9 +2,10 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStan
 import { mergeGroupByMaterial, readableSignMaterial } from './meshes.js';
 import { CHESTER_BUS_STOPS } from './chester-bus-service.js';
 
-export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hudMount = null, requestStop = null) {
+export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hudMount = null, requestStop = null, service = null) {
   const bus = new Group(), shell = new Group();
-  bus.name = 'chester-local-bus';
+  const name = service?.label || 'Chester Local';
+  bus.name = (service?.id || 'chester-local')+'-bus';
   root.add(bus); bus.add(shell);
   const materials = new Set(), geometries = new Set();
   const mat = (color, props = {}) => {
@@ -51,7 +52,7 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
     box(shell,teal,2.18,.95,.12,0,1.02,z);
     for (const sign of [-1,1]) box(shell,z>0?lit:red,.30,.20,.05,sign*.84,.75,z*1.025);
   }
-  const label = typeof document === 'undefined' ? mat(0x102423) : readableSignMaterial('CHESTER LOCAL', {
+  const label = typeof document === 'undefined' ? mat(0x102423) : readableSignMaterial(name.toUpperCase(), {
     width:512,height:80,bg:'#0a2021',fg:'#fce594',
   });
   materials.add(label);
@@ -73,7 +74,7 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
   // (door and wheels) stay separate from the immutable fitted cabin.
   mergeGroupByMaterial(shell);
   const signs = new Group(); root.add(signs);
-  for (const stop of CHESTER_BUS_STOPS) {
+  for (const stop of service?.stops || CHESTER_BUS_STOPS) {
     const { x, z } = stop.curb, y = levelAt(x, z+offset);
     box(signs, chrome,.08,2.52,.08,x+1.25,y+1.26,z+offset+.24);
     box(signs, teal,.40,.45,.10,x+1.25,y+2.60,z+offset+.24);
@@ -86,10 +87,10 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
   if (panel) {
     panel.hidden = true;
     panel.className = 'w-local-bus-status';
-    panel.setAttribute('aria-label','Chester Local transit controls');
+    panel.setAttribute('aria-label',name+' transit controls');
     const label = doc.createElement('span');
     label.className = 'w-local-bus-status__route';
-    label.textContent = 'Chester Local';
+    label.textContent = name;
     stopLine = doc.createElement('span');
     stopLine.className = 'w-local-bus-status__stop';
     stopLine.setAttribute('role','status');
@@ -111,6 +112,7 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
     status(text, control = '', pending = false) {
       if (!panel) return;
       panel.hidden = !text;
+      hudMount.classList.toggle('w-local-bus-cabin-active',Boolean(text));
       if (stopLine.textContent !== text) stopLine.textContent = text;
       if (requestButton.textContent !== control) requestButton.textContent = control;
       requestButton.disabled = pending || !text;
@@ -124,6 +126,7 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
     },
     dispose() {
       panel?.remove();
+      hudMount?.classList?.remove('w-local-bus-cabin-active');
       for (const group of [bus, signs]) {
         group.traverse(obj => { if (obj.geometry) geometries.add(obj.geometry); });
         group.removeFromParent();
