@@ -20,7 +20,7 @@ function button(label, action, variant = '') {
 }
 
 export function openAct2Radio({ cityId = null, mode = 'radio', state, releases = [],
-  onSave, onClose, container = document.body } = {}) {
+  onSave, onClose, onDuel, container = document.body } = {}) {
   let stored = normalizeAct2Radio(state);
   let city = Object.hasOwn(RADIO_CITIES, cityId) ? cityId : stored.station;
   const isCypher = mode === 'cypher';
@@ -191,7 +191,13 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
       battle = createAct2Cypher(city, Math.max(Date.now(), stored.lastSerial[city] + 1));
       renderBars(true);
     });
-    body.replaceChildren(label, rival, tutorial, record, start);
+    const actions=el('div','act2-radio-actions');
+    actions.append(start);
+    if(typeof onDuel==='function')actions.append(button('Enter 1v1 battle',()=>{
+      close();
+      onDuel();
+    }));
+    body.replaceChildren(label, rival, tutorial, record, actions);
   }
 
   function tap(token) {

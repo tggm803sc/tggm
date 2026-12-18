@@ -24,6 +24,7 @@ import { fitLaundryRoom } from './apartment-laundry-scene.js';
 import { buildComplexEdge } from './apartment-edge.js';
 import { buildApartmentFloors } from './apartment-floors.js';
 import { buildApartmentUnits } from './apartment-units.js';
+import { APARTMENT_2B_SWITCHES, APARTMENT_2B_WARDROBE, buildHomePhysicalControls, buildSlidingHomeWardrobe, markHomeCircuit } from './home-physical-controls.js';
 
 const CEILING = 2.7;
 const DECK = 3.37;
@@ -82,14 +83,14 @@ function solid(root, colliders, { x, z, w, d, h = 1, color = '#41352c', y = 0, t
   colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y, top: y + h, tag, maxY: y + h });
 }
 
-function ceilingLamp(root, x, z, color = '#ffe2b8', active = true) {
-  root.add(box(0.5, 0.1, 0.5, pbrMaterial('warmShade'), [x, CEILING - 0.16, z]));
+function ceilingLamp(root, x, z, color = '#ffe2b8', active = true, circuit=null) {
+  root.add(markHomeCircuit(box(0.5, 0.1, 0.5, pbrMaterial('warmShade'), [x, CEILING - 0.16, z]),circuit));
   if (!active) return;
   // Six, not twelve: five rooms share the exposure and a mobile profile only
   // carries two dynamic lights, so a hotter bulb blows the walls out.
   const light = new THREE.PointLight(color, 4.2, 8, 2);
   light.position.set(x, CEILING - 0.5, z);
-  root.add(light);
+  root.add(markHomeCircuit(light,circuit));
 }
 
 /**
@@ -384,7 +385,7 @@ function unitInterior(root, colliders) {
   detail('apartment-dresser', 1.5, 0.9, 0.5, oak, 7.1, 0.45, 7.6);
   detail('apartment-dresser-top', 1.6, 0.06, 0.56, stone, 7.1, 0.93, 7.6);
   for (const dx of [-0.42, 0, 0.42]) detail(`apartment-dresser-drawer-${dx}`, 0.36, 0.2, 0.03, frame, 7.1 + dx, 0.62, 7.34);
-  plant('apartment-bedroom-plant', 17.1, 7.2, 0.9);
+  plant('apartment-bedroom-plant', 14.64, 7.27, 0.9);
   detail('apartment-bedroom-art', 1.0, 0.72, 0.04, material('#c8a55a', { roughness: 0.7 }), 17.86, 1.55, 4.4, -Math.PI / 2);
   // Bedside tables and a lamp with a shade that glows without a new light.
   for (const [x, id] of [[14.0, 'left'], [16.8, 'right']]) {
@@ -795,10 +796,10 @@ export function buildApartments({ settings = {} } = {}) {
   ceilingLamp(root, 4, 12, '#e8f0ff', lights >= 5);
   // Unit 2B interior.
   unitInterior(root, colliders);
-  ceilingLamp(root, 16, 2, '#ffe2b8', lights >= 1);
+  ceilingLamp(root, 16, 2, '#ffe2b8', lights >= 1, '2b-main-room');
   // A second, softer bulb over the bedroom so the far corner is not one pool
   // of light; only on a profile with the light budget for it.
-  ceilingLamp(root, 15.4, 4.4, '#ffe8c6', lights >= 3);
+  ceilingLamp(root, 15.4, 4.4, '#ffe8c6', lights >= 3, '2b-bedroom');
   ceilingLamp(root, 8.27, 0.59, '#fff2dc', false); // fixture only; no extra dynamic light
 
   // Realistic hinged doors connected to the door-collision solver.
@@ -905,6 +906,9 @@ export function buildApartments({ settings = {} } = {}) {
   const apartmentFloors = buildApartmentFloors({ root, colliders });
   const apartmentUnits = buildApartmentUnits({ root, colliders });
 
+  const wardrobe=buildSlidingHomeWardrobe(root,colliders,APARTMENT_2B_WARDROBE);
+  const homePhysicalControls=buildHomePhysicalControls(root,APARTMENT_2B_SWITCHES,wardrobe);
+
   // Batch every static prop, named detail included: the apartment's cost was
   // mostly named furniture, and each prop is still addressable because the pass
   // leaves a zero-draw anchor at its own name and world box. Doors, glazing,
@@ -913,13 +917,14 @@ export function buildApartments({ settings = {} } = {}) {
   // carries a map.
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^apartment-ceiling-/],
+    keepNames: [/^apartment-ceiling-/, 'apartment-bed-duvet', 'apartment-television-screen'],
   });
 
   return {
     root,
     colliders,
     batching,
+    homePhysicalControls,
     laundryDisplay,
     complexEdge,
     apartmentFloors,
