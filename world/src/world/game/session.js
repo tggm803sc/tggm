@@ -225,6 +225,7 @@ import {
 import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
+import { courtHandContact } from './court-grip.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS, solveTwoBoneReach } from './driving-animation.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, furniturePathClear, SEAT_DURATION } from './furniture-seating.js';
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
@@ -470,43 +471,65 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let streetballLiveCourt = null;
   let courtHeroLast = null;
   let courtHeroVisibility = null;
-  let courtArmOwner=null,courtArms=[],courtArmRest=[];
+  let courtArmOwner=null,courtArmModel=null,courtArms=[],courtArmRest=[];
   const courtHandTarget=new THREE.Vector3(),courtElbowPole=new THREE.Vector3();
+  const courtHandBase=new THREE.Vector3(),courtContactPos=new THREE.Vector3(),courtPalmAim=new THREE.Vector3();
+  const courtTurn=new THREE.Quaternion(),courtQ=new THREE.Quaternion(),courtParentQ=new THREE.Quaternion();
+  let courtHandReceipt=[];
   function restoreCourtArms() {
     for(const [node,rotation] of courtArmRest)node.quaternion.copy(rotation);
-    courtArmRest.length=0;
+    courtArmRest.length=0;courtHandReceipt=[];
+  }
+  function orientCourtPalm(arm,aim,amount){
+    if(!arm.wrist||arm.effector===arm.wrist||!arm.wrist.parent)return;
+    const from=arm.wrist.getWorldPosition(courtHandBase);
+    const direction=arm.effector.getWorldPosition(courtContactPos).sub(from);
+    if(direction.lengthSq()<.0001)return;
+    courtTurn.setFromUnitVectors(direction.normalize(),aim);
+    // Keep small wrist corrections anatomical even when the idle clip starts
+    // with the fingers pointing in a very different direction.
+    const angle=2*Math.acos(Math.min(1,Math.abs(courtTurn.w)));
+    courtQ.identity().slerp(courtTurn,Math.min(amount,.43/(angle||1)));
+    courtQ.multiply(arm.wrist.getWorldQuaternion(courtTurn));
+    courtParentQ.copy(arm.wrist.parent.getWorldQuaternion(courtTurn)).invert();
+    arm.wrist.quaternion.copy(courtParentQ.multiply(courtQ));
+    arm.wrist.updateWorldMatrix(false,true);
   }
   function poseCourtArms(view) {
-    if(courtArmOwner!==playerMesh){
-      courtArmOwner=playerMesh;
+    if(courtArmOwner!==playerMesh||courtArmModel!==(playerFigure?.model||null)){
+      courtArmOwner=playerMesh;courtArmModel=playerFigure?.model||null;
       const rig=playerMesh?.userData?.rig;
-      courtArms=[0,1].map(i=>playerFigure ? {
-        upper:boneFor(playerFigure.model,AUTHORED_GROUPS.upperArm[i]),
-        lower:boneFor(playerFigure.model,AUTHORED_GROUPS.lowerArm[i]),
-        effector:boneFor(playerFigure.model,AUTHORED_GROUPS.hand[i]),
-      } : {upper:rig?.arms?.[i],lower:rig?.elbows?.[i],effector:rig?.palms?.[i]||rig?.wrists?.[i]});
+      courtArms=[0,1].map(i=>{
+        if(!courtArmModel)return {upper:rig?.arms?.[i],lower:rig?.elbows?.[i],
+          wrist:rig?.wrists?.[i],effector:rig?.palms?.[i]||rig?.wrists?.[i]};
+        const wrist=boneFor(courtArmModel,AUTHORED_GROUPS.hand[i]);
+        return {upper:boneFor(courtArmModel,AUTHORED_GROUPS.upperArm[i]),
+          lower:boneFor(courtArmModel,AUTHORED_GROUPS.lowerArm[i]),wrist,
+          effector:boneFor(courtArmModel,AUTHORED_GROUPS.contact[i])||wrist};
+      });
     }
-    const follow=view.release>0&&view.release<.62;
-    if(!view.grip&&!follow)return;
     const sin=Math.sin(view.heading),cos=Math.cos(view.heading);
-    const charge=Boolean(view.meterView)||follow;
-    for(const i of charge?[0,1]:[1]){
-      const arm=courtArms[i];
-      if(!arm?.upper||!arm.lower||!arm.effector) continue;
-      const sign=i===0?-1:1;
-      courtHandTarget.set(view.hero.x+sin*.34+cos*sign*.10,view.hero.y+view.leap+1.89,
-        view.hero.z+cos*.34-sin*sign*.10);
-      if(view.grip){
-        courtHandTarget.copy(view.grip);
-        courtHandTarget.x+=cos*sign*.095;
-        courtHandTarget.z-=sin*sign*.095;
-      }
-      const weight=charge?(follow?Math.min(1,(.62-view.release)*3.5):.95):
-        Math.max(0,Math.min(.77,(courtHandTarget.y-view.hero.y-.54)*2));
-      if(weight<=0)continue;
-      courtElbowPole.set(cos*sign,-.44,-sin*sign);
+    for(const i of [0,1]){
+      const arm=courtArms[i],sign=i===0?-1:1;
+      if(!arm?.upper||!arm.lower||!arm.effector)continue;
+      const pose=courtHandContact({ballHeight:view.grip?view.grip.y-view.hero.y:0,
+        gather:view.gather,release:view.release,carries:!!view.grip,side:sign});
+      if(!pose||pose.weight<.015)continue;
+      const anchor=view.grip||view.hero;
+      // The model faces +Z, so anatomical right is local -X. Mirroring
+      // this basis made the shooting hand cross the body from the wrong side.
+      courtHandTarget.set(anchor.x+sin*pose.forward-cos*pose.right,
+        anchor.y+pose.up+(view.grip?0:view.leap),anchor.z+cos*pose.forward+sin*pose.right);
+      courtElbowPole.set(-cos*sign*.8,-.58,sin*sign*.8);
       courtArmRest.push([arm.upper,arm.upper.quaternion.clone()],[arm.lower,arm.lower.quaternion.clone()]);
-      solveTwoBoneReach({...arm,target:courtHandTarget,weight,pole:courtElbowPole});
+      if(arm.wrist)courtArmRest.push([arm.wrist,arm.wrist.quaternion.clone()]);
+      // Orient the knuckles toward travel on the dribble; in a gather/shot
+      // turn the fingers up to guide the ball, with the wrist behind it.
+      courtPalmAim.set(sin,view.grip?(view.gather||0)*1.05:.8,cos).normalize();
+      orientCourtPalm(arm,courtPalmAim,pose.weight*.58);
+      const result=solveTwoBoneReach({...arm,target:courtHandTarget,weight:pose.weight,pole:courtElbowPole});
+      courtHandReceipt.push({side:i===0?'left':'right',phase:pose.phase,gap:result?.gap??null,
+        contact:arm.effector.getWorldPosition(courtContactPos).toArray(),target:courtHandTarget.toArray()});
     }
   }
   let act2Director;
@@ -9931,7 +9954,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           playerFigure.setRole('idle',{fade:.14});playerFigure.action?.setEffectiveTimeScale(1);
         }
       }
-      restoreCourtArms();courtArmOwner=null;courtArms=[];courtHeroVisibility=null;courtHeroLast=null;
+      restoreCourtArms();courtArmOwner=null;courtArmModel=null;courtArms=[];courtHeroVisibility=null;courtHeroLast=null;
       if (!destroyed) engine.renderer.domElement.focus?.();
     };
     if (spot.kind === 'court') {
@@ -12218,7 +12241,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(!view)return null;
       return {hero:view.hero,hoop:view.hoop,playing:view.playing,courtId:streetballLiveCourt.courtId,
         mesh:playerMesh?.position.toArray(),position:engine.camera.position.toArray(),target:cameraTarget.toArray(),
-        fov:engine.camera.fov,indicators:streetballLiveCourt.indicators()};
+        fov:engine.camera.fov,indicators:streetballLiveCourt.indicators(),grip:view.grip?.toArray()??null,gather:view.gather,
+        hands:courtHandReceipt};
     },
     debugPose() {
       return {

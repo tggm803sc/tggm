@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { baselineCourtCamera, courtLocalPoint } from './on-court-camera.js';
+import { courtCarryPose } from './court-grip.js';
 import { resolveDrip } from '../avatar/drip.js';
 
 const PERIOD = 16;
@@ -218,7 +219,7 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
     fill.geometry.setDrawRange(0,Math.round(segments*value)*6);
     fill.material.color.setHex(green?0x53ff8e:0x8ee9f4);
   }
-  let time=0,game=null,externalHero=false,liveView=null,preview=false;
+  let time=0,game=null,externalHero=false,liveView=null,preview=false,gather=0;
   function update(delta,focus){
     root.visible=Boolean(ambient||game);
     if(!root.visible||(!game&&focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95))return;
@@ -244,11 +245,13 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
       const point=courtLocalPoint(owner?.x??game.ball.x,owner?.z??game.ball.z,plan);
-      const charge=owner?.id===game.playerId&&game.shot?.active;
-      const bounce=.18+.91*Math.abs(Math.sin(time*7));
-      const handY=charge ? 1.36+game.shot.meter*.38 : bounce;
+      const jordan=owner?.id===game.playerId;
+      const charge=jordan&&game.shot?.active;
+      gather=jordan?gather+((charge?1:0)-gather)*(1-Math.exp(-delta*(charge?13:17))):0;
+      const carry=courtCarryPose(time,game.shot?.meter||0,jordan?gather:0);
       const handed=owner?.team==='away'?-1:1;
-      ball.position.set(point.x+(owner?-.28*handed:0),y+(owner?handY:game.ball.height),point.z-(owner? .32*handed:0));
+      ball.position.set(point.x-(owner?carry.forward*handed:0),y+(owner?carry.height:game.ball.height),
+        point.z-(owner?carry.side*handed:0));
       liveView=game.actors.find(a=>a.id===game.playerId)||null;
       ring.visible=!!liveView&&!preview;
       if(ring.visible){
@@ -259,7 +262,7 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
         staminaFill.material.color.setHex(remaining<.25?0xf3b266:0x66eaca);
       }
     }else {
-      liveView=null;ring.visible=false;aim.visible=false;
+      liveView=null;ring.visible=false;aim.visible=false;gather=0;
       ball.position.set(show.ball.x,y+show.ball.y,show.ball.z);
     }
     ball.rotation.x=time*5.4;
@@ -280,9 +283,10 @@ export function mountChesterCourtLife(parent,plan,{ambient=true}={}) {
       const grip=carries?ball.getWorldPosition(new THREE.Vector3()):null;
       const green=game.shotFeedback?.green&&game.shotFeedback.time>0;
       const meterView=game.shot?.active?grip:green?new THREE.Vector3(
-        view.hero.x+Math.cos(view.heading)*.43,view.hero.y+1.55+leap,view.hero.z-Math.sin(view.heading)*.43,
+        view.hero.x-Math.cos(view.heading)*.30+Math.sin(view.heading)*.43,view.hero.y+1.64+leap,
+        view.hero.z+Math.sin(view.heading)*.30+Math.cos(view.heading)*.43,
       ):null;
-      return {...view,leap,meterView,grip,release,actor:liveView,playing:game.phase==='playing'};
+      return {...view,leap,meterView,grip,gather,release,actor:liveView,playing:game.phase==='playing'};
     },
     setExternalHero(value){externalHero=value===true;},
     update,

@@ -163,6 +163,11 @@ try{
       const meter=await page.locator('.s4-hand-meter').boundingBox();
       assert.ok(meter.x>preview.fullWidth*.23&&meter.x<preview.fullWidth*.83&&meter.y>preview.fullHeight*.2&&meter.y<preview.fullHeight*.85);
       await wait(page,()=>window.__TGG_WORLD__.session.debugCourtView().indicators.arc);
+      await wait(page,()=>{
+        const v=window.__TGG_WORLD__.session.debugCourtView();
+        return v?.gather>.78&&v.hands?.length===2&&v.hands.every(h=>h.gap<.15);
+      });
+      const hands=(await view(page)).hands;
       await page.screenshot({path:join(out,screen+'-chester-world-shot-arc.png'),timeout:30000});
       await button(page,2,false);
       await wait(page,()=>Boolean(document.querySelector('.s4-shot-feedback')?.textContent));
@@ -174,8 +179,8 @@ try{
       assert.equal(resumed.scene,outside.scene);
       assert.ok(Math.hypot(resumed.player.x-outside.player.x,resumed.player.z-outside.player.z)<.3);
       assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.session.debugCourtView()),null);
-      evidence[screen]={before,after,meter,release,compact,resumed,preview};
-      console.log('CHESTER_CONSOLE_SCREEN_PASS',screen,JSON.stringify({before,after,meter,release}));
+      evidence[screen]={before,after,meter,hands,release,compact,resumed,preview};
+      console.log('CHESTER_CONSOLE_SCREEN_PASS',screen,JSON.stringify({before,after,meter,hands,release}));
     }finally{await ctx.close();}
     }
   }
