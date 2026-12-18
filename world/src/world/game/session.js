@@ -1,3 +1,7 @@
+import { ACTION_OPENING_CHOICES, CHESTER_ACTION_POINT, crossedActionOpening, readActionOpening } from '../action-opening.js';
+import { buildChesterActionScene } from './action-opening-scene.js';
+import { createLiveCityDirector, liveCityEventSite } from '../live-city-events.js';
+import { createLiveEventBeacon, createLiveEventOverlay } from './live-city-event-overlay.js';
 import { nextAlbumsBoard, nextAlbumsCanInteract, nextAlbumsScene } from '../story/next-albums-chapters.js';
 import { canRunCustomMusicStage, customMusicActive, customMusicStreetRoute, customMusicView, customMusicTrackReleased } from '../story/custom-music-rollout.js';
 import { darkDaysBoard, darkDaysCanInteract, darkDaysScene } from '../story/dark-days.js';
@@ -88,7 +92,7 @@ import { buildWildKingdom } from './wild-kingdom-3d.js';
 import { buildDistrict } from './city.js';
 import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, selectRoadExit } from '../world-navigation.js';
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
-import { connectedGamepad, gameplayPad } from './controller.js';
+import { connectedGamepad, gameplayPad, PAD } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
@@ -476,6 +480,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const rushDrivingCombo = createRushDrivingCombo();
   let lastSpeedTrendAttempt = -Infinity;
   let act2Radio, cypherCrowd;
+  let actionOpeningScene=null, actionOpeningArrival=false, actionOpeningBusy=false;
   const catalogPlayer = createCustomMusicPlayback({ isMuted: () => !!audio.muted || save?.settings?.sound === false });
   // Keep the owner's catalog priority, but claim it synchronously before
   // HTMLMediaElement.play() instead of waiting for the next speaker poll.
@@ -539,6 +544,47 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let kitchenRun=null,kitchenProps=null,kitchenRoom=null,kitchenSeat=null,kitchenPath=null,kitchenLastProps=null;
   let kitchenPaintedMeal=false,kitchenSettle=null,kitchenTravelSeconds=0;
   const kitchenActive=()=>!!kitchenRun&&kitchenRun.phase!=='done'&&kitchenRun.phase!=='cancelled';
+  // An optional in-world pop-up has its own transient clock. The save writer
+  // is reached only for a physically completed challenge.
+  const liveEventDirector=createLiveCityDirector({
+    onJump:()=>{
+      // One opt-in, low open-air hop for this camera take. The ordinary
+      // capsule solver owns gravity and landing; there is no path or teleport.
+      if(!footState.grounded||mode!=='foot')return false;
+      footState={...footState,grounded:false,vy:3.5};
+      return true;
+    },
+    onSettle:proof=>{
+      const result=callbacks.onLiveCityEvent?.(proof);
+      if(result?.ok&&result.save&&result.save!==save) {
+        save=result.save;
+        hud.setSave(save);
+        syncPhone();
+      }
+      return result;
+    },
+    onNotice:({text})=>hud.showToast(text,4),
+    onCue:(kind,index)=>{
+      if(audio.muted||save.settings?.sound===false)return;
+      const frequency=kind==='beat'?(index===0?660:550):kind==='finish'?760:kind==='offer'?390:500;
+      audio.blip?.(frequency,.065,'sine',kind==='beat'?.05:.035);
+    },
+  });
+  const liveEventBeacon=createLiveEventBeacon();
+  const liveEventPanel=createLiveEventOverlay(hud.overlayRoot,action=>{
+    if(liveEventDirector.act(action,liveEventContext())) {
+      if(action==='accept')engine.renderer.domElement.focus?.();
+    }
+  });
+  const liveEventScreen=new THREE.Vector3();
+  let liveEventView=null, liveEventPadBack=false;
+  const padBack=()=>Boolean(connectedGamepad()?.buttons?.[PAD.B]?.pressed);
+  const hideLiveEvent=()=>{
+    liveEventView=null;
+    liveEventPadBack=padBack();
+    liveEventPanel.update(null);
+    liveEventBeacon.hide();
+  };
   let pendingFamilyMeal = false;
   let pendingRestaurantMeal = null;
   const indoorSeating=createIndoorSeatingController();
@@ -834,6 +880,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    actionOpeningScene=null;
     clearCrewGuest();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
@@ -2459,6 +2506,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * timer and dialogue guards survive, so walking into a venue is not a restart.
    */
   function swapScene(sceneId, next) {
+    actionOpeningScene=null;
+    hideLiveEvent();
+    liveEventDirector.reset();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
     radioDialog?.close?.();
@@ -4681,6 +4731,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       vehicle: { ...familyHomeToStreet(driveway), id: activeVehicleType }, seatId: null,
     }) : null;
     callbacks.onHomeAction?.(position ? 'porch-departure' : 'leave', { save, sceneId: currentSceneId, position });
+    if (!position && currentSceneId==='scene-family-home') activateActionOpening();
     if (position && awaitingStarterGarageDeparture(save)) return { left: false };
     loadScene(exit?.to || 'scene-neighborhood', null, {
       freeRoam: true,
@@ -6305,7 +6356,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         catalogPlayer,
         catalogTracks: catalogTracksFor(app === 'stream' ? 'stream' : 'station'),
         onSave: state => writeCulture('act2Radio', state),
-        onDuel: app==='cypher'&&spot?()=>enterPlazaDuel(spot):null,
+        introCurb: spot?.curbOpening===true,
+        onDuel: app==='cypher'&&spot&&!spot.curbOpening?()=>enterPlazaDuel(spot):null,
         onClose: () => { act2Radio = null; clearCultureInput(); },
       });
       return true;
@@ -7962,12 +8014,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footLastTick = tick;
     // A declared doorway is the edge of the scene, not scenery: step through it
     // and the place it leads to loads, so nothing is played in an empty shell.
-    if(onChesterLot()&&familyLocalZ(gaitStart.z)<7.2&&familyLocalZ(player.z)>=7.2&&Math.abs(player.x)<.85){
+    if(onChesterLot() && crossedActionOpening({x:gaitStart.x,z:familyLocalZ(gaitStart.z)},{x:player.x,z:familyLocalZ(player.z)})){
       if(save.world?.entry?.stage==='family-home'&&!awaitingStarterGarageDeparture(save)) {
         callbacks.onHomeAction?.('leave',{save,sceneId:'scene-family-home'});
       }
       const position=worldPosition();
       if(position)callbacks.onHomeAction?.('porch-walk-checkpoint',{save,sceneId:'scene-family-home',position});
+      if (!currentMissionId) activateActionOpening(position);
     }
     if (doorwayCrossed()) return;
     playerMesh.position.set(player.x, player.y || 0, player.z);
@@ -9720,6 +9773,81 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     footYaw = player.heading;
   }
 
+  function updateActionOpening(kind,payload={}) {
+    const result=callbacks.onActionOpening?.(kind,payload);
+    if(result?.ok) { save=result.save; hud.setSave(save); }
+    return result;
+  }
+
+  function activateActionOpening(position) {
+    if (readActionOpening(save)?.state!=='armed' || currentMissionId || mode!=='foot') return;
+    const result=updateActionOpening('porch-exit',{position});
+    if(result?.ok) actionOpeningArrival=true;
+  }
+
+  function actionOpeningObjective(delta) {
+    const scene=sceneInfo;
+    const offsetZ=scene?.familyPlotOffsetZ??0;
+    const point={ ...CHESTER_ACTION_POINT,z:CHESTER_ACTION_POINT.z+offsetZ };
+    const show=onChesterLot() && readActionOpening(save)?.state==='pending' &&
+      !currentMissionId && distance(player,point)<34;
+    if(actionOpeningScene && (actionOpeningScene.parent!==scene.root || !show)) {
+      actionOpeningScene.visual.group.removeFromParent();
+      engine.disposeScene(actionOpeningScene.visual.group);
+      actionOpeningScene=null;
+    }
+    if(!show) return false;
+    if(!actionOpeningScene){
+      const arrival=actionOpeningArrival;
+      actionOpeningScene={parent:scene.root,visual:buildChesterActionScene(scene.root,{
+        offsetZ,arriving:arrival,reduced:reduceItemMotion(),
+      }),announced:!arrival};
+      actionOpeningArrival=false;
+    }
+    const event=actionOpeningScene;
+    event.visual.update(delta);
+    if(event.visual.ready()&&!event.announced){
+      event.announced=true;
+      audio.blip?.(112,.21,'triangle',.045);
+      hud.showSubtitle('Static Order runner','Mic, court, or course? Pick one.',3.5);
+    }
+    if(!event.visual.ready()||mode!=='foot'||distance(player,point)>point.radius||
+        furnitureSeat||seatEntry||seatExit||hud.phoneOpen||hud.dialogueOpen||hud.paused||cultureOpen()||
+        cinematicPlayer?.active||furnitureBuild||streetballPanel||studioConsoleOpen||sequencerOpen) return false;
+    setPrompt('A / ACT / E · Static Order curb challenge');
+    if(!interactPressed||actionOpeningBusy)return true;
+    interactPressed=false;
+    clearCultureInput();
+    actionOpeningBusy=true;
+    const boundScene=scene.root;
+    void hud.choose({
+      speaker:'Static Order runner',
+      line:'You outside now. Mic, court, or course?',
+      detail:'Optional. No wager in this conversation, and you can keep packing.',
+      options:[...ACTION_OPENING_CHOICES.map(choice=>({id:choice.id,label:choice.label,detail:choice.line})),
+        {id:'later',label:'Not now · keep Moving Day going'}],
+    }).then(choice=>{
+      if(destroyed||sceneInfo?.root!==boundScene||!ACTION_OPENING_CHOICES.some(row=>row.id===choice))return;
+      const result=updateActionOpening('choose',{choice});
+      if(!result?.ok){ hud.showToast(result?.reason||'Your choice wasn’t saved. The invitation is still here.',4); return; }
+      if(choice==='cypher'){
+        showCulture('cypher',{...point,id:'chester',sceneId:currentSceneId,curbOpening:true});
+      }else if(choice==='pickup'){
+        const court=sceneInfo.streetballVenues?.find(row=>row.id==='chester-court');
+        if(court){
+          navTarget={...court,label:'Chester Park Pickup · optional 1v1'};
+          drawMap();
+          syncPhone();
+        }
+        hud.showToast('Chester Park Pickup · walk to the marked court. Stakes are optional game credits.',6);
+      }else{
+        hud.togglePhone(true,'garage');
+        callbacks.onPhone?.('exit78Trial');
+      }
+    }).finally(()=>{ actionOpeningBusy=false; });
+    return true;
+  }
+
   function cultureObjectives() {
     if (mode !== 'foot' || currentMissionId || furnitureSeat || streetballPanel || cultureOpen()) return false;
     const spot = ACT2_CYPHER_SPOTS.find(spot => spot.sceneId === currentSceneId && distance(player, spot) <= spot.radius);
@@ -10609,6 +10737,65 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       speed: inScope ? player.speed ?? 0 : 0, onFoot: Boolean(inScope) };
   }
 
+  function liveEventSurface(point,y=0.7) {
+    return groundAt(footSurfaces,point.x,point.z,{feetY:y});
+  }
+
+  function clearLiveEventPoint(point) {
+    const ground=liveEventSurface(point);
+    if(!ground||ground.top>0.6)return false;
+    return !solidColliders().some(box=>
+      point.x>=box.minX-.35&&point.x<=box.maxX+.35&&point.z>=box.minZ-.35&&point.z<=box.maxZ+.35&&
+      (box.minY??0)<ground.top+2.3&&(box.maxY??3)>ground.top+.05);
+  }
+
+  function liveEventContext() {
+    const onFoot=mode==='foot';
+    const driving=mode==='vehicle'&&playerSeatId==='driver'&&!!vanState;
+    const eligible=Boolean(!destroyed&&player&&!actionOpeningScene&&!actionOpeningBusy&&liveCityEventSite(currentSceneId)&&(onFoot||driving)&&
+      !currentMissionId&&!pendingWorldMission&&!completed&&!seatEntry&&!seatExit&&!furnitureSeat&&!furnitureApproach&&
+      !hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&!hud.state.completeOpen&&!cinematicPlayer?.active&&
+      !photoMode&&!furnitureBuild&&!wardrobePanel&&!streetballPanel&&!cultureOpen()&&!radioDialog&&!kitchenActive()&&
+      !familyMeal.active&&!liveDialogue&&!nextAlbumsOverlay&&!darkDaysOverlay&&!sequencerOpen&&!studioConsoleOpen&&
+      !recordingOpen&&!stadiumDirector&&!crownShow&&!circuitShow&&!uptownSet&&!readRide(save).active&&
+      !save.world?.nextAlbums?.active&&!save.world?.darkDays?.active&&
+      !rolloutDirector?.isOpen()&&!act2Director?.isOpen()&&!document.hidden);
+    if(!eligible)return {eligible:false,sceneId:currentSceneId,profileId:save?.profile?.id};
+    liveEventScreen.set(player.x,(player.y||0)+1.05,player.z).project(engine.camera);
+    const inFrame=Math.abs(liveEventScreen.x)<=.98&&Math.abs(liveEventScreen.y)<=.98&&Math.abs(liveEventScreen.z)<=1;
+    return {eligible:true,sceneId:currentSceneId,profileId:save.profile.id,position:driving?vanState:player,
+      onFoot,driving,walked:onFoot&&player.speed>.35,grounded:onFoot&&footState.grounded,
+      jumping:onFoot&&!footState.grounded&&footState.vy>0,inFrame:onFoot&&inFrame,
+      canPlace:clearLiveEventPoint,earned:Object.keys(save.world?.liveCityEvents?.receipts??{})};
+  }
+
+  function tickLiveCityEvent(delta,engineElapsed) {
+    const context=liveEventContext();
+    liveEventDirector.tick(delta,context);
+    liveEventView=liveEventDirector.view(context);
+    const back=padBack();
+    if(back&&!liveEventPadBack&&liveEventView?.local) {
+      liveEventDirector.act(liveEventView.phase==='offer'?'decline':'cancel',context);
+      liveEventView=liveEventDirector.view(context);
+    }
+    liveEventPadBack=back;
+    liveEventPanel.update(liveEventView);
+    liveEventBeacon.draw({root:sceneInfo?.root,view:liveEventView,reduce:reducedMotion,
+      elapsed:engineElapsed,surface:liveEventView&&liveEventSurface(liveEventView.target),player:playerMesh});
+  }
+
+  function liveCityEventObjectives() {
+    const pop=liveEventView;
+    if(!pop?.primary||!pop.ready)return false;
+    const label=pop.phase==='offer'?'Accept '+pop.label : pop.id==='park-cypher'?'Hit beat' : pop.id==='camera-pop'?'Jump for the take' : pop.progress===0?'Collect stage kit':'Hand off stage kit';
+    setPrompt('E / ACT / A · '+label+' · B: back');
+    if(interactPressed) {
+      interactPressed=false;
+      liveEventDirector.act(pop.primary,liveEventContext());
+    }
+    return true;
+  }
+
   function tick({ delta, frameMs, elapsed: engineElapsed, synthetic = false }) {
     const mealDelta=mealPresentationDelta(delta,synthetic?null:frameMs);
     // `debugTick` advances the simulation on demand; those deltas are test input,
@@ -10695,6 +10882,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     });
     if (cinematicPlayer?.active) {
+      hideLiveEvent();
       advanceCinematicTravel();
       cinematicPlayer.update(delta);
       cinematicExpressions.forEach((value, actor) => {
@@ -10705,6 +10893,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (photoMode) {
+      hideLiveEvent();
       updateCamera(delta);
       return;
     }
@@ -10728,6 +10917,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       districtCast.animate(engineElapsed);
     }
     if (blocked) {
+      hideLiveEvent();
       hud.consumeTouchAction?.();
       padInteractLatch = gameplayPad(connectedGamepad()).interact;
       // Presentation-only life continues under a dialogue: the door slide has
@@ -10847,7 +11037,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A marked attraction owns Interact inside its physical radius. Chester's
     // district-wide east-side walking handoff must not consume the same press.
     syncCrewGuest(delta);
-    const atAttraction = crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || nearbySoundInteraction();
+    const atCurbOpening = actionOpeningObjective(delta);
+    tickLiveCityEvent(delta,engineElapsed);
+    const atAttraction = atCurbOpening || crewHangoutObjectives() || sideHustleObjectives() || motorsYardObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || liveCityEventObjectives() || nearbySoundInteraction();
     // Gate handoff: driving through the edge of a built place continues the
     // journey in the next one, carrying the speed across.
     if (atAttraction) { /* the attraction handles this frame's prompt */ }
@@ -11237,6 +11429,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function destroy() {
+    hideLiveEvent();
+    liveEventDirector.reset();
+    liveEventPanel.destroy();
+    liveEventBeacon.dispose();
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
@@ -11337,6 +11533,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       houseOffsetZ:sceneInfo.familyPlotOffsetZ??0,
     }:null,
     debugRoomMixer:()=>sceneInfo?.roomMixer?.snapshot()??null,
+    debugActionOpening:()=>({state:readActionOpening(save),curb:actionOpeningScene?.visual.snapshot()??null}),
     debugLiveDialogue:()=>liveDialogue?{npcId:liveDialogue.npc.data.id,kind:liveDialogue.kind,age:liveDialogue.age}:null,
     // The Studio's Preview goes through this session's own player, so a preview
     // is the shot the player would show — not a second overlay engine.

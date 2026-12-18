@@ -1,0 +1,22 @@
+.w-live-city-event {
+  position: fixed;
+  z-index: 18;
+  top: clamp(4.3rem,12vh,7rem);
+  left: 50%; transform: translateX(-50%);
+  width: min(22rem,calc(100vw - 2.4rem));
+  box-sizing: border-box; pointer-events: none;
+  padding: .48rem .65rem; color: #f3f7ff;
+  background: #10192aef; border: 1px solid #93baf1a0; border-radius: .65rem;
+  box-shadow: 0 .35rem 1.4rem #060b16aa; text-align: left;
+}
+.w-live-city-event[hidden], .w-live-city-event button[hidden] { display: none; }
+.w-live-city-event strong { display: inline-block; font-size: .95rem; }
+.w-live-city-event p { margin: .28rem 0; font-size: .78rem; line-height: 1.3; }
+.w-live-city-event time { position: absolute; right: .65rem; top: .55rem; font-size: .75rem; color: #c5ddff; }
+.w-live-city-event div { display: flex; gap: .45rem; }
+.w-live-city-event button { min-height: 36px; pointer-events: auto; border: 1px solid #90b2e4; border-radius: .4rem;
+  color: #f9fbff; background: #26395a; padding: .28rem .65rem; font-size: .78rem; }
+.w-live-city-event button:disabled { opacity: .5; }
+.w-live-city-event button:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.w-live-city-event[data-cue="on"] button:first-child { background: #4d2c62; border-color: #e6a7ff; }
+@media (pointer: coarse) { .w-live-city-event button { min-height: 44px; } }

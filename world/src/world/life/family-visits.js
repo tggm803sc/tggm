@@ -6,12 +6,12 @@ export const FAMILY_MOTHER = 'denise-stackhouse';
 const FAMILY = Object.freeze({
   [FAMILY_MOTHER]: {
     name: 'Mom',
-    opening: 'Eat if you have time. Your notebook and car keys are on the shelf by the front door. Call us when you get to Charlotte.',
-    morning: 'I put some breakfast out. Sit down before it gets cold.',
-    day: 'I just put the laundry on. Tell me how the apartment is coming along.',
-    evening: 'There is a plate for you in the kitchen, same as always.',
-    repeat: 'You do not have to knock here. You know that.',
-    keys: 'You got your keys! Bring me by when the boxes are out of the hall.',
+    opening: 'Notebook and car keys are on the front-door shelf. Eat if you can; call from Charlotte.',
+    morning: 'Breakfast is out. Sit while it’s hot.',
+    day: 'Laundry’s on. How’s the apartment?',
+    evening: 'Your plate’s in the kitchen, same spot.',
+    repeat: 'You don’t have to knock here.',
+    keys: 'You got the keys! Show me around once the hall’s clear.',
   },
   'ray-stackhouse': {
     name: 'Dad',
@@ -103,11 +103,11 @@ export function eatFamilyMeal(save, { day, at = Date.now() } = {}) {
   const family = readFamilyVisits(save);
   const currentDay = dayIndex(day);
   if (family.mealDay === currentDay) {
-    return { save, speaker: 'Mom', line: 'You already had a plate today. Come back tomorrow.', already: true };
+    return { save, speaker: 'Mom', line: 'You had a plate today. Come back tomorrow.', already: true };
   }
   const meal = settleVisit(save, { ...family, mealDay: currentDay }, currentDay, at, 'family-meal',
     { hunger: 24 }, hasMoved(save), {
-      speaker: 'Mom', line: 'Eat while it is warm. You have time.', already: false,
+      speaker: 'Mom', line: 'Eat while it’s warm. You’ve got time.', already: false,
     });
   return { ...meal, save: grantMoodlet(meal.save, 'energized', { day: currentDay }, at) };
 }
