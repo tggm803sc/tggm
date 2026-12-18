@@ -90,6 +90,8 @@ import { buildSceneNavigation, corridorMapGoal, localSceneLabel, mapRoadRects, s
 import { crossedRoadLink, roadLinksFor, roadLinkPoint, roadLinkPrompt } from '../world-road-links.js';
 import { connectedGamepad, gameplayPad } from './controller.js';
 import { touchWalkVector } from './touch-walking.js';
+import { VALET_SITES, garageSiteAccess, ownedValetVehicles, readValet, transactValet, valetSitesForScene } from '../garage-valet.js';
+import { VALET_NEAR, VALET_PARK_TOLERANCE, addValetBayMark, valetBayClear } from './valet-bay.js';
 import { normalizeWorldPosition, POSITION_SCENES } from '../world-position.js';
 import { dressRoadLinks } from './road-link-dressing.js';
 import { DESTINATIONS, createGuidance, createJourney, gateForScene, handoffAt, corridorTravelDestination, milestonesForScene, journeyChoices } from '../geo/guidance.js';
@@ -594,6 +596,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let journey = createJourney('charlotte');
   let pinnedJourney = null; // selects guidance; never changes the physical driveway gate
   let pinnedOpeningVenue = null; // transient first-gig marker beyond the Meridian road leg
+  let pinnedValetSite = null; // last-mile garage waypoint after a regional route
   let pinnedMapVenue = null; // explicit venue selected on the world map
   let familyWelcomeShown = false;
   let guidance = null;
@@ -1571,7 +1574,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // parking spot. Free roam in the district parks the personal vehicle on the
     // kerb by the vista and stands the player at its door; missions keep the
     // spawn their scripts expect.
-    const ownCar = freeRoam && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
+    const activeStored = freeRoam && Boolean(readValet(save).stored[activeVehicleId(save)]);
+    const ownCar = freeRoam && !activeStored && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
     const restored = freeRoam && checkpoint?.sceneId === sceneId && safeWorldCheckpoint(checkpoint) ? checkpoint : null;
     if (restored) {
       spawn = restored.player;
@@ -1580,7 +1584,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (ownCar) spawnVan(ownCar, activeVehicleType);
     else if (awaitingStarterGarageDeparture(save) && sceneInfo.home && sceneInfo.garage?.starterPark) {
       spawnVan(sceneInfo.garage.starterPark, activeVehicleType);
-    } else if (sceneInfo.vanSpawn && !(sceneId === 'scene-neighborhood' && awaitingStarterGarageDeparture(save))) {
+    } else if (!activeStored && sceneInfo.vanSpawn && !(sceneId === 'scene-neighborhood' && awaitingStarterGarageDeparture(save))) {
       spawnVan(sceneInfo.vanSpawn);
     }
 
@@ -1630,6 +1634,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         .map((character) => ({ name: character.name, role: character.role })),
     );
     hud.setTimer(0, mission?.timeLimitSeconds || PAR_SECONDS);
+    if (freeRoam && pinnedValetSite) {
+      const site=valetSitesForScene(sceneId,sceneInfo).find(row=>row.id===pinnedValetSite);
+      if (site && !garageSiteAccess(save,site.id)) {
+        navTarget={...site.bay,id:'valet:'+site.id,label:site.label,radius:4};
+        pinnedJourney=null;
+      }
+    }
     drawMap();
     if (freeRoam) {
       hud.showTutorial('Free roam · your car is at the kerb, E to get in · P for the phone', 8);
@@ -2252,6 +2263,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // is rebuilt with it: a footway, a venue floor and the airport apron are
     // three different sets of tops.
     footSurfaces = buildSurfaceIndex(sceneInfo.grounds || []);
+    for (const site of valetSitesForScene(sceneId,sceneInfo)) {
+      const level=groundAt(footSurfaces,site.bay.x,site.bay.z,{feetY:0})?.top;
+      addValetBayMark(sceneInfo.root,site,level);
+    }
     footState = { x: player.x, y: player.y || 0, z: player.z, vy: 0, grounded: true };
     footLastTick = null;
     interiorDoors = (sceneInfo.doors || []).map((door) => ({ ...door, auto: door.auto !== false }));
@@ -2327,9 +2342,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
   }
 
-  function spawnVan(position, typeId = activeVehicleType) {
+  function spawnVan(position, typeId = activeVehicleType, prepared = null) {
     activeVehicleType = isVehicleType(typeId) ? typeId : VEHICLE_TYPES.FAMILY_SEDAN;
-    vanMesh = buildVehicle(activeVehicleType);
+    vanMesh = prepared || buildVehicle(activeVehicleType);
     vanMesh.position.set(position.x, 0, position.z);
     vanMesh.rotation.y = position.heading;
     applyVehicleShadowPolicy(vanMesh,engine.settings.shadows);
@@ -4568,7 +4583,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (point.vehicle) {
       const car = point.vehicle;
       if (!inside(car) || !isVehicleType(car.id) ||
-          !garageVehicles(save).some(entry=>entry.id===car.id)) return false;
+          !garageVehicles(save).some(entry=>entry.id===car.id) || readValet(save).stored[car.id]) return false;
       const config = vehicleConfig(car.id);
       const resolved = resolveVehicleFootprint({...car,speed:0},solidColliders({doors:false}),{
         radius:config.collision.halfWidth ?? config.collision.radius,
@@ -5548,6 +5563,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         musicDirections: navTarget?.id?.startsWith('custom-music:') ? musicStreetRoute?.guidance || null : null,
         journey:journeyPhoneView(), uptown:residencyBoard(save,{day:cityDay,hour:cityHour}) },
       garage: garageVehicles(view),
+      garageValet: garageValetView(),
       garageStock: dealershipStock(view),
       ride: transportPhoneView(view),
       tour: worldTourView(save,tourContext()),
@@ -5562,28 +5578,95 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     });
   }
 
-  function retrieveVehicle() {
-    if (sceneInfo?.venue) {
-      hud.showToast('Step outside and the van will come around.', 3);
-      return;
+  function valetRestriction() {
+    if (currentMissionId || awaitingStarterGarageDeparture(save) || readRide(save).active ||
+        readCrewHangout(save)?.stage === 'riding') return 'Finish the current trip or mission before using valet.';
+    if (mode !== 'foot' || playerSeated || seatEntry || seatExit || furnitureSeat ||
+        furnitureBuild || familyMeal.active || kitchenActive() || !footState.grounded ||
+        cinematicPlayer?.active || photoMode || hud.paused) return 'Stand on foot beside the pickup bay first.';
+    if (vanMesh && (activeVehicleType !== activeVehicleId(save) ||
+        !ownedValetVehicles(save).some(({id})=>id===activeVehicleType))) return 'Return the borrowed vehicle first.';
+    return '';
+  }
+
+  function garageValetView() {
+    const ledger=readValet(save), local=valetSitesForScene(currentSceneId,sceneInfo);
+    const roster=ownedValetVehicles(save);
+    const nearest=local.find(site => distance(site.bay,player)<=VALET_NEAR && !garageSiteAccess(save,site.id));
+    const restriction=valetRestriction();
+    const live=vanMesh && roster.some(({id})=>id===activeVehicleType) ? activeVehicleType : null;
+    const current=live || ledger.checkedOut;
+    const parked=!!(nearest && live && Math.abs(vanState.speed)<.25 && distance(nearest.bay,vanState)<=VALET_PARK_TOLERANCE &&
+      distance(player,vanState)<=7);
+    return { sites:VALET_SITES.map(site=>({id:site.id,label:site.label,locked:garageSiteAccess(save,site.id)})),
+      stored:ledger.stored, lastReceipt:ledger.lastReceipt, current, live,
+      nearest:nearest?.id || null, parked, restriction, canSummon: !current && !!nearest && !restriction };
+  }
+
+  function valetAction(kind,{id,siteId}={}) {
+    const say = (line, ok=false) => {
+      hud.showToast(line,4);
+      if (hud.phoneOpen) {
+        if (!ok) hud.state.phoneNote = { garageNote:line };
+        else hud.state.phoneNote = null;
+        hud.refreshPhone?.();
+      }
+      return {ok,line};
+    };
+    const site = valetSitesForScene(currentSceneId,sceneInfo).find(row=>row.id===siteId);
+    if (kind==='route') {
+      const locked=garageSiteAccess(save,siteId);
+      if (locked) return say(locked);
+      if (site) return navigateTo('valet:'+site.id);
+      const dest=VALET_SITES.find(row=>row.id===siteId);
+      if (!dest || !navigateTo('journey:'+dest.journey)) return false;
+      pinnedValetSite=siteId;
+      return true;
     }
-    if (!vanMesh) {
-      hud.showToast('The van is parked at the airport.', 3);
-      return;
+    const restricted=valetRestriction();
+    if(restricted) return say(restricted);
+    if(!site || distance(player,site.bay)>VALET_NEAR || Math.abs(player.y||0)>.5)
+      return say('Walk to the marked pickup bay to use this garage.');
+    const checkpoint=worldPosition();
+    if(!checkpoint || checkpoint.mode!=='foot' || !safeWorldCheckpoint(checkpoint))
+      return say('Stand on clear ground near the pickup bay first.');
+    const status=garageValetView();
+    if(kind==='store' && (!status.parked || status.live!==id || status.nearest!==siteId))
+      return say('Park that vehicle inside the marked pickup bay and step out beside it.');
+    if(kind==='summon' && (vanMesh || status.current))
+      return say('Store the vehicle already checked out before calling another.');
+    const result=transactValet(save,{kind,vehicleId:id,siteId});
+    if (!result.ok) return say(result.reason);
+    let prepared=null;
+    if (kind==='summon') {
+      const config=vehicleConfig(id);
+      const occupant=(p,r=.42) => ({minX:p.x-r,maxX:p.x+r,minZ:p.z-r,maxZ:p.z+r});
+      const around=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&distance(p,site.bay)<9;
+      const sidewalk=sceneInfo.sidewalkLife?.snapshot?.();
+      const streetActors=[...(sidewalk?.walkers || []),sidewalk?.crossing,...(sidewalk?.dogs || []),
+        ...(districtCast?.group?.children || []).filter(actor=>actor.visible).map(actor=>actor.position),
+        ...coopPeers.map(peer=>peer.pose?.position || peer.pose || peer)].filter(around);
+      const obstacles=[...solidColliders({ownVehicle:false, vehicleClearance:config.dimensions.height}),
+        ...trafficObstacleBoxes(),occupant(player),...streetActors.map(p=>occupant(p)),
+        ...npcs.filter(npc=>npc.mesh?.visible && npc.mesh.position.y<1.8)
+          .map(npc=>occupant(npc.mesh.position))];
+      if (!valetBayClear(site.bay,config,{bounds:sceneInfo.bounds,obstacles,
+        surfaceAt:(x,z)=>groundAt(footSurfaces,x,z,{feetY:0})})) return say('Pickup bay blocked. Clear the bay or wait for traffic.');
+      try { prepared=buildVehicle(id); }
+      catch { return say('Vehicle unavailable. No garage records changed.'); }
     }
-    if (mode === 'vehicle') {
-      hud.showToast('You are already in the van.', 2.4);
-      return;
+    const position={...checkpoint,vehicle:kind==='summon'?{...site.bay,id}:null};
+    const saved=callbacks.onGarageValet?.(result.save,position);
+    if (!saved) {
+      if (prepared) engine.disposeScene(prepared);
+      return say('Garage change could not be saved. Nothing moved.');
     }
-    const heading = cameraHeading();
-    const x = player.x + Math.sin(heading) * 8;
-    const z = player.z + Math.cos(heading) * 8;
-    vanState = createVehicleState({ x, z, heading });
-    vanMesh.position.set(x, 0, z);
-    vanMesh.rotation.y = heading;
-    hud.togglePhone(false);
-    hud.showToast('Van brought around.', 3);
-    drawMap();
+    save=saved;
+    if (kind==='store') { disposeVehicle(engine,vanMesh); vanMesh=null; }
+    else spawnVan(site.bay,id,prepared);
+    hud.setSave(save);
+    drawMap();syncPhone();
+    return say(result.line,true);
   }
 
   function activeRegionalExit() {
@@ -5615,7 +5698,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       driving: mode === 'vehicle' });
     if(!currentMissionId && !pendingWorldMission) result.points.push(...sideHustleMarkers(save,currentSceneId)
       .map(point=>({...point,id:'side-hustle:'+point.id,detail:'Stop in the marked bay and interact from the driver seat.'})));
-    return result;
+    const sites=valetSitesForScene(currentSceneId,sceneInfo).filter(site=>!garageSiteAccess(save,site.id));
+    return {...result,points:[...result.points,...sites.map(site=>({...site.bay,id:'valet:'+site.id,
+      kind:'location',label:site.label,radius:4,detail:'Garage pickup and storage'}))]};
   }
 
   function navigateTo(pointId) {
@@ -5666,6 +5751,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // A new direct destination or clear action replaces the deferred venue.
     pinnedOpeningVenue = null;
     pinnedMapVenue = null;
+    pinnedValetSite = pointId?.startsWith?.('valet:') ? pointId.slice('valet:'.length) : null;
     // A destination is a journey, not a marker: it swaps which gates the drive
     // passes through and rebuilds the route for the whole chain of scenes.
     if (typeof pointId === 'string' && pointId.startsWith('journey:')) {
@@ -5716,6 +5802,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (point.kind === 'player') return false;
     navTarget = { id: point.id, label: point.label, x: point.x, z: point.z, radius: point.radius || 6 };
+    if (point.id.startsWith('valet:')) pinnedJourney=null;
     hud.togglePhone(false);
     hud.showToast(`${point.label} · ${Math.round(distance(player, point))} m`, 3);
     drawMap();
@@ -6779,27 +6866,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       hud.togglePhone(false);
       return requestWorldMission(payload.missionId);
     }
+    if (action === 'garageValet') return valetAction(payload.kind,payload);
     if (action === 'retrieveVehicle') {
-      const id = payload.id || activeVehicleId(save);
-      if (!garageVehicles(save).some(vehicle => vehicle.id === id)) {
-        hud.showToast('That vehicle is not in your garage.', 3);
-        return;
-      }
-      if (id !== activeVehicleType) {
-        if (currentMissionId || mode !== 'foot' || !vanMesh ||
-            !['scene-district', 'scene-neighborhood', 'scene-apartments'].includes(currentSceneId)) {
-          hud.showToast('Switch vehicles while on foot in free roam near your parked car.', 4);
-          return;
-        }
-        const result = switchVehicleType(id);
-        if (!result.ok) { hud.showToast('Vehicle unavailable.', 3); return; }
-        hud.togglePhone(false);
-        drawMap();
-        syncPhone();
-        return;
-      }
-      retrieveVehicle();
-      return;
+      const view=garageValetView();
+      return valetAction('summon',{id:payload.id || activeVehicleId(save),siteId:view.nearest});
+    }
+    if (action === 'sellVehicle' && garageValetView().current===payload.id) {
+      hud.showToast('Store that vehicle before selling it.',4);
+      return false;
     }
     if (action === 'openAlert') {
       const alert = readPhone(save).alerts.find((entry) => entry.id === payload.id);
@@ -6986,6 +7060,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const placePins=(sceneInfo.streetballVenues||[]).filter(venue=>venue.kind==='court').map(court=>({
       x:court.x,z:court.z,label:court.label,kind:'court',color:'#e4adff',
     }));
+    if (!currentMissionId) for(const site of valetSitesForScene(currentSceneId,sceneInfo)) {
+      if (!garageSiteAccess(save,site.id)) placePins.push({...site.bay,label:site.label,kind:'valet',color:'#f0b965'});
+    }
     for (const point of sideHustleMarkers(save,currentSceneId))
       placePins.push({...point,kind:'location',color:'#ffce7c'});
     if(Number.isFinite(sceneInfo.familyPlotOffsetZ) && sceneInfo.exitRoute?.to){
