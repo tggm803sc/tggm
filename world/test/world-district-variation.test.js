@@ -103,7 +103,15 @@ test('the Midtown preset still builds the authored district exactly', () => {
   assert.equal(scene.district.buildings, DISTRICT_BUILDINGS.length);
   assert.deepEqual(scene.landmarks, DISTRICT_LANDMARKS);
   assert.deepEqual(scene.npcs, DISTRICT_NPCS);
-  assert.deepEqual(scene.map, buildDistrictMap(), 'map payload is unchanged for the shipped district');
+  const authoredMap = buildDistrictMap();
+  assert.deepEqual(scene.map, {
+    ...authoredMap,
+    buildings: [...authoredMap.buildings,
+      { x: 69.9, z: 88.4, w: 12.1, d: 9, label: 'UNC Charlotte · Rowe Arts' }],
+    zones: [...authoredMap.zones,
+      { x: 70.4, z: 98.85, r: 5, label: 'UNC Charlotte · Belk Plaza' },
+      { x: 70.35, z: 116.2, w: 15.8, d: 18.8, r: 9, label: 'UNC Charlotte · practice field' }],
+  }, 'the authored Midtown map changes only by the three additive campus entries');
   assert.deepEqual(
     scene.colliders.filter((collider) => DISTRICT_BUILDINGS.some((building) => building.id === collider.tag)),
     districtColliders().filter((collider) => DISTRICT_BUILDINGS.some((building) => building.id === collider.tag)),
