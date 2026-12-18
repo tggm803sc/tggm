@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { installDom } from './fixtures/headless-dom.js';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 
+const passengerDoorIds = ['front-left', 'front-right'];
 const dom = installDom();
 after(() => dom.restore());
 
@@ -63,9 +64,21 @@ test('Vortex GT respray changes actual body paint and preserves door and lamp co
   assert.equal(car.userData.paint.color.getHexString(), '1248d0');
   assert.ok(body.children.some(mesh => mesh.material === car.userData.paint));
   assert.equal(car.userData.doorCount, 2);
-  for (const door of Object.values(car.userData.doors)) {
+  const { doors } = car.userData;
+  assert.deepEqual(Object.keys(doors).sort(), [...passengerDoorIds, 'hood', 'trunk']);
+  for (const id of passengerDoorIds) {
+    const door = doors[id];
     assert.ok(door.group.children.some(mesh => mesh.material === car.userData.paint));
     assert.ok(door.group.children.some(mesh => mesh.material.transparent), 'door has actual glazing');
+  }
+  // The separately hinged body panels also respray, but their lofted skins
+  // are nested geometry and they intentionally have no side-door glazing.
+  for (const id of ['hood', 'trunk']) {
+    const panel = doors[id];
+    assert.equal(panel.axis, 'x');
+    let painted = false;
+    panel.group.traverse(node => { if (node.isMesh && node.material === car.userData.paint) painted = true; });
+    assert.ok(painted, id + ' body panel follows body paint');
   }
   for (const lamp of car.userData.lights.headlightLamps) {
     assert.ok(lamp.getWorldDirection(new THREE.Vector3()).z > 0.99);
@@ -78,7 +91,8 @@ test('Vortex GT respray changes actual body paint and preserves door and lamp co
 
 test('Vortex GT exterior mirrors and handles stay attached to each opening door', () => {
   const car = buildVehicle('sports-coupe', { paint: '#a01122' });
-  for (const [id, door] of Object.entries(car.userData.doors)) {
+  for (const id of passengerDoorIds) {
+    const door = car.userData.doors[id];
     const mirror = car.getObjectByName('coupe-mirror-' + id);
     const handle = car.getObjectByName('coupe-handle-' + id);
     assert.equal(mirror.parent, door.group);

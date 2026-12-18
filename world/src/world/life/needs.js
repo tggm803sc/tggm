@@ -7,7 +7,7 @@
 import { creditRestMoodlet } from './moodlets.js';
 import { readSlice, writeSlice } from './life-save.js';
 
-export const DEFAULT_NEEDS=Object.freeze({energy:62,mood:58,inspiration:54,social:46,comfort:65,hunger:75,stress:25});
+export const DEFAULT_NEEDS=Object.freeze({energy:62,mood:58,inspiration:54,social:46,comfort:65,hunger:75,hygiene:74,stress:25});
 const clamp=n=>Math.max(0,Math.min(100,n));
 export function normalizeNeeds(raw){
  const result={};
@@ -30,8 +30,11 @@ export function needMood(stats){
  const n=normalizeNeeds(stats);
  if(n.hunger<20)return 'Hungry';
  if(n.energy<20)return 'Exhausted';
+ if(n.hygiene<20)return 'Needs a shower';
+ if(n.social<20)return 'Lonely';
  if(n.stress>75)return 'Stressed';
  if(n.comfort<20)return 'Uncomfortable';
+ if(n.inspiration>=72&&n.energy>=45&&n.stress<=45)return 'Inspired';
  if(n.mood>=70&&n.energy>=50&&n.stress<=30)return 'Inspired';
  return 'Steady';
 }
@@ -50,8 +53,16 @@ export function advanceNeeds(save,{activeMinutes=0,seatedMinutes=0,hour,day}={},
   comfort:seated*0.28-walking*0.09,
   stress:walking*0.025-seated*0.16,
   hunger:-active*0.10,
+  hygiene:-walking*0.055,
  };
  const activities=readSlice(save,'activities',()=>({stats:DEFAULT_NEEDS,history:[],last:null,count:0}));
  const next = writeSlice(save,'activities',{...activities,stats:needEffects(activities.stats,effects)},'life-needs:clock',at);
  return creditRestMoodlet(next,{seatedMinutes:seated,hour,day},at);
+}
+
+/** Freeze the modest creative lift at recording, not at royalty collection. */
+export function studioInspiration(save){
+ const {inspiration,energy,stress}=readNeeds(save);
+ if(inspiration<72||energy<45||stress>45)return 0;
+ return Math.min(6,Math.max(1,Math.round((inspiration-67)/5)));
 }

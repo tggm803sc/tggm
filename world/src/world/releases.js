@@ -19,6 +19,7 @@ import { applyCareerRewards } from './careers.js';
 import { offerLabelFollowUp, readLabelDeal, useFollowUpRelease } from './label-deal.js';
 import { STUDIO_BOOKING_VENUE } from './studio-booking.js';
 import { readVenueState } from './venues.js';
+import { studioInspiration } from './life/needs.js';
 
 /** Titles cycle so two masters never share a name by accident. */
 const TRACK_TITLES = [
@@ -75,6 +76,7 @@ function normalizeTrack(raw) {
       gross: Number(track.revenue?.gross) || 0,
       paid: Number(track.revenue?.paid) || 0,
       days: Number(track.revenue?.days) || 0,
+      ...(Number(track.revenue?.streams)>0 ? {streams:Number(track.revenue.streams)} : {}),
     },
     history: Array.isArray(track.history) ? track.history.slice(-8) : [],
   };
@@ -146,6 +148,8 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
   }
 
   const count = music.count + 1;
+  const takePercent=Number(take.percent)||0;
+  const inspirationLift=takePercent>=55?studioInspiration(save):0;
   const track = {
     id: `master-${String(count).padStart(3, '0')}`,
     sessionId,
@@ -158,7 +162,8 @@ export function addSessionTrack(save, { result, day = null, hour = null, at = Da
     mixLabel: take.mixLabel,
     grade: take.grade,
     gradeLabel: take.gradeLabel || record.qualityLabel || 'Take',
-    percent: Number(take.percent) || 0,
+    percent: Math.min(100,takePercent+inspirationLift),
+    ...(inspirationLift?{inspirationLift}:{}),
     accuracy: Number(take.accuracy) || 0,
     quality: Number(take.quality) || Number(record.quality) || 1,
     coverage: booking.covered ? 'northside' : 'desk',
@@ -217,6 +222,7 @@ export function publishConsoleMaster(
   const followUp = label.followUp?.status === 'offer' ? label.followUp : null;
   const rate = channel === 'northside' ? (followUp?.rate ?? label.terms.royaltyPct) : 100;
   const count = music.count + 1;
+  const inspirationLift=studioInspiration(save);
   const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 48) || trackTitle(count - 1);
   const track = {
     id: `master-${String(count).padStart(3, '0')}`,
@@ -228,6 +234,7 @@ export function publishConsoleMaster(
     grade: 'A',
     gradeLabel: 'Console master',
     percent: 100,
+    ...(inspirationLift?{inspirationLift}:{}),
     accuracy: 100,
     quality: 2,
     recordedDay: Number(day) || 1,
@@ -407,6 +414,8 @@ export function recordBoard(save) {
       gross: track.revenue.gross,
       royalties: track.revenue.paid,
       days: track.revenue.days,
+      streamLabel: track.revenue.streams?track.revenue.streams.toLocaleString('en-US')+' simulated streams':null,
+      inspirationLabel: track.inspirationLift?'Recorded while inspired':null,
       royaltyLabel: track.revenue.days
         ? `$${track.revenue.paid} settled over ${track.revenue.days} night${track.revenue.days === 1 ? '' : 's'}`
         : track.status === 'released'
@@ -482,6 +491,8 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
     if (!gross) return track;
     const rate = Math.max(0, Math.min(100, Number(track.release?.rate) || 0));
     const payout = Math.round((gross * rate) / 100);
+    const lift=Math.max(0,Math.min(6,Number(track.inspirationLift)||0));
+    const streams=Math.round(gross*10*(1+lift*.035));
     const entry = {
       id,
       trackId: track.id,
@@ -491,6 +502,7 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
       gross,
       rate,
       payout,
+      streams,
       at,
     };
     seen.add(id);
@@ -501,6 +513,7 @@ export function settleReleaseDay(save, { day = 1, at = Date.now() } = {}) {
         gross: track.revenue.gross + gross,
         paid: track.revenue.paid + payout,
         days: track.revenue.days + 1,
+        streams:(Number(track.revenue.streams)||0)+streams,
       },
       history: [...track.history, { kind: 'settled', day: words, payout, at }].slice(-8),
     };
