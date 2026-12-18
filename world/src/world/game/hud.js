@@ -14,7 +14,7 @@ import '../ui/radar-hud.css';
 import '../ui/needs-hud.css';
 import { readNeeds, needMood } from '../life/needs.js';
 import { radarViewport, radarDrivingData } from '../ui/radar-hud.js';
-import { hudIsFreeRoam, promptKind, tutorialForControls } from '../ui/hud-context.js';
+import { hudIsFreeRoam, promptKind, tutorialForControls, xboxInteractionCopy } from '../ui/hud-context.js';
 import '../ui/dialogue-2027.css';
 import '../ui/market-checkout.css';
 import '../ui/mission-2027.css';
@@ -647,7 +647,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     missionTimer.classList.toggle('over', par > 0 && seconds > par);
   }
 
+  let controllerInteraction = false;
+  let promptCopy = null;
+  let promptProgress = null;
+  let tutorialCopy = null;
+  function setControllerInteraction(connected) {
+    if (controllerInteraction === connected) return;
+    controllerInteraction = connected;
+    setPrompt(promptCopy, promptProgress);
+    if (tutorialCopy && !tutorial.classList.contains('hidden')) {
+      tutorial.textContent = connected ? xboxInteractionCopy(tutorialCopy) : tutorialForControls(tutorialCopy, touch);
+    }
+  }
+
   function setPrompt(text, progress = null) {
+    promptCopy = text;
+    promptProgress = progress;
     if (!text) {
       prompt.classList.add('hidden');
       promptFill.style.width = '0%';
@@ -660,13 +675,16 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       return;
     }
     prompt.classList.remove('hidden');
-    if (promptLabel.textContent !== text || prompt.dataset.kind !== promptKind(text, progress)) {
-      const kind = promptKind(text, progress);
-      promptLabel.textContent = text;
+    const kind = promptKind(text, progress);
+    const copy = controllerInteraction ? xboxInteractionCopy(text) : text;
+    const badge = controllerInteraction ? (kind === 'hold' ? 'HOLD [X]' : '[X]')
+      : kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+    if (promptLabel.textContent !== copy || prompt.dataset.kind !== kind || promptHint.textContent !== badge) {
+      promptLabel.textContent = copy;
       prompt.dataset.kind = kind;
-      prompt.setAttribute('aria-label', text);
+      prompt.setAttribute('aria-label', copy);
       prompt.tabIndex = kind === 'guide' ? -1 : 0;
-      promptHint.textContent = kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
+      promptHint.textContent = badge;
     }
     promptFill.style.width = `${Math.round((progress || 0) * 100)}%`;
     prompt.querySelector('.w-prompt-bar').classList.toggle('show', progress != null);
@@ -704,7 +722,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       tutorial.classList.add('hidden');
       return;
     }
-    tutorial.textContent = tutorialForControls(text, touch);
+    tutorialCopy = text;
+    tutorial.textContent = controllerInteraction ? xboxInteractionCopy(text) : tutorialForControls(text, touch);
     tutorial.classList.remove('hidden');
     clearTimeout(tutorial.dataset.timer);
     tutorial.dataset.timer = String(
@@ -1379,6 +1398,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setMission,
     setTimer,
     setPrompt,
+    setControllerInteraction,
     showSubtitle,
     hideSubtitle,
     showToast,
