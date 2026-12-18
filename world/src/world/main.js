@@ -1,3 +1,4 @@
+import { visitStreetShop } from './street-shops.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2086,6 +2087,18 @@ function startGame(missionId, options = {}) {
           return { ok:false, reason: receipt.message || 'Match wasn’t saved. Try saving the result again.' };
         }
         return { ...result, save: RUNTIME.save };
+      },
+      onStreetShop: (shopId, itemId, day) => {
+        const before = RUNTIME.save;
+        const result = visitStreetShop(before, shopId, itemId, day);
+        if (!result.ok) return result;
+        RUNTIME.save = result.save;
+        const receipt = persistSave();
+        if (!receipt.ok) {
+          RUNTIME.save = before;
+          return {ok:false,message:receipt.message || 'Purchase could not be saved.'};
+        }
+        return {...result,save:RUNTIME.save};
       },
       onStreetballGear: (action, value) => {
         const previous = RUNTIME.save;

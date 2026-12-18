@@ -993,7 +993,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).map(([slot, items]) =>
       h('fieldset', { class: 'w-drip-slot' },
         h('legend', { text: DRIP_LABELS[slot] }),
-        ...items.map(item => h('button', {
+        ...items.filter(item => !/^(shop-|fresh-)/.test(item.id) || selected[slot] === item.id).map(item => h('button', {
           type: 'button', class: 'w-drip-choice', 'aria-pressed': String(selected[slot] === item.id),
           'data-drip-id': item.id,
           onclick: () => {

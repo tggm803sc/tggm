@@ -13,14 +13,19 @@ export const DRIP_CATALOG = Object.freeze({
   chain: options([
     ['none', 'No chain'],
     ['gold-rope', 'Gold rope', '#ecc56d'],
+    ['shop-sunrise-rope', 'Sunrise rope chain', '#ffd088'],
     ['silver-link', 'Silver pendant', '#cbd6de'],
   ]),
   sneakers: options([
     ['original', 'Original kicks'],
     ['uptown-hi', 'Uptown highs', '#7b3139', '#f5e3c7'],
     ['808-trainers', '808 trainers', '#2e6562', '#b9e7dd'],
+    ['shop-meridian-mids', 'Meridian Mids', '#8c382f', '#f3d8a6'],
+    ['shop-west-end-runners', 'West End Runners', '#2a5665', '#bcf3c1'],
     ['court-ivory', 'Court ivory', '#efddad', '#6a4655'],
   ]),
+  watch: options([['none', 'No watch'], ['shop-midnight-watch', 'Midnight watch', '#c4d3e3']]),
+  grill: options([['none', 'No grill'], ['shop-platinum-grill', 'Platinum grill', '#e6dde3']]),
   hat: options([
     ['none', 'No hat'],
     ['chester-cap', 'Chester cap', '#2b5143', '#f2d480'],
@@ -30,6 +35,8 @@ export const DRIP_CATALOG = Object.freeze({
     ['original', 'Original crop'],
     ['wave-fade', 'Wave fade'],
     ['textured-crop', 'Textured coils'],
+    ['fresh-wave-fade', 'Fresh wave fade'],
+    ['fresh-textured-crop', 'Fresh textured crop'],
     ['short-locs', 'Short locs'],
   ]),
   hairColor: options([
@@ -43,7 +50,7 @@ export const DRIP_CATALOG = Object.freeze({
 
 export const DRIP_LABELS = Object.freeze({
   top: 'Hoodies & jackets', chain: 'Chains', sneakers: 'Sneakers',
-  hat: 'Hats', hair: 'Hairstyle', hairColor: 'Hair color',
+  watch: 'Watches', grill: 'Grills', hat: 'Hats', hair: 'Hairstyle', hairColor: 'Hair color',
 });
 
 export function normalizeDrip(raw) {

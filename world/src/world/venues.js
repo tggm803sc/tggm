@@ -1,3 +1,4 @@
+import { WEST_END_RETAIL } from './data/retail-shops.js';
 /**
  * TGG World — enterable Midtown venues.
  *
@@ -38,7 +39,15 @@ export const VENUE_STATE_DEFAULTS = {
   lastOutcome: null,
 };
 
+const styleShop = ({id,name,kind,entrance,worker,opportunity:blurb}) => ({
+  id, name, kind, blurb, entrance,
+  exit:{x:0,z:8.1,radius:2.3}, spawn:{x:0,z:6.2,heading:Math.PI},
+  activity:{id:'street-shop',x:0,z:-3,radius:2.3,prompt:'browse the counter'},
+  npc:{id:worker.toLowerCase(),name:worker,role:'Shopkeeper',position:{x:4,z:-3}, heading:0,
+    barks:[blurb]},
+});
 export const VENUES = [
+  ...WEST_END_RETAIL.map(styleShop),
   {
     id: 'neon-room',
     name: 'The Neon Room',

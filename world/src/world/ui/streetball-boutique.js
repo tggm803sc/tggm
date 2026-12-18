@@ -3,7 +3,7 @@ import { readStreetballMerch } from '../streetball-merch.js';
 export function openStreetballBoutique({ container = document.body, save, onEquip, onUnequip, onClose } = {}) {
   const dialog = document.createElement('dialog');
   dialog.className = 'streetball-boutique';
-  dialog.setAttribute('aria-label', 'TGG Boutique');
+  dialog.setAttribute('aria-label', '808 Kicks Sneaker Boutique');
   let current = save;
   let closed = false;
   const append = (parent, tag, value, className) => {
@@ -22,7 +22,7 @@ export function openStreetballBoutique({ container = document.body, save, onEqui
   const header = append(dialog, 'header');
   const title = append(header, 'div');
   append(title, 'p', 'TRU GO GETTA  /  STREET DIVISION', 'streetball-boutique__tag');
-  append(title, 'h2', 'TGG Boutique');
+  append(title, 'h2', '808 Kicks Sneaker Boutique');
   const exit = button(header, 'Close');
   const meter = append(dialog, 'p', '', 'streetball-boutique__meter');
   append(dialog, 'p', 'Earn drops through pickup games, in-game releases and Studio 808 music videos. Nothing is bought.');

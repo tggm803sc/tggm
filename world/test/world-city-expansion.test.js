@@ -32,15 +32,24 @@ import { activityAt, NPC_STATE } from '../src/world/npc-ai.js';
 
 const colliders = districtColliders();
 
-test('all 23 businesses are enterable and each has a matching landmark and building', () => {
-  assert.equal(VENUES.length, 23);
+test('all 25 businesses are enterable and each has a matching landmark and building', () => {
+  assert.equal(VENUES.length, 25);
   for (const venue of VENUES) {
     const landmark = DISTRICT_LANDMARKS.find((entry) => entry.id === venue.id);
     assert.ok(landmark, `${venue.id} has no landmark`);
     assert.equal(landmark.name, venue.name);
     assert.ok(landmark.opportunity.length > 20, `${venue.id} has no opportunity line`);
     assert.deepEqual(landmark.entrance, venue.entrance, `${venue.id} door and landmark disagree`);
-    const building = DISTRICT_BUILDINGS.find((entry) => entry.landmarkId === venue.id);
+    const building = DISTRICT_BUILDINGS.find((entry) => entry.landmarkId === venue.id ||
+      entry.storefrontUnits?.some(unit => unit.id === venue.id));
+    const unit = building?.storefrontUnits?.find(entry => entry.id === venue.id);
+    if (unit) {
+      assert.equal(unit.name, venue.name);
+      assert.deepEqual(unit.entrance, venue.entrance);
+      const wall = building.x + building.w / 2;
+      assert.ok(venue.entrance.x > wall && venue.entrance.x - wall < 5, 'unit doorway borders its host frontage');
+      assert.ok(Math.abs(venue.entrance.z - building.z) < building.d / 2, 'unit doorway belongs to its host building');
+    }
     assert.ok(building, `${venue.id} has no lit building`);
     assert.ok(building.storefront, `${venue.id} needs a storefront`);
     assert.ok(!pointInCollider(venue.entrance, colliders), `${venue.id} door is inside a wall`);
