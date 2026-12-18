@@ -24,4 +24,5 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 
 ### Chester civic services (#1059)
 - [x] Chester Medical Center public visitor drive, lobby and ambulance bay.
-- [ ] Fire & Rescue, library, post office and full-service grocery rollout.
+- [x] Columbia Street Fire & Rescue Station One with public frontage, engine and ladder truck.
+- [ ] Public library, post office and full-service grocery rollout.
