@@ -27,4 +27,4 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [x] Columbia Street Fire & Rescue Station One with public frontage, engine and ladder truck.
 - [x] Center Street Main Library: public walk, reading room and welcome board.
 - [x] Saluda Street Chester Post Office: walk-in customer lobby and service counter.
-- [ ] Full-service grocery and fuel plaza rollout.
+- [x] Palmetto grocery and fuel plaza: take-home groceries and a marked refueling bay.
