@@ -1,3 +1,4 @@
+import { gamePrompt, gameConfirm } from '../../ui/game-dialog.js';
 /**
  * TGG AVATAR STUDIO — the unified, local-first creation workspace.
  *
@@ -1331,8 +1332,8 @@ export function openAvatarStudioPlatform({ avatar, save = null, onApply = null, 
               class: 'tgg-btn small',
               type: 'button',
               text: 'Rename',
-              onclick: () => {
-                const name = window.prompt('Rename character', character.name);
+              onclick: async () => {
+                const name = await gamePrompt('Rename character', character.name);
                 if (!name) return;
                 const next = renameCharacter(library, character.id, name);
                 if (!next.ok) {
@@ -1375,8 +1376,8 @@ export function openAvatarStudioPlatform({ avatar, save = null, onApply = null, 
               class: 'tgg-btn small danger',
               type: 'button',
               text: 'Delete',
-              onclick: () => {
-                if (!window.confirm(`Delete "${character.name}" from this browser?`)) return;
+              onclick: async () => {
+                if (!await gameConfirm(`Delete "${character.name}" from this browser?`)) return;
                 const next = deleteCharacter(library, character.id);
                 if (!next.ok) {
                   setStatus(next.errors[0], 'warn');

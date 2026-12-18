@@ -1,3 +1,4 @@
+import { gamePrompt, gameConfirm } from '../ui/game-dialog.js';
 /**
  * TGG 3D Forge / Gameplay Forge application.
  *
@@ -1558,7 +1559,7 @@ function cancelJob(jobId) {
 }
 
 async function createProjectPrompt() {
-  const name = window.prompt('New Forge project name', 'Untitled Production');
+  const name = await gamePrompt('New Forge project name', 'Untitled Production');
   if (name === null) return;
   const project = store.createProject({ name: name || 'Untitled Production', brief: '' });
   state.gameplayAssetId = null;
@@ -2108,7 +2109,7 @@ function useAssetInGameplay(assetId) {
 }
 
 async function deleteAsset(asset) {
-  if (!window.confirm(`Delete “${asset.name}” from the Forge library? The stored bytes and its project links are removed. This does not affect TGG World or the original source file.`)) return;
+  if (!await gameConfirm(`Delete “${asset.name}” from the Forge library? The stored bytes and its project links are removed. This does not affect TGG World or the original source file.`)) return;
   try {
     await store.deleteAsset(asset.id);
     if (state.selectedAssetId === asset.id) state.selectedAssetId = null;
@@ -2492,8 +2493,8 @@ function buildAdmin() {
             button('Export audit JSON', { size: 'sm', variant: 'ghost', onClick: () => downloadJson({ audit: store.getAudit(), ledger: store.getLedger(), webhooks: store.state.webhookEvents }, 'tgg-forge-audit.json') }),
             button('Reset local workspace', {
               size: 'sm', variant: 'danger',
-              onClick: () => {
-                if (!window.confirm('Reset the local Forge workspace? Metadata, jobs, projects and ledger return to a fresh Free account. Asset bytes remain in IndexedDB and can be removed by deleting assets before reset.')) return;
+              onClick: async () => {
+                if (!await gameConfirm('Reset the local Forge workspace? Metadata, jobs, projects and ledger return to a fresh Free account. Asset bytes remain in IndexedDB and can be removed by deleting assets before reset.')) return;
                 store.resetLocalWorkspace();
                 state.selectedAssetId = null;
                 toast('Local workspace reset. Sandbox only.', 'info');

@@ -1,3 +1,4 @@
+import { gamePrompt } from './game-dialog.js';
 /**
  * Persistent panels: Universe outliner, context inspector, animation timeline
  * and the film strip. All panels read the live Three.js scene and app state.
@@ -1812,10 +1813,10 @@ export function renderTimeline(container) {
               const result = addMarker();
               toast(result.message, result.ok ? 'success' : 'error', 1800);
             }, { icon: '⚑', title: 'Add a marker at the playhead' }),
-            btn('Audio cue', () => {
-              const source = prompt('Audio cue source (HTTPS, relative path or data:audio)');
+            btn('Audio cue', async () => {
+              const source = await gamePrompt('Audio cue source (HTTPS, relative path or data:audio)');
               if (!source) return;
-              const label = prompt('Audio cue label', 'Audio cue') || '';
+              const label = await gamePrompt('Audio cue label', 'Audio cue') || '';
               const result = addAudioCue({ source, label });
               toast(result.message, result.ok ? 'success' : 'error', 2600);
               if (result.ok) renderTimeline(container);
@@ -1922,8 +1923,8 @@ export function renderTimeline(container) {
             else collapsedGroups.add(group.id);
             renderTimeline(container);
           },
-          ondblclick: () => {
-            const next = window.prompt('Track group name', group.label);
+          ondblclick: async () => {
+            const next = await gamePrompt('Track group name', group.label);
             if (!next) return;
             const result = renameTrackGroup(clip, group.id, next);
             toast(result.message, result.ok ? 'success' : 'error', 2600);

@@ -1,3 +1,4 @@
+import { gameConfirm } from '../../ui/game-dialog.js';
 const folderHint = 'world/public/models/unreal';
 
 function button(label, action) {
@@ -12,7 +13,7 @@ function button(label, action) {
 async function writeGlb(directory, blob, filename) {
   try {
     await directory.getFileHandle(filename);
-    if (!window.confirm('Replace ' + filename + ' in the selected Unreal folder?')) return false;
+    if (!await gameConfirm('Replace ' + filename + ' in the selected Unreal folder?')) return false;
   } catch (error) {
     if (error.name !== 'NotFoundError') throw error;
   }
