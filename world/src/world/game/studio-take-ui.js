@@ -15,10 +15,10 @@ import { RECORDING_BEATS, RECORDING_MIXES, TAKE_HITS, judgeHit, scoreTake } from
 const LEAD_IN_MS = 1500;
 const TAIL_MS = 900;
 
-export function mountStudioTake({ root, audio = null } = {}) {
+export function mountStudioTake({ root, audio = null, rollout = null } = {}) {
   return new Promise((resolve) => {
-    const overlay = h('div', { class: 'w-overlay w-take', role: 'dialog', 'aria-label': 'Studio 808 recording session' });
-    const kicker = h('span', { class: 'w-kicker', text: 'STUDIO 808 · CONTROL ROOM · ROOM ONE' });
+    const overlay = h('div', { class: 'w-overlay w-take', role: 'dialog', 'aria-label': rollout?.label || 'Studio 808 recording session' });
+    const kicker = h('span', { class: 'w-kicker', text: rollout ? rollout.title + ' · ' + rollout.room : 'STUDIO 808 · CONTROL ROOM · ROOM ONE' });
     const heading = h('h2', { class: 'w-take-heading', text: 'Cut the room' });
     const closeBtn = h('button', {
       class: 'w-icon-btn',
@@ -279,10 +279,11 @@ export function mountStudioTake({ root, audio = null } = {}) {
       const finishBtn = h('button', {
         type: 'button',
         class: 'w-btn primary',
-        text: 'Keep this take',
+        text: rollout?.keepLabel || 'Keep this take',
+        disabled: Boolean(rollout && score.percent < rollout.minimum),
         onclick: () => finish(score),
       });
-      const headphonesBtn = qualifiesForVideo(score)
+      const headphonesBtn = !rollout && qualifiesForVideo(score)
         ? h('button', {
           type: 'button',
           class: 'w-btn',
@@ -305,7 +306,7 @@ export function mountStudioTake({ root, audio = null } = {}) {
           h('div', { class: `w-take-grade grade-${score.grade}` }, h('strong', { text: score.grade }), h('span', { text: score.gradeLabel })),
           stats,
           notes,
-          h('p', { class: 'w-take-hint', text: 'Keep this score as an in-game take, or discard it and keep your booking. Nothing is uploaded or released here.' }),
+          h('p', { class: 'w-take-hint', text: rollout ? (score.percent < rollout.minimum ? 'Hit at least ' + rollout.minimum + '% to keep it. Discard and try again.' : 'Keep this in-game performance. Nothing is recorded from your microphone or uploaded.') : 'Keep this score as an in-game take, or discard it and keep your booking. Nothing is uploaded or released here.' }),
           headphonesBtn ? h('p', { class: 'w-take-hint',
             text: 'Maya: “That’s a hit. Put your headphones on to imagine the video, or just keep the take.”' }) : null,
           h('div', { class: 'w-take-actions' }, finishBtn, headphonesBtn, discardBtn),

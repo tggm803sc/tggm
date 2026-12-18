@@ -1,3 +1,4 @@
+import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { mountUnrealExport } from './ui/unreal-export.js';
 import { FAMILY_FOYER_ENTRY } from './life/chester-property-layout.js';
 import { applySeatedActivity } from './life/seated-activities.js';
@@ -1553,6 +1554,15 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         hud.refreshPhone();
+        return RUNTIME.save;
+      },
+      onCustomMusic: (operation, payload, context) => {
+        const previous = RUNTIME.save;
+        const next = operation === 'track' ? trackCustomMusicRollout(previous, payload, context)
+          : operation === 'advance' ? advanceCustomMusicRollout(previous, payload, context) : null;
+        if (!next || next === previous) return next;
+        RUNTIME.save = next;
+        if (!persistSave().ok) { RUNTIME.save = previous; return null; }
         return RUNTIME.save;
       },
       onVenue: ({ venueId, state, cash = 0, reputation = 0, xp = 0 }) => {

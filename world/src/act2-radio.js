@@ -1,4 +1,5 @@
 import { makeAct2RadioAudio } from './act2-radio-audio.js';
+import { makeCustomMusicControls } from './world/game/custom-music-playback.js';
 import {
   RADIO_CITIES, CYPHER_TOKENS, CYPHER_ROUNDS, normalizeAct2Radio, tuneAct2Radio,
   getAct2Broadcast, reactToAct2Broadcast, createAct2Cypher, act2CypherCues,
@@ -20,7 +21,7 @@ function button(label, action, variant = '') {
 }
 
 export function openAct2Radio({ cityId = null, mode = 'radio', state, releases = [],
-  onSave, onClose, container = document.body } = {}) {
+  catalogPlayer, catalogTracks = [], onSave, onClose, container = document.body } = {}) {
   let stored = normalizeAct2Radio(state);
   let city = Object.hasOwn(RADIO_CITIES, cityId) ? cityId : stored.station;
   const isCypher = mode === 'cypher';
@@ -32,6 +33,18 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
   let stationTimer = null;
   let frame = null;
   let broadcast = null;
+  const catalogSource = mode === 'stream' ? 'stream' : 'station';
+  const catalog = !isCypher && catalogPlayer ? makeCustomMusicControls({
+    player: catalogPlayer,
+    onPlay: () => {
+      finishAudio();
+      listen.textContent = 'Listen live';
+      changeRadio();
+      setNotice('');
+      return true;
+    },
+  }) : null;
+  catalog?.setSource(catalogSource, catalogTracks);
   let battle = null;
   let pending = null;
   let roundStarted = null;
@@ -72,6 +85,7 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
     if (stationTimer !== null) clearInterval(stationTimer);
     if (frame !== null) cancelAnimationFrame(frame);
     finishAudio();
+    catalog?.destroy();
     document.removeEventListener('keydown', keydown, true);
     root.remove();
     if (priorFocus instanceof HTMLElement && priorFocus.isConnected) priorFocus.focus();
@@ -84,7 +98,8 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
       event.preventDefault(); event.stopImmediatePropagation(); close(); return;
     }
     if (event.key === 'Tab') {
-      const focusable = [...root.querySelectorAll('button:not(:disabled)')];
+      const focusable = [...root.querySelectorAll('button:not(:disabled), summary, select:not([hidden])')]
+        .filter(node => !node.closest('details:not([open])') || node.tagName === 'SUMMARY');
       if (!focusable.length) return;
       const idx = focusable.indexOf(document.activeElement);
       if (idx < 0 || (event.shiftKey && idx === 0) || (!event.shiftKey && idx === focusable.length - 1)) {
@@ -157,6 +172,7 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
         finishAudio();
         setNotice('Radio muted. The station is still rotating.');
       } else {
+        catalogPlayer?.stop(catalogSource);
         playing = audio.start(broadcast, { onFailure: activateAudioFailure });
         if (playing) setNotice('Listening to the original station arrangement.');
         else activateAudioFailure();
@@ -176,7 +192,7 @@ export function openAct2Radio({ cityId = null, mode = 'radio', state, releases =
     }, 'act2-radio-quiet');
     actions.append(listen, hype);
     body.replaceChildren(stations, onAir, el('p', 'act2-radio-show', RADIO_CITIES[city].show),
-      nowPlaying, announcer, progress, actions);
+      nowPlaying, announcer, progress, actions, ...(catalog ? [catalog.root] : []));
     broadcast = null;
     changeRadio();
   }
