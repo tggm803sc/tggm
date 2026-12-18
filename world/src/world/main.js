@@ -1935,6 +1935,15 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return result;
       },
+      onGarageValet: (next, position) => {
+        const prior=RUNTIME.save;
+        RUNTIME.save=next;
+        if (!persistSave({positionOverride:position}).ok) {
+          RUNTIME.save=prior;
+          return null;
+        }
+        return RUNTIME.save;
+      },
       onDebugSave: (next) => {
         if (!next) return RUNTIME.save;
         RUNTIME.save = next;
