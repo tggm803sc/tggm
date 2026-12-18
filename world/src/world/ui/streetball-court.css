@@ -71,3 +71,5 @@
 /* The court owns the glass until its dialog closes. The street's wallet and
    radar stay alive but cannot stack underneath court scoring or controls. */
 body:has(> .s4-chester-live[open]) #world-root .w-hud{visibility:hidden}
+.s4-proam-standings { flex:0 0 100%; margin:.2rem 0; padding-left:1.6rem; color:#f1dfba; font-size:.82rem; }
+.s4-proam-standings[hidden] { display:none; }
