@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { readableSignMaterial } from './meshes.js';
 import { buildChesterNpcVehicle } from './chester-traffic-fleet.js';
-import { chesterFinish } from './chester-residential-materials.js';
+import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
 import { CHESTER_DOWNTOWN_BOUNDS,planChesterDowntown } from '../geo/chester-downtown.js';
 import { infillOverlapsRoad } from '../geo/chester-downtown-infill.js';
 
@@ -94,8 +94,15 @@ export function planChesterArchitectureDowntown({roads=planChesterDowntown(),col
 }
 
 const unitBox=new THREE.BoxGeometry(1,1,1);
+const shellBox=unitBox.clone();
+// In the scaled wall instance, preserve the 3 courses horizontally and
+// 6 vertically per metre-size repeat rather than one stamp per building.
+projectChesterUV(shellBox,1/5,1/10);
+const walkBox=unitBox.clone();
+projectChesterUV(walkBox,1/2);
 const mats={
   brick:new THREE.MeshStandardMaterial({map:chesterFinish('brick'),roughness:.89}),
+  limestone:new THREE.MeshStandardMaterial({map:chesterFinish('limestone'),roughness:.92}),
   paving:new THREE.MeshStandardMaterial({map:chesterFinish('brick'),roughness:.95}),
   metal:new THREE.MeshStandardMaterial({roughness:.76}),
   glass:new THREE.MeshStandardMaterial({roughness:.33,metalness:.19}),
@@ -108,7 +115,7 @@ function dress(root,plans){
   for(const [i,row] of plans.rows.entries()){
     const {width:w,depth:d,height:h}=row,f=d/2,scale=w/7.25;
     const wall=(row.kind==='brick'?brick:limestone)[i%3],trim=row.kind==='brick'?'#cab99e':'#a28a72';
-    part(row.kind==='brick'?'brick':'metal',row,w,h,d,0,h/2,0,wall);
+    part(row.kind,row,w,h,d,0,h/2,0,wall);
     part('metal',row,w+.2,.22,d+.2,0,h+.02,0,trim);
     part('metal',row,w+.1,.17,.2,0,h-.43,f+.07,trim);
     part('metal',row,w+.12,.19,.24,0,3.04,f+.088,trim);
@@ -148,7 +155,8 @@ function dress(root,plans){
   const basis=new THREE.Object3D(),object=new THREE.Object3D(),m=new THREE.Matrix4();
   for(const [kind,parts] of Object.entries(bins)){
     if(!parts.length)continue;
-    const inst=new THREE.InstancedMesh(unitBox,mats[kind],parts.length);
+    const geometry=kind==='brick'||kind==='limestone'?shellBox:kind==='paving'?walkBox:unitBox;
+    const inst=new THREE.InstancedMesh(geometry,mats[kind],parts.length);
     inst.name='chester-downtown-architecture-'+kind;
     inst.receiveShadow=true;
     parts.forEach(({p,w,h,d,x,y,z,color,yaw,pitch},i)=>{

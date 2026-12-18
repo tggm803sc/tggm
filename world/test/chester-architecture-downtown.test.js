@@ -24,7 +24,7 @@ test('Historic two-story brick and limestone shops fill Main and Gadsden without
     assert.ok(!roads.some(road=>infillOverlapsRoad(row.envelope,road)),row.street);
   }
   const groups=root.children.filter(n=>n.isInstancedMesh);
-  assert.ok(groups.length<=5);
+  assert.ok(groups.length<=6);
   assert.ok(groups.some(n=>n.name.includes('glass')));
   assert.ok(groups.some(n=>n.name.includes('paving')));
   assert.ok(plan.parked.length>0&&plan.parked.length<=5);
