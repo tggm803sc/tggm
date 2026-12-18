@@ -1,3 +1,4 @@
+import { tournamentView } from '../streetball-tournaments.js';
 import { createStreetballGame, readStreetball, stepStreetballGame, STREETBALL_BADGES, STREETBALL_BOUNDS, STREETBALL_ENTRY_CASH } from '../streetball.js';
 import { pickupMadeShot } from '../game/world-foley.js';
 import { resolveDrip } from '../avatar/drip.js';
@@ -42,6 +43,11 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   let pending = {};
   let game = null, frame = 0, last = null, closed = false, settled = false, lastStatus;
   const saved = readStreetball(save);
+  const tournament=tournamentView(save,courtId);
+  let tournamentTicket=null;
+  const crowd=node('p','',{class:'s4-tournament-crowd','aria-live':'polite'});
+  crowd.hidden=true;
+  dialog.append(crowd);
   const avatar = withStreetballGearAppearance(save?.profile?.avatar, save);
   const drip = resolveDrip(avatar.drip);
   const worn = [drip.top, drip.sneakers, drip.chain, drip.hat, drip.hair, drip.hairColor]
@@ -57,14 +63,17 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   function message(value) {
     if (lastStatus !== value) { status.textContent = value; lastStatus = value; }
   }
-  function start(mode, paid = false) {
-    const candidate = createStreetballGame({ courtId, mode, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid ? null : crewGuest });
+  function start(mode, paid = false, ticket=null) {
+    const candidate = createStreetballGame({ courtId, mode, id:ticket, seed: globalThis.crypto?.getRandomValues(new Uint32Array(1))[0] ?? Date.now(), crewGuest:paid || ticket ? null : crewGuest });
     if (!candidate) { message('Couldn’t open this matchup.'); return; }
     if (paid) {
       const entry = onStake?.(candidate);
       if (!entry?.ok) { message(entry?.reason || 'Could not save your game-cash entry.'); return; }
     }
     game = candidate;
+    if(ticket)game.tournamentRival=tournament.rival;
+    tournamentTicket=ticket;
+    if(ticket){crowd.hidden=false;crowd.textContent='Crowd cheers · Jordan vs '+tournament.rival;}
     if(live3d)dialog.classList.add('s4-live-3d');
     setup.hidden = true;
     controls.hidden = false;
@@ -118,9 +127,10 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   function pressed(action) { return keys.has(action) || [...pointers.values()].includes(action); }
   function submit() {
     if (settled || !game?.result) return;
-    const result = onFinish?.(game);
+    const result = onFinish?.(game,tournamentTicket);
     if (!result?.ok) { message(result?.reason || 'Couldn’t save your match. Use Save result to retry.'); retry.hidden = false; return; }
     settled = true; retry.hidden = true;
+    if(tournamentTicket)crowd.textContent=result.tournament?.line || 'Return to the court menu for your bracket.';
     const title = game.score.home > game.score.away ? 'You won.' : game.score.home < game.score.away ? 'Away takes it.' : 'Draw.';
     const unlocks = result.unlocked?.map?.(badge => typeof badge === 'string' ? STREETBALL_BADGES[badge] || badge : badge.label || badge.id);
     message(title + ' Match saved.' + (result.paid ? ' Game cash returned: $' + result.cashPayout + '.' : '') + (unlocks?.length ? ' New badges: ' + unlocks.join(', ') : ''));
@@ -136,6 +146,9 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
         shoot: pressed('shoot'), steal: pressed('steal') || pending.steal, pass: pressed('pass') || pending.pass, dribble: pressed('dribble') || pending.dribble,
       }, dt);
       pending = {};
+      if(tournamentTicket && (game.score.home!==scoreBefore.home || game.score.away!==scoreBefore.away)){
+        crowd.textContent=game.score.home!==scoreBefore.home?'Home crowd erupts!':tournament.rival+' fans answer back!';
+      }
       if(onMadeShot){
         const basket=pickupMadeShot(scoreBefore,game.score,courtId);
         if(basket)try{onMadeShot(basket);}catch{ /* Audio is optional; the match never waits for it. */ }
@@ -165,6 +178,15 @@ export function openStreetballCourt({ courtId, label, save, onFinish, onClose, o
   for (const mode of crewGuest ? ['3v3'] : ['1v1','3v3']) {
     const b = node('button', crewGuest ? 'Play 3v3 with '+crewGuest.name : 'Play ' + mode, { type:'button', 'data-match-mode':mode });
     b.addEventListener('click',()=>start(mode)); setup.append(b);
+  }
+  if(tournament && !crewGuest){
+    setup.append(node('small',tournament.opponents.map((name,i)=>(i<tournament.round?'Won: ':'')+name).join(' → ')));
+    if(tournament.champion)setup.append(node('p',tournament.trophy+' · champion'));
+    else {
+      const play=node('button','Play 3v3 tournament · '+tournament.rival,{type:'button','data-tournament-round':String(tournament.round)});
+      play.addEventListener('click',()=>start('3v3',false,tournament.matchId));
+      setup.append(play);
+    }
   }
   if (onStake && !crewGuest) {
     const b = node('button', '3v3 cash game · $' + STREETBALL_ENTRY_CASH,

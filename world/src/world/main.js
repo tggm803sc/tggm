@@ -1,3 +1,4 @@
+import { settleTournamentGame } from './streetball-tournaments.js';
 import { applyNextAlbums } from './story/next-albums-chapters.js';
 import { advanceCustomMusicRollout, trackCustomMusicRollout } from './story/custom-music-rollout.js';
 import { applyDarkDays } from './story/dark-days.js';
@@ -2073,19 +2074,22 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
-      onStreetballFinish: (game) => {
+      onStreetballFinish: (game,ticket) => {
         const previous = RUNTIME.save;
         const result = settleStreetballGame(previous, game);
         if (!result.ok || result.already) return result;
         const planId=game.crewGuest?.id;
         const social=planId ? applyCrewHangout(result.save,'pickupDone',{id:planId,game},{free:true}) : null;
-        RUNTIME.save = recordPickupWin(social?.ok ? social.save : result.save, game);
+        const earned=recordPickupWin(social?.ok ? social.save : result.save, game);
+        const tournament=ticket ? settleTournamentGame(earned,game,ticket) : null;
+        if(tournament && !tournament.ok)return tournament;
+        RUNTIME.save = tournament?.save ?? earned;
         const receipt = persistSave();
         if (!receipt.ok) {
           RUNTIME.save = previous;
           return { ok:false, reason: receipt.message || 'Match wasn’t saved. Try saving the result again.' };
         }
-        return { ...result, save: RUNTIME.save };
+        return { ...result, tournament, save: RUNTIME.save };
       },
       onStreetballGear: (action, value) => {
         const previous = RUNTIME.save;
