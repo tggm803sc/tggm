@@ -8962,9 +8962,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if (applyLiveDialogueCamera(delta)) return;
     }
     if (streetballLiveCourt && mode==='foot') {
-      const {x,z}=streetballLiveCourt;
+      const {x,z,turn=0}=streetballLiveCourt;
       const portrait=engine.camera.aspect<.8;
-      engine.camera.position.set(x+(portrait?1.5:5),portrait?24:17,z-(portrait?20:16));
+      const dx=portrait?1.5:5, dz=portrait?-20:-16;
+      engine.camera.position.set(x+dx*Math.cos(turn)+dz*Math.sin(turn),portrait?24:17,z-dx*Math.sin(turn)+dz*Math.cos(turn));
       engine.camera.lookAt(x,.55,z);
       if(engine.camera.fov!==58){engine.camera.fov=58;engine.camera.updateProjectionMatrix();}
       return;
@@ -9869,8 +9870,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           streetballLiveCourt=game&&courtLife ? courtLife.cameraFocus : null;
         },
         onMadeShot: ({pan,id})=>foley.interaction('basketball-swish',{pan,id}),
-        onFinish: (game) => {
-          const result = callbacks.onStreetballFinish?.(game);
+        onFinish: (game,ticket) => {
+          const result = callbacks.onStreetballFinish?.(game,ticket);
           if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
           return result;
         },

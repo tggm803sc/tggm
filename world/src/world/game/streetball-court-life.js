@@ -170,16 +170,19 @@ function makeBoard(parent,width,y) {
   };
 }
 
-export function mountChesterCourtLife(parent,{length,width,y}) {
+export function mountChesterCourtLife(parent,{length,width,y,turn=0,matchOnly=false}) {
   const root=new THREE.Group();root.name='chester-court-ambient-pickup';parent.add(root);
+  root.visible=!matchOnly;
   const people=COURT_PALETTE.map((_,i)=>player(root,i));
   const ball=new THREE.Group();ball.name='chester-court-basketball';root.add(ball);
   mesh(ball,geometry.ball,ballMaterial,0,0,0);
   for(const ax of ['x','y','z'])mesh(ball,geometry.seam,rubber,0,0,0).rotation[ax]=Math.PI/2;
-  const board=makeBoard(root,width,y);
+  const board=matchOnly ? ()=>{} : makeBoard(root,width,y);
   const outfit=makeCourtLook(root);
-  let time=0,game=null;
+  let time=0,game=null, previousScore='', cheerUntil=0;
+  let spectators=null;
   function update(delta,focus){
+    if(!root.visible)return;
     if(focus&&Math.hypot(focus.x-parent.position.x,focus.z-parent.position.z)>95)return;
     time+=Math.max(0,Math.min(.15,delta));
     const show=courtMotion(time,length/2-1.7);
@@ -197,6 +200,16 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
       arms[0].rotation.x=-(i===0&&!actor&&time%PERIOD>7&&time%PERIOD<8.1?1.18:.21)+step*.51;
       arms[1].rotation.x=-.22-step*.49;
     }
+    if(spectators){
+      spectators.forEach(({g,arms},i)=>{
+        g.visible=Boolean(game?.tournamentRival);
+        if(!g.visible)return;
+        const lifting=time<cheerUntil;
+        g.position.set(-length*.28+i*1.2,y+(lifting ? .1*Math.abs(Math.sin(time*18+i)):0),width/2-.25);
+        g.rotation.y=Math.PI;
+        arms.forEach((arm,j)=>{arm.rotation.x=lifting?-2.4+.35*Math.sin(time*20+i+j):-.21;});
+      });
+    }
     if(game){
       const owner=game.actors.find(actor=>actor.id===game.ball.ownerId);
       const [x,z]=project(owner?.x??game.ball.x,owner?.z??game.ball.z);
@@ -206,11 +219,18 @@ export function mountChesterCourtLife(parent,{length,width,y}) {
   }
   board(courtScoreboard(null));update(0);
   return {
-    cameraFocus:{x:parent.position.x,z:parent.position.z},
+    cameraFocus:{x:parent.position.x,z:parent.position.z,turn},
     update,
     setLook(avatar){outfit.set(avatar);},
     setGame(next){
       game=next;
+      root.visible=!matchOnly || Boolean(game);
+      if(game?.tournamentRival){
+        spectators ??= [0,2,4].map(i=>player(root,i));
+        const score=game.score.home+':'+game.score.away;
+        if(previousScore && score!==previousScore)cheerUntil=time+1.25;
+        previousScore=score;
+      }else previousScore='';
       const controller=game?.actors?.findIndex(actor=>actor.id===game.playerId) ?? -1;
       const lead=people[controller]||null;
       if(outfit.actor!==lead)outfit.wear(lead);
