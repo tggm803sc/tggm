@@ -1080,7 +1080,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     previousRenderedAt = now;
     onFrame?.({ delta, frameMs, elapsed, camera, renderer, scene, settings });
     // Follow the updated camera, including a scene swap in onFrame.
-    if (skyDome) skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
+    if (skyDome) {
+      skyDome.position.set(camera.position.x, camera.position.y - 12, camera.position.z);
+      skyDome.userData.animate?.(elapsed);
+    }
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
     if (renderer.shadowMap.enabled) refreshShadows(delta, camera);

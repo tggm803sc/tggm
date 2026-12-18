@@ -25,7 +25,7 @@ export const CHESTER_SIDEWALK_WALKERS=Object.freeze([
   route('chester-walker-rowan','Rowan block pavement','north',-34.5,-26.0,1.15,.24,0,-.06),
   route('chester-walker-hardware','Hardware block pavement','south',-36.9,-26.4,1.02,.72,1,.34),
   route('chester-walker-market','Market east pavement','south',25.7,36.8,1.24,.36,2,.25),
-  route('chester-walker-northside','North Main pavement','north',19.1,31.2,.98,.53,3,-.26),
+  route('chester-walker-northside','North Main jogger','north',19.1,31.2,2.24,.53,3,-.26),
   route('chester-walker-records','Records-to-park pavement','south',45.35,50.4,1.11,.09,4,.08),
   route('chester-walker-pierre','School-side pavement','north',65.4,74.8,1.18,.44,5,.16),
   route('chester-walker-marsh','Marsh block approach','north',-126.5,-113.3,1.03,.26,6,.23),
@@ -306,10 +306,10 @@ export function buildChesterSidewalkLife({settings={},makeParkedVehicle=buildChe
   flush();
   return {
     root,walkers,parkedCars,parkedRoot,
-    update(delta){
+    update(delta,ambientTime){
       if(!Number.isFinite(delta)||delta<=0)return;
       const dt=Math.min(delta,.25);
-      pending+=dt;elapsed+=dt;
+      pending+=dt;elapsed=Number.isFinite(ambientTime)?ambientTime:elapsed+dt;
       if(pending<threshold)return;
       pending%=threshold;flush();
     },

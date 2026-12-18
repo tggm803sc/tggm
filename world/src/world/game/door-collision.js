@@ -94,13 +94,13 @@ export function exitLeaf(leaf,x,z,radius) {
 
 /** Move a physical passage leaf. Centre the approach sensor on the opening,
  * so either jamb works, and never close a door onto an occupied swing. */
-export function advancePassageLeaf(door, focus, dt, radius=.42) {
+export function advancePassageLeaf(door, focus, dt, radius=.42, allowOpen=true) {
   const open=normaliseDoorOpen(door.open);
   if (!focus || !Number.isFinite(focus.x) || !Number.isFinite(focus.z)) return open;
   const midX=door.hingeX+Math.cos(door.heading)*door.width/2;
   const midZ=door.hingeZ+Math.sin(door.heading)*door.width/2;
   const reach=(door.autoRadius??2.55)+(open>.85 ? .28 : 0);
-  const requestedOpen=Math.hypot(midX-focus.x,midZ-focus.z)<reach;
+  const requestedOpen=allowOpen&&Math.hypot(midX-focus.x,midZ-focus.z)<reach;
   const step=clamp(Number(dt)||0,0,.10)*4.65;
   if (requestedOpen) return Math.min(1,open+step);
   const next=Math.max(0,open-step);

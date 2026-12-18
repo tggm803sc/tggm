@@ -7,6 +7,10 @@
  */
 
 export const AMBIENCE_PROFILES = {
+  'undertow-wet-concrete': {
+    label: 'The Undertow · wet concrete', filter: 176, gain: 0.114,
+    hum: 38, humGain: 0.024, rainScale: 0.05, rainFilter: 680,
+  },
   city: {
     label: 'Midtown street',
     filter: 380,
@@ -146,6 +150,7 @@ export const AMBIENCE_PROFILES = {
 
 const SCENE_KEYS = {
   'scene-district': 'city',
+  'scene-undertow': 'undertow-wet-concrete',
   'scene-studio': 'studio',
   'scene-airport': 'airport',
   'scene-family-home': 'stackhouse-interior',

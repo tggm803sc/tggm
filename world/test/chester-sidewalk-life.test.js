@@ -40,7 +40,7 @@ test('each ambient walker stays on one actual sidewalk segment throughout a whol
       assert.ok(p.z<north-.5||p.z>south+.5,'keep traffic shoulders clear');
       assert.ok(roadBounds.every(b=>p.x<b.minX-.25||p.x>b.maxX+.25||p.z<b.minZ-.25||p.z>b.maxZ+.25));
       assert.ok(w.sidewalk!=='main-north'||Math.abs(p.x)>17,'no family curb cut or garage approach');
-      if(prior)assert.ok(Math.hypot(p.x-prior.x,p.z-prior.z)<.43,'walking pace, no teleport');
+      if(prior)assert.ok(Math.hypot(p.x-prior.x,p.z-prior.z)<Math.max(.43,w.speed*.30),'authored walk or jog pace, no teleport');
       states.add(p.turning?'turn':'walk');prior=p;
     }
     assert.deepEqual([...states].sort(),['turn','walk']);
