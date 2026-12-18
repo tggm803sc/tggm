@@ -1363,7 +1363,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       // Enter/Space activate the focused checkout action natively.
       return;
     }
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelDialogue();
+    } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (!dialogueNext.hidden) advanceDialogue();
     }

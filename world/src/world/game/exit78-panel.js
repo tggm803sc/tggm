@@ -12,6 +12,7 @@ import { NextgenReflectionsPass, reflectionPlan } from './nextgen-reflections.js
 import { tuneNextgenBloom } from './nextgen-cinematic.js';
 import { disposePostChain, inspectWebGlRenderer, resizePostChain } from './render-resources.js';
 import { isWeakGpu } from './android-performance.js';
+import { PAD, connectedGamepad, gameplayPad, padPressed } from './controller.js';
 import { applyNextgenMaterialDetail, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
 
 
@@ -24,6 +25,7 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
   if (document.querySelector('.w-exit78')) return;
   const dialog = document.createElement('dialog');
   dialog.className = 'w-exit78';
+  dialog.dataset.worldPadMode='race-drive';
   dialog.setAttribute('aria-labelledby', 'w-exit78-name');
   dialog.innerHTML = `
     <header><div><small>TGG MOTOR CLUB · CLOSED COURSE</small><h2 id="w-exit78-name">I-77 / Exit 78</h2></div>
@@ -55,7 +57,7 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
       <button type="button" data-input="right" aria-label="Steer right">▶</button><button type="button" data-input="brake">Brake</button>
       <button type="button" data-input="accelerate">Gas</button><button type="button" data-input="flash">Flash lights</button>
       <button type="button" data-input="boost">Nitrous</button></div>
-    <small>Keyboard: arrows or WASD, H to flash, N for nitrous. The practice trial uses a loaner and never changes your career.</small>`;
+    <small>Keyboard: arrows or WASD, H to flash, N for nitrous. Xbox: RT/LT, stick steer, X flash, RB nitrous. The practice trial uses a loaner and never changes your career.</small>`;
   const $ = (selector) => dialog.querySelector(selector);
   const stage = $('[data-stage]');
   const scene = new THREE.Scene();
@@ -382,10 +384,23 @@ export function openExit78Trial({ onClose, getRivalOffers, onRivalBegin, onRival
   });
   listen(dialog, 'close', cleanup);
   const timestep = 1/60;
+  let padFlashHeld=false;
   function render(now) {
     if (closed) return;
     const held = new Set([...keys].map((key) => bindings[key]).concat([...pointers.values()]));
     const inputs = Object.fromEntries([...held].map((name) => [name, true]));
+    const pad=connectedGamepad(), drive=gameplayPad(pad);
+    const editing=!!document.activeElement?.closest('select,input,.w-pad-keyboard,[data-wager-confirm]:not([hidden])');
+    const flash=!editing&&padPressed(pad,PAD.X);
+    if (flash&&!padFlashHeld) pendingFlash=true;
+    padFlashHeld=flash;
+    if (!editing) {
+      if (!inputs.left&&!inputs.right) inputs.padSteer=-drive.x;
+      if (!inputs.accelerate&&drive.accelerate>.02) inputs.accelerate=drive.accelerate;
+      if (!inputs.brake&&drive.brake>.02) inputs.brake=drive.brake;
+      if (padPressed(pad,PAD.LB)) inputs.brake=1;
+      if (padPressed(pad,PAD.RB)) inputs.boost=true;
+    }
     if (previous && !document.hidden) accumulator += Math.min(0.1, (now - previous) / 1000);
     previous = now;
     while (accumulator >= timestep) {
