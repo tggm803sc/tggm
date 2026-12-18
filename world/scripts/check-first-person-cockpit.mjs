@@ -43,10 +43,15 @@ try{
   await page.addInitScript(()=>{
    window.__TGG_GEO__=false;
    window.__cockpitQaY=false;
-   Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[
-    null,{connected:true,mapping:'standard',id:'Cockpit QA standard Xbox',axes:[0,0,0,0],
-     buttons:Array.from({length:16},(_,index)=>({pressed:index===3&&window.__cockpitQaY,value:index===3&&window.__cockpitQaY?1:0}))},
-   ]});
+   window.__cockpitQaYPolls=0;
+   const buttons=Array.from({length:16},()=>({pressed:false,value:0}));
+   Object.defineProperty(buttons[3],'pressed',{get(){
+    window.__cockpitQaYPolls++;
+    return window.__cockpitQaY;
+   }});
+   Object.defineProperty(buttons[3],'value',{get(){return window.__cockpitQaY?1:0;}});
+   const pad={connected:true,index:1,mapping:'standard',id:'Cockpit QA standard Xbox',axes:[0,0,0,0],buttons};
+   Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[null,pad]});
   });
   await page.goto(url,{waitUntil:'domcontentloaded'});
   const press=locator=>phone?locator.tap():locator.click();
@@ -64,7 +69,12 @@ try{
    session.debugSetHour(18);
   },phone);
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
-  const setY=value=>page.evaluate(y=>{window.__cockpitQaY=y;},value);
+  const setY=async value=>{
+   const previous=await page.evaluate(y=>{window.__cockpitQaY=y;return window.__cockpitQaYPolls;},value);
+   // Wait for the controller to sample that state, not for a fixed-duration
+   // tap that a slow software renderer can entirely miss.
+   await page.waitForFunction(count=>window.__cockpitQaYPolls>count,previous,{timeout:15000});
+  };
   await setY(true);
   await page.waitForFunction(expected=>{
    const result=window.__TGG_WORLD__.session.debugCockpitMirrors();
@@ -105,7 +115,6 @@ try{
   await page.waitForTimeout(280);
   assert.ok((await snapshot()).active);
   await setY(false);
-  await page.waitForTimeout(200);
   await setY(true);
   await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugCockpitMirrors().active);
   const chase=await snapshot();
@@ -113,6 +122,7 @@ try{
   assert.deepEqual(await pixels(),[]);
   assert.deepEqual(errors,[]);
   report.push({label,viewport,live,scenePixels,radio,chase,errors});
+  console.log('COCKPIT_PASS',label,JSON.stringify({live,scenePixels,radio,chase}));
   await context.close();
  }
  await writeFile(join(out,'cockpit-mirrors.json'),JSON.stringify(report,null,2));
