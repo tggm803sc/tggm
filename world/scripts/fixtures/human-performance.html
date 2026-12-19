@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Human Studio isolated QA</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0;color:#f1edf7;background:#0f1728;font:16px system-ui,sans-serif}
+  main {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:1rem;padding:1rem;max-width:1150px;margin:auto}
+  canvas {display:block;width:100%;max-width:100%}
+  #stage {min-width:0;min-height:400px;height:min(54vh,450px);border-radius:1rem;overflow:hidden}
+  #controls {min-width:0}
+  button,input,select {color:#f1edf7;background:#232e45;border:1px solid #61718a;border-radius:.35rem;padding:.4rem;min-height:2rem}
+  @media(max-width:700px){ main {grid-template-columns:1fr; padding:.65rem} #stage {min-height:225px;height:32vh} }
+</style>
+</head>
+<body>
+<main>
+  <div id="stage"></div><div id="controls"><h1>Human Studio preview QA</h1><div id="human"></div></div>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { mountHumanPerformance, applyHumanPerformanceFrame } from '../../src/world/human-studio/panel.js';
+import { generateHumanPopulation } from '../../src/world/human-studio/population.js';
+import { buildStudioCharacter, updateStudioFace } from '../../src/world/game/character-2026.js';
+import { animateAvatar, disposeGroup } from '../../src/world/game/meshes.js';
+
+const stage=document.querySelector('#stage'),mobile=matchMedia('(max-width:700px)').matches;
+const world=new THREE.Scene();world.background=new THREE.Color('#273854');
+const camera=new THREE.PerspectiveCamera(31,1,.1,30);
+camera.position.set(1,1.27,3.3);camera.lookAt(0,.92,0);
+world.add(new THREE.HemisphereLight('#edf5ff','#6d4c54',2.0));
+const key=new THREE.DirectionalLight('#fff0d8',2.2);key.position.set(2,2,3);world.add(key);
+const renderer=new THREE.WebGLRenderer({antialias:!mobile});
+renderer.setPixelRatio(Math.min(1,devicePixelRatio));
+stage.append(renderer.domElement);
+const resizer=new ResizeObserver(()=>{
+  const {clientWidth:w,clientHeight:h}=stage;
+  if(!h||!w)return;
+  camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+});
+resizer.observe(stage);
+let state={pose:null,mouth:null,entry:null,frames:0,jaw:0,arm:0,history:[]};
+let avatar=null;
+function onAvatar(config,entry){
+  if(avatar){world.remove(avatar);disposeGroup(avatar);}
+  avatar=buildStudioCharacter(config,{detail:mobile?'mobile':'hero'});
+  state.entry=entry;world.add(avatar);
+}
+const seed=generateHumanPopulation({region:'chester',count:1})[0];onAvatar(seed.avatar,seed);
+const panel=mountHumanPerformance(document.querySelector('#human'),{
+  mobile,
+  onAvatar,
+  onPose(value){state.pose=value;},
+  onMouth(value){
+    state.mouth=value;
+    if(value.level>.01)state.history=[...state.history.slice(-28),value];
+  },
+});
+let last=performance.now();
+renderer.setAnimationLoop(now=>{
+  const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
+  const time=now/1000;
+  animateAvatar(avatar,{time,delta:dt});
+  updateStudioFace(avatar,{time});
+  applyHumanPerformanceFrame(avatar,{pose:state.pose,mouth:state.mouth,time,delta:dt});
+  state.frames++;
+  state.jaw=avatar.userData.rig.studio.face.jawPivot.rotation.x;
+  state.arm=avatar.userData.rig.arms[0].rotation.x;
+  renderer.render(world,camera);
+});
+window.__humanFixture={state:()=>state,dispose:()=>{panel.dispose();resizer.disconnect();renderer.setAnimationLoop(null);disposeGroup(avatar);renderer.dispose();}};
+</script>
+</body>
+</html>
