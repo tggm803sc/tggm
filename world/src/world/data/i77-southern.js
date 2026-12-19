@@ -7,7 +7,7 @@ export const SOUTHERN_I77_SB=path([28,423],[28,312],[28,202],[28,95],[28,22]);
 export const SOUTHERN_I77_NB=path([5,22],[5,95],[5,202],[5,312],[5,423]);
 export const SOUTHERN_TURN=path([28,23],[28,15],[26,7],[21,2],[16.5,1],[11,3],[7,8],[5,15],[5,23]);
 export const SOUTHERN_EXITS=Object.freeze([
-  Object.freeze({number:62,z:273,name:'SC-56',label:'Exit 62 · SC-56',
+  Object.freeze({number:62,z:273,name:'S-56 · Old Richburg Rd',label:'Exit 62 · Old Richburg Rd',
     leave:path([28,319],[28,307],[31,297],[39,285],[51,276],[66,273],[82,273],[107,273]),
     rejoin:path([107,248],[85,248],[64,249],[50,248],[38,240],[32,230],[28,217],[28,204]),
     local:path([107,273],[119,272],[126,265],[125,257],[118,250],[107,248])}),

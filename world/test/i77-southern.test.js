@@ -1,3 +1,4 @@
+import { OLD_RICHBURG_ROAD } from '../src/world/game/old-richburg-road.js';
 import { Raycaster,Vector3 } from 'three';
 import { GREAT_FALLS_SC97 } from '../src/world/game/great-falls-sc97.js';
 import {test} from 'node:test';
@@ -75,4 +76,28 @@ test('both Rocky Creek spans have uninterrupted visible decks and guardrails cle
     assert.ok(!rails.some(c=>x>c.minX&&x<c.maxX&&c.maxZ>z-2.8&&c.minZ<z+2.8));
   }
   assert.ok(scene.grounds.some(b=>b.tag==='great-falls-creek-bed'&&b.top<0));
+});
+
+
+test('signed S-56 village approach is paved from each Exit 62 ramp without replacing the original loop',()=>{
+  const a=SOUTHERN_EXITS.find(e=>e.number===62),r=OLD_RICHBURG_ROAD;
+  assert.deepEqual(r.out[0],a.leave.at(-1));
+  assert.deepEqual(r.back.at(-1),a.rejoin[0]);
+  assert.deepEqual(r.out.at(-1),r.local[0]);
+  assert.deepEqual(r.local.at(-1),r.back[0]);
+  const scene=buildSouthernI77({settings:{mobile:true}});
+  clear(scene,[...a.leave,...r.out.slice(1),...r.local.slice(1),...r.back.slice(1),...a.rejoin.slice(1)]);
+  scene.root.updateMatrixWorld(true);
+  const feature=scene.root.getObjectByName('old-richburg-road');
+  const labels=[r.label,'Richburg village turnaround','Old Richburg Road · I-77 return'];
+  const ribbons=labels.map(label=>feature.getObjectByName(label));
+  assert.ok(ribbons.every(Boolean));
+  for(const pts of [r.out,r.local,r.back])for(const q of exit13Points(pts,.65).slice(1,-1)){
+    const hits=new Raycaster(new Vector3(q.x,3,q.z),new Vector3(0,-1,0)).intersectObjects(ribbons,false);
+    assert.ok(Math.abs((hits[0]?.point.y??0)-.096)<.001,JSON.stringify(q));
+  }
+  assert.ok(scene.map.markers.some(m=>m.x===212&&m.label==='Old Richburg Road · S-56'));
+  assert.ok(scene.map.buildings.some(m=>m.label==='Richburg village frontage'));
+  const sign=feature.getObjectByName('old-richburg-return-guide');
+  assert.match(sign.userData.tggSignText,/EXIT 62 RETURN/);
 });
