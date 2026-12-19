@@ -44,6 +44,7 @@ import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.j
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, loadPlayableFigure, resolvePlayableIdentity, resolvePlayerIdentity, selectPlayableAvatar } from '../game/identity-library.js';
 import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
 import { DRIP_CATALOG, DRIP_LABELS, normalizeDrip } from '../avatar/drip.js';
+import { BARBER_HAIR } from '../avatar/grooming.js';
 import {
   activeSlot,
   captureAppearance,
@@ -56,6 +57,7 @@ import {
 import { applyIdentity, buildSidebarSections, identitySection } from './studio-sidebar.js';
 import { openWorldBuilder } from './world-builder.js';
 import { animateAvatar } from '../game/meshes.js';
+import { exportHumanGLB, loadHumanGLB, releaseHumanPreview } from '../avatar/human-glb.js';
 import { mountCharacterBatchStudio } from './character-batch-studio.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -78,7 +80,7 @@ const CATEGORY_TABS = [
 // Face sub-categories
 const FACE_SUBCATEGORIES = [
   { id: 'structure', label: 'Structure', controls: ['face', 'jawWidth', 'cheek', 'foreheadWidth', 'foreheadHeight', 'chinWidth', 'chinHeight'] },
-  { id: 'eyes', label: 'Eyes', controls: ['eyes', 'eyeSpacing', 'eyeSize', 'eyeAngle', 'brow'] },
+  { id: 'eyes', label: 'Eyes', controls: ['eyes', 'eyeSpacing', 'eyeSize', 'eyeAngle', 'brow', 'browRidge'] },
   { id: 'nose', label: 'Nose', controls: ['noseLength', 'noseWidth', 'noseBridgeWidth', 'noseTipWidth', 'noseTipHeight', 'nostrilWidth'] },
   { id: 'mouth', label: 'Mouth', controls: ['mouthWidth', 'lipThickness', 'upperLipHeight', 'lowerLipHeight', 'smileWidth'] },
   { id: 'ears', label: 'Ears', controls: ['earSize', 'earAngle', 'earProtrusion'] },
@@ -168,7 +170,8 @@ function createSlider(label, min, max, step, value, onInput, ariaLabel) {
 
 export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, wardrobeOnly = false, onSave, onWardrobe = null, onClose = () => {} } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
-  const lightWardrobe = wardrobeOnly && !!window.matchMedia?.('(pointer: coarse)').matches;
+  const mobileStudio=!!window.matchMedia?.('(pointer: coarse)').matches;
+  const lightWardrobe = wardrobeOnly && mobileStudio;
   // Three saved looks ride on the same save as the avatar. They are appearance
   // only: no cash, no reputation, no career state goes into a look slot.
   let wardrobeState = normaliseWardrobe(wardrobe);
@@ -187,6 +190,9 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   let lights = null;
   let portrait = false;
   let identityFigure = null;
+  let sculptBackup = null, importedFigure = null, exchangeBusy = false, exchangeRun=0;
+  let portraitReturn = false, closeHumanExtras = () => {};
+  let playableHistory = null;
   let figureToken = 0;
   let currentCategory = 'face';
   let currentFaceSub = 'structure';
@@ -214,7 +220,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function undo() {
-    if (historyIndex > 0) {
+    if (!importedFigure && historyIndex > 0) {
       historyIndex--;
       Object.assign(preview, JSON.parse(JSON.stringify(history[historyIndex])));
       rebuildFigure();
@@ -224,7 +230,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function redo() {
-    if (historyIndex < history.length - 1) {
+    if (!importedFigure && historyIndex < history.length - 1) {
       historyIndex++;
       Object.assign(preview, JSON.parse(JSON.stringify(history[historyIndex])));
       rebuildFigure();
@@ -241,6 +247,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function randomize() {
+    if(importedFigure)return;
     const pick = (list) => list[Math.floor(Math.random() * list.length)].id;
     preview.bodyType = pick(APPEARANCE.bodyTypes);
     preview.skin = pick(APPEARANCE.skinTones);
@@ -270,7 +277,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   preview.identityId = resolvePlayerIdentity(preview).id;
   preview.faceRig = resolveFaceRig(preview);
   preview.faceExpression = resolveFaceExpression(preview);
-  const identityEntry = () => playableOnly ? resolvePlayableIdentity() : resolvePlayerIdentity(preview);
+  const identityEntry = () => playableOnly && !sculptBackup ? resolvePlayableIdentity() : resolvePlayerIdentity(preview);
 
   const canvasHost = h('div', { class: 'w-studio-stage' });
   const status = h('p', { class: 'w-studio-status', text: 'Sculpting figure…' });
@@ -380,6 +387,18 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   // Controls container
   const controlsContainer = h('div', { class: 'w-studio-controls-scroll' });
 
+  const exchangeStatus = h('p',{class:'w-fineprint w-human-exchange-status',role:'status'});
+  const glbInput = h('input',{type:'file',accept:'.glb',hidden:true,'aria-label':'Local avatar GLB',
+    onchange:event=>{
+      const file=event.target.files?.[0];
+      event.target.value='';
+      if(file)void importAvatar(file);
+    }});
+  const sculptButton = h('button',{type:'button',class:'w-btn',text:'Human Sculpt',onclick:()=>toggleSculpt()});
+  const exportButton = h('button',{type:'button',class:'w-btn',text:'Export avatar GLB',onclick:()=>void exportAvatar()});
+  const importButton = h('button',{type:'button',class:'w-btn',text:'Import avatar GLB',onclick:()=>glbInput.click()});
+  const exchangePanel=h('div',{class:'w-human-exchange',hidden:wardrobeOnly},sculptButton,exportButton,importButton,glbInput,exchangeStatus);
+
   const overlay = h(
     'div',
     { class: 'w-avatar-studio' + (wardrobeOnly ? ' is-live-wardrobe' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': wardrobeOnly ? 'Wardrobe / Outfits' : 'Avatar creator' },
@@ -472,7 +491,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           // any section (identity included) is missing.
           ...(wardrobeOnly ? [errorLine, controlsContainer, looksDock] : buildSidebarSections(h, {
             name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
-            identity: identitySection(h, { sourceRow, sourceNote }),
+            identity: h('section',{},identitySection(h, { sourceRow, sourceNote }),exchangePanel),
             categories: categoryTabs,
             subcategories: subcategoryTabs,
             controls: controlsContainer,
@@ -522,12 +541,12 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   // ------------------------------------------------------------- renderer ---
 
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: !lightWardrobe, alpha: true });
-    renderer.setPixelRatio(Math.min(lightWardrobe ? 1.25 : 2, window.devicePixelRatio || 1));
+    renderer = new THREE.WebGLRenderer({ antialias: !mobileStudio, alpha: true });
+    renderer.setPixelRatio(Math.min(mobileStudio ? 1.25 : 2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = !lightWardrobe;
+    renderer.shadowMap.enabled = !mobileStudio;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     canvasHost.appendChild(renderer.domElement);
   } catch (error) {
@@ -674,12 +693,14 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   function tick(now) {
     if (disposed) return;
-    if (lightWardrobe && now - last < 30) return;
+    if (mobileStudio && now - last < 30) return;
     const delta = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     clock += delta;
     if (turntable && !drag) turntable.rotation.y += delta * spin;
-    if (identityFigure) {
+    if (importedFigure) {
+      // External assets are static local previews; no source scripts or animation are run.
+    } else if (identityFigure) {
       const role = clip === 'walk' ? 'walk' : clip === 'talk' ? 'talk' : clip === 'perform' ? 'perform' : 'idle';
       if (role !== identityFigure.role) identityFigure.setRole(role, { fade: 0.2 });
       identityFigure.mixer.update(delta);
@@ -702,6 +723,10 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   // --------------------------------------------------------------- figure ---
 
   function rebuildCamera() {
+    if (importedFigure) {
+      camera.position.set(0,1.13,4.65);camera.lookAt(0,.87,0);
+      camera.fov=34;camera.updateProjectionMatrix();return;
+    }
     if (!character) return;
     const licensed = !!identityFigure;
     const identity = identityEntry();
@@ -763,7 +788,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function addProceduralFigure() {
-    character = buildStudioCharacter(preview, { detail: 'hero' });
+    character = buildStudioCharacter(preview, { detail: mobileStudio ? 'mobile' : 'hero', physicalSkin:true });
     character.traverse((node) => {
       if (node.isMesh) {
         node.castShadow = true;
@@ -777,7 +802,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   async function rebuildFigure() {
-    if (!renderer) return;
+    if (!renderer || importedFigure) return;
     const token = clearFigure();
     errorLine.classList.add('hidden');
     const identity = identityEntry();
@@ -980,11 +1005,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
    * randomise each threw a ReferenceError after rebuilding the model.
    */
   function renderAllControls() {
+    updateExchange();
     if (wardrobeOnly) {
       renderDripControls();
       renderLooks();
       return;
     }
+    nameInput.value=preview.name;
     heightRange.value = String(preview.heightScale);
     buildRange.value = String(preview.buildScale);
     heightValue.textContent = `${Math.round(preview.heightScale * 100)}%`;
@@ -1217,13 +1244,18 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           h('div', { class: 'w-studio-control-group' },
             h('span', { class: 'w-label', text: 'Hair Style' }),
             h('div', { class: 'w-option-row w-hair-grid' },
-              APPEARANCE.hairStyles.map(entry =>
+              [...APPEARANCE.hairStyles,...BARBER_HAIR.filter(e=>e.id!=='original'&&!APPEARANCE.hairStyles.some(a=>a.id===e.id))].map(entry =>
                 h('button', {
                   type: 'button',
-                  class: `w-option ${preview.hair === entry.id ? 'active' : ''}`,
+                  class: `w-option ${(normalizeDrip(preview.drip).hair==='original'?preview.hair:normalizeDrip(preview.drip).hair) === entry.id ? 'active' : ''}`,
                   'data-id': entry.id,
                   text: entry.label,
-                  onclick: () => { preview.hair = entry.id; renderHairControls(); rebuildFigure(); saveToHistory(); }
+                  onclick: () => {
+                    const standard=APPEARANCE.hairStyles.some(e=>e.id===entry.id);
+                    if(standard)preview.hair=entry.id;
+                    preview.drip={...normalizeDrip(preview.drip),hair:standard?'original':entry.id};
+                    renderControls();rebuildFigure();saveToHistory();
+                  }
                 })
               )
             )
@@ -1733,7 +1765,130 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     );
   }
 
+  function updateExchange() {
+    if (wardrobeOnly)return;
+    const sculpt=identityEntry().kind==='procedural';
+    sculptButton.textContent=importedFigure ? 'Return to my avatar' : sculptBackup ? 'Back to playable look' : 'Human Sculpt';
+    sculptButton.setAttribute('aria-pressed',String(sculpt||!!importedFigure));
+    importButton.disabled=exchangeBusy;
+    exportButton.disabled=exchangeBusy||!sculpt||!!importedFigure;
+    const footer=overlay.querySelector('#studio-save');
+    footer.disabled=!!importedFigure||!!sculptBackup;
+    for (const element of [controlsContainer,nameInput,sourceRow,categoryTabs,subcategoryTabs,overlay.querySelector('.w-studio-actions-row')]) {
+      if(element)element.inert=!!importedFigure;
+    }
+    looksDock.inert=!!importedFigure||!!sculptBackup;
+    const population=overlay.querySelector('#studio-population');
+    if(population)population.disabled=!!importedFigure||!!sculptBackup;
+  }
+
+  function discardImport() {
+    if(!importedFigure)return;
+    turntable.remove(importedFigure);
+    releaseHumanPreview(importedFigure);
+    importedFigure=null;
+    portrait=portraitReturn;
+    overlay.classList.toggle('is-portrait',portrait);
+  }
+
+  function enableSculpt() {
+    if(playableOnly&&!sculptBackup){
+      sculptBackup=structuredClone(preview);
+      playableHistory={entries:history.slice(),index:historyIndex};
+      history.splice(0);historyIndex=-1;
+    }
+    preview.identityId='studio-2026';
+    preview.bodySource='procedural';
+    preview.faceRig=resolveFaceRig(preview);
+  }
+
+  function toggleSculpt() {
+    if(exchangeBusy)return;
+    if(importedFigure){
+      discardImport();
+      exchangeStatus.textContent='Back to your avatar. No career data changed.';
+    } else if(sculptBackup){
+      Object.assign(preview,sculptBackup);
+      sculptBackup=null;
+      history.splice(0,history.length,...playableHistory.entries);
+      historyIndex=playableHistory.index;
+      playableHistory=null;
+      exchangeStatus.textContent='Playable look restored.';
+      renderAllControls();rebuildFigure();updateHistoryButtons();
+      return;
+    } else {
+      enableSculpt();
+      exchangeStatus.textContent=playableOnly ? 'Editable studio preview. Export this sculpt to keep it; the live player keeps the approved rig.' :
+        'Edit face, body and hair, or export your sculpt as a local GLB.';
+      setCategory('face');
+    }
+    renderAllControls();
+    rebuildFigure();
+    saveToHistory();
+  }
+
+  async function importAvatar(file) {
+    if(exchangeBusy)return;
+    const run=++exchangeRun;
+    exchangeBusy=true;
+    exchangeStatus.textContent='Checking local avatar…';
+    updateExchange();
+    try {
+      const loaded=await loadHumanGLB(file);
+      if(disposed||run!==exchangeRun){releaseHumanPreview(loaded.model);return;}
+      discardImport();
+      if(loaded.look){
+        enableSculpt();
+        Object.assign(preview,loaded.look);
+        setCategory('face');
+        renderAllControls();
+        rebuildFigure();
+        saveToHistory();
+        exchangeStatus.textContent='Editable TGG sculpt restored. No career data changed.';
+      } else {
+        if(!turntable){releaseHumanPreview(loaded.model);throw new Error('3D preview is unavailable on this device.');}
+        clearFigure();
+        portraitReturn=portrait;
+        portrait=false;
+        overlay.classList.remove('is-portrait');
+        importedFigure=loaded.model;
+        turntable.add(importedFigure);
+        rebuildCamera();
+        status.textContent='Local GLB · static preview';
+        exchangeStatus.textContent='External GLB preview only. Not imported into your career.';
+        updateExchange();
+      }
+    } catch(error){
+      if(!disposed)exchangeStatus.textContent=error instanceof SyntaxError ? 'The GLB document could not be read.' : error.message || 'Cannot open that GLB.';
+    } finally {
+      exchangeBusy=false;
+      if(!disposed)updateExchange();
+    }
+  }
+
+  async function exportAvatar() {
+    if(exchangeBusy||identityEntry().kind!=='procedural'||importedFigure)return;
+    exchangeBusy=true;
+    exchangeStatus.textContent='Preparing your portable sculpt…';
+    updateExchange();
+    try{
+      const bytes=await exportHumanGLB(structuredClone(preview));
+      if(disposed)return;
+      const url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));
+      const link=h('a',{href:url,download:'tgg-avatar.glb'});
+      document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),30000);
+      exchangeStatus.textContent='GLB saved locally. Import it here to edit again.';
+    }catch(error){
+      if(!disposed)exchangeStatus.textContent=error.message||'This sculpt could not be exported.';
+    }finally{
+      exchangeBusy=false;
+      if(!disposed)updateExchange();
+    }
+  }
+
   function save() {
+    if(importedFigure || sculptBackup)return;
     if (playableOnly) Object.assign(preview, selectPlayableAvatar(preview));
     const identity = identityEntry();
     preview.identityId = identity.id;
@@ -1760,6 +1915,8 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     if (disposed) return;
     disposed = true;
     closePopulationBatch();
+    closeHumanExtras();
+    discardImport();
     if (rebuildTimer) clearTimeout(rebuildTimer);
     if (renderer) {
       renderer.setAnimationLoop(null);
@@ -1820,7 +1977,10 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function onKey(event) {
-    if (event.key === 'Escape') close();
+    if (event.key === 'Escape') {
+      if(importedFigure){event.preventDefault();toggleSculpt();return;}
+      close();
+    }
     if (event.key === 'z' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
@@ -1840,6 +2000,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     renderClips();
     renderLooks();
   }
+  updateExchange();
   if (renderer) rebuildFigure();
 
   return { close };
@@ -1848,6 +2009,9 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 // Add category tab styles
 const style = document.createElement('style');
 style.textContent = `
+[hidden].w-human-exchange { display:none; }
+.w-human-exchange { display:flex; flex-wrap:wrap; gap:6px; margin:7px 0 5px; }
+.w-human-exchange-status { flex-basis:100%; margin:2px 0; }
 .w-avatar-studio.is-live-wardrobe .w-studio-shell { background:#0c1120; }
 .is-live-wardrobe .w-studio-sidebar { min-height:0; padding:14px; overflow:auto; }
 .is-live-wardrobe .w-studio-controls-scroll { flex:none; max-height:none; overflow:visible; padding:0; }

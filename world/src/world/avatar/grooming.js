@@ -4,7 +4,7 @@ export const BARBER_HAIR = cat([
   ['original','Original hair'],['temp-fade','Temple fade'],['taper-fade','Taper fade'],
   ['high-top-locs','High-top locs'],['shoulder-twists','Shoulder-length twists'],
   ['cornrows','Cornrows'],['box-braids','Box braids'],['sponge-curls','Sponge curls'],
-  ['wave-fade','360 waves'],['afro','Afro'],
+  ['wave-fade','360 waves'],['afro','Afro'],['ponytail','Layered ponytail'],
   ['textured-crop','Textured coils'],['short-locs','Short locs'],
 ]);
 export const CREATOR_HAIR = Object.freeze([
@@ -32,7 +32,7 @@ export const INK_OPTIONS = Object.freeze({
 const STYLE_ALIASES = Object.freeze({
   'wave-fade':'waves',braids:'box-braids','textured-crop':'sponge-curls','short-locs':'short-locs',
 });
-const ENHANCED = new Set(['temp-fade','taper-fade','high-top-locs','shoulder-twists','cornrows','box-braids','sponge-curls','waves','afro','short-locs']);
+const ENHANCED = new Set(['temp-fade','taper-fade','high-top-locs','shoulder-twists','cornrows','box-braids','sponge-curls','waves','afro','short-locs','ponytail']);
 export function enhancedHairId(id) {
   const mapped=Object.hasOwn(STYLE_ALIASES,id)?STYLE_ALIASES[id]:id;
   return ENHANCED.has(mapped)?mapped:null;
