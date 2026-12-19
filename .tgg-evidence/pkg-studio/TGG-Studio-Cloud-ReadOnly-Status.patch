@@ -1,0 +1,142 @@
+diff --git a/world/src/production/autopilot-store.mjs b/world/src/production/autopilot-store.mjs
+index 1a4c55b..ac03f80 100644
+--- a/world/src/production/autopilot-store.mjs
++++ b/world/src/production/autopilot-store.mjs
+@@ -12,6 +12,15 @@ function assertLease(job,worker,attempt,now){
+ 
+ // Single-host store. Exclusive lock prevents concurrent claims; stale locks require operator recovery.
+ export function createQueueStore(path){
++  // Writers atomically rename complete files. Readers may see the previous or
++  // next committed state, but never need the writer lock or a disk rewrite.
++  async function readState(){
++    let state;
++    try{state=JSON.parse(await readFile(path,'utf8'));}
++    catch(error){if(error.code!=='ENOENT')throw error;state={schema:1,jobs:[]};}
++    if(state.schema!==1||!Array.isArray(state.jobs))throw Error('Invalid queue state');
++    return state;
++  }
+   let tail=Promise.resolve();
+   function transaction(fn, shouldWrite=()=>true){
+     const next=tail.then(()=>lockedTransaction(fn,shouldWrite));
+@@ -23,8 +32,7 @@ export function createQueueStore(path){
+     const lock=path+'.lock',handle=await open(lock,'wx');
+     let temp;
+     try{
+-      let state;try{state=JSON.parse(await readFile(path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;state={schema:1,jobs:[]};}
+-      if(state.schema!==1||!Array.isArray(state.jobs))throw Error('Invalid queue state');
++      const state=await readState();
+       const result=await fn(state);
+       if(!shouldWrite(result))return result;
+       temp=path+'.'+randomUUID()+'.tmp';
+@@ -65,6 +73,6 @@ export function createQueueStore(path){
+         return {...manifest,status:'operator-review-started'};
+       });
+     },
+-    snapshot(){return transaction(s=>structuredClone(s));}
++    snapshot(){return readState();}
+   };
+ }
+diff --git a/world/src/production/autopilot-workers.mjs b/world/src/production/autopilot-workers.mjs
+index d8c18f4..99a6d9a 100644
+--- a/world/src/production/autopilot-workers.mjs
++++ b/world/src/production/autopilot-workers.mjs
+@@ -12,6 +12,15 @@ function cleanCapabilities(value){
+ 
+ // Worker presence is durable, but online/offline is derived from the last heartbeat.
+ export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
++  // Writers atomically rename complete files. Readers may see the previous or
++  // next committed state, but never need the writer lock or a disk rewrite.
++  async function readState(){
++    let state;
++    try{state=JSON.parse(await readFile(path,'utf8'));}
++    catch(error){if(error.code!=='ENOENT')throw error;state={schema:1,workers:[]};}
++    if(state.schema!==1||!Array.isArray(state.workers))throw Error('Invalid worker state');
++    return state;
++  }
+   let tail=Promise.resolve();
+   function transaction(fn){
+     const next=tail.then(()=>lockedTransaction(fn));
+@@ -23,8 +32,7 @@ export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
+     const lock=path+'.lock',handle=await open(lock,'wx');
+     let temp;
+     try{
+-      let state;try{state=JSON.parse(await readFile(path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;state={schema:1,workers:[]};}
+-      if(state.schema!==1||!Array.isArray(state.workers))throw Error('Invalid worker state');
++      const state=await readState();
+       const result=await fn(state);
+       temp=path+'.'+randomUUID()+'.tmp';
+       const out=await open(temp,'wx');try{await out.writeFile(JSON.stringify(state,null,2));await out.sync();}finally{await out.close();}
+@@ -48,8 +56,9 @@ export function createWorkerStore(path,{onlineMs=ONLINE_MS}={}){
+     heartbeat(id,now=Date.now()){
+       return transaction(s=>{const worker=s.workers.find(w=>w.id===id);if(!worker)return null;worker.lastSeen=now;return view(worker,now);});
+     },
+-    snapshot(now=Date.now()){
+-      return transaction(s=>s.workers.map(w=>view(w,now)).sort((a,b)=>a.id.localeCompare(b.id)));
++    async snapshot(now=Date.now()){
++      const state=await readState();
++      return state.workers.map(w=>view(w,now)).sort((a,b)=>a.id.localeCompare(b.id));
+     }
+   };
+ }
+diff --git a/world/test/studio-cloud-server.test.js b/world/test/studio-cloud-server.test.js
+index a348756..6a2b69b 100644
+--- a/world/test/studio-cloud-server.test.js
++++ b/world/test/studio-cloud-server.test.js
+@@ -1,6 +1,6 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+-import {mkdtemp,rm} from 'node:fs/promises';
++import {mkdtemp,readFile,readdir,rm,stat,writeFile} from 'node:fs/promises';
+ import {tmpdir} from 'node:os';
+ import {join} from 'node:path';
+ import {createServer} from 'node:http';
+@@ -66,6 +66,8 @@ test('Tailscale identity is required, allowlisted and separated from worker muta
+       assert.equal(claimed.json.job.id,'probe');
+       assert.equal(claimed.json.job.attempt,1);
+       const afterClaim=await call(operator,'/status');
++      assert.equal(afterClaim.status,200,'operator status must return a successful response after worker claim');
++      assert.ok(Array.isArray(afterClaim.json.workers),'successful status must include worker registry');
+       assert.deepEqual(afterClaim.json.workers[0].capabilities,['ollama','model-probe'],'claiming preserves registered capabilities');
+ 
+       assert.equal((await call(worker,'/jobs/log',{login:null,xff:null,method:'POST',body:{id:'probe',worker:'studio-test',attempt:1,line:'model started'}})).json.logs,1);
+@@ -251,3 +253,40 @@ test('the continuous worker drains two locally approved probes without an extern
+     await rm(dir,{recursive:true,force:true});
+   }
+ });
++
++test('operator reads do not create state, acquire writer locks, or rewrite committed history',async()=>{
++  const dir=await mkdtemp(join(tmpdir(),'tgg-studio-readonly-'));
++  const {app,operator,worker}=await start(dir,{now:()=>1000});
++  try{
++    assert.equal((await call(operator,'/health',{login:null,xff:null})).status,200);
++    assert.equal((await call(operator,'/status')).json.total,0);
++    assert.equal((await call(operator,'/assignments/next')).status,200);
++    assert.equal((await call(operator,'/jobs/read-only-test')).status,404);
++    assert.deepEqual(await readdir(dir),[]);
++
++    assert.equal((await call(operator,'/jobs/enqueue',{method:'POST',body:{id:'read-only-test',type:'model-probe'}})).status,200);
++    assert.equal((await call(worker,'/workers/register',{method:'POST',body:{id:'fixture-worker',capabilities:['model-probe']}})).status,200);
++    const paths=['queue.json','workers.json'].map(name=>join(dir,name));
++    const fingerprints=()=>Promise.all(paths.map(async file=>{
++      const {ino,mtimeNs,ctimeNs}=await stat(file,{bigint:true});
++      return {ino,mtimeNs,ctimeNs,bytes:await readFile(file,'utf8')};
++    }));
++    const before=await fingerprints();
++    await Promise.all(paths.map(file=>writeFile(file+'.lock','writer sentinel',{flag:'wx'})));
++    assert.equal((await call(operator,'/health',{login:null,xff:null})).json.workerConnected,true);
++    const status=await call(operator,'/status');
++    assert.equal(status.status,200);
++    assert.equal(status.json.total,1);
++    assert.equal(status.json.dispatcher.queued,1);
++    assert.equal((await call(operator,'/assignments/next')).status,200);
++    const details=await call(operator,'/jobs/read-only-test');
++    assert.equal(details.status,200);
++    assert.equal(details.json.job.status,'queued');
++    assert.deepEqual(await fingerprints(),before);
++    assert.deepEqual(await Promise.all(paths.map(file=>readFile(file+'.lock','utf8'))),['writer sentinel','writer sentinel']);
++    assert.deepEqual((await readdir(dir)).sort(),['queue.json','queue.json.lock','workers.json','workers.json.lock']);
++  } finally {
++    await Promise.all([new Promise(resolve=>app.operatorServer.close(resolve)),new Promise(resolve=>app.workerServer.close(resolve))]);
++    await rm(dir,{recursive:true,force:true});
++  }
++});

@@ -1,0 +1,603 @@
+[
+  {
+    "system_id": "SYS-001",
+    "department": "01. Core Engine",
+    "system": "Rendering",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-002",
+    "department": "01. Core Engine",
+    "system": "Physics",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-003",
+    "department": "01. Core Engine",
+    "system": "Memory",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-004",
+    "department": "01. Core Engine",
+    "system": "Streaming",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-005",
+    "department": "01. Core Engine",
+    "system": "Engine Architecture",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-006",
+    "department": "02. Player",
+    "system": "Movement",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-007",
+    "department": "02. Player",
+    "system": "Camera",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-008",
+    "department": "02. Player",
+    "system": "Controls",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-009",
+    "department": "02. Player",
+    "system": "Interaction",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-010",
+    "department": "02. Player",
+    "system": "Inventory",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-011",
+    "department": "03. Character",
+    "system": "Face",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-012",
+    "department": "03. Character",
+    "system": "Body",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-013",
+    "department": "03. Character",
+    "system": "Hair",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-014",
+    "department": "03. Character",
+    "system": "Clothing",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-015",
+    "department": "03. Character",
+    "system": "Attributes",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-016",
+    "department": "04. Animation",
+    "system": "Locomotion",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-017",
+    "department": "04. Animation",
+    "system": "Gestures",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-018",
+    "department": "04. Animation",
+    "system": "Facial Animation",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-019",
+    "department": "04. Animation",
+    "system": "Motion Capture",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-020",
+    "department": "04. Animation",
+    "system": "IK",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-021",
+    "department": "05. World",
+    "system": "Terrain",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-022",
+    "department": "05. World",
+    "system": "Roads",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-023",
+    "department": "05. World",
+    "system": "Buildings",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-024",
+    "department": "05. World",
+    "system": "Interiors",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-025",
+    "department": "05. World",
+    "system": "Landmarks",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-026",
+    "department": "06. Environment",
+    "system": "Weather",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-027",
+    "department": "06. Environment",
+    "system": "Seasons",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-028",
+    "department": "06. Environment",
+    "system": "Time",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-029",
+    "department": "06. Environment",
+    "system": "Lighting",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-030",
+    "department": "06. Environment",
+    "system": "Vegetation",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-031",
+    "department": "07. NPC",
+    "system": "Behavior",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-032",
+    "department": "07. NPC",
+    "system": "Navigation",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-033",
+    "department": "07. NPC",
+    "system": "Schedules",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-034",
+    "department": "07. NPC",
+    "system": "Dialogue",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-035",
+    "department": "07. NPC",
+    "system": "Memory",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-036",
+    "department": "08. Transportation",
+    "system": "Cars",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-037",
+    "department": "08. Transportation",
+    "system": "Motorcycles",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-038",
+    "department": "08. Transportation",
+    "system": "Public Transit",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-039",
+    "department": "08. Transportation",
+    "system": "Traffic",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-040",
+    "department": "08. Transportation",
+    "system": "Garages",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-041",
+    "department": "09. Life Simulation",
+    "system": "Hunger",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-042",
+    "department": "09. Life Simulation",
+    "system": "Energy",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-043",
+    "department": "09. Life Simulation",
+    "system": "Hygiene",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-044",
+    "department": "09. Life Simulation",
+    "system": "Health",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-045",
+    "department": "09. Life Simulation",
+    "system": "Emotions",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-046",
+    "department": "10. Relationships",
+    "system": "Family",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-047",
+    "department": "10. Relationships",
+    "system": "Friends",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-048",
+    "department": "10. Relationships",
+    "system": "Dating",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-049",
+    "department": "10. Relationships",
+    "system": "Reputation",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-050",
+    "department": "10. Relationships",
+    "system": "Social Events",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-051",
+    "department": "11. Housing",
+    "system": "Renting",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-052",
+    "department": "11. Housing",
+    "system": "Buying",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-053",
+    "department": "11. Housing",
+    "system": "Furniture",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-054",
+    "department": "11. Housing",
+    "system": "Utilities",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-055",
+    "department": "11. Housing",
+    "system": "Customization",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-056",
+    "department": "12. Economy",
+    "system": "Banking",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-057",
+    "department": "12. Economy",
+    "system": "Cash",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-058",
+    "department": "12. Economy",
+    "system": "Salaries",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-059",
+    "department": "12. Economy",
+    "system": "Expenses",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-060",
+    "department": "12. Economy",
+    "system": "Transactions",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-061",
+    "department": "13. Career",
+    "system": "Jobs",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-062",
+    "department": "13. Career",
+    "system": "Education",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-063",
+    "department": "13. Career",
+    "system": "Skills",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-064",
+    "department": "13. Career",
+    "system": "Promotions",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-065",
+    "department": "13. Career",
+    "system": "Retirement",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-066",
+    "department": "14. Business",
+    "system": "Ownership",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-067",
+    "department": "14. Business",
+    "system": "Employees",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-068",
+    "department": "14. Business",
+    "system": "Inventory",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-069",
+    "department": "14. Business",
+    "system": "Sales",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-070",
+    "department": "14. Business",
+    "system": "Management",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-071",
+    "department": "15. Entertainment",
+    "system": "Music",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-072",
+    "department": "15. Entertainment",
+    "system": "Recording Studios",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-073",
+    "department": "15. Entertainment",
+    "system": "Concerts",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-074",
+    "department": "15. Entertainment",
+    "system": "Clubs",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-075",
+    "department": "15. Entertainment",
+    "system": "Media",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-076",
+    "department": "16. Sports",
+    "system": "Basketball",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-077",
+    "department": "16. Sports",
+    "system": "Training",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-078",
+    "department": "16. Sports",
+    "system": "Teams",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-079",
+    "department": "16. Sports",
+    "system": "Competition",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-080",
+    "department": "16. Sports",
+    "system": "Statistics",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-081",
+    "department": "17. Story",
+    "system": "Chapters",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-082",
+    "department": "17. Story",
+    "system": "Missions",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-083",
+    "department": "17. Story",
+    "system": "Dialogue",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-084",
+    "department": "17. Story",
+    "system": "Cutscenes",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-085",
+    "department": "17. Story",
+    "system": "Endings",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-086",
+    "department": "18. Interface",
+    "system": "HUD",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-087",
+    "department": "18. Interface",
+    "system": "Phone",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-088",
+    "department": "18. Interface",
+    "system": "Map",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-089",
+    "department": "18. Interface",
+    "system": "Menus",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-090",
+    "department": "18. Interface",
+    "system": "Accessibility",
+    "status": "IN DEVELOPMENT"
+  },
+  {
+    "system_id": "SYS-091",
+    "department": "19. Persistence",
+    "system": "Saves",
+    "status": "PROTOTYPE / NEEDS VERIFICATION",
+    "verification": "Writer 5/5. Physical reload pending. The-Studio 2026-12-19T09:58:34.189Z | C:\\Users\\mjaco\\studio-recheck\\proof\\receipt.json"
+  },
+  {
+    "system_id": "SYS-092",
+    "department": "19. Persistence",
+    "system": "Profiles",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-093",
+    "department": "19. Persistence",
+    "system": "Checkpoints",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-094",
+    "department": "19. Persistence",
+    "system": "Recovery",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-095",
+    "department": "19. Persistence",
+    "system": "Migration",
+    "status": "PROTOTYPE / NEEDS VERIFICATION"
+  },
+  {
+    "system_id": "SYS-096",
+    "department": "20. Online",
+    "system": "Accounts",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-097",
+    "department": "20. Online",
+    "system": "Multiplayer",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-098",
+    "department": "20. Online",
+    "system": "Synchronization",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-099",
+    "department": "20. Online",
+    "system": "Security",
+    "status": "NOT STARTED"
+  },
+  {
+    "system_id": "SYS-100",
+    "department": "20. Online",
+    "system": "Servers",
+    "status": "NOT STARTED"
+  }
+]

@@ -1,0 +1,11 @@
+﻿{
+    "lifecycle_stage":  "04 - First Playable -\u003e 05 - Vertical Slice (Opening Verification Gate)",
+    "world_repo":  "https://github.com",
+    "project":  "TGG World",
+    "active_branch":  "feat/local-builder-1114",
+    "latest_commit":  "c9962ef1 Connect Chester bypass to SC-72 Saluda Road (#1145)",
+    "master_repo":  "https://github.com",
+    "world_source_files":  2583,
+    "updated_at":  "2026-12-19T02:44:08.6526458-05:00",
+    "auto_next":  "ALWAYS ON"
+}

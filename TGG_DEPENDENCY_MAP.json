@@ -1,0 +1,24 @@
+{
+  "chester_vertical_slice": [
+    "SYS-022 Roads",
+    "SYS-023 Buildings",
+    "SYS-024 Interiors",
+    "SYS-072 Recording Studios",
+    "SYS-076 Basketball",
+    "SYS-082 Missions"
+  ],
+  "opening_sequence": [
+    "SYS-006 Movement",
+    "SYS-009 Interaction",
+    "SYS-036 Cars",
+    "SYS-051 Renting",
+    "SYS-056 Cash",
+    "SYS-081 Chapters",
+    "SYS-091 Saves"
+  ],
+  "opening_verification": [
+    "SYS-091 Saves",
+    "I-77 route verification pending",
+    "The-Studio 2026-12-19T09:58:34.189Z | C:\\Users\\mjaco\\studio-recheck\\proof\\receipt.json"
+  ]
+}

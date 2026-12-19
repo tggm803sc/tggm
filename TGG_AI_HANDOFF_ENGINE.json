@@ -1,0 +1,33 @@
+﻿{
+    "mode":  {
+                 "DUPLICATE_WORK":  "OFF",
+                 "AI_AUTO_TEST":  "ON",
+                 "AI_AUTO_FIX":  "ON",
+                 "CONTINUOUS_HANDOFF":  "ON",
+                 "AUTO_NEXT":  "ALWAYS ON"
+             },
+    "branch":  "feat/local-builder-1114",
+    "ownerIdentity":  {
+                          "preserveIdsAndSaves":  true,
+                          "name":  "Jordan",
+                          "nickname":  "Local"
+                      },
+    "batchAudit":  {
+                       "B03_B05":  "Verified in worktree receipts",
+                       "B07_storyCareerFileCount":  50,
+                       "B08_unrealProjects":  "C:\\Users\\mjaco\\.tgg_master_final\\000_TGGWORLD_VNEXT_RELAY_PROXY\\TGGWorldRelay.uproject, C:\\Users\\mjaco\\Downloads\\TGGWorld(1).uproject, C:\\Users\\mjaco\\Downloads\\84d0cad-1b61-6e83-5f4d-ceb54ee0afd8_GameAIAssets\\GameAIAssets\\GameAIAssets.uproject, C:\\Users\\mjaco\\Downloads\\TGG_Build_Template\\TGG_Build_Template\\TGGWorld.uproject, C:\\Users\\mjaco\\TGG_UNREAL_BRIDGE\\TGGWorld_UE58\\TGGWorld_UE58.uproject",
+                       "B06":  null,
+                       "B09_retail":  "BLOCKED pending physical hardware \u0026 clean Windows installer"
+                   },
+    "baseSha":  "c9962ef1d58e59d27024908f8f7d26d2cee76cee",
+    "latestEvidenceDir":  "C:\\Users\\mjaco\\tggm-worktrees\\b03-b09-recovery-2026-12-19T08-46-46-345Z-evidence",
+    "updatedAt":  "2026-12-19T03:54:08.3942908-05:00",
+    "schema":  "tgg.ai.handoff.engine.v1",
+    "diagnostics503":  {
+                           "listeningPorts":  "  TCP    0.0.0.0:4173           0.0.0.0:0              LISTENING       92736 ;   TCP    127.0.0.1:4173         127.0.0.1:52083        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:52241        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:54255        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:55930        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:57620        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:59261        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:60537        ESTABLISHED     92736 ;   TCP    127.0.0.1:4173         127.0.0.1:61223        ESTABLISHED     92736 ;   TCP    127.0.0.1:4174         0.0.0.0:0              LISTENING       11168 ;   TCP    127.0.0.1:4174         127.0.0.1:51264        TIME_WAIT       0 ;   TCP    127.0.0.1:4174         127.0.0.1:58696        ESTABLISHED     11168 ;   TCP    127.0.0.1:4174         127.0.0.1:63053        TIME_WAIT       0 ;   TCP    127.0.0.1:11434        0.0.0.0:0              LISTENING       147668 ;   TCP    127.0.0.1:52083        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:52241        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:54255        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:55930        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:57620        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:58696        127.0.0.1:4174         ESTABLISHED     30884 ;   TCP    127.0.0.1:59261        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:60537        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    127.0.0.1:61223        127.0.0.1:4173         ESTABLISHED     30884 ;   TCP    [2600:1700:e20:5370:6106:4d10:ccca:da64]:51205  [2603:1063:2001:906::365:ff1]:443  ESTABLISHED     141740",
+                           "tailscale":  "Running"
+                       },
+    "latestReceipt":  {
+
+                      }
+}
