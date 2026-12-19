@@ -12,6 +12,16 @@ For private playback while developing, start the game on loopback with
 `npm run dev -- --host 127.0.0.1`. Build previews intentionally have no
 catalog audio even if the local folder is present.
 
+Keep raw album imports, working transcripts, and repair reports outside the
+repository and all served folders. For example, on Windows use the repair
+tool's private output folder, `%LOCALAPPDATA%\TGG\AlbumPipelinePrivate`. The
+old `world/public/music/` folder is ignored by Git and excluded from release
+builds; it is not a game playback catalog. A stale folder in build output
+stops packaging without deleting it. Build into a clean output folder instead;
+this does not move or delete the originals. Vite dev serves public assets, so
+keep raw music outside its public directory rather than relying on the release
+filter for privacy during local development.
+
 The supported manifest shape is an array of track rows or an object with a
 `tracks` array. A track has a stable `id`, a display `title`, and an
 `audioPath` relative to `./audio/tgg-catalog/` (or a filename alone).
