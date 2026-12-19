@@ -14,6 +14,7 @@ import { advanceExpress, boardExpress, commitExpressHandoff, disembarkExpress, e
 import { localBusRouteForScene } from './carolinas-bus-routes.js';
 import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, makeChesterBusService, makeGroundBusService } from './chester-bus-service.js';
 import { mountChesterBus } from './chester-bus-visual.js';
+import { EXTENDED_CAST_PILOTS, EXTENDED_CAST_PILOT_REGISTRY, extendedPilotPlan, extendedPilotProgress, extendedPilotView } from './extended-carolinas-cast-pilot.js';
 import { CAROLINAS_CAST_PILOT, pilotCastCheckpointAt, pilotCastPlacements, pilotCastProgress, pilotCastView, pilotKickIndex } from './carolinas-cast-pilot.js';
 import { createPilotCastVisual } from './carolinas-cast-pilot-visual.js';
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
@@ -11429,14 +11430,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function syncCarolinasCastPilot() {
-    const planned=CAROLINAS_CAST_PILOT.find(row=>row.sceneId===currentSceneId);
-    if(!planned||currentMissionId||distance(player,planned.position)>30||
-       npcs.some(npc=>npc.data.pilotNpc?.id===planned.id))return;
-    const placement=pilotCastPlacements({sceneId:currentSceneId,colliders:sceneInfo.colliders,
-      surfaces:footSurfaces,focus:player})[0];
-    if(!placement)return;
-    const {npc,position}=placement;
-    npcs.push(makeNpc({id:npc.id,name:npc.name,position,heading:position.heading,pilotNpc:npc}));
+    if(currentMissionId)return;
+    const placed=npcs.filter(row=>row.data.pilotNpc);
+    const eligible=plans=>plans.filter(row=>row.sceneId===currentSceneId&&distance(player,row.position)<=30&&
+      !placed.some(npc=>npc.data.id===row.id));
+    const options={sceneId:currentSceneId,colliders:sceneInfo.colliders,surfaces:footSurfaces,focus:player};
+    const core=eligible(CAROLINAS_CAST_PILOT), extended=eligible(EXTENDED_CAST_PILOTS);
+    const additions=[...(core.length?pilotCastPlacements({...options,plans:core}):[]),
+      ...(extended.length?pilotCastPlacements({...options,plans:extended,registry:EXTENDED_CAST_PILOT_REGISTRY}):[])];
+    // One draw/animation budget across both catalogues, not four each.
+    for(const {npc,position} of additions.slice(0,Math.max(0,4-placed.length))) {
+      npcs.push(makeNpc({id:npc.id,name:npc.name,position,heading:position.heading,pilotNpc:npc}));
+    }
   }
 
   function commitCarolinasCast(npc,type,extra={}) {
@@ -11445,7 +11450,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(!result?.ok)return false;
     save=result.save;
     hud.setSave(save);
-    if(result.completed)hud.showToast(npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':'field plan')+' saved.',4);
+    if(result.completed){
+      const plan=extendedPilotPlan(npc.id);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':'field plan')+' saved.',4);
+    }
     return true;
   }
 
@@ -11453,12 +11461,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(currentMissionId||mode!=='foot'||!footState.grounded||hud.dialogueOpen||hud.phoneOpen||
       hud.paused||cultureOpen()||cinematicPlayer?.active||furnitureSeat||furnitureBuild||
       studioConsoleOpen||sequencerOpen||livePickup.active||!callbacks.onCarolinasCastEvent)return false;
-    const active=pilotCastProgress(save).active;
-    const actor=npcs.find(row=>row.data.pilotNpc&&(distance(player,row.mesh.position)<1.55||
-      (row.data.id==='coach-darnell'&&row.data.pilotNpc.encounter.id===active?.id)));
+    const coreActive=pilotCastProgress(save).active, extendedActive=extendedPilotProgress(save).active;
+    const reach=id=>extendedPilotPlan(id)?.reach||1.55;
+    const actor=npcs.find(row=>row.data.pilotNpc&&distance(player,row.mesh.position)<reach(row.data.id))||
+      (coreActive&&npcs.find(row=>row.data.id==='coach-darnell'&&row.data.pilotNpc?.encounter.id===coreActive.id));
     if(!actor)return false;
-    const npc=actor.data.pilotNpc, view=pilotCastView(save,npc.id);
-    const plan=CAROLINAS_CAST_PILOT.find(row=>row.id===npc.id);
+    const npc=actor.data.pilotNpc, extension=extendedPilotPlan(npc.id);
+    const active=extension?(extendedActive?.id===npc.id?{id:npc.encounter.id}:extendedActive):coreActive;
+    const view=extension?extendedPilotView(save,npc.id):pilotCastView(save,npc.id);
+    const plan=extension||CAROLINAS_CAST_PILOT.find(row=>row.id===npc.id);
     if(plan?.markers.length&&active?.id===npc.encounter.id) {
       const marker=plan.markers[active.step];
       let ring=sceneInfo.root.getObjectByName('tgg-cast-cyclone-marker');
@@ -11485,13 +11496,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interactPressed=false;
     clearCultureInput();
     const bound=sceneInfo;
-    const live=()=>!destroyed&&sceneInfo===bound&&mode==='foot'&&distance(player,actor.mesh.position)<1.65;
+    const live=()=>!destroyed&&sceneInfo===bound&&mode==='foot'&&distance(player,actor.mesh.position)<reach(npc.id)+.1;
     const close={id:'leave',label:'Leave'};
     const personal=active?.id===npc.encounter.id;
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:npc.id==='keon'?'Review rehearsal cue marker':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
@@ -11499,15 +11510,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
       }
     } else if(personal) {
-      detail=npc.id==='keon'?'At the practice desk, audition and keep a loop containing a kick.'
+      detail=extension?view.objective:npc.id==='keon'?'At the practice desk, audition and keep a loop containing a kick.'
         :'Walk through the near marker, then follow the paint to the far marker.';
       choices=[{id:'cancel',label:'Cancel this practice'}];
-    } else if(!active) {
+    } else if(!coreActive&&!extendedActive) {
       choices=view.choices.map(({id,label})=>({id,label}));
     } else detail='Finish or cancel your other cast practice first.';
     void hud.choose({speaker:view.speaker,line:view.greeting,detail,options:[...choices,close],controllerChoice:true}).then(answer=>{
       if(!live())return;
-      if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(npc.dialogue.choices[0].line,4.5);
+      if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
       if(answer==='cancel'&&personal&&commitCarolinasCast(npc,'cancel')){
         const ring=sceneInfo.root.getObjectByName('tgg-cast-cyclone-marker');
@@ -11570,12 +11581,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if(interior.id==='studio')void openStudioConsole();
           else {
             const bound=sceneInfo;
-            void hud.choose({speaker:'Second Spin Records',line:'Which crate are you digging through?',
+            void hud.choose({speaker:'Second Spin Records',line:'Which crate are you digging through?',controllerChoice:true,
               options:[...CHESTER_RECORD_CRATES.map(({id,label})=>({id,label})),{id:'leave',label:'Back to the shop'}],
             }).then(choice=>{
               if(destroyed||sceneInfo!==bound)return;
               const album=CHESTER_RECORD_CRATES.find(row=>row.id===choice);
-              if(album)hud.showToast(album.note,5.6);
+              if(album){
+                hud.showToast(album.note,5.6);
+                const vickie=npcs.find(row=>row.data.id==='vickie-vinyl')?.data.pilotNpc;
+                if(vickie&&distance(player,interior.activity)<=interior.activity.radius)
+                  commitCarolinasCast(vickie,'record-crate',{crate:album.id});
+              }
             });
           }
         }
@@ -12102,8 +12118,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if (shotStyle==='dunk') streetActionReactions.pulse('dunk',spot);
         },
         onFinish: (game) => {
-          const result = callbacks.onStreetballFinish?.(game,freeCityCallContext());
-          if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
+          const result = callbacks.onStreetballFinish?.(game,{...freeCityCallContext(),sceneId:currentSceneId});
+          if (result?.ok && result.save) {
+            save = result.save; hud.setSave(save);
+            if(result.extendedCastCompleted)hud.showToast(extendedPilotPlan('jalen-buckets').note,4);
+          }
           return result;
         },
       });
@@ -14286,6 +14305,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugEastChester:()=>({kumlerDoor:sceneInfo?.chesterKumlerDoor||null,kumler:sceneInfo?.chesterKumlerInterior||null,places:sceneInfo?.eastChesterPlaces||[]}),
     debugCarolinasCast:()=>({
       progress:pilotCastProgress(save),
+      extended:extendedPilotProgress(save),
       actors:npcs.filter(row=>row.data.pilotNpc).map(row=>({id:row.data.id,authored:row.visual?.authored===true,position:{x:row.mesh.position.x,y:row.mesh.position.y,z:row.mesh.position.z}})),
     }),
     debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),
