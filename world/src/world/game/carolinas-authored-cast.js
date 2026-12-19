@@ -74,8 +74,8 @@ collaborator('nyce-the-rapper','Nyce the Rapper','records','practice-bench',fit(
   ['Start on the pickup, not right on top of the downbeat.','Practice the pickup','Cue the practice beat and land the pickup marker.','Keep the notebook handy.','The pickup marker you placed is still in the practice deck.'],
   ['Before the Downbeat','Place a pickup marker against a practice rhythm.',['cue-practice-deck','place-pickup-marker'],'pickup-guide']);
 collaborator('uncle-ray','Uncle Ray','house','entry-porch-side',fit(0,'silver-crop','olive knit cardigan','#aab785','idle'),
-  ['Before you go, run that intro once for the room.','Try a porch rehearsal','Read the notebook cue and try the opening count.','Leave the porch clear.','You used that opening count before you left the house.'],
-  ['Porch Run-Through','Check the notebook cue and practice the first count.',['read-notebook-cue','practice-porch-count'],'first-count-guide']);
+  ['Before you hit the road, let’s hear how you’d bring this one home.','Start Family Ties Porch Homecoming','Read the notebook cue, then walk to the porch mark.','Leave the walkway clear.','You left room for the first two counts. Bring that same space to the booth.'],
+  ['Family Ties Porch Homecoming','Read the notebook, walk through the porch mark, and call the entrance count.',['read-notebook-cue','reach-porch-mark','practice-porch-count'],'first-count-guide']);
 
 townsperson('ms-evelyn','Ms. Evelyn','diner','end-counter',fit(1,'wrapped-bun','blue apron','#86b7c7','talk'),
   ['The corner booth is clear, but the next tray needs a spot.','Set the corner booth','Check the table marker, then place the tray.','Come back when you’re hungry.','I still keep that corner booth clear at lunch.'],
