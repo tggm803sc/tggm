@@ -18,7 +18,7 @@ for(const mobile of views){
     save.world.position={version:1,sceneId:'scene-neighborhood',mode:'foot',
       player:{x:MOTORS_YARD.x,y:0,z:MOTORS_YARD.z,heading:0},vehicle:null,seatId:null};
     save.settings.profile='mobile-low';
-    save.settings.displayProfile='mobile-low';
+    save.settings.displayProfile='performance';
     save.settings.reducedMotion=true;
     save.settings.sound=false;
     const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},
@@ -51,7 +51,15 @@ for(const mobile of views){
     await continueGame();
     let panel=await openYard();
     const initial=await panel.locator('.w-pro-reading path').nth(6).getAttribute('d');
-    await panel.getByLabel('Turbo target').fill('10');
+    const engines=panel.getByLabel('Engine package');
+    const swap=await engines.locator('option').nth(1).getAttribute('value');
+    assert.ok(swap && swap!=='stock');
+    await engines.selectOption(swap);
+    assert.notEqual(await panel.locator('.w-pro-reading path').nth(6).getAttribute('d'),initial,
+      'An engine swap must immediately redraw the simulated horsepower curve');
+    const boost=Math.min(10,Number(await panel.getByLabel('Turbo target').getAttribute('max')));
+    assert.ok(boost>0);
+    await panel.getByLabel('Turbo target').fill(String(boost));
     await panel.getByLabel('Ride height drop').fill('17');
     await panel.getByLabel('Final drive').selectOption('close');
     await panel.getByLabel('Negative camber').fill('1.5');
@@ -59,10 +67,12 @@ for(const mobile of views){
     await panel.getByLabel('Paint and lighting').selectOption('signal-neon');
     assert.notEqual(await panel.locator('.w-pro-reading path').nth(6).getAttribute('d'),initial);
     mobile?await panel.getByRole('button',{name:'Apply fitment'}).tap():await panel.getByRole('button',{name:'Apply fitment'}).click();
-    await panel.getByText('Fitment saved · 10 PSI target').waitFor();
+    await panel.getByText(`Fitment saved · ${boost} PSI target`).waitFor();
+    assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.save.world.garage.vehicles[0].proTune.engineSwap),swap);
     await continueGame();
     panel=await openYard();
-    assert.equal(await panel.getByLabel('Turbo target').inputValue(),'10');
+    assert.equal(await panel.getByLabel('Engine package').inputValue(),swap);
+    assert.equal(await panel.getByLabel('Turbo target').inputValue(),String(boost));
     assert.equal(await panel.getByLabel('Ride height drop').inputValue(),'17');
     assert.equal(await panel.getByLabel('Nitrous kit').inputValue(),'violet');
     const cash=await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash);
@@ -76,6 +86,6 @@ for(const mobile of views){
     await panel.getByText('Fitment saved · 0 PSI target').waitFor();
     assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.save.world.garage.vehicles[0].proTune),undefined);
     assert.deepEqual(errors,[]);
-    console.log(`PASS ${mobile?'mobile portrait touch':'desktop pointer'}: Yard world prompt, graph, fitment apply, Continue persistence, cash and factory restore`);
+    console.log(`PASS ${mobile?'mobile portrait touch':'desktop pointer'}: Yard world prompt, live swap curve, fitment apply, Continue persistence, cash and factory restore`);
   }finally{await browser.close();}
 }
