@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {installDom} from './fixtures/headless-dom.js';
+import {buildConnectedChester} from '../src/world/game/connected-chester.js';
+import {mountChesterMotorsYard} from '../src/world/game/chester-motors-yard.js';
+import {buildSurfaceIndex,blockedByCapsule} from '../src/world/game/foot-physics.js';
+import {BOWSER_BAY,BOWSER_TONES,bowserDemoSite,buildBowserTrunkDemo} from '../src/world/game/bowser-trunk-test.js';
+import {applyPilotCastEvent,pilotCastPlacements,pilotCastProgress} from '../src/world/game/carolinas-cast-pilot.js';
+import {createCareerSave} from '../src/world/save.js';
+
+test('Bowser and the separate parked coupe fit the real Chester apron and leave the test mark walkable',t=>{
+  const dom=installDom();t.after(()=>dom.restore());
+  const world=buildConnectedChester({settings:{mobile:true,detail:'low',dynamicLights:0},streetFrame:true});
+  mountChesterMotorsYard(world);
+  const surfaces=buildSurfaceIndex(world.grounds);
+  const placed=pilotCastPlacements({sceneId:'scene-neighborhood',surfaces,colliders:world.colliders});
+  assert.ok(placed.some(row=>row.npc.id==='bowser'));
+  assert.equal(bowserDemoSite(surfaces,world.colliders,BOWSER_BAY.car),null);
+  const site=bowserDemoSite(surfaces,world.colliders,{x:-155,z:-115.5});
+  assert.ok(site);
+  const demo=buildBowserTrunkDemo(site);
+  assert.equal(blockedByCapsule([demo.collider],BOWSER_BAY.mark.x,BOWSER_BAY.mark.z,site.markY,{radius:.42}),null);
+  assert.ok(blockedByCapsule([demo.collider],site.x,site.z,site.y,{radius:.42}));
+  const trunk=demo.root.getObjectByName('coupe-trunk');
+  assert.equal(trunk.parent.name,'bowser-demo-trunk-hinge');
+  demo.wantsOpen=true;
+  for(let i=0;i<9;i++)demo.tick(.05);
+  assert.equal(demo.open,1);assert.ok(trunk.parent.rotation.x>.8);
+  demo.wantsOpen=false;
+  for(let i=0;i<9;i++)demo.tick(.05);
+  assert.equal(trunk.parent.rotation.x,0);
+});
+
+test('the two original readings are ordered between a trunk opening and one saved 32 Hz cue card',()=>{
+  const {save}=createCareerSave({profile:{id:'bowser-test',name:'Jordan',nickname:'Local',cash:240}});
+  const context={sceneId:'scene-neighborhood',venueId:'chester-motors-yard'};
+  const act=(s,type,checkpoint)=>applyPilotCastEvent(s,'bowser',{type,checkpoint},context,123);
+  const start=act(save,'offer');
+  assert.equal(start.ok,true);
+  assert.equal(act(start.save,'checkpoint',BOWSER_TONES[0].checkpoint).ok,false);
+  const open=act(start.save,'checkpoint','open-demo-trunk');
+  const a=act(open.save,'checkpoint',BOWSER_TONES[0].checkpoint);
+  const b=act(a.save,'checkpoint',BOWSER_TONES[1].checkpoint);
+  const done=act(b.save,'checkpoint','identify-32hz');
+  assert.deepEqual(BOWSER_TONES.map(x=>x.hz),[48,32]);
+  assert.equal(done.reward.id,'32hz-meter-reference');
+  assert.equal(act(done.save,'offer').ok,false);
+  assert.equal(pilotCastProgress(JSON.parse(JSON.stringify(done.save))).redeemed['tgg-cast-1086:bowser'],true);
+  assert.deepEqual(done.save.profile,save.profile);
+  assert.deepEqual(done.save.world.music,save.world.music);
+});

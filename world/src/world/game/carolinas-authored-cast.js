@@ -46,9 +46,9 @@ collaborator('trey-v','Trey V','studio','control-room-wall',fit(2,'close-crop','
 collaborator('g-boy','G-Boy','studio','live-room-west',fit(2,'taper','ink varsity','#e4b85a','idle'),
   ['Count me in without the click for the first four.','Run a count-in','Tap the four-count and check the drummer’s cue.','Keep it simple.','I still use that four-count when the room gets loud.'],
   ['Four Before One','Rehearse a count-in with a silent first bar.',['tap-four-count','check-drum-cue'],'count-in-guide']);
-collaborator('bowser','Bowser','studio','booth-lounge',fit(0,'short-twist','moss utility jacket','#a5bf67','idle'),
-  ['The booth sounds better when you hear the room first.','Check the booth','Listen to room tone and set a clean input level.','Leave the mic where it is.','The room tone you checked is our reference now.'],
-  ['Quiet Before Record','Compare booth room tone and check the gain meter.',['listen-room-tone','check-input-meter'],'booth-level-reference']);
+collaborator('bowser','Bowser','motors','trunk-test-side',fit(0,'short-twist','moss utility jacket','#a5bf67','idle'),
+  ['Leave your car parked. We’ll check the low end on my demo coupe.','Start the 32 Hz Trunk Test','Open the demo trunk from the gold mark and check both meter readings.','Come by when the bay is clear.','The 32 Hz reference is on your card. We didn’t touch anybody’s tune.'],
+  ['32 Hz Trunk Test','Open the parked demo trunk, measure both synth tones, then identify the 32 Hz setting.',['open-demo-trunk','measure-demo-a','measure-demo-b','identify-32hz'],'32hz-meter-reference']);
 collaborator('pachino','Pachino','studio','playback-sofa',fit(0,'side-part','rust overcoat','#d77e58','talk'),
   ['Try it on the little speaker before we trust the big pair.','Compare the speakers','Switch the monitor and note what disappears.','Don’t turn it up just to win.','That little speaker caught what the big ones missed.'],
   ['Little Speaker Test','Check the same mix on two booth monitor presets.',['select-small-speaker','compare-monitor-mix'],'monitor-compare-slot']);
