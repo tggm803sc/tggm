@@ -1,0 +1,43 @@
+name: TGG Richburg two-way cockpit sign evidence
+on:
+  pull_request:
+    paths: ['.github/workflows/tgg-q035-richburg-arrival-signs.yml','world/scripts/accept-richburg-arrival-signs.mjs']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == 'tggm803sc/tggm' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dot/world-q035-richburg-arrival-sign-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Capture both signs during normal cockpit driving
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/richburg-q035"
+          git rev-parse HEAD > "$RUNNER_TEMP/richburg-q035/checkout.txt"
+          python3 -m http.server 41935 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/richburg-q035/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:41935/world.html >/dev/null
+          node scripts/accept-richburg-arrival-signs.mjs http://127.0.0.1:41935/world.html "$RUNNER_TEMP/richburg-q035" | tee "$RUNNER_TEMP/richburg-q035/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: q035-richburg-cockpit-sign-frames
+          path: ${{ runner.temp }}/richburg-q035
+          retention-days: 7
