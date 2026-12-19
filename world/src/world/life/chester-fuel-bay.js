@@ -18,10 +18,15 @@ export const CROSS_POINTE_FUEL_BAY=Object.freeze({
   minX:-113.4,maxX:-104.2,minZ:433.4,maxZ:436.6,heading:Math.PI/2,
   label:'Cross Pointe Fuel',openHour:6,closeHour:22,
 });
+export const TOWN_PLAZA_FUEL_BAY=Object.freeze({
+  id:'charlotte-town-plaza-fuel-bay',x:135.4,z:163,
+  minX:130.8,maxX:140,minZ:161.4,maxZ:164.6,heading:Math.PI/2,
+  label:'Town Center Fuel',openHour:6,closeHour:22,
+});
 const MAX_STOP_SPEED=.40,ALIGN=Math.cos(Math.PI/13);
 
 export function nearChesterFuelBay(p,bay){
-  return Boolean([CHESTER_FUEL_BAY.id,PALMETTO_FUEL_BAY_ID,CROSS_POINTE_FUEL_BAY.id].includes(bay?.id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
+  return Boolean([CHESTER_FUEL_BAY.id,PALMETTO_FUEL_BAY_ID,CROSS_POINTE_FUEL_BAY.id,TOWN_PLAZA_FUEL_BAY.id].includes(bay?.id)&&Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&
     p.x>=bay.minX-1&&p.x<=bay.maxX+1&&p.z>=bay.minZ-.75&&p.z<=bay.maxZ+.75);
 }
 
@@ -29,7 +34,9 @@ export function chesterFuelQuote(save,ctx={}){
   const quiet=(reason)=>({ok:false,reason});
   const allowedScene=ctx.bay?.id===CROSS_POINTE_FUEL_BAY.id
     ? ctx.sceneId==='scene-corridor'
-    : ['scene-family-home','scene-neighborhood'].includes(ctx.sceneId);
+    : ctx.bay?.id===TOWN_PLAZA_FUEL_BAY.id
+      ? ctx.sceneId==='scene-district'
+      : ['scene-family-home','scene-neighborhood'].includes(ctx.sceneId);
   if(!ctx.freeRoam||!ctx.onDriverSeat||!allowedScene||
       !nearChesterFuelBay(ctx,ctx.bay)||ctx.unsafe)
     return quiet('Pull the car into the marked outdoor fuel bay.');
