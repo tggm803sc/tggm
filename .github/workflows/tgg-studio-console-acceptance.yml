@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   console-ui-and-contracts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # locked Playwright supports this runner
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
