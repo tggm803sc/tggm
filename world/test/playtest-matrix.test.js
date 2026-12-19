@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { POSITION_SCENES } from '../src/world/world-position.js';
 import { VENUES } from '../src/world/venues.js';
-import { CHECKS, SCENE_BANK, availableChecks, frameStats, loopbackPage, overlap, scorecardMarkdown } from '../scripts/lib/playtest-matrix.mjs';
+import { CHECKS, PROFILES, SCENE_BANK, availableChecks, frameStats, loopbackPage, overlap, scorecardMarkdown } from '../scripts/lib/playtest-matrix.mjs';
 
 test('every registered checkpoint and venue is represented with a unique check ID',()=>{
   assert.equal(new Set(SCENE_BANK).size,SCENE_BANK.length);
@@ -16,6 +16,15 @@ test('every registered checkpoint and venue is represented with a unique check I
   const rows=availableChecks(['xbox'],false);
   assert.ok(rows.filter(r=>r.profile==='xbox'&&r.tier==='scene-bank').every(r=>r.status==='untested'&&r.reason.includes('--all')));
   assert.ok(rows.filter(r=>r.profile==='mobile').every(r=>r.reason==='profile not selected'));
+});
+test('software profiles use a valid low-detail preset without reducing the CSS viewport',()=>{
+  const sizes={'tv-1080p':[1920,1080],'desktop-720p':[1280,720],xbox:[1280,720],mobile:[390,844]};
+  for (const [key,profile] of Object.entries(PROFILES)) {
+    assert.deepEqual([profile.width,profile.height],sizes[key]);
+    assert.equal(profile.displayProfile,'performance');
+    assert.equal(profile.quality,'low');
+    assert.equal(profile.deviceScaleFactor,key==='mobile'?1:.75);
+  }
 });
 test('base must be an exact ordinary loopback World page, without credentials or debug flags',()=>{
   for (const url of ['https://127.0.0.1/world.html','http://localhost.example.org/world.html','http://localhost@evil.test/world.html',
