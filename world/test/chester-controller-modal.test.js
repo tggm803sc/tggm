@@ -15,13 +15,19 @@ function padFixture(type,label){
   const background=button('unrelated world control');
   const modalButton={};
   for(const name of ['Cancel','Confirm'])modalButton[name]=button(name);
-  modal={getAttribute:name=>name==='aria-label'?label:null,querySelectorAll:()=>Object.values(modalButton)};
+  const freshModal=()=>{
+    const attrs=new Set(type.includes('[data-pad-choice]')?['data-pad-choice']:[]);
+    return {getAttribute:name=>name==='aria-label'?label:null,querySelectorAll:()=>Object.values(modalButton),
+      hasAttribute:name=>attrs.has(name),setAttribute:name=>attrs.add(name)};
+  };
+  modal=freshModal();
   const win={navigator:{getGamepads:()=>[{connected:true,buttons,axes:[]}]},
     requestAnimationFrame:callback=>{pending=callback;return 1;},cancelAnimationFrame(){}};
   const controller=installController({doc,win});
   const frame=()=>pending(clock+=100);
-  const press=index=>{buttons[index].pressed=true;frame();buttons[index].pressed=false;frame();};
-  return {doc,background,modalButton,controller,press,clicks};
+  const set=(index,down)=>{buttons[index].pressed=down;frame();};
+  const press=index=>{set(index,true);set(index,false);};
+  return {doc,background,modalButton,controller,press,set,clicks,reopen:()=>{modal=freshModal();return modal;}};
 }
 
 for(const type of ['.act2-cypher-duel','.w-checkout']){
@@ -65,4 +71,29 @@ test('Courthouse modal consumes X instead of dispatching Enter into a focused ch
     if(windowBefore)Object.defineProperty(globalThis,'window',windowBefore);else delete globalThis.window;
     if(keyboardBefore)Object.defineProperty(globalThis,'KeyboardEvent',keyboardBefore);else delete globalThis.KeyboardEvent;
   }
+});
+
+test('a cast dialogue ignores its held opening X, then acknowledges release and accepts the next edge',()=>{
+  const {set,press,modalButton,clicks,controller,reopen}=padFixture('.w-dialogue[data-pad-choice]','Conversation');
+  const modal=reopen();
+  modalButton.Confirm.focus();
+  set(PAD.X,true);
+  set(PAD.X,true);
+  assert.equal(modal.hasAttribute('data-pad-ready'),false);
+  assert.deepEqual(clicks,[]);
+  set(PAD.X,false);
+  assert.equal(modal.hasAttribute('data-pad-ready'),true);
+  press(PAD.X);
+  assert.deepEqual(clicks,['Confirm']);
+
+  const next=reopen();
+  modalButton.Confirm.focus();
+  set(PAD.A,true);
+  assert.equal(next.hasAttribute('data-pad-ready'),false);
+  assert.deepEqual(clicks,['Confirm']);
+  set(PAD.A,false);
+  assert.equal(next.hasAttribute('data-pad-ready'),true);
+  press(PAD.A);
+  assert.deepEqual(clicks,['Confirm','Confirm']);
+  controller.destroy();
 });
