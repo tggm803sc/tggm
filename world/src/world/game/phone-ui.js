@@ -1,4 +1,5 @@
 import { renderProceduralStoryPanel } from './procedural-story-panel.js';
+import { renderLegacyCampaignPanel } from './legacy-campaign-panel.js';
 /**
  * TGG World — phone UI.
  *
@@ -1046,6 +1047,8 @@ function renderMissions({ data, act }) {
   const wrap = h('div', {});
   const active = data.missions.active;
   wrap.append(sectionHead('Missions', `${data.missions.completed} completed`));
+  const tracker = renderLegacyCampaignPanel({ view: data.legacyCampaign, active: Boolean(active), act });
+  if (tracker) wrap.append(tracker);
   const music = renderCustomMusic(data, act);
   if (music) wrap.append(music);
   if(data.darkDays)wrap.append(darkDaysCard(data.darkDays,act),darkDaysIndex());
