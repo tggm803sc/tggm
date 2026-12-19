@@ -315,6 +315,7 @@ import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
+import { PACHINO_REFERENCES,completedPachinoAudition } from './pachino-master-print.js';
 import { BOWSER_BAY,BOWSER_TONES,BOWSER_TONE_SECONDS,bowserDemoSite,buildBowserTrunkDemo } from './bowser-trunk-test.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
@@ -11463,7 +11464,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':'field plan')+' saved.',4);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':'field plan')+' saved.',4);
     }
     return true;
   }
@@ -11482,6 +11483,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           !commitCarolinasCast(npc,'checkpoint',{checkpoint}))
           return {ok:false,reason:'The full audition could not be saved. Return to Trey V and try again.'};
         hud.showToast(step===0?'Take A heard · talk to Trey for the second loop.':'Take B heard · tell Trey which leaves the hook clear.',4);
+        return {ok:true};
+      },
+      onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
+    });
+  }
+
+  function openPachinoReference(npc,step,desk,shop) {
+    const reference=PACHINO_REFERENCES[step], activeScene=sceneInfo, activeRun=run;
+    const live=()=>!destroyed&&activeScene===sceneInfo&&stillLive(activeRun,'scene-chester-second-spin')&&
+      mode==='foot'&&distance(player,desk)<=desk.radius&&chesterShopInfo(shop,{hour:cityHour,day:cityDay})?.open;
+    if(!reference||sequencerOpen||!live())return;
+    sequencerOpen=true;
+    mountSequencer({
+      root:hud.overlayRoot||container,audio,initial:reference,venue:'SECOND SPIN · STAR CAROLINA MASTER PRINT',
+      heading:reference.title,defaultTitle:reference.title,saveLabel:'Confirm audition',
+      practice:{referenceOnly:true,mixes:[reference.mix]},
+      onSave:payload=>{
+        if(!live()||!completedPachinoAudition(step,payload)||
+          !commitCarolinasCast(npc,'checkpoint',{checkpoint:reference.checkpoint}))
+          return {ok:false,reason:'Finish the full reference audition at the open Second Spin desk.'};
+        hud.showToast(step===0?'Reference A heard · run Reference B next.':'Both references heard · report back to Pachino.',4);
         return {ok:true};
       },
       onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
@@ -11612,12 +11634,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
         detail='Which step has the first kick in your saved take?';
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
+      }
+    } else if(personal&&npc.id==='pachino'){
+      const cancel={id:'cancel',label:'Cancel the master print'};
+      if(active.step===2){
+        detail='Which reference leaves the same melody and tempo but trims the bass?';
+        choices=[{id:'pachino-full',label:'Choose Reference A · Bass 100%'},{id:'pachino-trim',label:'Choose Reference B · Bass 55%'},cancel];
+      }else{
+        detail=active.step===3?'Return to the listening desk and print the private cue card.':'Use the Second Spin practice desk to audition both references.';
+        choices=[cancel];
       }
     } else if(personal&&npc.id==='bowser'){
       const cancel={id:'cancel',label:'Cancel the trunk test'};
@@ -11660,6 +11691,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(!live())return;
       if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
+      if(npc.id==='pachino'&&personal){
+        if(answer==='pachino-trim'&&commitCarolinasCast(npc,'checkpoint',{checkpoint:'choose-bass-trim'}))
+          hud.showToast('Reference B selected · print your private cue card at the desk.',4);
+        else if(answer==='pachino-full')hud.showToast('Reference A leaves bass at 100%. Choose the one that trims it.',4);
+      }
       if(npc.id==='bowser'&&personal){
         if(answer==='bowser-test-b')commitCarolinasCast(npc,'checkpoint',{checkpoint:'identify-32hz'});
         else if(answer==='bowser-test-a')hud.showToast('A reads 48 Hz. Match the 32 Hz reference.',3);
@@ -11707,6 +11743,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const shop=chesterShopSite('second-spin');
         const info=chesterShopInfo(shop,{hour:cityHour,day:cityDay});
         if(!info?.open){setPrompt('Service closed · Second Spin Practice Desk · '+(info?.hours||'shop hours'));return true;}
+        const cast=pilotCastProgress(save).active;
+        const pachino=cast?.id==='tgg-cast-1086:pachino'?
+          npcs.find(row=>row.data.pilotNpc?.id==='pachino')?.data.pilotNpc:null;
+        if(pachino&&cast.step!==2){
+          const print=cast.step===3;
+          setPrompt(print?'Press E · Print private master cue card':'Press E · Audition Reference '+(cast.step===0?'A':'B'));
+          if(interactPressed){
+            interactPressed=false;clearCultureInput();
+            if(print)commitCarolinasCast(pachino,'checkpoint',{checkpoint:'print-reference-card'});
+            else openPachinoReference(pachino,cast.step,interior.practice,shop);
+          }
+          return true;
+        }
         setPrompt('Press E / X / A · Second Spin Practice Desk'+(readChesterRehearsal(save).first?' · First Local Practice':''));
         if(interactPressed&&callbacks.onChesterRehearsal){
           interactPressed=false;clearCultureInput();openChesterRehearsal(shop,interior.practice);

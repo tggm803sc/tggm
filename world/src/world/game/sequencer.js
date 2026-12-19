@@ -130,7 +130,7 @@ export function mountSequencer({
   transport.append(playBtn, bpmLabel, bpmInput, clearBtn);
   if(practice?.mixes?.length){
     const options=practice.mixes.map(mix=>h('option',{value:mix.id,text:mix.label}));
-    const picker=h('select',{class:'w-input','aria-label':'Practice mix',onchange:event=>{
+    const picker=h('select',{class:'w-input','aria-label':'Practice mix',disabled:Boolean(practice.referenceOnly),onchange:event=>{
       mixId=event.target.value;invalidateAudition();
     }},options);
     picker.value=mixId;
@@ -230,7 +230,7 @@ export function mountSequencer({
     const hasLayers=TRACKS.filter(track=>pattern[track.id].some(Boolean)).length>=2;
     saveBtn.disabled=!auditioned||!hasLayers;
     auditionHint.textContent=message||(auditioned&&hasLayers?(practice.referenceOnly?'Full reference loop auditioned. Confirm to continue.':'Full loop auditioned. Your private take is ready.'):
-      hasLayers?'Play one full loop to unlock Keep practice take.':'Activate steps in at least two instruments.');
+      hasLayers?(practice.referenceOnly?'Play one full loop to unlock Confirm audition.':'Play one full loop to unlock Keep practice take.'):'Activate steps in at least two instruments.');
   }
 
   function invalidateAudition(){

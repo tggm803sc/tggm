@@ -17,13 +17,13 @@ test('Cyclone Field and Second Spin pilot actors stand on their actual safe surf
   const room=buildChesterArchitectureInterior(CHESTER_ARCH_RECORDS,settings);
   const check=(owner,row)=>{
     const surfaces=buildSurfaceIndex(owner.grounds);
-    const result=pilotCastPlacements({sceneId:row.sceneId,colliders:owner.colliders,surfaces});
+    const result=pilotCastPlacements({sceneId:row.sceneId,plans:[row],colliders:owner.colliders,surfaces});
     assert.equal(result.length,1,JSON.stringify(result));
     assert.equal(result[0].npc.id,row.id);
     const {x,y,z}=result[0].position;
     assert.ok(y>=0);
     assert.equal(blockedByCapsule(owner.colliders,x,z,y,{radius:.63}),null);
-    assert.equal(pilotCastPlacements({sceneId:row.sceneId,colliders:[...owner.colliders,
+    assert.equal(pilotCastPlacements({sceneId:row.sceneId,plans:[row],colliders:[...owner.colliders,
       {minX:x-.2,maxX:x+.2,minZ:z-.2,maxZ:z+.2,minY:y,maxY:y+1.7}],surfaces}).length,0);
     return surfaces;
   };

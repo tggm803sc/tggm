@@ -22,6 +22,9 @@ const pilot = [
   {id:'bowser',sceneId:'scene-neighborhood',venueId:'chester-motors-yard',anchorId:'trunk-test-side',
     position:{x:-165.5,z:-122.1,heading:Math.PI/2},groundTag:'chester-us321-motors-yard-apron',
     note:'32 Hz Trunk Test cue card: test B reads 32 Hz; test A reads 48 Hz.'},
+  {id:'pachino',sceneId:'scene-chester-second-spin',venueId:'second-spin',anchorId:'master-print-aisle',
+    position:{x:1.7,z:.35,heading:Math.PI},groundTag:'chester-walk-in-floor',
+    note:'Star Carolina private cue card: Reference B trims bass to 55%; the tempo, pattern and other instruments stay the same.'},
 ].map(row=>Object.freeze({...row,position:Object.freeze(row.position),markers:Object.freeze((row.markers||[]).map(Object.freeze))}));
 export const CAROLINAS_CAST_PILOT=Object.freeze(pilot);
 const byId=new Map(pilot.map(row=>[row.id,row]));
