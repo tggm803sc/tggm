@@ -1,5 +1,6 @@
 import { readSlice, writeSlice } from '../life/life-save.js';
-import { castAtVenue, castEncounterView, getAuthoredCastNpc, normalizeCastProgress, stepCastEncounter } from './carolinas-authored-cast.js';
+import { KEON_VAULT } from './keon-skyline-hook.js';
+import { CAST_1086_ENCOUNTER_ACTORS, castAtVenue, castEncounterView, getAuthoredCastNpc, normalizeCastProgress, stepCastEncounter } from './carolinas-authored-cast.js';
 import { blockedByCapsule, groundAt } from './foot-physics.js';
 import { LORD_G_RUN,LORD_G_CHECKPOINTS,lordGProofScene } from './lord-g-midnight-run.js';
 
@@ -13,6 +14,9 @@ const pilot = [
   {id:'keon',sceneId:'scene-chester-second-spin',venueId:'second-spin',anchorId:'listening-wall',
     position:{x:2.1,z:3.58,heading:-Math.PI/2},groundTag:'chester-walk-in-floor',
     note:'Rehearsal cue marker: the first raised square in the Kick lane is your pickup point.'},
+  {id:KEON_VAULT.actor,sceneId:KEON_VAULT.scene,venueId:KEON_VAULT.venue,anchorId:KEON_VAULT.anchor,
+    position:KEON_VAULT.position,groundTag:KEON_VAULT.floor,markers:[KEON_VAULT.mark,KEON_VAULT.mark],
+    note:'Skyline stage cue card: play Melody step 6 as the pickup into the hook.'},
   {id:'uncle-ray',sceneId:'scene-family-home',venueId:'chester-family-home',anchorId:'entry-porch-side',
     position:{x:2.05,z:8.18,heading:-Math.PI/2},groundTag:'porch',
     markers:[null,{x:0,z:8.44,label:'Porch rehearsal mark'},null],
@@ -36,7 +40,7 @@ const byId=new Map(pilot.map(row=>[row.id,row]));
 export const pilotCastProgress=save=>normalizeCastProgress(readSlice(save,'carolinasCast1086'));
 export const pilotCastView=(save,id)=>castEncounterView(id,pilotCastProgress(save));
 
-export function pilotCastPlacements({sceneId,colliders,surfaces,focus,registry,plans=pilot}={}) {
+export function pilotCastPlacements({sceneId,colliders,surfaces,focus,registry=CAST_1086_ENCOUNTER_ACTORS,plans=pilot}={}) {
   return plans.filter(row=>row.sceneId===sceneId).flatMap(row=>
     castAtVenue({sceneId,venueId:row.venueId,focus,registry,
       resolveAnchor:(id,npc)=>{
@@ -53,7 +57,7 @@ export function pilotCastCheckpointAt(save,id,{x,z,grounded,moving}={}) {
   if(!grounded||!moving||!Number.isFinite(x)||!Number.isFinite(z))return null;
   const row=byId.get(id), npc=getAuthoredCastNpc(id);
   const active=pilotCastProgress(save).active;
-  if(!row||active?.id!==npc.encounter.id)return null;
+  if(!row||active?.id!==npc?.encounter.id||(id===KEON_VAULT.actor&&active.step!==0))return null;
   const point=row.markers[active.step];
   return point&&Math.hypot(x-point.x,z-point.z)<.8?npc.encounter.checkpoints[active.step]:null;
 }

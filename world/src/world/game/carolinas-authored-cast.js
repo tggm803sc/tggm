@@ -1,6 +1,7 @@
 // #1086: fictional encounters in TGG World. Names come from the owner’s cast
 // list; dialogue, costumes and encounters are game fiction, not biographies,
 // quotations, artist credits, or permission to ship a likeness/voice.
+import { KEON_VAULT } from './keon-skyline-hook.js';
 import { CAST_CLIPS, CAST_OUTFITS } from './character-catalog.js';
 
 const site = (district,sceneId,venueId) => ({ district,sceneId,venueId });
@@ -124,8 +125,25 @@ function freeze(value) {
 }
 freeze(CAST_1086_SITES);
 export const CAROLINAS_AUTHORED_CAST=freeze(rows);
-const byId=new Map(rows.map(npc=>[npc.id,npc]));
-const byEncounter=new Map(rows.map(npc=>[npc.encounter.id,npc]));
+// A second encounter for the same cast member, not another cast identity.
+const keon=rows.find(npc=>npc.id==='keon');
+const keonVault=freeze({
+  ...keon,id:KEON_VAULT.actor,actorId:keon.id,...CAST_1086_SITES.vault,anchorId:KEON_VAULT.anchor,
+  dialogue:{
+    greeting:'Tonight the hook needs a pickup. Try it once from the rehearsal mark.',
+    leave:'The mark will be here when you come back.',
+    memory:'Step six got us into the hook. That was our Vault rehearsal, not the Second Spin take.',
+    choices:[{id:'offer',label:'Start Skyline Hook Session',
+      line:'Walk to the gold mark, add Melody step 6, and audition the full guide.',
+      action:{type:'offer',targetId:KEON_VAULT.id}}],
+  },
+  encounter:{id:KEON_VAULT.id,venueId:KEON_VAULT.venue,title:KEON_VAULT.title,
+    objective:'Walk to the rehearsal mark, program the hook pickup, audition it, and report back.',
+    checkpoints:KEON_VAULT.checkpoints,reward:{id:'skyline-stage-cue-card',uses:1}},
+});
+export const CAST_1086_ENCOUNTER_ACTORS=Object.freeze([...rows,keonVault]);
+const byId=new Map(CAST_1086_ENCOUNTER_ACTORS.map(npc=>[npc.id,npc]));
+const byEncounter=new Map(CAST_1086_ENCOUNTER_ACTORS.map(npc=>[npc.encounter.id,npc]));
 export const MAX_ACTIVE_CAST_1086=4;
 
 export const getAuthoredCastNpc=id=>byId.get(id)||null;

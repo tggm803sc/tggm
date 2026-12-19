@@ -316,6 +316,7 @@ import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '.
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
+import { KEON_VAULT,SKYLINE_GUIDE,SKYLINE_PICKUP,completedSkylineAudition } from './keon-skyline-hook.js';
 import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
 import { PACHINO_REFERENCES,completedPachinoAudition } from './pachino-master-print.js';
 import { BOWSER_BAY,BOWSER_TONES,BOWSER_TONE_SECONDS,bowserDemoSite,buildBowserTrunkDemo } from './bowser-trunk-test.js';
@@ -11468,7 +11469,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':'field plan')+' saved.',4);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':'field plan')+' saved.',4);
     }
     return true;
   }
@@ -11487,6 +11488,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           !commitCarolinasCast(npc,'checkpoint',{checkpoint}))
           return {ok:false,reason:'The full audition could not be saved. Return to Trey V and try again.'};
         hud.showToast(step===0?'Take A heard · talk to Trey for the second loop.':'Take B heard · tell Trey which leaves the hook clear.',4);
+        return {ok:true};
+      },
+      onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
+    });
+  }
+
+  function openSkylineHook(npc) {
+    const activeScene=sceneInfo,activeRun=run;
+    const live=()=>{
+      const active=pilotCastProgress(save).active;
+      return !destroyed&&sceneInfo===activeScene&&stillLive(activeRun,KEON_VAULT.scene)&&
+        mode==='foot'&&footState.grounded&&distance(player,KEON_VAULT.mark)<=KEON_VAULT.radius&&
+        active?.id===KEON_VAULT.id&&active.step===1;
+    };
+    if(sequencerOpen||!live())return;
+    sequencerOpen=true;
+    mountSequencer({
+      root:hud.overlayRoot||container,audio,initial:SKYLINE_GUIDE,venue:'THE VAULT · REHEARSAL ONLY',
+      heading:KEON_VAULT.title,saveLabel:'Keep this audition',
+      practice:{editStep:SKYLINE_PICKUP,instructions:'Turn on Melody step 6, then play the full original guide loop. No recording or release.'},
+      onSave:payload=>{
+        if(!live()||!completedSkylineAudition(payload))
+          return {ok:false,reason:'Turn on Melody step 6 and audition the whole guide from the rehearsal mark.'};
+        if(!commitCarolinasCast(npc,'checkpoint',{checkpoint:KEON_VAULT.checkpoints[1]}))
+          return {ok:false,reason:'The rehearsal could not be saved. Try again.'};
+        hud.showToast('Pickup auditioned · return to Keon for your stage cue card.',4);
         return {ok:true};
       },
       onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
@@ -11657,12 +11684,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
             const next=pilotCastProgress(save).active;
             ring.visible=Boolean(next&&plan.markers[next.step]);
             if(next&&npc.id==='coach-darnell')hud.showToast('First marker clear · follow the paint to the far marker.',2.5);
+            if(next&&npc.id===KEON_VAULT.actor)hud.showToast('Rehearsal mark reached · open the guide right here.',3);
             if(next&&npc.id==='uncle-ray'){
               audio.cue?.('blip',{gain:.35});
               hud.showToast('On the porch mark · go back to Uncle Ray and call the entrance.',3);
             }
           }
         }
+      }
+      if(npc.id===KEON_VAULT.actor&&active.step===1&&distance(player,KEON_VAULT.mark)<=KEON_VAULT.radius){
+        setPrompt('Press E · Rehearse the Skyline hook');
+        if(interactPressed){interactPressed=false;clearCultureInput();openSkylineHook(npc);}
+        return true;
       }
       if(distance(player,actor.mesh.position)>=reach(npc.id))return false;
     }
@@ -11677,13 +11710,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':npc.id===KEON_VAULT.actor?'Read your Skyline stage cue card':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
         detail='Which step has the first kick in your saved take?';
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
       }
+    } else if(personal&&npc.id===KEON_VAULT.actor){
+      detail=['Walk through the gold rehearsal mark.','Open the guide at the mark. Add Melody step 6, then play the full loop.',
+        'The guide is in the pocket. Want to mark this pickup on the stage cue card?'][active.step];
+      const cancel={id:'cancel',label:'Cancel the Skyline rehearsal'};
+      choices=active.step===2?[{id:'skyline-card',label:'Keep the Skyline stage cue'},cancel]:[cancel];
     } else if(personal&&npc.id==='lord-g'){
       detail=lordGDrivingHint(active.step,currentSceneId,vanState);
       choices=[{id:'cancel',label:'Cancel the South End run'}];
@@ -11741,6 +11779,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
+      if(answer==='skyline-card'&&personal&&npc.id===KEON_VAULT.actor)
+        commitCarolinasCast(npc,'checkpoint',{checkpoint:KEON_VAULT.checkpoints[2]});
       if(npc.id==='pachino'&&personal){
         if(answer==='pachino-trim'&&commitCarolinasCast(npc,'checkpoint',{checkpoint:'choose-bass-trim'}))
           hud.showToast('Reference B selected · print your private cue card at the desk.',4);
@@ -13935,7 +13975,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ?{x:vanState.x,z:vanState.z}:null;
     const movementScene = currentSceneId;
     updateSouthboundStandby(delta);
-    const castWalkStart=(currentSceneId==='scene-neighborhood'||(currentSceneId==='scene-family-home'&&castGroundMarker?.visible))
+    const castWalkStart=(currentSceneId==='scene-neighborhood'||(['scene-family-home',KEON_VAULT.scene].includes(currentSceneId)&&castGroundMarker?.visible))
       ?{x:player.x,z:player.z}:null;
     const activeCabin=cabinLocked();
     const aboardLocalBus = expressRuntime
