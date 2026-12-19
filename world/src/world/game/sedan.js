@@ -22,7 +22,7 @@ import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-f
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
 import { buildHorizonFront } from './horizon-front.js';
-import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonMirrorCap, horizonCrown, horizonTyre, fillHorizonAlloy } from './horizon-bodywork.js';
+import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonMirrorCap, horizonCrown, horizonTyre, fillHorizonAlloy, buildHorizonBrakeHardware } from './horizon-bodywork.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -85,7 +85,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
 
   // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
   // flanks carry a moving highlight instead of a flat metallic sheen.
-  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? 0.26 : 0.22, metalness: 0.66, envMapIntensity: horizon ? 1.42 : 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: 0.075 }) });
+  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? 0.245 : 0.22, metalness: 0.66, envMapIntensity: 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: 0.068 }) });
   const roofPaint = horizon ? null : vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
   const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
   const trim = vehicleChrome({ color: '#8e979f' });
@@ -429,6 +429,10 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   const rimGeometry = horizon ? null : new THREE.CylinderGeometry(0.225, 0.225, 0.25, 24);
   const wheelMat = material('#0b0c0f', { roughness: 0.96 });
   const rimMat = vehicleChrome({ color: '#8f99a2', roughness: 0.2, envMapIntensity: 1.4 });
+  const brakes = horizon ? {
+    rotor: new THREE.MeshStandardMaterial({ color: '#a9adb2', metalness: 0.71, roughness: 0.34, vertexColors: true }),
+    caliper: new THREE.MeshStandardMaterial({ color: '#bb642f', metalness: 0.23, roughness: 0.37 }),
+  } : null;
   [
     [0.9, 1.55, true],
     [-0.9, 1.55, true],
@@ -444,7 +448,21 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     const wheel = new THREE.Mesh(wheelGeometry, wheelMat);
     wheel.rotation.z = Math.PI / 2;
     spin.add(wheel);
-    if (horizon) fillHorizonAlloy(spin, Math.sign(x), rimMat);
+    if (horizon) {
+      fillHorizonAlloy(spin, Math.sign(x), rimMat);
+      const { disc, cast } = buildHorizonBrakeHardware(Math.sign(x), front, brakes);
+      spin.add(disc);
+      // Keep the rear wheel's established carrier and local/world coordinates.
+      // The stationary rear caliper mounts beside it, not on the spinning rim.
+      if (front) steer.add(cast);
+      else {
+        cast.position.x += x;
+        cast.position.y += 0.34;
+        cast.position.z += z;
+        group.add(cast);
+        wheelPivots.add(cast);
+      }
+    }
     else {
       const rim = new THREE.Mesh(rimGeometry, rimMat);
       rim.rotation.z = Math.PI / 2;

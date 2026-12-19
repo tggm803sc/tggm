@@ -7,8 +7,18 @@ function bead(parts,p,s,low,color){
   const g=new T.SphereGeometry(1,low?5:7,low?3:4);
   parts.push([g.scale(...s).translate(...p),color]);
 }
-function strand(parts,points,r,low,color){
+function strand(parts,points,r,low,color,tip=null){
   const g=new T.TubeGeometry(new T.CatmullRomCurve3(points.map(vector)),low?6:11,r,low?4:5,false);
+  const uv=g.attributes.uv, tints=[];
+  for(let i=0;i<uv.count;i++){
+    const along=uv.getX(i), turn=uv.getY(i);
+    const spiral=Math.cos(TAU*(turn*2-along*(low?2:3.5)));
+    const tone=color.clone();
+    if(tip)tone.lerp(tip,T.MathUtils.smoothstep(along,.66,1));
+    tone.multiplyScalar(.89+.13*along+.085*spiral);
+    tints.push(tone.r,tone.g,tone.b);
+  }
+  g.setAttribute('color',new T.Float32BufferAttribute(tints,3));
   parts.push([g,color]);
 }
 function shell(parts,low,color,{floor=-.34,height=1.05,radius=1.015,temple=0,skin=null}={}){
@@ -22,7 +32,11 @@ function shell(parts,low,color,{floor=-.34,height=1.05,radius=1.015,temple=0,ski
     // Blend the clipper cut near its edge, not across the hair silhouette.
     const sideBlend=skin?T.MathUtils.clamp((y-border)/.55,0,1):1;
     const c=color.clone();
-    if(skin)c.lerp(skin,.72*(1-sideBlend));
+    if(skin)c.lerp(skin,.51*(1-sideBlend));
+    if(y>=border){
+      const grain=.92+.065*Math.cos(15.5*x+10.6*z)+.055*y;
+      c.multiplyScalar(grain);
+    }
     colours.push(c.r,c.g,c.b);
     a.setXYZ(i,x*inset,y<border ? Math.max(y*height*inset,(floor-.13)*height) : y*height*inset,z*inset);
   }
@@ -50,7 +64,7 @@ function merge(parts){
     .setAttribute('normal',new T.BufferAttribute(n,3)).setAttribute('color',new T.BufferAttribute(col,3));
 }
 const paint=(color,shade)=>color.clone().multiplyScalar(shade);
-const material=()=>new T.MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:0});
+const material=()=>new T.MeshStandardMaterial({vertexColors:true,roughness:.73,metalness:0,envMapIntensity:.58});
 const loop=(n,f)=>Array.from({length:n},(_,i)=>f(i));
 const metrics=({w=.104,h=.121,d=.099}={})=>[w,h,d];
 
@@ -62,13 +76,11 @@ export function buildAvatarHair({style, color='#21191a', trim, skin, low=false, 
   const parts=[];
   const tuft=(p,s,i)=>bead(parts,p,s,low,paint(base,.75+(i%7)*.06));
   const braid=(curve,i,r)=>{
-    strand(parts,curve,r,low,paint(base,.83+(i%5)*.08));
-    if(ends){
-      const last=curve.at(-1),prev=curve.at(-2);
-      const from=last.map((value,axis)=>value*.70+prev[axis]*.30);
-      if(low)bead(parts,last,[r*.76,r*.76,r*.76],true,ends);
-      else strand(parts,[from,last],r*.91,true,ends);
-    }
+    const colour=paint(base,.83+(i%5)*.08);
+    strand(parts,curve,r,low,colour,ends);
+    // A rounded tip closes exposed tubular geometry. Both tones are woven
+    // into the strand tint, not separate strips laying above the cut.
+    bead(parts,curve.at(-1),[r*.94,r*.94,r*.94],true,ends||colour);
   };
   switch(id){
     case 'taper-fade':

@@ -543,11 +543,11 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
     new THREE.MeshPhysicalMaterial({
       // Real sclera is not paper white: a warm grey with a wet coat. The old
       // #d6d0c4 read as two bright beads in every closeup.
-      color: '#b7ad9d',
-      roughness: 0.3,
+      color: '#c4bbac',
+      roughness: 0.34,
       metalness: 0,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.14,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.21,
       sheen: 0.18,
       sheenColor: new THREE.Color('#ffe9dc'),
       envMapIntensity: 0.9,
@@ -571,7 +571,7 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
       roughness: 0.32,
       metalness: 0.02,
       emissive: eyeColors,
-      emissiveIntensity: 0.04,
+      emissiveIntensity: 0.018,
     }),
   );
   iris.scale.set(1, 1, 0.24);
@@ -668,9 +668,13 @@ function buildHead(params, materials) {
     const cheeks = gauss(Math.abs(x) - headW * 0.2, headW * 0.1)
       * gauss(y - cheekY, headH * 0.09)
       * clamp(z / (headD * 0.4), 0, 1);
-    colors[i * 3] = clamp(shade + cheeks * 0.08, 0, 1);
-    colors[i * 3 + 1] = clamp(shade, 0, 1);
-    colors[i * 3 + 2] = clamp(shade - cheeks * 0.03, 0, 1);
+    const lightFacing=clamp(z/(headD*.35),0,1);
+    const jaw=gauss(y+headH*.30,headH*.08)*gauss(Math.abs(x)-headW*.29,headW*.16)*lightFacing;
+    const bridge=gauss(x,headW*.082)*gauss(y-headH*.075,headH*.19)*lightFacing;
+    shade=shade-.075*jaw+.038*bridge;
+    colors[i * 3] = clamp(shade + cheeks * 0.11 + jaw*.012, 0, 1);
+    colors[i * 3 + 1] = clamp(shade + bridge*.014, 0, 1);
+    colors[i * 3 + 2] = clamp(shade - cheeks * 0.045 + bridge*.020, 0, 1);
   }
   skullGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const skull = new THREE.Mesh(skullGeometry, skullSkin);
@@ -1501,12 +1505,12 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   }
   // Toe cap and heel counter: the two panels a real shoe shows first, and what
   // stops the upper from reading as one smooth pod.
-  const toeCap = new THREE.Mesh(new RoundedBoxGeometry(H * 0.072, H * 0.03, H * 0.028, lod ? 1 : 2, H * 0.008), shoeMat);
+  const toeCap = new THREE.Mesh(new RoundedBoxGeometry(H * 0.072, H * 0.03, H * 0.028, lod ? 1 : 2, H * 0.008), clothing.shoePanel || shoeMat);
   toeCap.name = `garment-shoe-toe-${side < 0 ? 'left' : 'right'}`;
   toeCap.position.set(0, -H * 0.004, H * 0.095);
   toeCap.rotation.x = -0.22;
   ankle.add(toeCap);
-  const heel = new THREE.Mesh(new RoundedBoxGeometry(H * 0.068, H * 0.036, H * 0.02, lod ? 1 : 2, H * 0.007), shoeMat);
+  const heel = new THREE.Mesh(new RoundedBoxGeometry(H * 0.068, H * 0.036, H * 0.02, lod ? 1 : 2, H * 0.007), clothing.shoePanel || shoeMat);
   heel.name = `garment-shoe-heel-${side < 0 ? 'left' : 'right'}`;
   heel.position.set(0, H * 0.006, -H * 0.028);
   ankle.add(heel);
@@ -1602,11 +1606,14 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       emissiveIntensity: 0.12,
     }),
   };
-  const shoes = studioMaterial(gear.sneakerColor || (kind === 'suit' ? '#14161c' : palette.outfit.shoes), {
+  const shoeColor=gear.sneakerColor||drip.sneakers.color||(kind==='suit'?'#14161c':palette.outfit.shoes);
+  const shoes = studioMaterial(shoeColor, {
     roughness: kind === 'suit' ? 0.32 : 0.7,
     metalness: kind === 'suit' ? 0.08 : 0.02,
   });
 
+  clothing.shoePanel=studioMaterial(mixColor(shoeColor,gear.soleColor||drip.sneakers.trim||
+    (kind==='suit'?'#555a65':'#b0a59a'),kind==='suit'?.11:.18),{roughness:kind==='suit'?.46:.70,metalness:0});
   // Only close-range full-quality figures run the derivative-based fabric
   // and skin detail. Mobile still uses the same contours, matte PBR and rig.
   if (!lod) {
