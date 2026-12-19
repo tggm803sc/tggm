@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { garageApproachReach } from './lib/garage-touch-approach.mjs';
 const base=process.argv[2] || 'http://127.0.0.1:4210/world.html';
 const out=process.env.TGG_EVIDENCE_DIR || 'artifacts/garage-driving';
 const touch=process.env.TGG_INPUT==='touch';
@@ -28,7 +29,7 @@ async function updateTouch() {
   const y = walkAxes?.y ?? (Number(held.has('s')) - Number(held.has('w')));
   if (x || y) {
     const rect = await page.locator('.w-stick').boundingBox();
-    const reach = rect.width * (walkAxes ? 0.28 : 0.42) / Math.hypot(x, y);
+    const reach = rect.width * (walkAxes?.reach ?? (walkAxes ? 0.28 : 0.42)) / Math.hypot(x, y);
     points.push({ id: 1, x: rect.x + rect.width / 2 + x * reach, y: rect.y + rect.height / 2 + y * reach });
   }
   if (held.has('Space')) {
@@ -56,14 +57,14 @@ const write=(name)=>page.screenshot({path:join(out,name+'.png')});
 const query=(fn)=>page.evaluate(fn);
 const pose=()=>query(()=>window.__TGG_WORLD__.session.debugPose());
 const guidance=()=>query(()=>window.__TGG_WORLD__.session.guidance());
-async function walkToInterior(x,z) {
+async function walkToInterior(x,z,slow=false) {
   const limit=Date.now()+45000;
   try {
     while(Date.now()<limit){
       const p=(await pose()).player;
       const dx=x-p.x,dz=z-p.z,heading=p.yaw+p.orbitYaw;
       if(Math.hypot(dx,dz)<0.24) return;
-      walkAxes={ x:-dx*Math.cos(heading)+dz*Math.sin(heading), y:-dx*Math.sin(heading)-dz*Math.cos(heading) };
+      walkAxes={ x:-dx*Math.cos(heading)+dz*Math.sin(heading), y:-dx*Math.sin(heading)-dz*Math.cos(heading), reach:slow?garageApproachReach(Math.hypot(dx,dz)):null };
       await updateTouch();
       await page.waitForTimeout(62);
     }
@@ -165,8 +166,8 @@ try {
     const door=leg.route.at(-1);
     console.log('Garage exit path',JSON.stringify({onFoot:onFoot.player,car:await drive(),route:leg.route}));
     for(const waypoint of leg.route.slice(0,-1)) await walkToInterior(waypoint.x,waypoint.z);
-    await walkToInterior(door.x+0.85,door.z);
-    await walkToInterior(door.x-1.2,door.z);
+    await walkToInterior(door.x+0.85,door.z,true);
+    await walkToInterior(door.x-1.2,door.z,true);
     assert.equal((await guidance()).phase,'inside');
     assert.equal((await guidance()).arrived,true);
     assert.doesNotMatch(await page.locator('.w-prompt-label').textContent() || '', /get in your car/);

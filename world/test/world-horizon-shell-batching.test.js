@@ -79,7 +79,7 @@ test('Door, paint, glazing, lighting, named mount and rotating wheels stay indep
   }
   rig.wheels.forEach(({spin,steer},i)=>{
     assert.ok(spin.children.some(m=>m.name==='horizon-fixed-surface-batch'));
-    assert.equal(spin.children.length,2);
+    assert.equal(spin.children.length,3);
     assert.equal(spin.parent,steer || vehicle);
     assert.deepEqual(spin.position.toArray(),reference.userData.motionRig.wheels[i].spin.position.toArray());
   });

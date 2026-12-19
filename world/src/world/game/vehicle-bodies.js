@@ -51,7 +51,7 @@ function mergeTwo(a, b) {
  * assembly. Axis X is the existing motion rig axle. The caliper is mounted to
  * the steering carrier, not the rotating wheel. No extra lights or textures.
  */
-function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMaterial, discMaterial }) {
+function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMaterial, discMaterial, utility }) {
   const steer = new THREE.Group();
   steer.name = name;
   steer.position.set(x, y, z);
@@ -77,9 +77,10 @@ function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMater
   // Two staggered rows of shallow tread blocks, merged into one mesh. Keep
   // the rolling radius practically unchanged and leave the rim opening clear.
   let treadGeometry = null;
+  const treadCount = utility ? 12 : 24;
   for (let row = 0; row < 2; row += 1) {
-    for (let i = 0; i < 24; i += 1) {
-      const angle = (i + row * 0.5) * Math.PI / 12;
+    for (let i = 0; i < treadCount; i += 1) {
+      const angle = (i + row * 0.5) * Math.PI * 2 / treadCount;
       const block = new THREE.BoxGeometry(width * 0.20, radius * 0.024, radius * 0.20);
       block.translate((row === 0 ? -1 : 1) * width * 0.125, radius * 0.997, 0);
       block.rotateX(angle);
@@ -100,11 +101,13 @@ function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMater
   const faceX = side * width * 0.47;
   let alloy = lathe([[0.67, -0.05], [0.78, -0.05], [0.78, 0.05], [0.67, 0.05], [0.67, -0.05]]);
   alloy.translate(faceX, 0, 0);
-  // Merge ten sculpted spokes and the hub into a single alloy draw call.
-  for (let i = 0; i < 10; i += 1) {
-    const spoke = new THREE.BoxGeometry(width * 0.12, radius * 0.56, radius * 0.085);
+  // Merge the class's paired spokes and hub into one alloy draw. The Summit's
+  // six squared pairs distinguish it from the sports coupe's ten slim fins.
+  const spokeCount = utility ? 12 : 10;
+  for (let i = 0; i < spokeCount; i += 1) {
+    const spoke = new THREE.BoxGeometry(width * 0.12, radius * 0.56, radius * (utility ? 0.11 : 0.085));
     spoke.translate(0, radius * 0.42, 0);
-    spoke.rotateX(i * Math.PI / 5 + (i % 2 ? 0.09 : -0.09));
+    spoke.rotateX(i * Math.PI * 2 / spokeCount + (i % 2 ? 0.09 : -0.09));
     spoke.translate(faceX, 0, 0);
     const next = mergeTwo(alloy, spoke);
     alloy.dispose();
@@ -121,17 +124,20 @@ function buildSportWheel({ name, x, y, z, front, radius, width, rubber, rimMater
   rim.name = `${name}-alloy`;
   spin.add(rim);
 
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, width * 0.065, 28), discMaterial);
+  const discRadius = radius * (utility && !front ? 0.56 : 0.62);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(discRadius, discRadius, width * 0.065, 28), discMaterial);
   disc.rotation.z = Math.PI / 2;
-  disc.position.x = side * width * 0.22;
+  disc.position.x = side * width * (utility ? 0.28 : 0.22);
   disc.name = `${name}-disc`;
   spin.add(disc);
-  const caliper = new THREE.Mesh(new THREE.BoxGeometry(width * 0.18, radius * 0.48, radius * 0.24),
-    material('#a91c24', { roughness: 0.38, metalness: 0.35 }));
-  caliper.position.set(side * width * 0.32, radius * 0.40, -radius * 0.32);
+  const caliper = utility
+    ? new THREE.Mesh(new RoundedBoxGeometry(width * 0.18, radius * (front ? 0.36 : 0.30), radius * 0.22, 2, width * 0.04), utility)
+    : new THREE.Mesh(new THREE.BoxGeometry(width * 0.18, radius * 0.48, radius * 0.24),
+      material('#a91c24', { roughness: 0.38, metalness: 0.35 }));
+  caliper.position.set(side * width * (utility ? 0.37 : 0.32), radius * (utility && !front ? 0.35 : 0.40), -radius * 0.32);
   caliper.name = `${name}-caliper`;
   steer.add(caliper);
-  return { steer: front ? steer : null, spin, group: steer, mount: steer };
+  return { steer: front ? steer : null, spin, group: steer, mount: steer, ...(utility && { caliper }) };
 }
 
 /** One wheel: tyre, tread band, rim face and brake disc on the shared pivot contract. */
@@ -212,6 +218,7 @@ function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
   group.userData.rimMaterial = f.trim;
   const wheelPivots = new Set();
   const wheels = [];
+  const utility = config.id === 'suv' ? material('#a45c32', { roughness: 0.41, metalness: 0.31 }) : null;
   for (const [front, z] of [
     [true, halfBase],
     [false, -halfBase],
@@ -219,7 +226,7 @@ function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
     for (const side of [-1, 1]) {
       const label = `${front ? 'front' : 'rear'}-${side < 0 ? 'left' : 'right'}`;
       const sport = config.bodyId === 'coupe';
-      const wheel = (sport ? buildSportWheel : buildWheel)({
+      const wheel = (sport || utility ? buildSportWheel : buildWheel)({
         name: `${config.id}-wheel-${label}`,
         x: side * halfTrack,
         y: radius,
@@ -230,8 +237,17 @@ function addWheels(group, config, { maxHalfW = 0.94 } = {}) {
         rubber: f.rubber,
         rimMaterial: f.trim,
         discMaterial: f.disc,
+        utility,
       });
-      if (sport) {
+      if (utility && !front) {
+        // Preserve the SUV's rear spin carrier on the root and its authored
+        // base-body axle position. The caliper instead stays beside the rotor.
+        wheel.spin.position.copy(wheel.group.position);
+        wheel.caliper.position.add(wheel.group.position);
+        group.add(wheel.spin, wheel.caliper);
+        wheelPivots.add(wheel.spin).add(wheel.caliper);
+        wheel.mount = wheel.spin;
+      } else if (sport || utility) {
         group.add(wheel.group);
         wheelPivots.add(wheel.group);
       } else if (front) {
