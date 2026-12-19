@@ -41,3 +41,4 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [x] Rock Hill Fire Museum: walk-in public pumper and ladder exhibit, signed approach from Fountain Park, and visitor board.
 - [x] Rock Hill Cross Pointe grocery and fuel plaza: drive-in access from Exit 79, walk-in grocery checkout, and a marked refueling bay.
 - [x] Rock Hill Wilson Street Post Office: step-free approach from Fountain Park, walk-in counter, parcel area, and mailbox lockers.
+- [x] Rock Hill Piedmont Medical Center visitor lobby: a signed west-side pedestrian connection, covered entry, reception, and waiting area.

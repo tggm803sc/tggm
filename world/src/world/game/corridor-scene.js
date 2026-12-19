@@ -1,3 +1,4 @@
+import { buildRockHillPiedmontVisitor } from './rock-hill-piedmont-visitor.js';
 import { buildRockHillWilsonPost } from './rock-hill-wilson-post.js';
 import { buildRockHillCrossPointe } from './rock-hill-cross-pointe.js';
 import { buildRockHillFireMuseum } from './rock-hill-fire-museum.js';
@@ -567,6 +568,10 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(wilsonPost.root);
   grounds.push(...wilsonPost.grounds);
   colliders.push(...wilsonPost.colliders);
+  const piedmontVisitor = buildRockHillPiedmontVisitor({mobile:settings.mobile || settings.detail==="low"});
+  root.add(piedmontVisitor.root);
+  grounds.push(...piedmontVisitor.grounds);
+  colliders.push(...piedmontVisitor.colliders);
   const colleges = buildRockHillCollegeCampuses({ roadMat, mobile: settings.mobile || settings.detail === 'low' });
   root.add(colleges.root);
   grounds.push(...colleges.grounds);
@@ -868,7 +873,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
-  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING, ...YORK_I77_EXITS.map(exit=>exit.zone), ...library.clearings, ...fireMuseum.clearings, ...crossPointe.clearings, ...wilsonPost.clearings,
+  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING, ...YORK_I77_EXITS.map(exit=>exit.zone), ...library.clearings, ...fireMuseum.clearings, ...crossPointe.clearings, ...wilsonPost.clearings, ...piedmontVisitor.clearings,
     { minX:-82,maxX:6,minZ:860,maxZ:897 }, { minX:24,maxX:83,minZ:829,maxZ:901 }];
   const gradedDeck = [
     ...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing,
@@ -981,13 +986,13 @@ export function buildCorridor({ settings = {} } = {}) {
     freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
     // The selected vehicle waits in the near lane at the Chester end.
     vanSpawn: { x: 2.6, z: 9, heading: 0 },
-    bounds: { minX: -145, maxX: 120, minZ: -10, maxZ: 1020 },
+    bounds: { minX: -174, maxX: 120, minZ: -10, maxZ: 1020 },
     grounds,
-    cameraRooms: [...colleges.cameraRooms,...library.rooms,...fireMuseum.rooms,crossPointe.room,wilsonPost.room],
-    weatherExclusions: [...library.rooms,...fireMuseum.rooms,crossPointe.room,wilsonPost.room],
+    cameraRooms: [...colleges.cameraRooms,...library.rooms,...fireMuseum.rooms,crossPointe.room,wilsonPost.room,piedmontVisitor.room],
+    weatherExclusions: [...library.rooms,...fireMuseum.rooms,crossPointe.room,wilsonPost.room,piedmontVisitor.room],
     roadsideFood: crossPointe.menu,
     chesterFuelBay: crossPointe.bay,
-    civicPlaces: [...library.places,...fireMuseum.places,...wilsonPost.places],
+    civicPlaces: [...library.places,...fireMuseum.places,...wilsonPost.places,...piedmontVisitor.places],
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
       { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', ...FUEL_PULL_IN, radius: 7 },
@@ -1087,7 +1092,7 @@ export function buildCorridor({ settings = {} } = {}) {
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
         { x: 74.5, z: 325, w: 15, d: 12, label: 'Richburg Southbound Visitor Shelter' },
-        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse, library.building, fireMuseum.building, crossPointe.building, wilsonPost.building, ...colleges.buildings,
+        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse, library.building, fireMuseum.building, crossPointe.building, wilsonPost.building, piedmontVisitor.building, ...colleges.buildings,
         { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
         { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
@@ -1095,7 +1100,7 @@ export function buildCorridor({ settings = {} } = {}) {
         { x:16,z:(CATAWBA_CHANNEL.minZ+CATAWBA_CHANNEL.maxZ)/2,r:15,label:'Catawba River' },
         { ...RICHBURG_REST, r: 13 },
         { ...RICHBURG_SOUTH, r: 13 },
-        ...restrooms.map(({entrance}) => entrance), oldTown.park, library.zone, fireMuseum.zone, crossPointe.zone, wilsonPost.zone, ...colleges.zones,
+        ...restrooms.map(({entrance}) => entrance), oldTown.park, library.zone, fireMuseum.zone, crossPointe.zone, wilsonPost.zone, piedmontVisitor.zone, ...colleges.zones,
         { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],
