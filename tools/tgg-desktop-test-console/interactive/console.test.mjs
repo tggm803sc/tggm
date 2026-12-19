@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {permittedRequest} from './preview-worker.mjs';
 import {spawn} from 'node:child_process';
+import {initFixtureRepository} from './test-fixture.mjs';
 import {createConsole,landmarks,plan,validatePreview,acquireLane,timeline} from './server.mjs';
 const base='http://127.0.0.1:41880/world.html',build='1'.repeat(40);
 test('only an explicit disposable origin is allowed',()=>{
@@ -19,7 +20,7 @@ test('priority plan has five groups and matrix is allowlisted',()=>{
  assert.deepEqual(plan('matrix','mobile',base,'/tmp')[0].args,['scripts/tgg-playtest-matrix.mjs','--base',base,'--out','/tmp','--profile','mobile']);
 });
 async function fixture(t,{viewerFixture=false,enableLocalCoder=false,coderDependencies={}}={}){
- const root=await mkdtemp(join(tmpdir(),'tgg-console-test-')),world=join(root,'world');await mkdir(join(world,'test'),{recursive:true});await mkdir(join(world,'scripts'));await writeFile(join(world,'package.json'),'{"type":"module"}');
+ const root=await mkdtemp(join(tmpdir(),'tgg-console-test-')),world=join(root,'world');await initFixtureRepository(world);await mkdir(join(world,'test'),{recursive:true});await mkdir(join(world,'scripts'));await writeFile(join(world,'package.json'),'{"type":"module"}');
  for(const group of landmarks)for(const f of group.files)await writeFile(join(world,f),"import test from 'node:test'; test('fixture',async()=>{await new Promise(r=>setTimeout(r,100));});");
  await writeFile(join(world,'scripts/tgg-playtest-matrix.mjs'),"import {writeFile} from 'node:fs/promises'; const out=process.argv[process.argv.indexOf('--out')+1]; const profile=process.argv[process.argv.indexOf('--profile')+1]; await writeFile(out+'/scorecard.json',JSON.stringify({version:1,inProgress:false,rows:['title','house','driving'].map(id=>({id,tier:'smoke',profile,status:'passed'}))}));");
  let runner=spawn;
@@ -161,4 +162,18 @@ test('inconsistent GPU allocation is rejected instead of showing full offload',a
  await f.post('/api/coder-verify',{model:localModel,confirmIdle:true});let state;
  for(let i=0;i<100;i++){state=await f.state();if(state.coder.phase!=='running')break;await new Promise(r=>setTimeout(r,10));}
  assert.equal(state.coder.phase,'blocked');assert.equal(state.coder.receipt,null);
+});
+
+test('nested TEMP Git checkout cannot confuse the isolated fixture boundary or weaken production guard',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'tgg-console-ancestor-git-'));let app;
+ t.after(async()=>{await app?.close();await rm(root,{recursive:true,force:true});});
+ // Deliberately reproduce a Git checkout surrounding TEMP, then make a nested
+ // synthetic repository exactly as the Windows browser fixtures now do.
+ await initFixtureRepository(root);const world=join(root,'world');await initFixtureRepository(world);
+ await writeFile(join(world,'package.json'),'{"type":"module"}');const stateDir=join(root,'board');await mkdir(stateDir);
+ app=await createConsole({world,preview:base,stateDir,root:join(root,'evidence'),revision:()=>build});
+ assert.equal((await fetch(app.url+'/api/state')).status,200);
+ const inside=join(world,'..private');await mkdir(inside);
+ await assert.rejects(createConsole({world,preview:base,stateDir:inside,root:join(root,'reject-evidence'),revision:()=>build}),/outside the World checkout/);
+ await assert.rejects(createConsole({world,preview:base,stateDir:root,root:join(root,'reject-parent'),revision:()=>build}),/outside the World checkout/);
 });

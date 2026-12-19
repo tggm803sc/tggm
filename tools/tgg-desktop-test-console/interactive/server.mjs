@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { spawn, execFileSync, execFile } from 'node:child_process';
 import { readFile, writeFile, copyFile, mkdir, mkdtemp, stat, rm, realpath } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { resolve, dirname, join, basename, relative, isAbsolute } from 'node:path';
+import { resolve, dirname, join, basename, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
@@ -42,8 +42,9 @@ export function plan(kind,profile,base,out,world){
  if(kind==='viewer')return [{id:'viewer',name:'Disposable live viewer',type:'viewer',args:[join(here,'preview-worker.mjs'),world,validatePreview(base),out]}];
  throw Error('Unknown test suite or device profile.');
 }
+const gitEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('GIT_')));
 function checkout(world){
- try{return execFileSync('git',['rev-parse','HEAD'],{cwd:world,encoding:'utf8',timeout:3000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();}
+ try{return execFileSync('git',['rev-parse','HEAD'],{cwd:world,env:gitEnv(),encoding:'utf8',timeout:3000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();}
  catch{return null;}
 }
 export async function acquireLane(stateDir,{owner,build}){
@@ -87,8 +88,8 @@ export async function createConsole({world,preview,port=0,runner=spawn,root,stat
  root=root||await mkdtemp(join(os.tmpdir(),'tgg-test-console-'));await mkdir(root,{recursive:true});
  if(!stateDir)throw Error('A participating Studio QA state directory is required.');
  stateDir=await realpath(stateDir);const actualWorld=await realpath(world);
- const within=(parent,child)=>{const r=relative(parent,child);return r===''||(!r.startsWith('..')&&!isAbsolute(r));};
- let repository=null;try{repository=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:actualWorld,encoding:'utf8',timeout:3000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();if(repository)repository=await realpath(repository);}catch{}
+ const within=(parent,child)=>{const r=relative(parent,child);return r===''||(r!=='..'&&!r.startsWith('..'+sep)&&!isAbsolute(r));};
+ let repository=null;try{repository=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:actualWorld,env:gitEnv(),encoding:'utf8',timeout:3000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();if(repository)repository=await realpath(repository);}catch{}
  if(within(actualWorld,stateDir)||within(stateDir,actualWorld)||(repository&&(within(repository,stateDir)||within(stateDir,repository))))throw Error('Use a dedicated private receipt directory outside the World checkout.');
  const gpu=createGpuLane({stateDir});
  const coder=createLocalCoder({enabled:enableLocalCoder,stateDir,legacyDir:process.platform==='win32'?join(os.homedir(),'.tgg','platform','connect'):undefined,root,...coderDependencies});

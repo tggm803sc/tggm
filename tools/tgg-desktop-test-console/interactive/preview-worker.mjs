@@ -1,6 +1,5 @@
 // The console owns this one fresh Chromium context. Never attaches to a user browser.
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath,pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
 import { writeFile, rename } from 'node:fs/promises';
 import { validatePreview } from './server.mjs';
@@ -16,7 +15,8 @@ export function permittedRequest(target,base,navigating=false){
 }
 async function run(){
  const [world,base,out]=process.argv.slice(2);validatePreview(base);
- const {chromium}=createRequire(join(world,'package.json'))('playwright');
+ const {loadStudioBrowser,describeStudioBrowser}=await import(pathToFileURL(join(world,'tools/tgg-browser/src/studio-runtime.mjs')).href);
+ const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
  let browser,context,page,paused=false,closing=false,timer=null,seq=0,capturing=false;
  const emit=data=>{if(process.connected)process.send(data);};
  async function close(){
@@ -30,8 +30,9 @@ async function run(){
  });
  process.on('disconnect',()=>void close());
  try{
-  browser=await chromium.launch({headless:false,executablePath:process.env.TGG_CHROME||undefined,
+  browser=await chromium.launch({headless:false,...launchOptions,
    args:['--disable-background-networking','--disable-dev-shm-usage']});
+  console.log('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
   if(closing){await browser.close();return;}
   context=await browser.newContext({viewport:{width:1280,height:720},serviceWorkers:'block',acceptDownloads:false});
   await context.route('**/*',route=>{

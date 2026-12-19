@@ -9,7 +9,7 @@ A cooperating test launcher must claim `createGpuLane` from `status.mjs` before 
 
 Superstar appears observed only when a trusted disposable runner supplies fresh, actual native F8 observation for the exact build and lock generation. The local `superstar-status.json` record includes source `disposable-native-f8`, generation (private lease token, never shown), build, at, active, and a stage from the fixed enum. No producer is implicitly launched by this dashboard. Without a genuine fresh observation, it says unavailable or stale, not live. This does not provide game video or driving controls.
 
-Tests: `node --test tools/tgg-desktop-test-console/console.test.mjs`. After the exclusive browser lane is granted, run `node --test tools/tgg-desktop-test-console/browser.test.mjs`; it checks responsive console UI, not gameplay. A preinstalled local Chromium is selectable with TGG_CHROME. This console never installs software or runs release operations.
+Tests: `node --test tools/tgg-desktop-test-console/console.test.mjs`. After the exclusive browser lane is granted, run `node --test tools/tgg-desktop-test-console/browser.test.mjs`; it checks responsive console UI, not gameplay. The TGG Browser Engine in `world/tools/tgg-browser` resolves the installed Playwright and Chromium; `TGG_CHROMIUM` takes priority over the legacy `TGG_CHROME` override and an explicit missing executable fails closed. Browser receipts report actual selected paths and version. This console never installs software or runs release operations.
 
 ## Explicit disposable-preview mode (unified interactive workspace)
 

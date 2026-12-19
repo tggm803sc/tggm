@@ -1,23 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {loadStudioBrowser,describeStudioBrowser} from '../../../world/tools/tgg-browser/src/studio-runtime.mjs';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {initFixtureRepository} from './test-fixture.mjs';
 import {createConsole,landmarks} from './server.mjs';
-const require=createRequire(import.meta.url);
 test('Chromium console: all three workspaces, buttons, results, defect drawer and responsive layout',async t=>{
- const {chromium}=require(process.env.TGG_PLAYWRIGHT_MODULE||'../../../world/node_modules/playwright');
- const root=await mkdtemp(join(tmpdir(),'tgg-console-ui-')),world=join(root,'world');
- await mkdir(join(world,'test'),{recursive:true});await mkdir(join(world,'scripts'));await writeFile(join(world,'package.json'),'{"type":"module"}');
+ const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
+ const root=await mkdtemp(join(tmpdir(),'tgg-console-ui-')),world=join(root,'world');let app,browser;
+ t.after(async()=>{await browser?.close();await app?.close();await rm(root,{recursive:true,force:true});});
+ await initFixtureRepository(world);await mkdir(join(world,'test'),{recursive:true});await mkdir(join(world,'scripts'));await writeFile(join(world,'package.json'),'{"type":"module"}');
  for(const l of landmarks)for(const file of l.files)await writeFile(join(world,file),"import test from 'node:test'; test('UI fixture',()=>{});");
  await writeFile(join(world,'scripts/tgg-playtest-matrix.mjs'),"import {writeFile} from 'node:fs/promises'; const out=process.argv[process.argv.indexOf('--out')+1]; const profile=process.argv[process.argv.indexOf('--profile')+1]; await writeFile(out+'/scorecard.json',JSON.stringify({version:1,inProgress:false,rows:['title','house','driving'].map(id=>({id,tier:'smoke',profile,status:'passed'}))}));");
  const stateDir=join(root,'board');await mkdir(stateDir);
- const app=await createConsole({world,preview:'http://127.0.0.1:41880/world.html',root:join(root,'receipts'),stateDir,revision:()=> '1'.repeat(40),enableLocalCoder:true,coderDependencies:{localStatus:async()=>({ollama:'fixture',installed:[{model:'qwen2.5-coder:7b',architectureContext:32768}],loaded:[]}),localInfer:async()=>({type:'local-smoke',model:'qwen2.5-coder:7b',at:new Date().toISOString(),promptTokens:73,generatedTokens:7,requestedContext:8192,observedContext:8192,gpuNames:['Fixture GPU (not hardware proof)'],vramBytes:1024,totalBytes:1024,gpuOffload:'full',exactSmokeReply:true,finishReason:'stop'})}});
- let browser;
- t.after(async()=>{await browser?.close();await app.close();await rm(root,{recursive:true,force:true});});
+ app=await createConsole({world,preview:'http://127.0.0.1:41880/world.html',root:join(root,'receipts'),stateDir,revision:()=> '1'.repeat(40),enableLocalCoder:true,coderDependencies:{localStatus:async()=>({ollama:'fixture',installed:[{model:'qwen2.5-coder:7b',architectureContext:32768}],loaded:[]}),localInfer:async()=>({type:'local-smoke',model:'qwen2.5-coder:7b',at:new Date().toISOString(),promptTokens:73,generatedTokens:7,requestedContext:8192,observedContext:8192,gpuNames:['Fixture GPU (not hardware proof)'],vramBytes:1024,totalBytes:1024,gpuOffload:'full',exactSmokeReply:true,finishReason:'stop'})}});
  // UI-only test, no game WebGL workload.
- browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
+ browser=await chromium.launch({...launchOptions,args:['--disable-dev-shm-usage','--disable-gpu']});
+ t.diagnostic('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(app.url);await page.waitForFunction(()=>document.querySelector('#lane').textContent==='Lane idle');
  assert.equal(await page.getByRole('heading',{name:'Game-First',exact:true}).last().isVisible(),true);

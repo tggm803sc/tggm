@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
+import {loadStudioBrowser,describeStudioBrowser} from '../tools/tgg-browser/src/studio-runtime.mjs';
 import { PAD } from '../src/world/game/controller.js';
 import { skipMovingDay } from '../src/world/entry.js';
 import { SAVE_KEY, createCareerSave, writeSave } from '../src/world/save.js';
@@ -293,9 +293,11 @@ async function publish(inProgress) {
 }
 await publish(true);
 try {
-  browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:[
+  const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
+  browser=await chromium.launch({...launchOptions,args:[
     '--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage',
   ]});
+  console.log('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
   browserVersion=browser.version();
   for (const profile of new Set(profiles)) {
     const spec=PROFILES[profile];

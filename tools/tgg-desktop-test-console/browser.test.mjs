@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {loadStudioBrowser,describeStudioBrowser} from '../../world/tools/tgg-browser/src/studio-runtime.mjs';
 import {fileURLToPath} from 'node:url';
 import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
 import {startStudioTestingConsole} from './server.mjs';
-const require=createRequire(import.meta.url);
 test('read-only Chromium console has responsive empty board and truthful unknown activity',async t=>{
- const {chromium}=require(process.env.TGG_PLAYWRIGHT_MODULE||'../../world/node_modules/playwright');
+ const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
  const prefix=join(tmpdir(),'tgg-console-ui-'),stateDir=await mkdtemp(prefix);
  const app=await startStudioTestingConsole({stateDir});
  let browser;
@@ -16,7 +15,8 @@ test('read-only Chromium console has responsive empty board and truthful unknown
    const target=resolve(stateDir);if(dirname(target)!==resolve(tmpdir())||!target.startsWith(resolve(prefix)))throw Error('unexpected temp folder');
    await rm(target,{recursive:true,force:true});
  });
- browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined});
+ browser=await chromium.launch({...launchOptions,args:['--disable-gpu','--disable-dev-shm-usage']});
+ t.diagnostic('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.name));
  await page.route('**/*',route=>{if(new URL(route.request().url()).origin===app.url)return route.continue();external.push('outside');return route.abort();});

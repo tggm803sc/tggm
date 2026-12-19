@@ -1,7 +1,6 @@
 // Timed Walnut Crossing browser check from a disposable INITIAL checkpoint.
 // No direct save writes after context creation, no teleport or simulated clock.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -11,7 +10,8 @@ import {permittedRequest} from './preview-worker.mjs';
 const [world,input,out]=process.argv.slice(2);
 const base=validatePreview(input),url=new URL(base);url.searchParams.set('qa','family-house');
 const imp=path=>import(pathToFileURL(join(world,path)).href);
-const {chromium}=createRequire(join(world,'package.json'))('playwright');
+const {loadStudioBrowser,describeStudioBrowser}=await imp('tools/tgg-browser/src/studio-runtime.mjs');
+const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
 const {createCareerSave,SAVE_KEY,writeSave}=await imp('src/world/save.js');
 const {withWorldPosition}=await imp('src/world/world-position.js');
 const {WALNUT_CROSSING:C}=await imp('src/world/game/chester-walnut-railroad.js');
@@ -23,7 +23,8 @@ assert.notEqual(SAVE_KEY,qaKey);
 assert.ok(writeSave(withWorldPosition(career,{version:1,sceneId:'scene-neighborhood',mode:'foot',
  player:{x:C.x-1.3,z:C.z-12,y:.06,heading:0},vehicle:null,seatId:null}),{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)}).ok);
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--disable-dev-shm-usage']});
+const browser=await chromium.launch({...launchOptions,args:['--disable-dev-shm-usage']});
+console.log('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
 const observations=[],errors=[];
 try{
  const context=await browser.newContext({viewport:{width:880,height:590},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[
