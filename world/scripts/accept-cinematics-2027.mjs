@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { createCinematicCareer } from './browser/create-cinematic-career.mjs';
 import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
+import { waitForCaptureReadiness } from '../tools/tgg-browser/src/capture-readiness.mjs';
 
 const base = process.env.TGG_WORLD_URL || 'http://127.0.0.1:5181/world.html?v=cinematic2027';
 const out = new URL('../screenshots/cinematic-2027/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -40,7 +41,12 @@ page.on('console', (message) => {
 });
 page.setDefaultTimeout(45000);
 
-const shot = async (name) => page.screenshot({ path: `${out}/${name}.png` });
+const shot = async (name) => {
+  await waitForCaptureReadiness(page, {
+    viewport: { width: page.viewportSize().width, height: page.viewportSize().height },
+  });
+  return page.screenshot({ path: `${out}/${name}.png`, timeout: 45000 });
+};
 const check = (condition, label) => {
   if (!condition) throw new Error(`FAIL ${label}`);
   console.log(`ok ${label}`);
