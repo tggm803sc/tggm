@@ -78,6 +78,7 @@ export function mountSequencer({
   let closed = false;
   let auditioned = false;
   let mixId = practice?.mixes?.some(mix=>mix.id===initial?.mixId) ? initial.mixId : practice?.mixes?.[0]?.id;
+  const fixedGuide=Boolean(practice?.referenceOnly||practice?.editStep);
   const laneGain = lane => practice?.mixes?.find(mix=>mix.id===mixId)?.gain[lane] ?? 1;
 
   const pads = {};
@@ -104,7 +105,7 @@ export function mountSequencer({
     step: 1,
     value: bpm,
     class: 'w-range',
-    disabled: Boolean(practice?.referenceOnly),
+    disabled: fixedGuide,
     oninput: (event) => {
       bpm = Number(event.target.value);
       bpmLabel.textContent = `${bpm} BPM`;
@@ -116,7 +117,7 @@ export function mountSequencer({
     class: 'w-btn',
     type: 'button',
     text: 'Clear',
-    disabled: Boolean(practice?.referenceOnly),
+    disabled: fixedGuide,
     onclick: () => {
       TRACKS.forEach((track) => {
         pattern[track.id] = Array(STEPS).fill(false);
@@ -130,7 +131,7 @@ export function mountSequencer({
   transport.append(playBtn, bpmLabel, bpmInput, clearBtn);
   if(practice?.mixes?.length){
     const options=practice.mixes.map(mix=>h('option',{value:mix.id,text:mix.label}));
-    const picker=h('select',{class:'w-input','aria-label':'Practice mix',disabled:Boolean(practice.referenceOnly),onchange:event=>{
+    const picker=h('select',{class:'w-input','aria-label':'Practice mix',disabled:fixedGuide,onchange:event=>{
       mixId=event.target.value;invalidateAudition();
     }},options);
     picker.value=mixId;
@@ -148,7 +149,7 @@ export function mountSequencer({
         class: `w-pad ${pattern[track.id][step] ? 'on' : ''}`,
         'aria-label': `${track.label} step ${step + 1}`,
         'aria-pressed':String(!!pattern[track.id][step]),
-        disabled: Boolean(practice?.referenceOnly),
+        disabled: fixedGuide&&!(practice?.editStep?.track===track.id&&practice.editStep.step===step),
         style: { '--pad': track.color },
         onclick: () => {
           pattern[track.id][step] = !pattern[track.id][step];
@@ -181,7 +182,7 @@ export function mountSequencer({
     value: initial?.title || defaultTitle,
     maxlength: '40',
     'aria-label': 'Session title',
-    disabled: Boolean(practice?.referenceOnly),
+    disabled: fixedGuide,
   });
   const saveBtn = h('button', {
     class: 'w-btn primary',
@@ -208,7 +209,7 @@ export function mountSequencer({
       'div',
       { class: 'w-modal w-modal-wide' },
       header,
-      h('p', { class: 'w-seq-hint', text: practice?.referenceOnly?'Play the original reference loop all the way through, then confirm the audition. No recording or release.':practice?'Program the existing eight-step instruments. Audition your synthesized mix, then save a private Chester practice take. No microphone, release or charge.':`Program four tracks across eight steps. Press Play, then ${reviewLabel.toLowerCase()}. Nothing here resolves itself.` }),
+      h('p', { class: 'w-seq-hint', text: practice?.instructions||(practice?.referenceOnly?'Play the original reference loop all the way through, then confirm the audition. No recording or release.':practice?'Program the existing eight-step instruments. Audition your synthesized mix, then save a private Chester practice take. No microphone, release or charge.':`Program four tracks across eight steps. Press Play, then ${reviewLabel.toLowerCase()}. Nothing here resolves itself.`) }),
       transport,
       grid,
       reviewHost,
@@ -230,7 +231,7 @@ export function mountSequencer({
     const hasLayers=TRACKS.filter(track=>pattern[track.id].some(Boolean)).length>=2;
     saveBtn.disabled=!auditioned||!hasLayers;
     auditionHint.textContent=message||(auditioned&&hasLayers?(practice.referenceOnly?'Full reference loop auditioned. Confirm to continue.':'Full loop auditioned. Your private take is ready.'):
-      hasLayers?(practice.referenceOnly?'Play one full loop to unlock Confirm audition.':'Play one full loop to unlock Keep practice take.'):'Activate steps in at least two instruments.');
+      hasLayers?(practice.referenceOnly?'Play one full loop to unlock Confirm audition.':('Play one full loop to unlock '+saveLabel+'.')):'Activate steps in at least two instruments.');
   }
 
   function invalidateAudition(){

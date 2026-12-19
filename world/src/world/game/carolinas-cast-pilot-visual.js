@@ -19,7 +19,7 @@ export function createPilotCastVisual({npc,fallback,disposeFallback}) {
     if(disposed)return;
     // Do not play a locomotion clip in place at a safe fixed encounter anchor.
     const role=npc.idle.role==='walk'?'idle':npc.idle.role;
-    figure=createAuthoredFigure({resource,proxySeed:npc.id.length+107,role});
+    figure=createAuthoredFigure({resource,proxySeed:(npc.actorId||npc.id).length+107,role});
     currentRole=role;
     figure.model.traverse(mesh=>{
       if(!mesh.isSkinnedMesh||!/(_Body|_Torso)$/.test(mesh.parent?.name||''))return;

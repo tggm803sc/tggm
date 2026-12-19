@@ -1,3 +1,4 @@
+import { KEON_VAULT } from './keon-skyline-hook.js';
 import { installStudioRoomMixer } from './studio.js';
 import { concertLook } from './concert-staging.js';
 /**
@@ -745,6 +746,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     buildBuy,
     ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
     // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
+    ...(isVault?{grounds:[{...bounds,top:0,tag:KEON_VAULT.floor}]}:{}),
     ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
     ...(venue.kind==='pier'?{grounds:[
       // Use the visible timber height, not the generic y=0 interior fallback.
