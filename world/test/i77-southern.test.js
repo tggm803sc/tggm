@@ -1,3 +1,5 @@
+import { Raycaster,Vector3 } from 'three';
+import { GREAT_FALLS_SC97 } from '../src/world/game/great-falls-sc97.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {crossedRoadLink} from '../src/world/world-road-links.js';
@@ -42,4 +44,35 @@ test('new main-corridor pavement stays clear of existing Chester props',()=>{
 test('the new authored region can restore a disposable driving position',()=>{
   const p={x:28,z:160,heading:Math.PI};
   assert.equal(normalizeWorldPosition({version:1,sceneId:SOUTHERN_I77,mode:'vehicle',player:{...p,y:0},vehicle:{...p,id:'family-sedan'},seatId:'driver'})?.sceneId,SOUTHERN_I77);
+});
+
+test('Great Falls approach starts and ends on existing Exit 55 pavement without changing northbound links',()=>{
+  const b=SOUTHERN_EXITS.find(e=>e.number===55),r=GREAT_FALLS_SC97.route;
+  assert.deepEqual(r[0],b.local[1]);
+  assert.deepEqual(r.at(-1),b.local.at(-2));
+  const scene=buildSouthernI77({settings:{mobile:true}});
+  clear(scene,[...b.leave,...r,...b.rejoin]);
+  assert.ok(scene.map.markers.some(m=>m.x>230&&m.label==='Great Falls · SC-97'));
+  assert.ok(scene.map.roads.some(m=>m.label===GREAT_FALLS_SC97.label&&m.from.x>240));
+  assert.ok(scene.map.buildings.some(m=>m.label==='Great Falls roadside block'));
+  assert.ok(Math.max(...r.map(p=>p.x))<=scene.bounds.maxX-4);
+});
+
+test('both Rocky Creek spans have uninterrupted visible decks and guardrails clear of the travel lane',()=>{
+  const scene=buildSouthernI77({settings:{mobile:true}});
+  scene.root.updateMatrixWorld(true);
+  const road=scene.root.getObjectByName(GREAT_FALLS_SC97.label);
+  assert.ok(road);
+  const onRoad=(x,z)=>{
+    const ray=new Raycaster(new Vector3(x,3,z),new Vector3(0,-1,0));
+    return ray.intersectObject(road,false)[0]?.point.y;
+  };
+  const rails=scene.colliders.filter(c=>c.tag==='great-falls-bridge-rail');
+  assert.equal(rails.length,4);
+  for(const z of [84,121]) for(let x=168;x<=191;x++){
+    assert.ok(Math.abs(onRoad(x,z)-.096)<.001,JSON.stringify({x,z}));
+    assert.ok(onRoad(x,z-2)>.09&&onRoad(x,z+2)>.09);
+    assert.ok(!rails.some(c=>x>c.minX&&x<c.maxX&&c.maxZ>z-2.8&&c.minZ<z+2.8));
+  }
+  assert.ok(scene.grounds.some(b=>b.tag==='great-falls-creek-bed'&&b.top<0));
 });
