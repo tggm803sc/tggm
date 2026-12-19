@@ -30,24 +30,28 @@ jobs:
         run: node --test test/world-family-sedan-cabin.test.js test/world-vehicle-sedan-cabin.test.js test/world-vehicle-lighting.test.js test/world-vehicle-sedan-roofline.test.js
       - name: Build both matching candidates
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           BASEDIR="$RUNNER_TEMP/horizon-before"
-          # A shallow synthetic PR merge may not contain the pinned event base.
-          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          MERGE_SHA=$(git rev-parse HEAD)
+          read -r BASE_SHA MERGED_HEAD EXTRA <<< "$(git show -s --format=%P "$MERGE_SHA")"
+          if [[ -z "$BASE_SHA" || -z "$MERGED_HEAD" || -n "$EXTRA" || "$MERGED_HEAD" != "$HEAD_SHA" ]]; then
+            echo 'Checkout is not a two-parent merge of this exact PR head' >&2
+            exit 1
           fi
-          git cat-file -e "${BASE_SHA}^{commit}"
+          # The merge ref may have been refreshed after the event was emitted.
+          # Match the baseline to the actual checkout rather than a stale event base.
+          git cat-file -e "$BASE_SHA^{commit}"
+          git cat-file -e "$MERGED_HEAD^{commit}"
           git worktree add --detach "$BASEDIR" "$BASE_SHA"
-          git merge-base --is-ancestor "$HEAD_SHA" HEAD
           cmp "$BASEDIR/world/package-lock.json" world/package-lock.json
           ln -s "$PWD/world/node_modules" "$BASEDIR/world/node_modules"
           (cd "$BASEDIR/world" && npm run build)
           (cd world && npm run build)
           mkdir -p "$RUNNER_TEMP/horizon-evidence"
-          printf 'base=%s\nhead=%s\nmerge=%s\n' "$BASE_SHA" "$HEAD_SHA" "$(git rev-parse HEAD)" > "$RUNNER_TEMP/horizon-evidence/revision.txt"
+          printf 'base=%s\nhead=%s\nmerge=%s\nevent_base=%s\n' "$BASE_SHA" "$HEAD_SHA" "$MERGE_SHA" "$EVENT_BASE_SHA" > "$RUNNER_TEMP/horizon-evidence/revision.txt"
       - run: npx playwright install --with-deps chromium
         working-directory: world
       - name: Compare the driver view and verify drive and reverse in both production builds
