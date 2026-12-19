@@ -12,6 +12,7 @@ import { addI277Connector } from './i277-connector.js';
 import { I277_CORRIDOR_GRADING } from '../data/i277-connector.js';
 import { addCatawbaCrossing, CATAWBA_CHANNEL } from './catawba-crossing.js';
 import { ROCK_HILL_COLLEGES, buildRockHillCollegeCampuses } from './rock-hill-college-campuses.js';
+import { avoidsRockHillReturnTrees, mountRockHillReturnFrontage, ROCK_RETURN_OPENING } from './rock-hill-return-frontage.js';
 import { OLD_TOWN_ROCK_HILL, mountRockHillOldTown } from './rock-hill-old-town.js';
 import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
 import { buildChesterOutboundApproach } from './chester-outbound-approach.js';
@@ -313,7 +314,8 @@ export function buildCorridor({ settings = {} } = {}) {
   guardRail(root, -0.9, 120, 217);
   guardRail(root, -0.9, 266, 395);
   guardRail(root, -0.9, 510, 691);
-  guardRail(root, -0.9, 855, 875);
+  // Keep the upstream I-277 ramp gaps and open only the coach footprint here.
+  guardRail(root, -0.9, ROCK_RETURN_OPENING.toZ, 875);
   guardRail(root, -0.9, 892, LENGTH);
   // Two openings on the southbound outer shoulder, no crossing of the median.
   guardRail(root, 32.9, 78, 217);
@@ -572,6 +574,7 @@ export function buildCorridor({ settings = {} } = {}) {
   root.add(piedmontVisitor.root);
   grounds.push(...piedmontVisitor.grounds);
   colliders.push(...piedmontVisitor.colliders);
+  const rockHillReturnFrontage=mountRockHillReturnFrontage(root,grounds,colliders,{roadMat});
   const colleges = buildRockHillCollegeCampuses({ roadMat, mobile: settings.mobile || settings.detail === 'low' });
   root.add(colleges.root);
   grounds.push(...colleges.grounds);
@@ -957,7 +960,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const forest = createCorridorForestStream(root, {
     mobile: settings.mobile,
     sampleTerrain: terrainForForest,
-    exclude: (x, z) => [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing].some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
+    exclude: (x, z) => avoidsRockHillReturnTrees(x,z) || [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing].some(b => x > b.minX - 3 && x < b.maxX + 3 && z > b.minZ - 3 && z < b.maxZ + 3),
   });
 
   root.traverse(node => { if (node.isMesh && node.material === roadMat) tileTravelRoad(node); });
@@ -977,6 +980,7 @@ export function buildCorridor({ settings = {} } = {}) {
     nextgenDressing,
     nextgenReflectors:nextgenDressing.getReflectors,
     batching,
+    rockHillReturnFrontage,
     roads: [roadMat],
     colliders,
     npcs,
@@ -1040,9 +1044,15 @@ export function buildCorridor({ settings = {} } = {}) {
           car.collider.minX = car.x - car.halfWidth;
           car.collider.maxX = car.x + car.halfWidth;
         }
-        car.speed += (yieldToPlayer.speed - car.speed) * Math.min(1, delta * 2.6);
+        // A leased coach crossover acts as a real northbound red signal.
+        // Drivers already past the stop line finish clearing the junction;
+        // no vehicle is removed, relocated, or exempted from the swept check.
+        const signalGap=rockHillReturnFrontage.holdTraffic&&car.direction>0&&car.z+car.halfLength<=rockHillReturnFrontage.stopLine
+          ?Math.max(0,rockHillReturnFrontage.stopLine-car.z-car.halfLength-.55):Infinity;
+        const wanted=Math.min(yieldToPlayer.speed,Math.sqrt(8*signalGap));
+        car.speed += (wanted - car.speed) * Math.min(1, delta * 2.6);
         const intended = car.speed * delta;
-        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle));
+        const travel = Math.min(intended, corridorTrafficClearance(car, playerVehicle), signalGap);
         const nextZ = car.z + travel * car.direction;
         if (travel < intended && delta > 0) car.speed = travel / delta;
         if (car.direction > 0 && nextZ > LENGTH + 20) {
