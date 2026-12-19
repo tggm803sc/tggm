@@ -82,6 +82,7 @@ export async function buildRealPlace(slug, {
       transform, quality: preset, radius,
       flatten: layers.flatten || [],
       flattenWorld: layers.flattenWorld || [],
+      cutoutsWorld: layers.terrainCutoutsWorld || [],
       exaggerate: layers.exaggerate ?? 1.6,
       y: 0,
     });

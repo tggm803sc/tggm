@@ -1,3 +1,4 @@
+import { I277_DISTRICT_ROAD } from './i277-connector.js';
 /**
  * Midtown Meridian — the first open city district.
  *
@@ -21,7 +22,7 @@ export const DISTRICT_ROADS = [
   { id: 'meridian-ave', name: 'Meridian Ave', x: 0, z: 27, w: 24, d: 358, axis: 'z' },
   { id: 'studio-row', name: 'Studio Row', x: 0, z: -96, w: 280, d: 16, axis: 'x' },
   { id: '8th-st', name: '8th Street', x: 0, z: -18, w: 280, d: 16, axis: 'x' },
-  { id: '9th-st', name: '9th Street', x: 0, z: 64, w: 280, d: 16, axis: 'x' },
+  { id: I277_DISTRICT_ROAD.id, name: '9th Street', x: (I277_DISTRICT_ROAD.left+I277_DISTRICT_ROAD.right)/2, z: I277_DISTRICT_ROAD.z, w: I277_DISTRICT_ROAD.right-I277_DISTRICT_ROAD.left, d: 16, axis: 'x' },
   { id: '10th-st', name: '10th Street', x: 0, z: 146, w: 280, d: 16, axis: 'x' },
   { id: 'west-end', name: 'West End', x: -92, z: 27, w: 16, d: 358, axis: 'z' },
   { id: 'east-end', name: 'East End', x: 92, z: 27, w: 16, d: 358, axis: 'z' },

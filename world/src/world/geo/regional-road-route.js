@@ -5,7 +5,9 @@ import { SCENE_GATES } from './guidance.js';
 
 const corridor = 'scene-corridor';
 const EDGES = Object.freeze([
-  ...ROAD_LINKS,
+  // The required story route must still visit 721 East. Optional free-roam
+  // exits are offered directly on the local map after their own unlock.
+  ...ROAD_LINKS.filter(link=>!link.feature),
   ...Object.values(SCENE_GATES[corridor]).map(gate => Object.freeze({
     from: corridor, to: gate.scene, id: null, label: gate.label,
   })),
