@@ -1,3 +1,4 @@
+import {mountGreatFallsSc97} from './great-falls-sc97.js';
 import * as THREE from 'three';
 import {box,material,readableSignMaterial} from './meshes.js';
 import {makeInterstateVehicle} from './exit65-interchange.js';
@@ -57,10 +58,16 @@ export function buildSouthernI77({settings={}}={}) {
     root.add(building,box(18,.6,11,material('#433a32'),[83,5,z]));
     colliders.push({minX:74.5,maxX:91.5,minZ:z-5,maxZ:z+5,maxY:5.3,tag:'southern-roadside'});
   }
+  const greatFalls=mountGreatFallsSc97(root,{roads,grounds,colliders,asphalt,mobile:settings.mobile||settings.detail==='low'});
   sign(root,'I-77 NORTH\nEXIT 65 · CHESTER / SC-9',-6,375,Math.PI,steel);
   const treeCount=settings.mobile?52:92,trees=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7),material('#35513b'),treeCount);
   for(let i=0;i<treeCount;i++){
-    const x=i%2?-26-(i*17%51):142+(i*13%18),z=10+i*37%420,h=5+i%6;
+    const z=10+i*37%420,h=5+i%6;
+    // The original east-verge trees must not follow the extended road onto its deck.
+    const x=i%2?-26-(i*17%51):142+(i*13%18);
+    if(i%2===0&&z>=72&&z<=132){
+      trees.setMatrixAt(i,new THREE.Matrix4().makeScale(0,0,0));continue;
+    }
     trees.setMatrixAt(i,new THREE.Matrix4().makeScale(1.8,h,1.8).setPosition(x,h/2,z));
   }
   trees.computeBoundingSphere();root.add(trees);
@@ -75,8 +82,8 @@ export function buildSouthernI77({settings={}}={}) {
   const sync=car=>{car.mesh.position.set(car.x,.095,car.z);car.box.minZ=car.z-car.length;car.box.maxZ=car.z+car.length;};
   traffic.forEach(sync);
   return {root,roads:[asphalt],grounds,colliders,npcs:[],spawn:{x:28,z:410,heading:Math.PI},
-    vanSpawn:{x:28,z:414,heading:Math.PI},bounds:{minX:-78,maxX:151,minZ:-8,maxZ:419},map:{roads,buildings:[],
-      markers:SOUTHERN_EXITS.map(e=>({x:106,z:e.z,label:e.label,kind:'nav',color:'#7cf6c9'}))},
+    vanSpawn:{x:28,z:414,heading:Math.PI},bounds:{minX:-78,maxX:272,minZ:-8,maxZ:419},map:{roads,buildings:[greatFalls.building],
+      markers:[...SOUTHERN_EXITS.map(e=>({x:106,z:e.z,label:e.label,kind:'nav',color:'#7cf6c9'})),greatFalls.marker]},
     update(delta,{vehicle}={}){
       for(const car of traffic){
         const gap=vehicle&&(vehicle.z-car.z)*car.dir;
