@@ -41,8 +41,8 @@ const collaborator=(...args)=>add('collaborator',...args);
 const townsperson=(...args)=>add('townsperson',...args);
 
 collaborator('trey-v','Trey V','studio','control-room-wall',fit(2,'close-crop','slate bomber','#78a9c9','talk'),
-  ['Give the hook a little room before you bring the drums back.','Try a hook pass','Mark the gap, then listen to the two versions from the desk.','Save both takes.','That little gap still gives the hook room to land.'],
-  ['Room for the Hook','Compare two original cue arrangements at the console.',['mark-hook-gap','compare-console-cues'],'booth-retake']);
+  ['Same hook, same tempo. I want you to hear what one empty beat does.','Start Two-Take Late Night','Audition both original desk loops, then tell me which leaves the hook clear.','The booth will be here when you come back.','We kept the pocket clear before the hook. The reference card’s yours.'],
+  ['Two-Take Late Night','Audition both original Studio 808 loops, then choose the arrangement with space for the hook.',['audition-first-take','audition-space-take','choose-hook-arrangement'],'booth-retake']);
 collaborator('g-boy','G-Boy','studio','live-room-west',fit(2,'taper','ink varsity','#e4b85a','idle'),
   ['Count me in without the click for the first four.','Run a count-in','Tap the four-count and check the drummer’s cue.','Keep it simple.','I still use that four-count when the room gets loud.'],
   ['Four Before One','Rehearse a count-in with a silent first bar.',['tap-four-count','check-drum-cue'],'count-in-guide']);

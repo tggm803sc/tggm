@@ -16,6 +16,9 @@ const pilot = [
     position:{x:2.05,z:8.18,heading:-Math.PI/2},groundTag:'porch',
     markers:[null,{x:0,z:8.44,label:'Porch rehearsal mark'},null],
     note:'Family Ties cue card: leave two counts clear and enter on three.'},
+  {id:'trey-v',sceneId:'scene-venue-studio-808',venueId:'studio-808',anchorId:'control-room-wall',
+    position:{x:-5.65,z:-2.65,heading:Math.PI/2},groundTag:'studio-808-floor',
+    note:'Two-Take Late Night cue card: Take B clears step five before the hook enters on six.'},
 ].map(row=>Object.freeze({...row,position:Object.freeze(row.position),markers:Object.freeze((row.markers||[]).map(Object.freeze))}));
 export const CAROLINAS_CAST_PILOT=Object.freeze(pilot);
 const byId=new Map(pilot.map(row=>[row.id,row]));

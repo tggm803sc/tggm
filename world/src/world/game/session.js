@@ -314,6 +314,7 @@ import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '.
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
+import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnimationSpeed } from './foot-physics.js';
@@ -11461,9 +11462,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':'field plan')+' saved.',4);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':'field plan')+' saved.',4);
     }
     return true;
+  }
+
+  function openTreyAudition(npc,step,live) {
+    const take=TREY_TAKES[step], checkpoint=treyCheckpoint(step);
+    if(!take||!checkpoint||sequencerOpen||!live())return;
+    const activeRun=run,activeScene=currentSceneId;
+    sequencerOpen=true;
+    mountSequencer({
+      root:hud.overlayRoot||container,audio,initial:take,venue:'STUDIO 808 · TWO-TAKE LATE NIGHT',
+      heading:take.title,defaultTitle:take.title,saveLabel:'Confirm audition',
+      practice:{referenceOnly:true},
+      onSave:payload=>{
+        if(!live()||!stillLive(activeRun,activeScene)||!completedTreyAudition(step,payload)||
+          !commitCarolinasCast(npc,'checkpoint',{checkpoint}))
+          return {ok:false,reason:'The full audition could not be saved. Return to Trey V and try again.'};
+        hud.showToast(step===0?'Take A heard · talk to Trey for the second loop.':'Take B heard · tell Trey which leaves the hook clear.',4);
+        return {ok:true};
+      },
+      onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
+    });
   }
 
   let castGroundMarker=null;
@@ -11522,12 +11543,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
         detail='Which step has the first kick in your saved take?';
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
+      }
+    } else if(personal&&npc.id==='trey-v'){
+      const cancel={id:'cancel',label:'Cancel the comparison'};
+      if(active.step<2){
+        detail=active.step===0?'Run the whole reference loop first.':'Listen for the chord that disappears before the hook.';
+        choices=[{id:'trey-audition',label:active.step===0?'Audition Take A':'Audition Take B'},cancel];
+      }else{
+        detail='Which take leaves step five clear before the hook enters on six?';
+        choices=[{id:'trey-take-a',label:'Keep Take A'},{id:'trey-take-b',label:'Keep Take B'},cancel];
       }
     } else if(personal&&npc.id==='uncle-ray'){
       const cancel={id:'cancel',label:'Cancel the rehearsal'};
@@ -11552,6 +11582,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(!live())return;
       if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
+      if(npc.id==='trey-v'&&personal){
+        if(answer==='trey-audition')openTreyAudition(npc,active.step,live);
+        if(answer==='trey-take-b')commitCarolinasCast(npc,'checkpoint',{checkpoint:treyCheckpoint(2)});
+        else if(answer==='trey-take-a')hud.showToast('Take A fills step five. Leave that space for the hook.',4);
+      }
       if(npc.id==='uncle-ray'&&personal){
         if(answer==='read-porch-cue'&&commitCarolinasCast(npc,'checkpoint',{checkpoint:'read-notebook-cue'}))
           hud.showToast('Notebook marked · walk through the gold porch mark.',3);
