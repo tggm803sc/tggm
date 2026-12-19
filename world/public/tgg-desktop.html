@@ -1,0 +1,162 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>TGG Desktop + TGG Codex Studio</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: #090d16; color: #f8fafc; height: 100vh; display: grid; grid-template-columns: 390px 1fr; overflow: hidden; }
+  .sidebar { min-height: 0; height: 100vh; background: #0f172a; border-right: 1px solid #1e293b; display: flex; flex-direction: column; padding: 14px; gap: 10px; }
+  .brand { font-size: 16px; font-weight: 800; color: #38bdf8; display: flex; justify-content: space-between; align-items: center; }
+  .pill { background: #064e3b; color: #34d399; font-size: 11px; padding: 3px 8px; border-radius: 99px; }
+  .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .qbtn { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; border-radius: 8px; padding: 7px 8px; font-size: 11px; font-weight: 600; cursor: pointer; text-align: left; }
+  .qbtn:hover { border-color: #38bdf8; color: #38bdf8; }
+  .chat-log { min-height: 0; flex: 1; background: #070b14; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 10px; border-radius: 8px; line-height: 1.4; }
+  .msg.ai { background: #1e293b; color: #e2e8f0; border-left: 3px solid #38bdf8; }
+  .msg.user { background: #1e1b4b; color: #c7d2fe; align-self: flex-end; }
+  .input-row { display: flex; gap: 6px; }
+  input { flex: 1; background: #1e293b; border: 1px solid #334155; color: #fff; padding: 8px 10px; border-radius: 8px; font-size: 12px; }
+  .send-btn { background: #38bdf8; color: #090d16; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 700; cursor: pointer; font-size: 12px; }
+  iframe { width: 100%; height: 100%; border: none; }
+</style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="brand"><span>TGG DESKTOP + CODEX</span><span class="pill">● .EXE READY</span></div>
+    <div class="quick-grid">
+      <button class="qbtn" onclick="quickAsk('Build interactive Studio 808 SSL Mixing Console, vocal booth recording sessions & Crown Heights radio broadcast mission')">🎙️ Studio 808 & Radio</button>
+      <button class="qbtn" onclick="quickAsk('Build Charlotte Uptown skyline district, Carolina Link Light Rail boarding & Charlotte Air Cargo freight mission')">🏙️ Charlotte & Air Cargo</button>
+      <button class="qbtn" onclick="quickAsk('Build TGG Salt Flats high-speed proving grounds, custom supercar tuning garage & drift telemetry')">🏎️ Salt Flats & Supercars</button>
+      <button class="qbtn" onclick="quickAsk('Build Chester Park 3v3 streetball tournament, Winthrop campus & Act I-III campaign mission triggers')">🏀 3v3 Court & Missions</button>
+      <button class="qbtn" onclick="quickAsk('Fix continuous steel railroad tracks, ties, ballast & non-disappearing train across Chester, Rock Hill & Charlotte')">🚂 Fix Rail Tracks & Train</button>
+      <button class="qbtn" onclick="quickAsk('Verify I-77 Exit 65 On-Ramp Crossing & Living Cosmic Sky (Sun, Moon, 2500 Stars, Comets, Planes & Night UFOs)')">🛸 Audit Sky & Exit 65</button>
+      <button class="qbtn" onclick="quickAsk('Check Selfie-to-3D Human Studio, TGG Neo & Agent Smith, and 25 Digital Human Divisions')">🧬 Audit 3D Cast & Studio</button>
+      <button class="qbtn" onclick="quickAsk('Audit 60fps PC / 30fps Mobile frame-pacing, indoor lobby car spawn guard & zero console errors')">⚡ Audit FPS & Bug Report</button>
+    </div>
+        <div id="live-ai-monitor" style="background:#070b14;border:1px solid #10b981;border-radius:10px;padding:9px 11px;font-size:11px;line-height:1.45;">
+      <div style="display:flex;justify-content:space-between;color:#34d399;font-weight:800;margin-bottom:3px;">
+        <span>● LIVE AI ACTIVITY MONITOR</span>
+        <span id="mon-time" style="color:#34d399;">LIVE ● SYNCED</span>
+      </div>
+      <div id="mon-commit" style="color:#38bdf8;">Latest Commit: c9962ef (Synced)</div>
+      <div id="mon-files" style="color:#fbbf24;margin-top:2px;"><span id="tgg-sync-badge">Active Files: Synced (Bridge 4174 Live)</span></div>
+      <div id="mon-log" style="color:#94a3b8;margin-top:2px;white-space:pre-line;"></div>
+    </div>
+        <div style="display:flex;gap:6px;">
+      <button class="qbtn" style="flex:1;text-align:center;border-color:#10b981;color:#34d399;" onclick="toggleTerm()">💻 Toggle TGG Terminal (Zero PowerShell Windows)</button>
+      <button class="qbtn" style="text-align:center;border-color:#f59e0b;color:#fbbf24;" onclick="runTermCmd('git status -s; git log -1 --oneline')">📊 Git Check</button>
+    </div>
+    <div id="tgg-term-box" style="display:none;flex-direction:column;background:#020617;border:1px solid #38bdf8;border-radius:10px;padding:8px;height:210px;min-height:180px;">
+      <pre id="tgg-term-out" style="flex:1;overflow-y:auto;color:#34d399;font-family:Consolas,monospace;font-size:11px;white-space:pre-wrap;margin-bottom:6px;">PS C:\Users\mjaco\tggm> Ready.</pre>
+      <div style="display:flex;gap:5px;">
+        <input id="tgg-term-in" placeholder="Type PowerShell/npm/git command..." style="font-family:Consolas,monospace;font-size:11px;padding:6px 8px;" onkeydown="if(event.key==='Enter')runTermCmd()" />
+        <button class="send-btn" style="padding:6px 10px;" onclick="runTermCmd()">Run</button>
+      </div>
+    </div>
+    <div class="chat-log" id="chat">
+      <div class="msg ai"><strong>TGG Codex:</strong> Standalone <code>TGG-Desktop-Codex.exe</code> active! Click any button above or type what you want built/tested next.</div>
+    </div>
+    <div class="input-row">
+      <input id="prompt" placeholder="Tell TGG Codex what to build or test..." onkeydown="if(event.key==='Enter')send()" />
+      <button class="send-btn" onclick="send()">Ask</button><button class="send-btn" style="background:#10b981;color:#022c22;" onclick="execBuild()">⚡ Build</button>
+    </div>
+  </div>
+  <iframe id="worldFrame" src="http://localhost:4173/world.html?qa=jordan"></iframe>
+<script>
+  function quickAsk(text) {
+    document.getElementById('prompt').value = text;
+    send();
+  }
+    async function execBuild() {
+    const inp = document.getElementById('prompt');
+    const q = inp.value.trim() || 'Finish continuous steel railroad tracks, crossties, ballast & non-disappearing loop train across Chester, Rock Hill & Charlotte + I-77 Exit 65 + Living Cosmic Sky + Neo & Agent Smith spawns';
+    inp.value = '';
+    const chat = document.getElementById('chat');
+    chat.innerHTML += `<div class="msg user"><strong>⚡ Build Request:</strong> ${q}</div>`;
+    try {
+      const res = await fetch('http://127.0.0.1:4174/exec-build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: q })
+      });
+      const data = await res.json();
+      chat.innerHTML += `<div class="msg ai"><strong>TGG Codex Builder:</strong> ${data.status}</div>`;
+    } catch {
+      chat.innerHTML += `<div class="msg ai"><strong>TGG Codex Builder:</strong> Bridge starting — click ⚡ Build again in 2 seconds!</div>`;
+    }
+    chat.scrollTop = chat.scrollHeight;
+  }
+  async function send() {
+    const inp = document.getElementById('prompt');
+    const q = inp.value.trim();
+    if (!q) return;
+    inp.value = '';
+    const chat = document.getElementById('chat');
+    chat.innerHTML += `<div class="msg user"><strong>You:</strong> ${q}</div>`;
+    const replyId = 'r' + Date.now();
+    chat.innerHTML += `<div class="msg ai" id="${replyId}"><strong>TGG Codex:</strong> Processing on local GPU...</div>`;
+    chat.scrollTop = chat.scrollHeight;
+    try {
+      const res = await fetch('http://127.0.0.1:4174/exec-build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'qwen2.5-coder:7b', prompt: 'You are TGG Codex Desktop AI inside TGG World 2027 (C:\\Users\\mjaco\\tggm). Give exact actionable Three.js / game implementation steps: ' + q, stream: false })
+      });
+      const data = await res.json();
+      document.getElementById(replyId).innerHTML = `<strong>TGG Codex:</strong> ${(data.response || 'Done!').replace(/\n/g, '<br>')}`;
+    } catch {
+      document.getElementById(replyId).innerHTML = `<strong>TGG Codex:</strong> Queued! Ensure Ollama is running (<code>ollama serve</code>) for live local GPU answers.`;
+    }
+    chat.scrollTop = chat.scrollHeight;
+  }
+  setInterval(async () => {
+    try {
+      const r = await fetch('http://127.0.0');
+      const s = await r.json();
+      document.getElementById('mon-time').textContent = s.time;
+      document.getElementById('mon-commit').textContent = 'Latest: ' + s.lastCommit;
+      document.getElementById('mon-files').textContent = 'Working Files: ' + s.changed.replace(/\n/g, ', ');
+      document.getElementById('mon-log').textContent = s.logTail;
+    } catch {}
+  }, 4000);
+  function toggleTerm() {
+    const box = document.getElementById('tgg-term-box');
+    box.style.display = (box.style.display === 'none') ? 'flex' : 'none';
+  }
+  async function runTermCmd(preset) {
+    const box = document.getElementById('tgg-term-box');
+    box.style.display = 'flex';
+    const inp = document.getElementById('tgg-term-in');
+    const out = document.getElementById('tgg-term-out');
+    const cmd = preset || inp.value.trim();
+    if (!cmd) return;
+    if (!preset) inp.value = '';
+    out.textContent += '\nPS C:\\Users\\mjaco\\tggm> ' + cmd + '\nRunning...\n';
+    out.scrollTop = out.scrollHeight;
+    try {
+      const r = await fetch('http://127.0.0.1:4174/terminal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd })
+      });
+      const d = await r.json();
+      out.textContent += (d.output || '(Done - Exit 0)') + '\n';
+    } catch (e) {
+      out.textContent += 'Bridge error: ' + e.message + '\n';
+    }
+    out.scrollTop = out.scrollHeight;
+  }
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+

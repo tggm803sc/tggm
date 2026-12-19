@@ -1,0 +1,31 @@
+[
+  {
+    "priority": 1,
+    "status": "READY",
+    "title": "Audit & verify authoritative Opening Sequence (Family House -> Car -> 721 East Leasing Office -> Lease -> Apt 2B Keys -> Enter Apt 2B -> Save & Reload Persistence)",
+    "id": "TASK-001",
+    "gate": "No duplicate keys, payments, or rewards",
+    "lastAttempt": "Breakfast passed. I-77 failure. The-Studio 2026-12-19T09:58:34.189Z | C:\\Users\\mjaco\\studio-recheck\\proof\\receipt.json"
+  },
+  {
+    "priority": 2,
+    "status": "READY",
+    "title": "Verify continuous steel railroad tracks, crossties, gravel ballast & closed-loop train across Chester Depot -> Rock Hill -> Charlotte",
+    "id": "TASK-002",
+    "gate": "Zero train disappearance or off-track grass running"
+  },
+  {
+    "priority": 3,
+    "status": "READY",
+    "title": "Complete Chester SC Vertical Slice (Roads, SC-72 bypass, I-77 Exit 65 ramp, Studio 808 interior, Chester Family House, 3v3 court & Act I beacon triggers)",
+    "id": "TASK-003",
+    "gate": "60fps PC / 30fps Mobile + 0 console errors"
+  },
+  {
+    "priority": 4,
+    "status": "QUEUED",
+    "title": "Reconcile TGG-MASTER-ARCHIVE & Unreal Engine 5 project structure with world/ persistence schema",
+    "id": "TASK-004",
+    "gate": "Single unified save schema"
+  }
+]

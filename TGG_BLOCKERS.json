@@ -1,0 +1,17 @@
+[
+  {
+    "blocker_id": "BLK-001",
+    "description": "Assistant runtime lacks direct shell/GitHub network access; local PowerShell bridge or GitHub sync required to inspect TGG-MASTER-ARCHIVE directly.",
+    "severity": "HIGH"
+  },
+  {
+    "blocker_id": "BLK-002",
+    "description": "Opening sequence (721 East Leasing Office -> Apt 2B keys -> Save/Reload) requires automated persistence regression test before unlocking later chapters.",
+    "severity": "MEDIUM"
+  },
+  {
+    "blocker_id": "BLK-STUDIO-RECHECK",
+    "severity": "HIGH",
+    "description": "I-77 acceptance, matrix, full playthrough, Unreal persistence and physical certification pending. The-Studio 2026-12-19T09:58:34.189Z | C:\\Users\\mjaco\\studio-recheck\\proof\\receipt.json"
+  }
+]

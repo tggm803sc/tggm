@@ -1,0 +1,23 @@
+{
+  "stage_04_first_playable": {
+    "criteria": [
+      "Wake up at family house",
+      "Drive to 721 East",
+      "Sign lease at Leasing Office",
+      "Receive Apt 2B keys once",
+      "Enter Apt 2B",
+      "Save & reload persistence verified"
+    ],
+    "passed": false,
+    "lastAttempt": "The-Studio 2026-12-19T09:58:34.189Z | C:\\Users\\mjaco\\studio-recheck\\proof\\receipt.json | Continuous opening not verified"
+  },
+  "stage_05_vertical_slice": {
+    "criteria": [
+      "Chester roads & rail tracks continuous",
+      "All Chester interiors accessible",
+      "Act I missions playable",
+      "60fps PC / 30fps Mobile verified"
+    ],
+    "passed": false
+  }
+}

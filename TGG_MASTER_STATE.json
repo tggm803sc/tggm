@@ -1,0 +1,65 @@
+{
+  "owner": "Gemini (Claimed B01-B03)",
+  "branch": "feat/local-builder-1114",
+  "known_blockers": [
+    "BLK-001: Assistant runtime lacks direct shell/GitHub network access",
+    "BLK-002: 3 failing tests in npm --prefix world test on c9962ef1d58e59d27024908f8f7d26d2cee76cee"
+  ],
+  "evidence_dir": "C:\\Users\\mjaco\\tggm\\.tgg-evidence\\B01-B03-20261219-025137",
+  "canon_authority": "docs/TGG-WORLD-STORY-BIBLE.md (Revision 1.0 Bible Sync)",
+  "target": "browser:world/",
+  "base_sha": "c9962ef1d58e59d27024908f8f7d26d2cee76cee",
+  "phase": "04 - First Playable / B01-B03 Evidence Audit",
+  "owner_decisions": {
+    "OD-02": "APPROVED: Jordan is main character name; Local is nickname. Existing character IDs and saves preserved."
+  },
+  "studioRecheck": {
+    "checkedAt": "2026-12-19T09:58:34.189Z",
+    "worktree": "C:\\Users\\mjaco\\studio-recheck",
+    "evidence": "C:\\Users\\mjaco\\studio-recheck\\proof",
+    "patch": "studio.patch",
+    "connectHTTP": 200,
+    "studioCloudHTTP": 200,
+    "engineTests": "6/6",
+    "cloudTests": "6/6 isolated rerun; two failures in mixed run",
+    "canonical": "389/389 LF checkout",
+    "verifiedSave": "5/5",
+    "campaignTests": "55/55",
+    "bible": {
+      "acts": [
+        "I",
+        "II",
+        "III",
+        "IV",
+        "V"
+      ],
+      "careers": [
+        "artist",
+        "producer",
+        "dj",
+        "actor",
+        "creator",
+        "entrepreneur",
+        "promoter"
+      ]
+    },
+    "opening": "Breakfast passed, I-77 segment 4 failed",
+    "silent": "Breakfast passed, I-77 segment 6 failed",
+    "retry": "pending",
+    "matrixFirst": {
+      "passed": 57,
+      "failed": 5,
+      "untested": 110,
+      "error": "EPERM scorecard rename"
+    },
+    "matrixRetry": {
+      "passed": 4,
+      "failed": 1,
+      "untested": 167,
+      "inProgress": true
+    },
+    "unrealLastAction": "[5/57]",
+    "unrealResult": "unverified",
+    "retailCertified": false
+  }
+}
