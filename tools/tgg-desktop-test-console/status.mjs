@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdir,readdir,open,lstat,unlink,rmdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
-const laneOwners=new Set(['chester-route','superstar','gate-9-audio','graphics','device-matrix','second-spin','annex','motors','court','walnut']);
+const laneOwners=new Set(['chester-route','superstar','gate-9-audio','graphics','device-matrix','second-spin','annex','motors','court','walnut','console-viewer','console-qa','console-autonomous']);
 const stages=new Set(['pending','running','passed','failed','blocked']);
 const superheroStages=new Set(['ready','walking-out','approaching-car','seated','manual','blocked']);
 const sha=/^[a-f0-9]{40}$/;

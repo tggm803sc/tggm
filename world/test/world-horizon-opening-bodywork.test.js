@@ -44,7 +44,7 @@ test('four Horizon tires stay grounded and both sides show raised split alloy sp
     const face = new THREE.Box3().setFromObject(alloy);
     assert.ok(Math.abs(bounds.min.y) < 1e-6);
     assert.ok(at.x < 0 ? face.min.x < bounds.min.x : face.max.x > bounds.max.x);
-    assert.equal(spin.children.length,2);
+    assert.equal(spin.children.length,3);
   }
   assert.equal(car.userData.lights.headlightLamps.length,2);
   assert.equal(car.userData.lights.brakeLights.length,2);

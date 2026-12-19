@@ -371,8 +371,12 @@ function clearRoot() {
 }
 
 let disposeCoopPanel;
+let couchSession=null,couchLoad=0;
 let disposeMindset;
 function teardownGame() {
+  couchLoad++;
+  couchSession?.destroy();
+  couchSession=null;
   RUNTIME.playtest?.destroy();
   RUNTIME.playtest = null;
   disposeMindset?.();
@@ -1234,6 +1238,24 @@ function showSettingsScreen() {
   return panel;
 }
 
+async function openCouchCrew() {
+  clearRoot();
+  const request=couchLoad;
+  root.append(h('section',{class:'w-screen'},h('p',{role:'status',text:'Loading Couch Crew…'}),
+    h('button',{type:'button',class:'w-btn',text:'Back to title',onclick:showMenu})));
+  try{
+    const { mountCouchCrew }=await import('./game/couch-session.js');
+    if(request!==couchLoad)return;
+    root.replaceChildren();
+    couchSession=mountCouchCrew(root,{onExit:showMenu});
+  }catch{
+    if(request!==couchLoad)return;
+    root.replaceChildren(h('section',{class:'w-screen'},
+      h('p',{role:'status',text:'Couch Crew could not load. Return to the title to try again.'}),
+      h('button',{type:'button',class:'w-btn',text:'Back to title',onclick:showMenu})));
+  }
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
@@ -1254,6 +1276,7 @@ function showMenu() {
     } : null,
     recovery: save ? recoveryState(save) : null,
     onContinue: (target) => startGame(target || continueTarget(save), {resumePosition:true}),
+    onCouchCrew: openCouchCrew,
     onNewLife: () => {
       if(save)confirmNewLife(root,showCreation);
       else showCreation();
@@ -4134,11 +4157,12 @@ function boot() {
   RUNTIME.controller = installController({
     onPhoto: () => openPhotoModeInGame(),
     onMap: () => {
+      if(couchSession)return;
       if (RUNTIME.save) showWorldMap('meridian');
       else RUNTIME.hud?.showToast?.('Start a life before opening the map.', 3);
     },
     onInteract: () => RUNTIME.session?.tapInteract?.(),
-    ownsButtons: () => Boolean(RUNTIME.session?.sparringActive),
+    ownsButtons: () => Boolean(couchSession?.playing||RUNTIME.session?.sparringActive),
     onConnect: () => RUNTIME.hud?.showToast?.('Controller connected · A select · B back · Y photo · Start pause', 4),
   });
   showMenu();

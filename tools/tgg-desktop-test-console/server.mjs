@@ -39,7 +39,12 @@ export async function startStudioTestingConsole(options={}){
     close:()=>new Promise((done,fail)=>app.close(err=>err?fail(err):done()))};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+  if(process.argv.includes('--preview')){
+    const {runInteractiveCli}=await import('./interactive/server.mjs');
+    await runInteractiveCli(process.argv.slice(2));
+  }else{
   const consoleApp=await startStudioTestingConsole({stateDir:process.env.TGG_CONSOLE_STATE_DIR,
     port:process.env.TGG_CONSOLE_PORT?Number(process.env.TGG_CONSOLE_PORT):0});
   process.stdout.write('TGG Studio Testing Console '+consoleApp.url+'\n');
+}
 }

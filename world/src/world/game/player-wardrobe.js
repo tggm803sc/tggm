@@ -5,6 +5,7 @@
  * This is one shader sample, using the existing full and mobile textures.
  */
 import { Color, ShaderChunk } from 'three';
+import { STARTER_VISUAL_FIELDS } from './cast-visual-finish.js';
 import { enhancedHairId } from '../avatar/grooming.js';
 
 const thresholds = Object.freeze({
@@ -97,6 +98,29 @@ const shaderMap = ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffu
   float hairMask = smoothstep(1.675 + nape * 0.065, 1.727 + nape * 0.034, tggRest.y);
   hairMask *= 1.0 - smoothstep(0.07, 0.17, shade);
   sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, tggHairTint * clamp(0.43 + shade * 11., 0.45, 1.18), hairMask * tggHasHairTint);
+  if(tggStarterVisual > .5) {
+    vec4 visual=tggVisualZones(tggRest,shade);
+    // Regional warmth retains the source skin palette. Pick out cheek and
+    // orbital form rather than lifting all skin or painting over the mouth.
+    float skin=visual.z*(1.-hairMask);
+    sampledDiffuseColor.rgb *= vec3(1.+.11*skin,1.-.045*skin,1.-.035*skin);
+    float cheekPlane=tggVisualBand(abs(tggRest.x),.018,.074)*tggVisualBand(tggRest.y,1.577,1.613);
+    sampledDiffuseColor.rgb *= 1.-.12*cheekPlane*visual.x;
+    float orbital=visual.y*visual.x*(1.-smoothstep(.06,.25,shade));
+    sampledDiffuseColor.rgb *= 1.-.13*orbital;
+    // Fitted jacket stitch and contrasting ankle welt ride the animated bind
+    // pose; no silhouette/fit/texture or sneaker palette is replaced.
+    float frontSeam=tggVisualBand(abs(tggRest.x),.119,.147)*smoothstep(.023,.083,tggRest.z)
+      *smoothstep(1.04,1.12,tggRest.y)*(1.-smoothstep(1.37,1.42,tggRest.y))
+      *max(garmentJacket,hoodFront*tggHoodie);
+    sampledDiffuseColor.rgb *= 1.-.23*frontSeam;
+    sampledDiffuseColor.rgb += .028*frontSeam*tggJacketTrim;
+    float welt=tggVisualBand(tggRest.y,.027,.043)*visual.w;
+    sampledDiffuseColor.rgb *= 1.-.24*welt;
+    float laces=tggVisualBand(tggRest.z,.050,.111)*tggVisualBand(tggRest.y,.057,.091)
+      *tggVisualBand(abs(tggRest.x),.073,.149)*visual.w;
+    sampledDiffuseColor.rgb += .018*laces;
+  }
   diffuseColor *= sampledDiffuseColor;
 `);
 
@@ -112,7 +136,7 @@ export function applyStarterWardrobe(model, outfit, gear = {}, drip = {}, skinCo
     if (privateMaterials.has(source)) return privateMaterials.get(source);
     const material = source.clone();
     const sourceKey = source.customProgramCacheKey();
-    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v6';
+    material.customProgramCacheKey = () => sourceKey + '#tgg-starter-wardrobe-v7';
     material.onBeforeCompile = (shader, renderer) => {
       source.onBeforeCompile.call(material, shader, renderer);
       shader.uniforms.tggJacket={value:jacket};
@@ -129,13 +153,25 @@ export function applyStarterWardrobe(model, outfit, gear = {}, drip = {}, skinCo
       shader.uniforms.tggClipGroom={value:fit==='casual-man-cc0' && (drip.hat?.color || enhancedHairId(drip.hair?.id)) ? 1 : 0};
       shader.uniforms.tggHairTint={value:new Color(drip.hairColor?.color || '#21191a')};
       shader.uniforms.tggHasHairTint={value:drip.hairColor?.color ? 1 : 0};
+      shader.uniforms.tggStarterVisual={value:fit==='casual-man-cc0'?1:0};
       shader.uniforms.tggHoodie={value:drip.top?.id?.endsWith('hoodie') ? 1 : 0};
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;\nuniform float tggClipGroom;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + groomingVertex);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;\nuniform vec3 tggJacket;\nuniform vec3 tggDenim;\nuniform float tggHasBottom;\nuniform vec3 tggBottomTrim;\nuniform float tggIsShorts;\nuniform vec3 tggShortsSkin;\nuniform vec3 tggSneaker;\nuniform vec3 tggSole;\nuniform vec3 tggJacketTrim;\nuniform float tggHasSneakers;\nuniform float tggHasCrew;\nuniform vec3 tggHairTint;\nuniform float tggHasHairTint;\nuniform float tggHoodie;')
-        .replace('#include <map_fragment>', shaderMap);
+        .replace('#include <common>', '#include <common>\nvarying vec3 tggRest;\nuniform vec3 tggJacket;\nuniform vec3 tggDenim;\nuniform float tggHasBottom;\nuniform vec3 tggBottomTrim;\nuniform float tggIsShorts;\nuniform vec3 tggShortsSkin;\nuniform vec3 tggSneaker;\nuniform vec3 tggSole;\nuniform vec3 tggJacketTrim;\nuniform float tggHasSneakers;\nuniform float tggHasCrew;\nuniform vec3 tggHairTint;\nuniform float tggHasHairTint;\nuniform float tggHoodie;\nuniform float tggStarterVisual;\n' + STARTER_VISUAL_FIELDS)
+        .replace('#include <map_fragment>', shaderMap)
+        .replace('#include <roughnessmap_fragment>', `
+          #include <roughnessmap_fragment>
+          if(tggStarterVisual > .5){
+            float faceRough=tggVisualZones(tggRest,.18).x;
+            float eyeShape=tggVisualZones(tggRest,.18).y;
+            roughnessFactor=mix(roughnessFactor,.68,.42*faceRough);
+            roughnessFactor=mix(roughnessFactor,.36,.71*faceRough*eyeShape);
+            float soleShape=1.-smoothstep(.028,.048,tggRest.y);
+            roughnessFactor=mix(roughnessFactor,.82,.25*soleShape);
+          }
+        `);
     };
     privateMaterials.set(source, material);
     return material;

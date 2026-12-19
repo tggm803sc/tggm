@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // Wound for outward normals with lateral u and forward v; duplicated reverse
 // surfaces aren't needed on opaque panels.
@@ -131,6 +132,32 @@ export function fillHorizonAlloy(spin, side, material) {
     lug.position.set(side * 0.133, Math.cos(rootAngle) * 0.041, Math.sin(rootAngle) * 0.041);
     spin.add(lug);
   }
+}
+
+// Draw the brushed rotor and enamel caliper behind the alloy face. Keep rotor
+// on the spin carrier and caliper outside it, so the brake does not spin.
+export function buildHorizonBrakeHardware(side, front, { rotor, caliper }) {
+  const ring = new THREE.RingGeometry(0.077, front ? 0.177 : 0.159, 36, 3);
+  const color = new Float32Array(ring.attributes.position.count * 3);
+  const positions = ring.attributes.position;
+  for (let i = 0; i < positions.count; i += 1) {
+    const angle = i % 37;
+    const band = Math.floor(i / 37);
+    const shade = band === 0 ? 0.46 : band === 2 && angle % 6 === 2 ? 0.28 : 0.86 + 0.07 * Math.sin(angle * Math.PI / 3);
+    color.fill(shade, i * 3, i * 3 + 3);
+  }
+  ring.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  const disc = new THREE.Mesh(ring, rotor);
+  disc.name = 'horizon-vented-brake-rotor';
+  disc.rotation.y = side * Math.PI / 2;
+  disc.position.x = side * 0.073;
+
+  const shoe = new RoundedBoxGeometry(0.045, front ? 0.107 : 0.089, 0.068, 2, 0.013);
+  const cast = new THREE.Mesh(shoe, caliper);
+  cast.name = 'horizon-fixed-brake-caliper';
+  cast.position.set(side * 0.088, front ? 0.105 : 0.090, -0.105);
+  cast.rotation.x = -0.5;
+  return { disc, cast };
 }
 
 /** Four sheet-metal quarters with rolled arch lips, merging into the

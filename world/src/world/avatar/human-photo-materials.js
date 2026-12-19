@@ -34,8 +34,7 @@ function garmentMeshes(character, garment) {
   }
   if(garment==='sneakers') {
     return ['left','right'].map((side,i)=>{
-      const toe=character.getObjectByName('garment-shoe-toe-'+side);
-      const mesh=toe?.parent?.children.find(item=>item.geometry?.type==='SphereGeometry'&&item.material===toe.material);
+      const mesh=character.getObjectByName('garment-shoe-upper-'+side);
       return {mesh,u:i?.41:.085,v:.41,w:.15,h:.2,seam:false};
     }).filter(entry=>entry.mesh);
   }

@@ -108,9 +108,13 @@ test('real Studio rig binds face, neckline and each garment with complete revers
       garment==='tee' ? {castOutfit:'male-hoodie',drip:{top:'808-tee'}} : {castOutfit:'male-suit'};
     const actor=buildStudioCharacter(look);
     withDocument(()=>{
+      const uppers=garment==='sneakers' ? ['left','right'].map(side=>actor.getObjectByName('garment-shoe-upper-'+side)) : [];
+      const original=uppers.map(mesh=>mesh.material);
       const preview=applyHumanPhotoPreview(actor,{artwork:{canvas:mockCanvas(),garment}});
       assert.equal(preview.artworkApplied,true,garment);
+      uppers.forEach((mesh,index)=>{assert.notEqual(mesh.material,original[index]);assert.ok(mesh.material.map);});
       preview.dispose();
+      uppers.forEach((mesh,index)=>assert.equal(mesh.material,original[index]));
     });
   }
   assert.equal(applyHumanPhotoPreview(null,{}).faceApplied,false);

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="tgg-token" content="__TOKEN__"><title>TGG Studio | Testing Console 2027</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header class="topbar">
+ <div class="brand"><span class="logo">TGG</span><div><strong>STUDIO</strong><small>TESTING CONSOLE 2027</small></div></div>
+ <nav class="switcher" role="tablist" aria-label="Workspaces"><button role="tab" id="game-tab" data-workspace="game" aria-controls="game" aria-selected="true" tabindex="0">Game-First</button><button role="tab" id="qa-tab" data-workspace="qa" aria-controls="qa" aria-selected="false" tabindex="-1">QA Command Center</button><button role="tab" id="auto-tab" data-workspace="auto" aria-controls="auto" aria-selected="false" tabindex="-1">Autonomous Testing</button></nav>
+ <div class="head-status"><span class="local">LOCAL ONLY</span><span id="lane" class="pill">Connecting</span></div>
+</header>
+<div class="shell">
+ <aside class="rail">
+  <div class="section-label">TEST WORKSPACE</div><h2 id="sideTitle">Game-First</h2>
+  <div class="details"><label>CHECKOUT SHA</label><code id="commit">—</code><label>DISPOSABLE PREVIEW</label><code id="preview">—</code><small>Checkout SHA is not proof of the running preview build.</small></div>
+  <section class="side-section"><div class="section-label">RELEASE PRIORITIES</div><a href="https://github.com/tggm803sc/tggm/pull/1133" target="_blank" rel="noopener">#1133 · Couch Crew <span>↗</span></a><a href="https://github.com/tggm803sc/tggm/pull/1150" target="_blank" rel="noopener">#1150 · Express coach <span>↗</span></a><a href="https://github.com/tggm803sc/tggm/pull/1152" target="_blank" rel="noopener">#1152 · Testing Console <span>↗</span></a></section>
+  <section class="side-section"><div class="section-label">SESSION HISTORY</div><div id="history" class="muted">No runs yet.</div></section>
+  <div class="safety"><span class="safe-dot"></span> Disposable saves only<p>No live-game input, publishing or private music uploads.</p><p id="sharedLane">Shared lane unverified.</p></div>
+ </aside>
+ <main>
+  <div id="error" role="alert" hidden></div>
+  <section id="game" class="workspace" role="tabpanel" aria-labelledby="game-tab">
+   <div class="page-head"><div><div class="section-label">PLAYTEST / LIVE VIEWER</div><h1>Game-First</h1><p>Open a separate, disposable Chromium window and watch captured frames here.</p></div><span id="viewerStatus" class="pill">No viewer</span></div>
+   <div class="game-grid">
+    <section class="panel viewer-panel">
+     <div class="panel-head"><h3>Game view</h3><span id="frameStamp" class="muted">No frame received</span></div>
+     <div class="viewport" id="gameViewport"><img id="liveFrame" alt="Actual captured disposable game frame" hidden><div id="gameEmpty" class="empty"><div class="view-icon">▶</div><h3>No live session</h3><p>Run Test opens a new browser window. Images appear only after it captures real frames.</p></div></div>
+     <div class="toolbar"><button class="primary" id="openViewer">▶ Run Test</button><button id="pauseViewer" disabled>Pause viewer</button><button id="takeBack" class="warning" disabled>Take Back</button><span class="spacer"></span><button id="capture" disabled>Capture</button><button id="gameBug" disabled>Add Bug</button></div>
+     <div class="panel footnote" id="viewerNote">Opening the viewer does not send automated input. Play manually in its separate window; Take Back stops the console-owned lane.</div>
+    </section>
+    <section class="panel telemetry"><div class="panel-head"><h3>Live telemetry</h3><span class="muted">Host / browser</span></div><div id="metrics"></div><p class="footnote">CPU, GPU and RAM describe the host; FPS is observed browser animation cadence, not native device certification. Missing samples stay unavailable.</p></section>
+   </div>
+   <section class="panel"><div class="panel-head"><h3>Saved captures</h3><span class="muted">Local evidence</span></div><div id="captures" class="evidence-grid empty-inline">No captures yet.</div></section>
+  </section>
+  <section id="qa" class="workspace" role="tabpanel" aria-labelledby="qa-tab" hidden>
+   <div class="page-head"><div><div class="section-label">QUALITY ASSURANCE</div><h1>QA Command Center</h1><p>Check the five Chester landmarks and the disposable device playtest matrix.</p></div><span id="qaStatus" class="pill">Not run</span></div>
+   <div class="qa-grid">
+    <section class="panel config"><div class="panel-head"><h3>Test configuration</h3></div><label for="suite">Suite</label><select id="suite"><option value="chester">Chester landmarks · source regressions</option><option value="matrix">Device playtest · Chromium</option><option value="landmark-browser">Annex + Walnut · browser acceptance</option></select><label for="profile">Device profile</label><select id="profile"><option value="desktop-720p">PC · Keyboard</option><option value="mobile">Android · Touch emulation</option><option value="tv-1080p">TV · Keyboard emulation</option><option value="xbox">Xbox · Simulated controller</option></select><button class="primary" id="qaRun">▶ Run Selected Tests</button><button id="qaStop" disabled>Stop Test</button><p class="footnote">Source tests do not certify visual or physical-device quality.</p></section>
+    <section class="panel"><div class="panel-head"><h3>Test Results</h3><span class="muted" id="qaMode">Source regressions</span></div><div class="metrics-row"><div><label>PASSED</label><b id="passed">0</b></div><div><label>FAILED</label><b id="failed">0</b></div><div><label>REMAINING</label><b id="remaining">5</b></div></div><div id="checks"></div></section>
+    <section class="panel qa-preview"><div class="panel-head"><h3>Preview evidence</h3><span id="qaFrameLabel" class="muted">No evidence</span></div><div class="viewport small"><img id="qaFrame" alt="Actual captured test evidence" hidden><div id="qaEmpty" class="empty"><p>Visual evidence will appear after a browser capture.</p></div></div><a id="qaReport" hidden>Open run report ↗</a><div id="landmarkReceipts" class="evidence-grid"></div></section>
+   </div>
+   <section class="panel"><div class="panel-head"><h3>Participating Studio receipts</h3><span class="muted">Independent exact-build board</span></div><div id="boardTasks"></div></section><section class="panel"><div class="panel-head"><h3>Session timeline</h3><span id="qaTime" class="muted">Waiting for a run</span></div><div id="qaTimeline" class="timeline"></div></section>
+  </section>
+  <section id="auto" class="workspace" role="tabpanel" aria-labelledby="auto-tab" hidden>
+   <div class="page-head"><div><div class="section-label">AUTOMATED QA / TGG SUPERSTAR</div><h1>Autonomous Testing</h1><p>Serial QA runs with evidence-based outcomes and an owner stop override.</p></div><span id="autoStatus" class="pill">Not run</span></div>
+   <div class="auto-grid">
+    <section class="panel"><div class="panel-head"><h3>Superstar run queue</h3><span class="muted">Automated QA</span></div><div class="notice"><strong id="nativeTitle">Native F8 connection unverified</strong><p id="nativeDetail">These are existing disposable QA scripts, not native Superstar movement. Native game control remains locked until its game-only handoff is verified.</p></div><label for="autoProfile">Device profile</label><select id="autoProfile"><option value="desktop-720p">PC · Keyboard</option><option value="mobile">Android · Touch</option><option value="tv-1080p">TV · Keyboard</option><option value="xbox">Xbox · Simulated</option></select><div id="autoTimeline" class="timeline vertical"></div><button class="primary" id="autoRun">▶ Run QA Queue</button><button class="warning" id="autoTake" disabled>Take Back / Stop Queue</button><a id="autoReport" hidden>Open structured report ↗</a></section>
+    <section class="panel"><div class="panel-head"><h3>Game evidence</h3><span id="autoFrameLabel" class="muted">No frame received</span></div><div class="viewport small"><img id="autoFrame" alt="Actual screenshot from disposable QA" hidden><div class="empty" id="autoEmpty"><p>Test images appear when the runner produces them.</p></div></div><div id="autoFrames" class="evidence-grid"></div></section>
+    <section class="panel codex"><div class="panel-head"><h3>TGG Codex · Bug / Evidence</h3><span id="bugCount" class="pill">0</span></div><div class="drawer-tabs" aria-label="Bug information"><button data-drawer="evidence" aria-pressed="true">Evidence</button><button data-drawer="details" aria-pressed="false">Details</button><button data-drawer="repro" aria-pressed="false">Repro Steps</button></div><label for="bugSelect">Recorded issue</label><select id="bugSelect"><option value="">No recorded issues</option></select><div id="bugDrawer" class="drawer-content">Failed checks and owner reports appear here. No AI diagnosis is implied.</div><button id="autoBug" disabled>Add Bug</button><button id="autoStop" class="warning" disabled>Stop Test</button></section>
+   </div>
+  </section>
+  <section class="panel output-panel"><div class="panel-head"><h3>Test output</h3><span id="logTime" class="muted">Waiting for a run</span></div><pre id="log">No tests started.</pre></section>
+ </main>
+</div>
+<dialog id="bugDialog"><form id="bugForm"><div class="panel-head"><h3>Record a bug</h3><button type="button" id="closeBug">Close</button></div><label for="bugTitle">Title</label><input id="bugTitle" maxlength="120" required><label for="bugDetails">What happened?</label><textarea id="bugDetails" maxlength="1000"></textarea><label for="bugRepro">Reproduction steps</label><textarea id="bugRepro" maxlength="1000"></textarea><label for="bugEvidence">Captured evidence</label><select id="bugEvidence"></select><button class="primary" type="submit">Save issue locally</button></form></dialog>
+<script type="module" src="/app.js"></script></body></html>

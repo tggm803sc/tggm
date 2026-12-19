@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createConsole,landmarks} from './server.mjs';
+const require=createRequire(import.meta.url);
+test('Chromium console: all three workspaces, buttons, results, defect drawer and responsive layout',async t=>{
+ const {chromium}=require(process.env.TGG_PLAYWRIGHT_MODULE||'../../../world/node_modules/playwright');
+ const root=await mkdtemp(join(tmpdir(),'tgg-console-ui-')),world=join(root,'world');
+ await mkdir(join(world,'test'),{recursive:true});await mkdir(join(world,'scripts'));await writeFile(join(world,'package.json'),'{"type":"module"}');
+ for(const l of landmarks)for(const file of l.files)await writeFile(join(world,file),"import test from 'node:test'; test('UI fixture',()=>{});");
+ await writeFile(join(world,'scripts/tgg-playtest-matrix.mjs'),"import {writeFile} from 'node:fs/promises'; const out=process.argv[process.argv.indexOf('--out')+1]; const profile=process.argv[process.argv.indexOf('--profile')+1]; await writeFile(out+'/scorecard.json',JSON.stringify({version:1,inProgress:false,rows:['title','house','driving'].map(id=>({id,tier:'smoke',profile,status:'passed'}))}));");
+ const stateDir=join(root,'board');await mkdir(stateDir);
+ const app=await createConsole({world,preview:'http://127.0.0.1:41880/world.html',root:join(root,'receipts'),stateDir,revision:()=> '1'.repeat(40)});
+ let browser;
+ t.after(async()=>{await browser?.close();await app.close();await rm(root,{recursive:true,force:true});});
+ // UI-only test, no game WebGL workload.
+ browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
+ const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(app.url);await page.waitForFunction(()=>document.querySelector('#lane').textContent==='Lane idle');
+ assert.equal(await page.getByRole('heading',{name:'Game-First',exact:true}).last().isVisible(),true);
+ assert.equal(await page.locator('#liveFrame').isVisible(),false);
+ assert.equal(await page.locator('#capture').isDisabled(),true);
+ assert.match(await page.locator('#metrics').textContent(),/—/);
+ await page.getByRole('tab',{name:'QA Command Center',exact:true}).click();
+ assert.equal(await page.locator('#checks .row').count(),5);
+ await page.locator('#qaRun').click();
+ await page.waitForFunction(()=>document.querySelector('#qaStatus').textContent==='passed');
+ assert.equal(await page.locator('#passed').textContent(),'5');
+ assert.equal(await page.locator('#failed').textContent(),'0');
+ await page.locator('#suite').selectOption('matrix');assert.equal(await page.locator('#profile').isEnabled(),true);
+ await page.locator('#suite').selectOption('landmark-browser');assert.equal(await page.locator('#checks .row').count(),2);
+ await page.getByRole('tab',{name:'Autonomous Testing',exact:true}).click();
+ assert.equal(await page.locator('#autoTimeline .milestone').count(),6);
+ assert.match(await page.locator('#auto .notice').textContent(),/Native F8 connection unverified/);
+ await page.locator('#autoRun').click();
+ await page.waitForFunction(()=>document.querySelector('#autoStatus').textContent==='passed');
+ assert.equal(await page.locator('#autoTimeline .passed').count(),6);
+ await page.locator('#autoBug').click();
+ await page.locator('#bugTitle').fill('Fixture issue');
+ await page.locator('#bugRepro').fill('Fixture reproduction only');
+ await page.getByRole('button',{name:'Save issue locally'}).click();
+ await page.waitForFunction(()=>document.querySelector('#bugCount').textContent==='1');
+ await page.getByRole('button',{name:'Repro Steps',exact:true}).click();
+ assert.match(await page.locator('#bugDrawer').textContent(),/Fixture reproduction only/);
+ if(process.env.TGG_CONSOLE_SCREENSHOT)await page.screenshot({path:process.env.TGG_CONSOLE_SCREENSHOT,fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ for(const name of ['Game-First','QA Command Center','Autonomous Testing']){
+  await page.getByRole('tab',{name,exact:true}).click();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ }
+ assert.deepEqual(errors,[]);
+});

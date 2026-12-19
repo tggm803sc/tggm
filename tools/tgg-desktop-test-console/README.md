@@ -10,3 +10,13 @@ A cooperating test launcher must claim `createGpuLane` from `status.mjs` before 
 Superstar appears observed only when a trusted disposable runner supplies fresh, actual native F8 observation for the exact build and lock generation. The local `superstar-status.json` record includes source `disposable-native-f8`, generation (private lease token, never shown), build, at, active, and a stage from the fixed enum. No producer is implicitly launched by this dashboard. Without a genuine fresh observation, it says unavailable or stale, not live. This does not provide game video or driving controls.
 
 Tests: `node --test tools/tgg-desktop-test-console/console.test.mjs`. After the exclusive browser lane is granted, run `node --test tools/tgg-desktop-test-console/browser.test.mjs`; it checks responsive console UI, not gameplay. A preinstalled local Chromium is selectable with TGG_CHROME. This console never installs software or runs release operations.
+
+## Explicit disposable-preview mode (unified interactive workspace)
+
+The original entry point remains read-only by default. After existing Studio jobs finish and the owner confirms the exact dedicated preview and participating QA receipt directory, launch the same console with:
+
+```powershell
+node tools/tgg-desktop-test-console/server.mjs --preview http://127.0.0.1:41880/world.html --state-dir "D:\TGG\QA\<verified-shared-receipts>"
+```
+
+Replace the example directory with the actual private QA receipt directory on The-Studio (outside the checkout). Do not create another copy to bypass an occupied reservation. Interactive mode uses the **same** generation-checked cooperative GPU lane as the read-only board, and shows genuine external status receipts without treating them as local test passes. It requires a verified checkout SHA. See [interactive/README.md](interactive/README.md) for capabilities, controls, current native F8 limitations, and acceptance gates.
