@@ -35,6 +35,11 @@ jobs:
         run: |
           set -euo pipefail
           BASEDIR="$RUNNER_TEMP/horizon-before"
+          # A shallow synthetic PR merge may not contain the pinned event base.
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          git cat-file -e "${BASE_SHA}^{commit}"
           git worktree add --detach "$BASEDIR" "$BASE_SHA"
           git merge-base --is-ancestor "$HEAD_SHA" HEAD
           cmp "$BASEDIR/world/package-lock.json" world/package-lock.json
