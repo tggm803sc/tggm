@@ -34,6 +34,7 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [x] US-321 Lowrys Highway: playable two-lane approach from Chester, signed turnaround and drive back to town.
 - [x] Exit 55 / SC-97: drivable Great Falls approach, outbound and return crossings at Rocky Creek, and paved return to I-77.
 - [x] Exit 62 / S-56: drivable Old Richburg Road approach, village frontage, and signed return to I-77.
+- [x] SC-72 Saluda Road: marked approach and local turnaround from the Cochran Bypass, leaving the existing Rock Hill route intact.
 
 ### Device quality (#1081)
 - [x] PC and mobile render targets, warm sodium streetlights, cutout-safe HUD and gesture-driven WebAudio. Desktop and emulated mobile Chromium verified; real-device frame rates and Safari hardware remain unmeasured.

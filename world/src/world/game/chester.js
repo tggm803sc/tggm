@@ -44,6 +44,7 @@ import { buildChesterBypass,CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING } from
 import { makeChesterWashStation } from './chester-wash-station.js';
 import { buildChesterTraffic } from './chester-traffic.js';
 import { buildChesterStateParkTrail } from './chester-state-park-trail.js';
+import { buildChesterSc72, SC72_LIMITS } from './chester-sc72-saluda.js';
 import { buildLowrysApproach, LOWRYS_SCOPE } from './chester-us321-lowrys.js';
 import { buildChesterConnectedStreets } from './chester-connected-streets.js';
 import { buildEastChesterHeritage } from './chester-east-heritage.js';
@@ -958,7 +959,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     root.add(box(TOWN_EXIT.to.x - TOWN_EXIT.from.x,.012,.105,exitPaint,
       [(TOWN_EXIT.from.x + TOWN_EXIT.to.x) / 2,.071,TOWN_EXIT.from.z + side*.145]));
   }
-  const bypassClearings=[CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING];
+  const bypassClearings=[CHESTER_BYPASS_CLEARING,CHESTER_WASH_CLEARING,SC72_LIMITS];
   const rural=buildChesterRuralApproach(roadMat,{clearings:[...bypassClearings,...eastChester.clearings]});
   const bypass=buildChesterBypass(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
   root.add(bypass.root);
@@ -970,6 +971,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   root.add(rural.root);
   const streetLinks=buildChesterConnectedStreets({roadMat,roads:[...STREETS,...downtown.roads,...stateParkLink.roads,...bypass.roads],colliders});
   root.add(streetLinks.root);
+  const sc72=buildChesterSc72(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
+  root.add(sc72.root);colliders.push(...sc72.colliders);
   const lowrys=buildLowrysApproach(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
   root.add(lowrys.root);colliders.push(...lowrys.colliders);
   const walnut=buildWalnutRailroad({mobile:!!settings.mobile||settings.detail==='low'});
@@ -977,7 +980,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   colliders.push(...walnut.colliders);
   const architectureBypass=buildChesterArchitectureBypass(roadMat,{
     mobile:!!settings.mobile||settings.detail==='low',colliders:[...colliders,...rural.colliders],
-    grounds:[...bypass.grounds,...rural.grounds,...outbound.grounds],
+    grounds:[...bypass.grounds,...rural.grounds,...outbound.grounds,...sc72.grounds],
   });
   root.add(architectureBypass.root);
   colliders.push(...architectureBypass.colliders);
@@ -1119,7 +1122,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     chesterShops: walkIns.map(shop=>shop.site),
     weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof),...eastChester.rooms],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room),...eastChester.rooms],
-    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
@@ -1138,11 +1141,11 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...STREETS.map((row) => ({ from: row.from, to: row.to, width: row.width, label: row.name })),
         ...downtown.roads,
         MARKET.access,
-        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,...eastChester.roads,...lowrys.roads,
+        ...stateParkLink.roads,...bypass.roads,...streetLinks.roads,...eastChester.roads,...lowrys.roads,...sc72.roads,
         { from:STREETS[0].from, via:[STREETS[0].to,...CHESTER_SC9_POINTS.slice(0,-1)],
           to:CHESTER_SC9_POINTS.at(-1),width:SC9_WIDTH,label:'Main Street → SC‑9 East / Lancaster Highway' },
       ],
-      buildings: [
+      buildings: [...sc72.buildings,
         ...houses.map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         ...STORES.filter((row) => row !== marketRow).map((row) => ({ x: row.x, z: row.z, w: row.w, d: row.d, label: row.label })),
         market.footprint,...eastChester.buildings,...lowrys.buildings,
