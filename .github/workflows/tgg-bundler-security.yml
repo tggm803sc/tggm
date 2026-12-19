@@ -1,0 +1,37 @@
+name: TGG Bundler Security Gate
+on:
+  pull_request:
+    paths:
+      - 'world/**'
+      - '.github/workflows/tgg-bundler-security.yml'
+permissions:
+  contents: read
+jobs:
+  bundler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm audit --package-lock-only --audit-level=low
+      - run: node --test test/tgg-bundler.test.js test/private-catalog-build-assets.test.js
+      - run: npm run build
+      - name: Verify loopback preview and denial without real private inputs
+        run: |
+          npm run preview -- --port 41881 > /tmp/tgg-bundler-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat /tmp/tgg-bundler-preview.log' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-connrefused http://127.0.0.1:41881/world.html -o /dev/null
+          for path in /music/synthetic.txt /public/MuSiC/synthetic.txt /saves/synthetic.json /audio/tgg-catalog/synthetic.txt /%256dusic/synthetic.txt; do
+            test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:41881$path")" = 403
+          done
+          test "$(curl --silent -H 'Host: untrusted.example' --output /dev/null --write-out '%{http_code}' http://127.0.0.1:41881/world.html)" = 403
+          echo "TGG loopback preview and private-path HTTP rejection passed"
