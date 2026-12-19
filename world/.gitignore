@@ -29,5 +29,9 @@ studio-cloud/.env
 # Private localhost-only recordings, never a deploy or Git input.
 /public/audio/tgg-catalog/
 
+# Raw album imports and generated companion files are never release assets.
+# Case variants are ignored as well (e.g. Music on a case-sensitive filesystem).
+/public/[Mm][Uu][Ss][Ii][Cc]/
+
 # Optional private device-only model files. Never part of a public build.
 public/face-scan-kit/

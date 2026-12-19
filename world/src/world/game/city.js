@@ -1,3 +1,5 @@
+import {buildCharlotteTownPlaza,TOWN_PLAZA_WALK} from './charlotte-town-plaza.js';
+import { buildCharlotteMyersFire, MYERS_FIRE_WALK } from './charlotte-myers-fire.js';
 import { buildCharlotteMcDowellPost, MCDOWELL_POST_WALK } from './charlotte-mcdowell-post.js';
 import { buildCharlotteImaginOn, IMAGINON_WALK } from './charlotte-imaginon.js';
 import { buildUncCharlotteCampus } from './unc-charlotte-campus.js';
@@ -1680,7 +1682,7 @@ function skyDome() {
   return dome;
 }
 
-function skyline() {
+function skyline({townPlaza=false}={}) {
   const group = new THREE.Group();
   group.name = 'district-skyline';
   // A ring of towers on the horizon. Real skylines are not a row of equal
@@ -1688,8 +1690,8 @@ function skyline() {
   // grow a spire. The heights here are authored to read from the avenue.
   const ring = [
     [-138, 168, 26, 44, 0], [-104, 186, 22, 56, 2], [-58, 190, 30, 38, 1],
-    [16, 192, 26, 74, 2], [62, 188, 24, 48, 0], [110, 182, 30, 40, 1],
-    [140, 160, 24, 62, 2], [-146, 128, 22, 34, 0], [146, 118, 22, 46, 1],
+    [16, 192, 26, 74, 2], [62, 188, 24, 48, 0], [110, townPlaza ? 225 : 182, 30, 40, 1],
+    [townPlaza ? 174 : 140, 160, 24, 62, 2], [-146, 128, 22, 34, 0], [146, 118, 22, 46, 1],
     [-148, 40, 20, 30, 0], [148, 52, 26, 58, 2], [-140, -40, 24, 36, 1],
     [146, -34, 22, 44, 0],
   ];
@@ -2523,7 +2525,8 @@ export function buildDistrict({
       root.add(box(0.7, 1.1, 0.7, sharedMaterial('#2f4a3c', { metalness: 0.3 }), [x, 0.55, z]));
     });
   }
-  root.add(skyline());
+  // Keep the two backdrop towers behind the new street-level lot.
+  root.add(skyline({townPlaza:plan.id === MIDTOWN_DISTRICT.id}));
 
   // Stage door on the alley side of The Neon Room: line check and live set.
   root.add(box(0.22, 3.2, 2.6, sharedMaterial('#0b0c10', { metalness: 0.4 }), [22.86, 1.6, -52]));
@@ -2912,7 +2915,7 @@ export function buildDistrict({
       ...venueFrontageRoutes({ landmarks, buildings }),
       ...PAVEMENT_LINKS,
       ...FORECOURT_LINKS,
-      ...(plan.id === MIDTOWN_DISTRICT.id ? [IMAGINON_WALK, MCDOWELL_POST_WALK] : []),
+      ...(plan.id === MIDTOWN_DISTRICT.id ? [IMAGINON_WALK, MCDOWELL_POST_WALK, MYERS_FIRE_WALK, TOWN_PLAZA_WALK] : []),
     ],
     lanes: TRAFFIC_LANES,
     venues: landmarks.filter((landmark) => landmark.entrance),
@@ -2931,6 +2934,12 @@ export function buildDistrict({
     ? buildCharlotteImaginOn({mobile:settings.mobile || settings.detail === 'low'}) : null;
   const mcDowellPost = plan.id === MIDTOWN_DISTRICT.id
     ? buildCharlotteMcDowellPost({mobile:settings.mobile || settings.detail === 'low'}) : null;
+  const myersFire = plan.id === MIDTOWN_DISTRICT.id
+    ? buildCharlotteMyersFire({mobile:settings.mobile || settings.detail === 'low'}) : null;
+  const townPlaza = plan.id === MIDTOWN_DISTRICT.id
+    ? buildCharlotteTownPlaza({mobile:settings.mobile || settings.detail === 'low'}) : null;
+  if(townPlaza)root.add(townPlaza.root);
+  if(myersFire)root.add(myersFire.root);
   if(mcDowellPost)root.add(mcDowellPost.root);
   if(university)root.add(university.root);
   if(imaginOn)root.add(imaginOn.root);
@@ -2995,12 +3004,13 @@ export function buildDistrict({
     nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,
     uptownPlaza,
-    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? []), ...(university?.grounds ?? []), ...(imaginOn?.grounds ?? []), ...(mcDowellPost?.grounds ?? [])],
-    cameraRooms: [...(university?.rooms ?? []), ...(imaginOn?.rooms ?? []), ...(mcDowellPost?.rooms ?? [])],
-    civicPlaces: [...(imaginOn?.places ?? []), ...(mcDowellPost?.places ?? [])],
-    roadsideFood: driveThru?.points ?? [],
+    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? []), ...(university?.grounds ?? []), ...(imaginOn?.grounds ?? []), ...(mcDowellPost?.grounds ?? []), ...(myersFire?.grounds ?? []), ...(townPlaza?.grounds ?? [])],
+    cameraRooms: [...(university?.rooms ?? []), ...(imaginOn?.rooms ?? []), ...(mcDowellPost?.rooms ?? []), ...(townPlaza ? [townPlaza.room] : [])],
+    civicPlaces: [...(imaginOn?.places ?? []), ...(mcDowellPost?.places ?? []), ...(myersFire?.places ?? [])],
+    roadsideFood: [...(driveThru?.points ?? []), ...(townPlaza?.menu ?? [])],
+    chesterFuelBay: townPlaza?.bay,
     streetballVenues,
-    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || []), ...(university?.colliders ?? []), ...(imaginOn?.colliders ?? []), ...(mcDowellPost?.colliders ?? [])],
+    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || []), ...(university?.colliders ?? []), ...(imaginOn?.colliders ?? []), ...(mcDowellPost?.colliders ?? []), ...(myersFire?.colliders ?? []), ...(townPlaza?.colliders ?? [])],
     street2026: studioStreet,
     studioRow,
     sky,
@@ -3032,7 +3042,7 @@ export function buildDistrict({
       pedestrianCrossings,
       density: Math.max(0.4, Math.min(1, density)),
     },
-    map: university ? {...plan.map,buildings:[...plan.map.buildings,...university.buildings,...imaginOn.buildings,...mcDowellPost.buildings],zones:[...plan.map.zones,...university.zones,...imaginOn.zones,...mcDowellPost.zones]} : plan.map,
+    map: university ? {...plan.map,buildings:[...plan.map.buildings,...university.buildings,...imaginOn.buildings,...mcDowellPost.buildings,...myersFire.buildings,...(townPlaza ? [townPlaza.building] : [])],zones:[...plan.map.zones,...university.zones,...imaginOn.zones,...mcDowellPost.zones,...myersFire.zones,...(townPlaza ? [townPlaza.zone] : [])]} : plan.map,
     // What the config built, so QA can read the mix without walking the scene.
     district: { id: plan.id, name: plan.name, ...plan.stats },
     // QA reads the plan, not the merged meshes: the static batch owns geometry.

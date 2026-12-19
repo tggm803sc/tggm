@@ -88,6 +88,8 @@ test('the Harborline preset builds a complete district of its own', () => {
   assert.ok(triggerTarget, 'the venue objective ring sits on a built landmark door');
 
   // The authored Midtown street layers are off, and the graph still builds.
+  assert.equal(scene.chesterFuelBay, undefined);
+  assert.equal(scene.root.getObjectByName('charlotte-town-plaza'), undefined);
   assert.equal(scene.street2026, null);
   assert.equal(scene.studioRow, null);
   assert.equal(scene.streetLife, null);
@@ -109,12 +111,16 @@ test('the Midtown preset still builds the authored district exactly', () => {
     buildings: [...authoredMap.buildings,
       { x: 69.9, z: 88.4, w: 12.1, d: 9, label: 'UNC Charlotte · Rowe Arts' },
       { x: 70.1, z: 3.18, w: 15.5, d: 14, label: 'ImaginOn · Public Reading Room' },
-      { x: 71.7, z: -51, w: 13.8, d: 15.2, label: 'Downtown Charlotte Post Office' }],
+      { x: 71.7, z: -51, w: 13.8, d: 15.2, label: 'Downtown Charlotte Post Office' },
+      { x: 69.65, z: -70.8, w: 15.1, d: 17.8, label: 'Charlotte Fire Station 1' },
+      { x: 120, z: 175.75, w: 17.8, d: 13.5, label: 'Town Center Market & Fuel' }],
     zones: [...authoredMap.zones,
       { x: 70.4, z: 98.85, r: 5, label: 'UNC Charlotte · Belk Plaza' },
       { x: 70.35, z: 116.2, w: 15.8, d: 18.8, r: 9, label: 'UNC Charlotte · practice field' },
       { x: 70.1, z: 3.18, r: 5, label: 'ImaginOn · Public Reading Room' },
-      { x: 71.7, z: -51, r: 5.3, label: 'Downtown Charlotte Post Office' }],
+      { x: 71.7, z: -51, r: 5.3, label: 'Downtown Charlotte Post Office' },
+      { x: 78.95, z: -70.8, r: 3.1, label: 'Charlotte Fire Station 1' },
+      { x: 127, z: 167, r: 13, label: 'Town Center Market & Fuel' }],
   }, 'the authored Midtown map changes only by the additive campus and civic entries');
   assert.deepEqual(
     scene.colliders.filter((collider) => DISTRICT_BUILDINGS.some((building) => building.id === collider.tag)),

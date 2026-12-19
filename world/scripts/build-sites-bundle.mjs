@@ -17,6 +17,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { walk } from '../tools/tgg-browser/src/fs.mjs';
+import { assertNoPrivateBuildAssets } from './public-build-assets.mjs';
 
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--out');
@@ -28,6 +29,7 @@ const ASSET_COUNT_LIMIT = 20000;
 const R2_HEAVY = args.includes('--r2-heavy');
 
 if (!existsSync(DIST)) throw new Error('dist/ is missing — run npm run build first.');
+assertNoPrivateBuildAssets(DIST);
 
 await rm(join(OUT, 'assets'), { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
