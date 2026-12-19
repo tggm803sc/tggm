@@ -1,6 +1,7 @@
 import { readSlice, writeSlice } from '../life/life-save.js';
 import { castAtVenue, castEncounterView, getAuthoredCastNpc, normalizeCastProgress, stepCastEncounter } from './carolinas-authored-cast.js';
 import { blockedByCapsule, groundAt } from './foot-physics.js';
+import { LORD_G_RUN,LORD_G_CHECKPOINTS,lordGProofScene } from './lord-g-midnight-run.js';
 
 // Only these commissioned coordinates are wired. A later registry is not a
 // source of free-form placements: its anchors need to pass the same checks.
@@ -25,6 +26,9 @@ const pilot = [
   {id:'pachino',sceneId:'scene-chester-second-spin',venueId:'second-spin',anchorId:'master-print-aisle',
     position:{x:1.7,z:.35,heading:Math.PI},groundTag:'chester-walk-in-floor',
     note:'Star Carolina private cue card: Reference B trims bass to 55%; the tempo, pattern and other instruments stay the same.'},
+  {id:'lord-g',sceneId:LORD_G_RUN.startScene,venueId:LORD_G_RUN.venue,anchorId:'dispatch-apron',
+    position:LORD_G_RUN.dispatch,groundTag:LORD_G_RUN.bayTag,
+    note:'Midnight Run receipt: reference checked in at the South End curb, off the rail tracks.'},
 ].map(row=>Object.freeze({...row,position:Object.freeze(row.position),markers:Object.freeze((row.markers||[]).map(Object.freeze))}));
 export const CAROLINAS_CAST_PILOT=Object.freeze(pilot);
 const byId=new Map(pilot.map(row=>[row.id,row]));
@@ -66,11 +70,20 @@ export function applyPilotCastEvent(save,id,event,context,at=Date.now()) {
   const npc=getAuthoredCastNpc(id);
   if(!byId.has(id)||!save?.profile)return {ok:false,reason:'unknown-actor'};
   const prior=pilotCastProgress(save);
-  let result=stepCastEncounter(prior,{...event,id:npc.encounter.id},context);
+  let verifiedContext=context;
+  if(id==='lord-g'&&event?.type==='checkpoint'){
+    const step=prior.active?.id===LORD_G_RUN.id?prior.active.step:-1;
+    if(step<0||event.checkpoint!==LORD_G_CHECKPOINTS[step]||context?.sceneId!==lordGProofScene(step)||
+        context?.venueId!==LORD_G_RUN.venue)return {ok:false,reason:'invalid-route-proof'};
+    // The ordinary cast writer owns the receipt. Only the requested route
+    // may move its in-order checkpoint outside the dispatch scene.
+    verifiedContext={sceneId:LORD_G_RUN.startScene,venueId:LORD_G_RUN.venue};
+  }
+  let result=stepCastEncounter(prior,{...event,id:npc.encounter.id},verifiedContext);
   if(!result.ok)return result;
   // Completion grants the saved, reopening-friendly guide exactly once.
   if(result.completed) {
-    const grant=stepCastEncounter(result.state,{type:'redeem',id:npc.encounter.id},context);
+    const grant=stepCastEncounter(result.state,{type:'redeem',id:npc.encounter.id},verifiedContext);
     if(!grant.ok)return grant;
     result={...result,state:grant.state,reward:grant.reward};
   }

@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {installDom} from './fixtures/headless-dom.js';
+import {buildCorridor} from '../src/world/game/corridor-scene.js';
+import {buildDistrict} from '../src/world/game/city.js';
+import {mountRailPlatforms} from '../src/world/game/passenger-rail.js';
+import {LORD_G_RUN as r,LORD_G_CHECKPOINTS as cp,dressLordGRoute,lordGCheckpoint,lordGParked} from '../src/world/game/lord-g-midnight-run.js';
+import {buildSurfaceIndex,groundAt,blockedByCapsule} from '../src/world/game/foot-physics.js';
+import {applyPilotCastEvent,pilotCastPlacements,pilotCastProgress} from '../src/world/game/carolinas-cast-pilot.js';
+import {createCareerSave} from '../src/world/save.js';
+
+test('Exit 65 dispatch and South End drop are on checked ground, away from rail and carriageway',t=>{
+  const dom=installDom();t.after(()=>dom.restore());
+  const settings={mobile:true,detail:'low',dynamicLights:0,propDensity:.35};
+  const corridor=buildCorridor({settings}), district=buildDistrict({settings,quality:'mobile-low'});
+  dressLordGRoute(corridor,r.startScene);dressLordGRoute(district,r.endScene);
+  const stops=mountRailPlatforms(district,r.endScene,{low:true,doc:document});
+  const south=stops.find(stop=>stop.id==='south-end');
+  assert.ok(south);
+  for(const point of [r.park,r.drop])assert.ok(Math.abs(point.x-south.x)>8);
+  const check=(scene,point)=>{
+    const ground=groundAt(buildSurfaceIndex(scene.grounds),point.x,point.z,{feetY:0});
+    assert.ok(ground);
+    assert.equal(blockedByCapsule(scene.colliders,point.x,point.z,ground.top,{radius:.8,height:1.7}),null);
+    return ground;
+  };
+  assert.equal(check(corridor,r.dispatch).surface.tag,r.bayTag);
+  assert.ok(check(corridor,r.leaveBay).top<.2);
+  assert.ok(check(district,r.park).top<.1);
+  assert.ok(check(district,r.drop).top>=.2);
+  assert.equal(pilotCastPlacements({sceneId:r.startScene,colliders:corridor.colliders,surfaces:buildSurfaceIndex(corridor.grounds)})[0].npc.id,'lord-g');
+});
+test('a northbound crossing, exact Exit 9 handoff, stopped curb bay and on-foot confirmation are all required',()=>{
+  const before={x:2.6,z:131.4},van={x:2.6,z:132.1,heading:0,speed:7},park={...r.park,speed:0};
+  const highway={sceneId:r.startScene,driven:true,previous:before,vehicle:van};
+  assert.equal(lordGCheckpoint(0,highway),cp[0]);
+  assert.equal(lordGCheckpoint(0,{...highway,previous:null}),null);
+  assert.equal(lordGCheckpoint(0,{...highway,vehicle:{...van,x:26}}),null);
+  assert.equal(lordGCheckpoint(1,{sceneId:'scene-apartments',driven:true,linkId:r.link}),null);
+  assert.equal(lordGCheckpoint(1,{sceneId:r.endScene,driven:true,linkId:'other'}),null);
+  assert.equal(lordGCheckpoint(1,{sceneId:r.endScene,driven:true,linkId:r.link}),cp[1]);
+  assert.equal(lordGParked({...park,z:-96}),false);
+  assert.equal(lordGParked({...park,x:-139}),false);
+  assert.equal(lordGCheckpoint(2,{sceneId:r.endScene,driven:true,vehicle:{...park,speed:.5}}),null);
+  assert.equal(lordGCheckpoint(2,{sceneId:r.endScene,driven:true,vehicle:park}),cp[2]);
+  const foot={sceneId:r.endScene,mode:'foot',vehicle:park,player:r.drop};
+  assert.equal(lordGCheckpoint(3,foot),null);
+  assert.equal(lordGCheckpoint(3,{...foot,interact:true}),cp[3]);
+});
+test('the normal cast transaction only accepts the correct scene for each step and grants a single private receipt',()=>{
+  const {save}=createCareerSave({profile:{id:'lordg-unit',name:'Jordan',nickname:'Local',cash:800}});
+  const scene=(sceneId)=>({sceneId,venueId:r.venue});
+  const act=(s,type,checkpoint,sceneId)=>applyPilotCastEvent(s,'lord-g',{type,checkpoint},scene(sceneId),123);
+  const offer=act(save,'offer',null,r.startScene);
+  assert.equal(offer.ok,true);
+  assert.equal(act(offer.save,'checkpoint',cp[0],r.endScene).ok,false);
+  const first=act(offer.save,'checkpoint',cp[0],r.startScene);
+  assert.equal(act(first.save,'checkpoint',cp[1],'scene-apartments').ok,false);
+  const exit=act(first.save,'checkpoint',cp[1],r.endScene);
+  const park=act(exit.save,'checkpoint',cp[2],r.endScene);
+  const done=act(park.save,'checkpoint',cp[3],r.endScene);
+  assert.equal(done.reward.id,'south-end-drop-receipt');
+  assert.equal(pilotCastProgress(JSON.parse(JSON.stringify(done.save))).redeemed[r.id],true);
+  assert.deepEqual(done.save.profile,save.profile);
+  assert.deepEqual(done.save.world.music,save.world.music);
+});
