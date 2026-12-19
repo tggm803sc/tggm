@@ -4,6 +4,7 @@ import { I85_SCENE } from '../data/exit13-i85.js';
 import { buildI85Exit13 } from './exit13-i85.js';
 import { i277Unlocked } from '../data/i277-connector.js';
 import { i77TouchLaneSteer } from './i77-touch-lane-assist.js';
+import { groundedDriveSpeedProfile } from './grounded-drive-speed-profile.js';
 import { EXIT65_LANES } from './exit65-interchange.js';
 import { buildRailRideView, mountRailPlatforms, nearRailDoors, RAIL_STOPS, railService, railStopsIn, requestRailExit, startRailRide, stepRailRide } from './passenger-rail.js';
 import { prepareRockHillReturnHandoff, ROCK_RETURN_ARRIVAL, ROCK_RETURN_CHARLOTTE, ROCK_RETURN_GATE,
@@ -14,6 +15,7 @@ import { advanceExpress, boardExpress, commitExpressHandoff, disembarkExpress, e
 import { localBusRouteForScene } from './carolinas-bus-routes.js';
 import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, makeChesterBusService, makeGroundBusService } from './chester-bus-service.js';
 import { mountChesterBus } from './chester-bus-visual.js';
+import { EXTENDED_CAST_PILOTS, EXTENDED_CAST_PILOT_REGISTRY, extendedPilotPlan, extendedPilotProgress, extendedPilotView } from './extended-carolinas-cast-pilot.js';
 import { CAROLINAS_CAST_PILOT, pilotCastCheckpointAt, pilotCastPlacements, pilotCastProgress, pilotCastView, pilotKickIndex } from './carolinas-cast-pilot.js';
 import { createPilotCastVisual } from './carolinas-cast-pilot-visual.js';
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
@@ -9257,7 +9259,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       chesterHornAt=elapsed;
       if(!result.consumedHorn){chesterHornPending=true;audio.cue?.('horn',{gain:.42});}
     }
-    const activeSpec=result.boost&&!livePro?.tank?.boosting?{...wornSpec,acceleration:wornSpec.acceleration*1.28,maxSpeed:wornSpec.maxSpeed*1.10}:wornSpec;
+    let activeSpec=result.boost&&!livePro?.tank?.boosting?{...wornSpec,acceleration:wornSpec.acceleration*1.28,maxSpeed:wornSpec.maxSpeed*1.10}:wornSpec;
     const driveInput = {
       throttle: canDrive && !autoStop && !result.hold ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
@@ -9278,6 +9280,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
     };
+    // Ordinary driver only. Keep protected arcade, pro-tune and scripted routes unchanged.
+    activeSpec=groundedDriveSpeedProfile(activeSpec,{
+      sceneId:currentSceneId,vehicle:vanState,vehicleId:activeVehicleType,driveInput,footprint,
+      keyboardForward:keys.has('w')||keys.has('arrowup'),shift:keys.has('shift'),
+      eligible:canDrive&&arcadeAllowed&&!pendingWorldMission&&!autoStop&&!ready&&!result.boost&&!result.hold&&
+        condition>=30&&!hud.phoneOpen&&!hud.paused&&!handbrake,
+      obstacles:(typeof traffic?.obstacleBoxes==='function'||typeof sceneInfo?.localTraffic?.obstacleBoxes==='function')&&Array.isArray(sceneInfo?.colliders)?solids:null,
+    });
     // Keep each collision sample inside half the car's width even when the
     // renderer supplies a long frame at highway speed.
     const travel = (Math.abs(vanState.speed) + activeSpec.acceleration * delta) * delta;
@@ -11429,14 +11439,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function syncCarolinasCastPilot() {
-    const planned=CAROLINAS_CAST_PILOT.find(row=>row.sceneId===currentSceneId);
-    if(!planned||currentMissionId||distance(player,planned.position)>30||
-       npcs.some(npc=>npc.data.pilotNpc?.id===planned.id))return;
-    const placement=pilotCastPlacements({sceneId:currentSceneId,colliders:sceneInfo.colliders,
-      surfaces:footSurfaces,focus:player})[0];
-    if(!placement)return;
-    const {npc,position}=placement;
-    npcs.push(makeNpc({id:npc.id,name:npc.name,position,heading:position.heading,pilotNpc:npc}));
+    if(currentMissionId)return;
+    const placed=npcs.filter(row=>row.data.pilotNpc);
+    const eligible=plans=>plans.filter(row=>row.sceneId===currentSceneId&&distance(player,row.position)<=30&&
+      !placed.some(npc=>npc.data.id===row.id));
+    const options={sceneId:currentSceneId,colliders:sceneInfo.colliders,surfaces:footSurfaces,focus:player};
+    const core=eligible(CAROLINAS_CAST_PILOT), extended=eligible(EXTENDED_CAST_PILOTS);
+    const additions=[...(core.length?pilotCastPlacements({...options,plans:core}):[]),
+      ...(extended.length?pilotCastPlacements({...options,plans:extended,registry:EXTENDED_CAST_PILOT_REGISTRY}):[])];
+    // One draw/animation budget across both catalogues, not four each.
+    for(const {npc,position} of additions.slice(0,Math.max(0,4-placed.length))) {
+      npcs.push(makeNpc({id:npc.id,name:npc.name,position,heading:position.heading,pilotNpc:npc}));
+    }
   }
 
   function commitCarolinasCast(npc,type,extra={}) {
@@ -11445,73 +11459,107 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(!result?.ok)return false;
     save=result.save;
     hud.setSave(save);
-    if(result.completed)hud.showToast(npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':'field plan')+' saved.',4);
+    if(result.completed){
+      const plan=extendedPilotPlan(npc.id);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':'field plan')+' saved.',4);
+    }
     return true;
   }
 
+  let castGroundMarker=null;
   function carolinasCastObjective(walking) {
+    if(castGroundMarker&&castGroundMarker.parent!==sceneInfo?.root)castGroundMarker=null;
     if(currentMissionId||mode!=='foot'||!footState.grounded||hud.dialogueOpen||hud.phoneOpen||
       hud.paused||cultureOpen()||cinematicPlayer?.active||furnitureSeat||furnitureBuild||
       studioConsoleOpen||sequencerOpen||livePickup.active||!callbacks.onCarolinasCastEvent)return false;
-    const active=pilotCastProgress(save).active;
-    const actor=npcs.find(row=>row.data.pilotNpc&&(distance(player,row.mesh.position)<1.55||
-      (row.data.id==='coach-darnell'&&row.data.pilotNpc.encounter.id===active?.id)));
+    const coreActive=pilotCastProgress(save).active, extendedActive=extendedPilotProgress(save).active;
+    const reach=id=>extendedPilotPlan(id)?.reach||1.55;
+    const actor=npcs.find(row=>row.data.pilotNpc&&distance(player,row.mesh.position)<reach(row.data.id))||
+      (coreActive&&npcs.find(row=>row.data.pilotNpc?.encounter.id===coreActive.id&&
+        CAROLINAS_CAST_PILOT.some(plan=>plan.id===row.data.id&&plan.markers[coreActive.step])));
+    if(castGroundMarker)castGroundMarker.visible=false;
     if(!actor)return false;
-    const npc=actor.data.pilotNpc, view=pilotCastView(save,npc.id);
-    const plan=CAROLINAS_CAST_PILOT.find(row=>row.id===npc.id);
-    if(plan?.markers.length&&active?.id===npc.encounter.id) {
+    const npc=actor.data.pilotNpc, extension=extendedPilotPlan(npc.id);
+    const active=extension?(extendedActive?.id===npc.id?{id:npc.encounter.id}:extendedActive):coreActive;
+    const view=extension?extendedPilotView(save,npc.id):pilotCastView(save,npc.id);
+    const plan=extension||CAROLINAS_CAST_PILOT.find(row=>row.id===npc.id);
+    if(plan?.markers?.[active?.step]&&active?.id===npc.encounter.id) {
       const marker=plan.markers[active.step];
-      let ring=sceneInfo.root.getObjectByName('tgg-cast-cyclone-marker');
+      let ring=castGroundMarker;
       if(!ring&&marker){
         ring=new THREE.Mesh(new THREE.RingGeometry(.43,.51,20),new THREE.MeshBasicMaterial({color:0xebcb80,side:THREE.DoubleSide}));
-        ring.name='tgg-cast-cyclone-marker';ring.rotation.x=-Math.PI/2;sceneInfo.root.add(ring);
+        ring.name='tgg-cast-ground-marker';ring.rotation.x=-Math.PI/2;sceneInfo.root.add(ring);castGroundMarker=ring;
       }
       if(ring&&marker){
         const foot=groundAt(footSurfaces,marker.x,marker.z,{feetY:0});
         ring.position.set(marker.x,(foot?.top||0)+.025,marker.z);
         ring.visible=true;
-        const checkpoint=foot?.surface.tag==='chester-high-playing-surface'
+        const checkpoint=foot?.surface.tag===plan.groundTag
           ?pilotCastCheckpointAt(save,npc.id,{...player,grounded:footState.grounded,moving:walking}):null;
         if(checkpoint){
           const ok=commitCarolinasCast(npc,'checkpoint',{checkpoint});
-          if(ok&&!pilotCastProgress(save).active)ring.visible=false;
-          else if(ok)hud.showToast('First marker clear · follow the paint to the far marker.',2.5);
+          if(ok){
+            const next=pilotCastProgress(save).active;
+            ring.visible=Boolean(next&&plan.markers[next.step]);
+            if(next&&npc.id==='coach-darnell')hud.showToast('First marker clear · follow the paint to the far marker.',2.5);
+            if(next&&npc.id==='uncle-ray'){
+              audio.cue?.('blip',{gain:.35});
+              hud.showToast('On the porch mark · go back to Uncle Ray and call the entrance.',3);
+            }
+          }
         }
       }
-      if(distance(player,actor.mesh.position)>=1.55)return false;
+      if(distance(player,actor.mesh.position)>=reach(npc.id))return false;
     }
     setPrompt('Press E · Talk to '+npc.name);
     if(!interactPressed)return true;
     interactPressed=false;
     clearCultureInput();
     const bound=sceneInfo;
-    const live=()=>!destroyed&&sceneInfo===bound&&mode==='foot'&&distance(player,actor.mesh.position)<1.65;
+    const live=()=>!destroyed&&sceneInfo===bound&&mode==='foot'&&distance(player,actor.mesh.position)<reach(npc.id)+.1;
     const close={id:'leave',label:'Leave'};
     const personal=active?.id===npc.encounter.id;
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:npc.id==='keon'?'Review rehearsal cue marker':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
         detail='Which step has the first kick in your saved take?';
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
       }
+    } else if(personal&&npc.id==='uncle-ray'){
+      const cancel={id:'cancel',label:'Cancel the rehearsal'};
+      if(active.step===0){
+        detail='Your notebook: leave two counts of space before the first line.';
+        choices=[{id:'read-porch-cue',label:'Read the notebook cue'},cancel];
+      }else if(active.step===1){
+        detail='Walk through the gold porch mark, then come back to Ray.';
+        choices=[cancel];
+      }else{
+        detail='Count it in for me. If we leave two counts clear, when do you enter?';
+        choices=[{id:'porch-count-2',label:'Enter on two'},{id:'porch-count-3',label:'Enter on three'},{id:'porch-count-4',label:'Enter on four'},cancel];
+      }
     } else if(personal) {
-      detail=npc.id==='keon'?'At the practice desk, audition and keep a loop containing a kick.'
+      detail=extension?view.objective:npc.id==='keon'?'At the practice desk, audition and keep a loop containing a kick.'
         :'Walk through the near marker, then follow the paint to the far marker.';
       choices=[{id:'cancel',label:'Cancel this practice'}];
-    } else if(!active) {
+    } else if(!coreActive&&!extendedActive) {
       choices=view.choices.map(({id,label})=>({id,label}));
     } else detail='Finish or cancel your other cast practice first.';
     void hud.choose({speaker:view.speaker,line:view.greeting,detail,options:[...choices,close],controllerChoice:true}).then(answer=>{
       if(!live())return;
-      if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(npc.dialogue.choices[0].line,4.5);
+      if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
+      if(npc.id==='uncle-ray'&&personal){
+        if(answer==='read-porch-cue'&&commitCarolinasCast(npc,'checkpoint',{checkpoint:'read-notebook-cue'}))
+          hud.showToast('Notebook marked · walk through the gold porch mark.',3);
+        if(answer==='porch-count-3')commitCarolinasCast(npc,'checkpoint',{checkpoint:'practice-porch-count'});
+        else if(answer==='porch-count-2'||answer==='porch-count-4')hud.showToast('Try again: leave two counts clear, then come in.',3);
+      }
       if(answer==='cancel'&&personal&&commitCarolinasCast(npc,'cancel')){
-        const ring=sceneInfo.root.getObjectByName('tgg-cast-cyclone-marker');
-        if(ring)ring.visible=false;
+        if(castGroundMarker)castGroundMarker.visible=false;
       }
       if(typeof answer==='string'&&answer.startsWith('kick-')&&beat>=0&&
          readChesterRehearsal(save).last?.id===take?.id){
@@ -11570,12 +11618,17 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if(interior.id==='studio')void openStudioConsole();
           else {
             const bound=sceneInfo;
-            void hud.choose({speaker:'Second Spin Records',line:'Which crate are you digging through?',
+            void hud.choose({speaker:'Second Spin Records',line:'Which crate are you digging through?',controllerChoice:true,
               options:[...CHESTER_RECORD_CRATES.map(({id,label})=>({id,label})),{id:'leave',label:'Back to the shop'}],
             }).then(choice=>{
               if(destroyed||sceneInfo!==bound)return;
               const album=CHESTER_RECORD_CRATES.find(row=>row.id===choice);
-              if(album)hud.showToast(album.note,5.6);
+              if(album){
+                hud.showToast(album.note,5.6);
+                const vickie=npcs.find(row=>row.data.id==='vickie-vinyl')?.data.pilotNpc;
+                if(vickie&&distance(player,interior.activity)<=interior.activity.radius)
+                  commitCarolinasCast(vickie,'record-crate',{crate:album.id});
+              }
             });
           }
         }
@@ -12102,8 +12155,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if (shotStyle==='dunk') streetActionReactions.pulse('dunk',spot);
         },
         onFinish: (game) => {
-          const result = callbacks.onStreetballFinish?.(game,freeCityCallContext());
-          if (result?.ok && result.save) { save = result.save; hud.setSave(save); }
+          const result = callbacks.onStreetballFinish?.(game,{...freeCityCallContext(),sceneId:currentSceneId});
+          if (result?.ok && result.save) {
+            save = result.save; hud.setSave(save);
+            if(result.extendedCastCompleted)hud.showToast(extendedPilotPlan('jalen-buckets').note,4);
+          }
           return result;
         },
       });
@@ -13661,7 +13717,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
     const movementScene = currentSceneId;
     updateSouthboundStandby(delta);
-    const castWalkStart=currentSceneId==='scene-neighborhood'?{x:player.x,z:player.z}:null;
+    const castWalkStart=(currentSceneId==='scene-neighborhood'||(currentSceneId==='scene-family-home'&&castGroundMarker?.visible))
+      ?{x:player.x,z:player.z}:null;
     const activeCabin=cabinLocked();
     const aboardLocalBus = expressRuntime
       ? !activeCabin && tickExpressRuntime(delta,livePad,busBackEdge) : advanceLocalBus(delta,livePad,busBackEdge);
@@ -14286,6 +14343,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugEastChester:()=>({kumlerDoor:sceneInfo?.chesterKumlerDoor||null,kumler:sceneInfo?.chesterKumlerInterior||null,places:sceneInfo?.eastChesterPlaces||[]}),
     debugCarolinasCast:()=>({
       progress:pilotCastProgress(save),
+      extended:extendedPilotProgress(save),
       actors:npcs.filter(row=>row.data.pilotNpc).map(row=>({id:row.data.id,authored:row.visual?.authored===true,position:{x:row.mesh.position.x,y:row.mesh.position.y,z:row.mesh.position.z}})),
     }),
     debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),

@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { summarizeBetaEvidence } from '../scripts/lib/beta-evidence.mjs';
 
 const expectedBuild = 'a'.repeat(40);
@@ -147,7 +148,7 @@ test('CLI never follows embedded paths or symlink captures, and never prints raw
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVQIHWP4DwABAQEAGN2NSAAAAABJRU5ErkJggg==', 'base64');
     await writeFile(join(dir, 'capture.png'), png);
     await symlink(join(dir, 'capture.png'), join(dir, 'family-home.png'));
-    const invoke = () => spawnSync(process.execPath, [cli.pathname, '--build', expectedBuild, dir], { encoding: 'utf8' });
+    const invoke = () => spawnSync(process.execPath, [fileURLToPath(cli), '--build', expectedBuild, dir], { encoding: 'utf8' });
     const blocked = invoke();
     assert.equal(blocked.status, 2);
     assert.deepEqual(JSON.parse(blocked.stdout).runs[0].routeScreenshots.missing, ['family-home.png']);

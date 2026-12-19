@@ -78,12 +78,12 @@ export function buildRegionalSky() {
   dome.frustumCulled = false;
   let paintedKey;
   dome.userData.paint = (options) => {
-    const key = [options.mode, options.sky, options.fog, options.cloudCover || 0].join("|");
+    const key = [options.mode, options.sky, options.fog, options.cloudCover || 0, options.matchFogHorizon === true].join("|");
     if (key === paintedKey) return;
     paintedKey = key;
     const palette = skyPalette(options);
     for (const color of Object.keys(uniforms)) uniforms[color].value.set(palette[color]);
-    if (options.fog) uniforms.horizon.value.lerp(new Color(options.fog), 0.65);
+    if (options.fog) uniforms.horizon.value.lerp(new Color(options.fog), options.matchFogHorizon === true ? 1 : 0.65);
   };
   dome.userData.paint({ mode: 'day', sky: '#97accc', fog: '#a8b6c6' });
   return dome;

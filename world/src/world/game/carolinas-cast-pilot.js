@@ -12,6 +12,10 @@ const pilot = [
   {id:'keon',sceneId:'scene-chester-second-spin',venueId:'second-spin',anchorId:'listening-wall',
     position:{x:2.1,z:3.58,heading:-Math.PI/2},groundTag:'chester-walk-in-floor',
     note:'Rehearsal cue marker: the first raised square in the Kick lane is your pickup point.'},
+  {id:'uncle-ray',sceneId:'scene-family-home',venueId:'chester-family-home',anchorId:'entry-porch-side',
+    position:{x:2.05,z:8.18,heading:-Math.PI/2},groundTag:'porch',
+    markers:[null,{x:0,z:8.44,label:'Porch rehearsal mark'},null],
+    note:'Family Ties cue card: leave two counts clear and enter on three.'},
 ].map(row=>Object.freeze({...row,position:Object.freeze(row.position),markers:Object.freeze((row.markers||[]).map(Object.freeze))}));
 export const CAROLINAS_CAST_PILOT=Object.freeze(pilot);
 const byId=new Map(pilot.map(row=>[row.id,row]));
@@ -19,24 +23,24 @@ const byId=new Map(pilot.map(row=>[row.id,row]));
 export const pilotCastProgress=save=>normalizeCastProgress(readSlice(save,'carolinasCast1086'));
 export const pilotCastView=(save,id)=>castEncounterView(id,pilotCastProgress(save));
 
-export function pilotCastPlacements({sceneId,colliders,surfaces,focus,registry}={}) {
-  return pilot.filter(row=>row.sceneId===sceneId).flatMap(row=>
+export function pilotCastPlacements({sceneId,colliders,surfaces,focus,registry,plans=pilot}={}) {
+  return plans.filter(row=>row.sceneId===sceneId).flatMap(row=>
     castAtVenue({sceneId,venueId:row.venueId,focus,registry,
       resolveAnchor:(id,npc)=>{
         if(id!==row.anchorId||npc.id!==row.id)return null;
         const {x,z,heading}=row.position;
         const ground=groundAt(surfaces,x,z,{feetY:0});
-        if(ground?.surface.tag!==row.groundTag||blockedByCapsule(colliders,x,z,ground.top,{radius:.63,height:1.85}))return null;
+        if((ground?.surface.tag??ground?.surface.kind)!==row.groundTag||blockedByCapsule(colliders,x,z,ground.top,{radius:.63,height:1.85}))return null;
         return {x,y:ground.top,z,heading,walkable:true};
       },
     }));
 }
 
 export function pilotCastCheckpointAt(save,id,{x,z,grounded,moving}={}) {
-  if(id!=='coach-darnell'||!grounded||!moving||!Number.isFinite(x)||!Number.isFinite(z))return null;
+  if(!grounded||!moving||!Number.isFinite(x)||!Number.isFinite(z))return null;
   const row=byId.get(id), npc=getAuthoredCastNpc(id);
   const active=pilotCastProgress(save).active;
-  if(active?.id!==npc.encounter.id)return null;
+  if(!row||active?.id!==npc.encounter.id)return null;
   const point=row.markers[active.step];
   return point&&Math.hypot(x-point.x,z-point.z)<.8?npc.encounter.checkpoints[active.step]:null;
 }
