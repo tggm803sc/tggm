@@ -95,7 +95,7 @@ export default defineConfig({
   base: './',
   plugins: [assetFilesAreFiles(), cinematicSequencesSource(), packagedMusicMetadata(), privateCatalogBuildAssets(), privateCoop()],
   server: {
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     port: 5173,
     strictPort: true,
     allowedHosts: previewHosts.length ? previewHosts : undefined,
@@ -104,7 +104,7 @@ export default defineConfig({
     },
   },
   preview: {
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     port: 3000,
     strictPort: true,
     allowedHosts: previewHosts.length ? previewHosts : undefined,

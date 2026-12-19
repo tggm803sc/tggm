@@ -35,3 +35,6 @@ studio-cloud/.env
 
 # Optional private device-only model files. Never part of a public build.
 public/face-scan-kit/
+
+# Isolated bundler output and retained rollback stage.
+.tgg-bundler-output-*/

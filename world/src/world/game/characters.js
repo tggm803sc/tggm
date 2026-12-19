@@ -25,15 +25,15 @@ import { calibrationFor, groundOffsetFor, liftFor } from './cast-calibration.js'
 import { finishAuthoredCastFigure } from './cast-visual-finish.js';
 // Resolved as URLs, not imported: the assets are fetched by GLTFLoader and the
 // module graph stays testable in Node.
-const ASSET = (path) => new URL(`../assets/characters/${path}`, import.meta.url).href;
+// Literal URLs keep nested cast files in Vite 6's static asset graph.
 
 const SOURCES = {
-  'cesium-man': ASSET('cesium-man.glb'),
-  'quaternius-hero': ASSET('quaternius-hero.glb'),
-  'male-suit': ASSET('cast/male-suit.glb'),
-  'female-suit': ASSET('cast/female-suit.glb'),
-  'male-hoodie': ASSET('cast/male-hoodie.glb'),
-  'female-punk': ASSET('cast/female-punk.glb'),
+  'cesium-man': new URL('../assets/characters/cesium-man.glb', import.meta.url).href,
+  'quaternius-hero': new URL('../assets/characters/quaternius-hero.glb', import.meta.url).href,
+  'male-suit': new URL('../assets/characters/cast/male-suit.glb', import.meta.url).href,
+  'female-suit': new URL('../assets/characters/cast/female-suit.glb', import.meta.url).href,
+  'male-hoodie': new URL('../assets/characters/cast/male-hoodie.glb', import.meta.url).href,
+  'female-punk': new URL('../assets/characters/cast/female-punk.glb', import.meta.url).href,
 };
 /**
  * One shared clip library. The clips are pure FK, so the same joint angles put
@@ -43,7 +43,7 @@ const SOURCES = {
  * pass on load.
  */
 const CLIP_LIBRARIES = {
-  cast: ASSET('cast/cast-clips.glb'),
+  cast: new URL('../assets/characters/cast/cast-clips.glb', import.meta.url).href,
 };
 
 const loadOutfitOnce = characterLoadCache();

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TGG Studio | Testing Console</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body>
+<header><div class="brand"><span class="logo">TGG</span><div>STUDIO <strong>TESTING CONSOLE</strong><small>WORLD 2027 / QUALITY ASSURANCE</small></div></div><div class="header-right"><span id="lane" class="pill">Unverified</span><span class="muted">LOCAL ONLY</span></div></header>
+<nav class="workspace-switch" aria-label="Testing workspaces">
+<div class="workspace-tabs" role="tablist" aria-label="Testing workspaces">
+<button id="game-tab" role="tab" type="button" aria-controls="game-panel" aria-selected="true"><span aria-hidden="true">01</span> Game-First</button>
+<button id="qa-tab" role="tab" type="button" aria-controls="qa-panel" aria-selected="false" tabindex="-1"><span aria-hidden="true">02</span> QA Command Center</button>
+<button id="auto-tab" role="tab" type="button" aria-controls="auto-panel" aria-selected="false" tabindex="-1"><span aria-hidden="true">03</span> Autonomous Testing</button>
+</div>
+<div id="connection" role="status" class="footnote">Connecting to local status…</div>
+</nav>
+<main class="unified">
+<section class="workspace" id="game-panel" role="tabpanel" aria-labelledby="game-tab" tabindex="0">
+<div class="topline"><div><div class="eyebrow">DISPOSABLE PLAYTEST</div><h1>Game-First</h1><p>See the last verified game receipts for this Studio.</p></div><span class="pill">READ ONLY</span></div>
+<div class="panel game-view"><div class="eyebrow">GAME VIEW</div><h2>No live feed connected</h2><p>This console does not capture or control the game. An exact-build receipt is not a current video or hardware reading.</p></div>
+<section class="panel"><div class="panel-heading"><h3>Gameplay and performance receipts</h3></div><div id="game-checks">Waiting for local receipts…</div></section>
+</section>
+<section class="workspace" id="qa-panel" role="tabpanel" aria-labelledby="qa-tab" tabindex="0" hidden>
+<div class="topline"><div><div class="eyebrow">EXACT BUILD EVIDENCE</div><h1>QA Command Center</h1><p>Production board for review priorities, Chester landmarks, and browser profiles.</p></div><span class="pill">READ ONLY</span></div>
+<div class="metrics"><div><label>PASSED</label><strong id="passed">0</strong></div><div><label>FAILED</label><strong id="failed">0</strong></div><div><label>REMAINING</label><strong id="remaining">—</strong></div></div>
+<section class="panel"><div class="panel-heading"><h3>Chester landmark checks</h3><span class="muted">Exact commit per receipt</span></div><div id="chester-checks">Waiting for local receipts…</div></section>
+<section class="panel"><div class="panel-heading"><h3>Review and device checks</h3></div><div id="qa-checks">Waiting for local receipts…</div></section>
+<p class="footnote">Source and Chromium evidence are not physical-device or release approval.</p>
+</section>
+<section class="workspace" id="auto-panel" role="tabpanel" aria-labelledby="auto-tab" tabindex="0" hidden>
+<div class="topline"><div><div class="eyebrow">DISPOSABLE RUNNERS</div><h1>Autonomous Testing</h1><p>Observe the GPU reservation and actual game-side Superstar state.</p></div><span class="pill">READ ONLY</span></div>
+<div class="auto-grid"><section class="panel"><h3>Single GPU lane</h3><p id="gpu-detail">No verified reservation information.</p><p class="footnote">Only participating runners are covered. Other GPU use is unknown.</p></section>
+<section class="panel"><h3>TGG Superstar <kbd>F8</kbd></h3><div class="pill" id="superstar">Unavailable</div><p id="superstar-detail">No current disposable browser observation.</p><p class="footnote">Native walk and starter seat only. Game controls stay in game.</p></section></div>
+<section class="panel"><div class="panel-heading"><h3>Runner receipts</h3></div><div id="auto-checks">Waiting for local receipts…</div><p class="footnote">Codex dispatch is not connected. This console cannot start a runner.</p></section>
+</section>
+</main>
+<footer class="workspace-foot">Localhost only · No release or terminal controls · No saves, music, screenshots, or raw logs</footer>
+</body></html>

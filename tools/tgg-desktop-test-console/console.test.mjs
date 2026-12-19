@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname,resolve} from 'node:path';
+import {createGpuLane,createBoardSnapshot} from './status.mjs';
+import {startStudioTestingConsole} from './server.mjs';
+const build='1'.repeat(40),other='2'.repeat(40),now=10_000_000;
+const workspace=async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-test-console-spec-'));
+  t.after(()=>{const target=resolve(dir); if(dirname(target)!==resolve(tmpdir())||!target.startsWith(join(resolve(tmpdir(),'tgg-test-console-spec-'))))throw Error('unexpected temp test path');return rm(target,{recursive:true,force:true});});
+  return dir;
+};
+const file=(dir,name,value)=>writeFile(join(dir,name+'.json'),JSON.stringify(value));
+test('cooperating racers claim only one GPU lock; only current owner-generation can release it',async t=>{
+  const stateDir=await workspace(t),a=createGpuLane({stateDir,now:()=>now}),b=createGpuLane({stateDir,now:()=>now});
+  assert.equal((await a.inspect()).state,'unclaimed');
+  const x=await Promise.all([a.acquire({owner:'superstar',build}),b.acquire({owner:'graphics',build})]);
+  assert.equal(x.filter(r=>r.ok).length,1);
+  const owner=x[0].ok?'superstar':'graphics',bad=x[0].ok?'graphics':'superstar',lease=x.find(r=>r.ok).lease;
+  const status=await b.inspect();
+  assert.equal(status.owner,owner);
+  assert.equal(Object.hasOwn(status,'lease'),false);
+  assert.equal(await b.release({owner:bad,lease}),false);
+  const released=await Promise.all([a.release({owner,lease}),b.release({owner,lease})]);
+  assert.equal(released.filter(Boolean).length,1);
+  const replacement=await b.acquire({owner:bad,build});
+  assert.equal(replacement.ok,true);
+  assert.equal(await b.release({owner,lease}),false);
+  assert.equal((await a.inspect()).owner,bad);
+});
+test('incomplete lock is unknown and cannot be assumed free or removed by a runner',async t=>{
+  const stateDir=await workspace(t),lane=createGpuLane({stateDir,now:()=>now});
+  await mkdir(join(stateDir,'gpu-lane.lock'));
+  assert.equal((await lane.inspect()).state,'unknown');
+  assert.equal((await lane.acquire({owner:'superstar',build})).ok,false);
+  assert.equal(await lane.release({owner:'superstar',lease:'a'.repeat(36)}),false);
+});
+test('Superstar accepts only current exact-build disposable evidence from the reserved lane',async t=>{
+  const stateDir=await workspace(t),gpu=createGpuLane({stateDir,now:()=>now-100});
+  const board=()=>createBoardSnapshot({stateDir,now:()=>now,gpu});
+  const record={at:now,build,active:true,stage:'walking-out',source:'disposable-native-f8',privateData:'not-a-status-field'};
+  await file(stateDir,'superstar-status',record);
+  assert.equal((await board()).superstar.state,'unavailable');
+  const claimed=await gpu.acquire({owner:'superstar',build});
+  assert.equal((await board()).superstar.state,'unavailable');
+  record.generation=claimed.lease;
+  await file(stateDir,'superstar-status',record);
+  assert.deepEqual((await board()).superstar,{state:'observed',build,at:now,stage:'walking-out',active:true});
+  await file(stateDir,'superstar-status',{...record,build:other});
+  assert.equal((await board()).superstar.state,'unavailable');
+  await file(stateDir,'superstar-status',{...record,at:now-45_000});
+  assert.equal((await board()).superstar.state,'stale');
+});
+test('points at actual localhost HTTP, with no routes for commands, files, or cross-origin access',async t=>{
+  const stateDir=await workspace(t);
+  await file(stateDir,'chester-route',{state:'passed',build,at:now,extra:'do-not-return'});
+  await file(stateDir,'graphics',{state:'running',build,at:now-45_000});
+  const server=await startStudioTestingConsole({stateDir,now:()=>now});
+  t.after(()=>server.close());
+  assert.match(server.url,/^http:\/\/127\.0\.0\.1:\d+$/);
+  const response=await fetch(server.url+'/api/state');
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+  const raw=await response.text(),view=JSON.parse(raw);
+  assert.equal(view.tasks.find(t=>t.id==='chester-route').state,'passed');
+  assert.equal(view.tasks.find(t=>t.id==='graphics').state,'stale');
+  assert.equal(view.superstar.state,'unavailable');
+  assert.equal(view.unmanagedGpuActivity,'unverified');
+  assert.equal(raw.includes('do-not-return'),false);
+  for(const route of ['/api/state','/api/run','/api/stop'])assert.equal((await fetch(server.url+route,{method:'POST'})).status,405);
+  assert.equal((await fetch(server.url+'/api/state',{headers:{origin:'https://malicious.invalid'}})).status,403);
+  for(const route of ['/api/state?path=x','/%2e%2e/secret','.','/world/public/music/','/terminal','/deploy','/superstar/start','/evidence/id/scorecard.json']){
+    if(route==='.')continue;
+    assert.equal((await fetch(server.url+route)).status,404);
+  }
+  const html=await (await fetch(server.url)).text();
+  assert.match(html,/Production board/);
+  assert.match(html,/name="viewport"/);
+    assert.doesNotMatch(html,/tgg-token|\/evidence|iframe|Run selected|Stop active/);
+  assert.equal((html.match(/role="tab"/g)||[]).length,3);
+  assert.match(html,/id="game-panel" role="tabpanel"/);
+  assert.match(html,/id="qa-panel" role="tabpanel"[^>]+hidden/);
+  assert.match(html,/id="auto-panel" role="tabpanel"[^>]+hidden/);
+  assert.match(await (await fetch(server.url+'/style.css')).text(),/@media\(max-width:760px\)/);
+  assert.equal((await fetch(server.url+'/style.css')).status,200);
+  assert.equal((await fetch(server.url+'/app.js')).status,200);
+});

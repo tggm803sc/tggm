@@ -5,11 +5,10 @@
   "description": "TGG Creative Universe — AI-powered 3D creation, scanning, character, animation, VFX, film and game studio.",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "node tools/tgg-bundler.mjs dev",
     "build:runtime": "node scripts/build-game-runtime.mjs",
-    "prebuild": "npm run build:runtime",
-    "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "build": "node tools/tgg-bundler.mjs build",
+    "preview": "node tools/tgg-bundler.mjs preview",
     "test": "node --test test/*.test.js",
     "world:deliver": "node scripts/certify-handoff.mjs",
     "world:deliver:finish": "node scripts/certify-handoff.mjs --version 1.0.1 --preset \"painted steel=tgg-wet-asphalt\" --preset \"brushed trim=tgg-brushed-aluminium\" --preset \"neon tube=tgg-neon-sign\" --report artifacts/handoff/handoff-report-1.0.1.json",
@@ -41,7 +40,8 @@
     "three": "0.160.0"
   },
   "devDependencies": {
+    "esbuild": "0.25.12",
     "playwright": "^1.56.1",
-    "vite": "^5.4.10"
+    "vite": "6.4.6"
   }
 }

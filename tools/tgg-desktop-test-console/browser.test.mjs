@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadStudioBrowser,describeStudioBrowser} from '../../world/tools/tgg-browser/src/studio-runtime.mjs';
+import {fileURLToPath} from 'node:url';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
+import {startStudioTestingConsole} from './server.mjs';
+test('read-only Chromium console has responsive empty board and truthful unknown activity',async t=>{
+ const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
+ const prefix=join(tmpdir(),'tgg-console-ui-'),stateDir=await mkdtemp(prefix);
+ const app=await startStudioTestingConsole({stateDir});
+ let browser;
+ t.after(async()=>{await browser?.close();await app.close();
+   const target=resolve(stateDir);if(dirname(target)!==resolve(tmpdir())||!target.startsWith(resolve(prefix)))throw Error('unexpected temp folder');
+   await rm(target,{recursive:true,force:true});
+ });
+ browser=await chromium.launch({...launchOptions,args:['--disable-gpu','--disable-dev-shm-usage']});
+ t.diagnostic('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
+ const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[],external=[];
+ page.on('pageerror',e=>errors.push(e.name));
+ await page.route('**/*',route=>{if(new URL(route.request().url()).origin===app.url)return route.continue();external.push('outside');return route.abort();});
+ await page.goto(app.url);
+ await page.waitForFunction(()=>document.querySelector('#connection').textContent.startsWith('Local status refreshed'));
+ const gameTab=page.getByRole('tab',{name:'Game-First'}),qaTab=page.getByRole('tab',{name:'QA Command Center'});
+ const autoTab=page.getByRole('tab',{name:'Autonomous Testing'});
+ assert.equal(await page.getByRole('tab').count(),3);
+ assert.equal(await page.getByRole('button').count(),0);
+ assert.equal(await gameTab.getAttribute('aria-selected'),'true');
+ assert.equal(await page.getByRole('heading',{name:'No live feed connected'}).isVisible(),true);
+ assert.equal(await page.locator('#lane').textContent(),'No cooperating runner');
+ const frames=[];
+ const keep=process.env.TGG_CONSOLE_SAVE_SCREENSHOTS==='1';
+ async function verifyPanel(key,title,viewport){
+   assert.equal(await page.getByRole('tabpanel',{name:title}).isVisible(),true);
+   assert.equal(await page.locator('[role="tabpanel"]:visible').count(),1);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+   if(keep)frames.push([viewport+'-'+key+'.png',await page.screenshot({fullPage:true})]);
+ }
+ await verifyPanel('game','Game-First','desktop-1440');
+ await gameTab.focus();
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await qaTab.getAttribute('aria-selected'),'true');
+ assert.equal(await qaTab.evaluate(a=>a===document.activeElement),true);
+ assert.equal(await page.locator('#chester-checks .row').count(),5);
+ await verifyPanel('qa','QA Command Center','desktop-1440');
+ await page.keyboard.press('End');
+ assert.equal(await autoTab.getAttribute('aria-selected'),'true');
+ assert.equal(await page.locator('#superstar').textContent(),'Unavailable');
+ await verifyPanel('autonomous','Autonomous Testing','desktop-1440');
+ await page.keyboard.press('Home');
+ assert.equal(await gameTab.getAttribute('aria-selected'),'true');
+ await page.setViewportSize({width:390,height:844});
+ await verifyPanel('game','Game-First','mobile-390');
+ await qaTab.click();
+ await verifyPanel('qa','QA Command Center','mobile-390');
+ await autoTab.click();
+ await verifyPanel('autonomous','Autonomous Testing','mobile-390');
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ if(keep){
+   const evidence=await mkdtemp(join(dirname(fileURLToPath(import.meta.url)),'console-local-evidence-'));
+   for(const [name,bytes] of frames)await writeFile(join(evidence,name),bytes,{flag:'wx'});
+   t.diagnostic('Local console screenshots (only console fixture): '+evidence);
+ }
+});
