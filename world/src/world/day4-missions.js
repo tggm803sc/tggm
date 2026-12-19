@@ -203,6 +203,7 @@ export const DAY4_MISSIONS = [
         away: 'Rome is holding the door to the booth',
         lines: [
           LINE('rome-castellanos', 'They are not leaving. That is not the same as them wanting more.'),
+          LINE('skye-adeyemi', '[Booth comms] Keep that snare dry. You left the hook room to breathe.'),
           LINE('rome-castellanos', 'One more or the lights up. Your call, and it is the only one tonight that is.'),
         ],
         branch: {
@@ -323,27 +324,27 @@ export const DAY4_MISSIONS = [
     venueId: null,
     sceneId: 'scene-district',
     giverId: 'nia-bellamy',
-    logline: 'The Salt Flats crews want a name on their card. One run, no traffic, no second chance.',
+    logline: 'Nia scouts for the Salt Flats card with a marked Meridian qualifier.',
     beats: [
       {
         objectiveId: 'reach-flats',
         event: 'enter-vehicle',
         kind: 'drive',
         point: 'van',
-        prompt: 'Press E to take the van',
-        away: 'The cargo van is on the Studio Row curb',
-        tutorial: 'Drive to the crew at the east marker. Watch the lights.',
+        prompt: 'Press E to take the driver’s seat',
+        away: 'Follow the pin to your ride',
+        tutorial: 'Follow GPS to Nia’s Meridian check-in and pull up to the marker.',
       },
       {
         objectiveId: 'meet-crew',
         event: 'arrive-pickup',
         kind: 'drive',
         point: 'venue',
-        prompt: 'Drive to the crew at the Neon Room forecourt',
-        away: 'The crew is waiting under the Neon Room marquee',
+        prompt: 'Drive to Nia’s check-in',
+        away: 'The crew is waiting at the Neon Room forecourt',
         lines: [
-          LINE('nia-bellamy', 'You came. Good. Half the card thought you would send the van and a note.'),
-          LINE('nia-bellamy', 'One run, from here to the bay. No traffic, no second chance. Terms before the lights.'),
+          LINE('nia-bellamy', 'Nia on the radio. This is a Meridian qualifier for the Flats card.'),
+          LINE('nia-bellamy', 'From this marker to the stage-door bay. Your terms first.'),
         ],
         branch: {
           prompt: 'What terms do you run on?',
@@ -351,7 +352,7 @@ export const DAY4_MISSIONS = [
             {
               id: 'run-clean',
               label: 'Run it clean',
-              response: '“Clean run, no paint traded.” Nia taps the roof twice. The card respects a driver who can lose slowly.',
+              response: '“Clean run, no paint traded.” Nia gives you the go-ahead over the radio.',
               effects: { cash: 0, reputation: 6, xp: 90, flag: 'flats-clean', note: 'Clean run: +6 reputation' },
             },
             {
@@ -375,7 +376,7 @@ export const DAY4_MISSIONS = [
     ],
     completion: {
       subtitle: 'The Flats know your name now. So does everybody who watches the Flats.',
-      rows: ['First run finished', 'Flats card updated', 'Chapter 2 complete'],
+      rows: ['Meridian qualifier finished', 'Flats card updated', 'Next: Depot Session'],
     },
   },
   {

@@ -17,7 +17,30 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 
 - [x] Chester High School / Cyclone Field: visitor drive, public lobby, field and parked school bus ([#1058](https://github.com/tggm803sc/tggm/issues/1058), first slice).
 - [x] York Technical College and Winthrop public campus connector, lobbies and walkways ([#1058](https://github.com/tggm803sc/tggm/issues/1058), second slice).
-- [ ] UNC Charlotte public campus area ([#1058](https://github.com/tggm803sc/tggm/issues/1058)).
+- [x] UNC Charlotte public campus: Belk Plaza, Rowe Arts lobby, and practice field ([#1058](https://github.com/tggm803sc/tggm/issues/1058), third slice).
 - [ ] Regional civic services and grocery plazas ([#1059](https://github.com/tggm803sc/tggm/issues/1059)).
 - [ ] Connected multi-lane highway and interstate links ([#1060](https://github.com/tggm803sc/tggm/issues/1060)).
 - [ ] Charlotte CATS rail/buses and regional transit ([#1061](https://github.com/tggm803sc/tggm/issues/1061)).
+
+### Chester civic services (#1059)
+- [x] Chester Medical Center public visitor drive, lobby and ambulance bay.
+- [x] Columbia Street Fire & Rescue Station One with public frontage, engine and ladder truck.
+- [x] Center Street Main Library: public walk, reading room and welcome board.
+- [x] Saluda Street Chester Post Office: walk-in customer lobby and service counter.
+- [x] Palmetto grocery and fuel plaza: take-home groceries and a marked refueling bay.
+
+### Interstate and regional links (#1060)
+- [x] Rock Hill Exit 79 (SC-122 Dave Lyle Boulevard) and Fort Mill Exit 85 (SC-160), including drivable local turnaround and I-77 rejoin at each exit.
+- [x] US-321 Lowrys Highway: playable two-lane approach from Chester, signed turnaround and drive back to town.
+
+### Device quality (#1081)
+- [x] PC and mobile render targets, warm sodium streetlights, cutout-safe HUD and gesture-driven WebAudio. Desktop and emulated mobile Chromium verified; real-device frame rates and Safari hardware remain unmeasured.
+
+### Regional civic services (#1059, #1103)
+- [x] York County Main Library (Rock Hill): paved walk from Fountain Park, public entrance, reading room and welcome board.
+- [x] Rock Hill Fire Museum: walk-in public pumper and ladder exhibit, signed approach from Fountain Park, and visitor board.
+- [x] Rock Hill Cross Pointe grocery and fuel plaza: drive-in access from Exit 79, walk-in grocery checkout, and a marked refueling bay.
+- [x] Rock Hill Wilson Street Post Office: step-free approach from Fountain Park, walk-in counter, parcel area, and mailbox lockers.
+- [x] Rock Hill Piedmont Medical Center visitor lobby: a signed west-side pedestrian connection, covered entry, reception, and waiting area.
+- [x] Charlotte ImaginOn public reading lobby: step-free Uptown sidewalk link, shelves, reading tables, and welcome board.
+- [x] Downtown Charlotte McDowell Street Post Office: step-free East End approach, covered entry, parcel counter, and mailbox lobby.

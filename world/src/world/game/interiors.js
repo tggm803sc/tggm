@@ -25,6 +25,7 @@ const DEPTH = 18;
 const HEIGHT = 5.4;
 const HALF_W = WIDTH / 2;
 const HALF_D = DEPTH / 2;
+const PIER_TIMBER=Object.freeze({width:14,depth:14,thickness:.06,centerY:.08});
 
 const PALETTES = {
   club: { wall: '#181420', floor: '#241a26', trim: '#ff5f8f', light: '#ff7bb0', accent: '#8f6cff' },
@@ -528,7 +529,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     // leaves it. The rail is a collider so the walk to the end is a walk.
     const plank = material('#3a3229', { roughness: 0.92 });
     const water = material('#0a1018', { roughness: 0.25, metalness: 0.35 });
-    panel(root, 14, 0.06, 14, plank, [0, 0.08, 0]);
+    panel(root, PIER_TIMBER.width, PIER_TIMBER.thickness, PIER_TIMBER.depth, plank, [0, PIER_TIMBER.centerY, 0]);
     [-10.4, 10.4].forEach((x) => {
       panel(root, 5.2, 0.04, 15, water, [x, 0.02, 0]);
     });
@@ -745,6 +746,17 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
     // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
     ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
+    ...(venue.kind==='pier'?{grounds:[
+      // Use the visible timber height, not the generic y=0 interior fallback.
+      // The two existing dry thresholds cross the .11 m deck step; do not
+      // register the water panels to either side as ground.
+      {minX:-PIER_TIMBER.width/2,maxX:PIER_TIMBER.width/2,minZ:-PIER_TIMBER.depth/2,maxZ:PIER_TIMBER.depth/2,
+        top:PIER_TIMBER.centerY+PIER_TIMBER.thickness/2,tag:'pier-12-timber',surface:'wood'},
+      {minX:-PIER_TIMBER.width/2,maxX:PIER_TIMBER.width/2,minZ:bounds.minZ,maxZ:-PIER_TIMBER.depth/2,
+        top:0,tag:'pier-12-north-threshold'},
+      {minX:-PIER_TIMBER.width/2,maxX:PIER_TIMBER.width/2,minZ:PIER_TIMBER.depth/2,maxZ:bounds.maxZ,
+        top:0,tag:'pier-12-door-threshold'},
+    ]}:{}),
     shift: venue.shift,
     bounds,
     interiorDetail,

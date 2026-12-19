@@ -1,3 +1,4 @@
+import { DEVICE_QUALITY_TARGETS, cappedBackBufferRatio } from './device-quality-targets.js';
 /**
  * TGG World renderer and frame loop.
  *
@@ -63,7 +64,7 @@ export const QUALITY_PROFILES = {
     antialias: false,
     propDensity: 0.45,
     dynamicLights: 0,
-    frameRate: 30,
+    frameRate: DEVICE_QUALITY_TARGETS.mobile.frameRate,
     toneMappingExposure: 1.16,
     post: false,
     bloom: 0,
@@ -90,13 +91,13 @@ export const QUALITY_PROFILES = {
     mobile: true,
     pixelRatio: 1.75,
     renderScale: 0.9,
-    shadows: true,
+    shadows: false,
     shadowMapSize: 1024,
-    drawDistance: 125,
+    drawDistance: DEVICE_QUALITY_TARGETS.mobile.defaultDraw,
     antialias: false,
     propDensity: 0.72,
     dynamicLights: 2,
-    frameRate: 30,
+    frameRate: DEVICE_QUALITY_TARGETS.mobile.frameRate,
     toneMappingExposure: 1.2,
     post: true,
     bloom: 0.2,
@@ -118,11 +119,11 @@ export const QUALITY_PROFILES = {
     renderScale: 1,
     shadows: true,
     shadowMapSize: 2048,
-    drawDistance: 220,
+    drawDistance: DEVICE_QUALITY_TARGETS.desktop.defaultDraw,
     antialias: true,
     propDensity: 1,
     dynamicLights: 5,
-    frameRate: 60,
+    frameRate: DEVICE_QUALITY_TARGETS.desktop.frameRate,
     toneMappingExposure: 1.1,
     post: true,
     bloom: 0.18,
@@ -148,7 +149,7 @@ export const QUALITY_PROFILES = {
     antialias: true,
     propDensity: 1,
     dynamicLights: 8,
-    frameRate: 60,
+    frameRate: DEVICE_QUALITY_TARGETS.desktop.frameRate,
     toneMappingExposure: 1.06,
     post: true,
     bloom: 0.3,
@@ -250,6 +251,10 @@ export function createGameplayRenderer(make, { antialias, mobile }) {
 export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false, nextgenPreferences = {} }) {
   // No extra passes, lights, shadows or texture cost. Keep the mobile contract intact.
   const mobileDevice = detectProfile() === 'mobile';
+  // A narrow resized desktop window still uses the explicit PC ceiling.
+  // A touch-first phone stays capped even if it selects a desktop preset.
+  const touchScreen=typeof matchMedia!=='undefined'&&matchMedia('(pointer: coarse)').matches;
+  const useMobilePixelCeiling=()=>Boolean(touchScreen||settings.mobile);
   let realisticLightingEnabled = realisticLighting === true;
   const requestedProfile = profile === 'auto' ? detectProfile() : profile;
   let settings = {
@@ -298,11 +303,15 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
    * the graphics readout reports, not a label.
    */
   function pixelRatioFor(scale = 1) {
-    return effectivePixelRatio({
+    const ratio = effectivePixelRatio({
       native: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
       pixelRatio: settings.pixelRatio,
       renderScale: settings.renderScale,
       scale,
+    });
+    return cappedBackBufferRatio({
+      width:container.clientWidth,height:container.clientHeight,ratio,
+      mobile:useMobilePixelCeiling(),
     });
   }
   renderer.setPixelRatio(pixelRatioFor());
@@ -1196,6 +1205,9 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       requested: profile,
       pixelRatio: renderer.getPixelRatio(),
       renderScale: settings.renderScale,
+      frameRateTarget: settings.frameRate,
+      buffer: {width:renderer.domElement.width,height:renderer.domElement.height},
+      resolutionCeiling: useMobilePixelCeiling() ? '1080p' : '1440p',
       nativePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
       shadows: renderer.shadowMap.enabled,
       shadowMapSize: settings.shadowMapSize,

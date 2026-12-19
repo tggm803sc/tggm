@@ -1,3 +1,16 @@
+import { buildRockHillPiedmontVisitor } from './rock-hill-piedmont-visitor.js';
+import { buildRockHillWilsonPost } from './rock-hill-wilson-post.js';
+import { buildRockHillCrossPointe } from './rock-hill-cross-pointe.js';
+import { buildRockHillFireMuseum } from './rock-hill-fire-museum.js';
+import { buildRockHillMainLibrary } from './rock-hill-main-library.js';
+import { mountSodiumLenses } from './street-sodium.js';
+import { mountYorkExits } from './i77-york-links.js';
+import { YORK_I77_EXITS } from '../data/i77-york-links.js';
+import { mountSouthernMouth } from './i77-southern.js';
+import { addExit13Mouths } from './exit13-i85.js';
+import { addI277Connector } from './i277-connector.js';
+import { I277_CORRIDOR_GRADING } from '../data/i277-connector.js';
+import { addCatawbaCrossing, CATAWBA_CHANNEL } from './catawba-crossing.js';
 import { ROCK_HILL_COLLEGES, buildRockHillCollegeCampuses } from './rock-hill-college-campuses.js';
 import { OLD_TOWN_ROCK_HILL, mountRockHillOldTown } from './rock-hill-old-town.js';
 import { addExit65Structures, addExit65Ramp, addJerseyDivider, makeInterstateVehicle, EXIT65_NORTH as NORTH, EXIT65_SOUTH as SOUTH, EXIT65_LANES } from './exit65-interchange.js';
@@ -53,9 +66,10 @@ export const I77_DISTRICT_FEATURE_BANDS = Object.freeze({
  * scene did not build: Exit 82's sign and its instruction are the same number.
  */
 export const CORRIDOR_LANDMARKS = Object.freeze({
+  exit79: Object.freeze({ x: 4, z: 425, label: 'Exit 79 · Dave Lyle Boulevard' }),
   exit82: Object.freeze({ x: -4, z: 480, label: 'Exit 82 · Rock Hill' }),
-  stateLine: Object.freeze({ x: 7, z: 700, label: 'NC state line' }),
-  fortMill: Object.freeze({ x: 7, z: 800, label: 'Fort Mill' }),
+  fortMill: Object.freeze({ x: 28, z: 725, label: 'Exit 85 · Fort Mill' }),
+  stateLine: Object.freeze({ x: 7, z: 739, label: 'NC state line' }),
   arrival: Object.freeze({ x: 7, z: 916, label: '721 East Apartments' }),
   // The way home: the southbound carriageway leaves at Exit 78 and crosses to
   // SC-9 at the Chester end. The sign and the guidance read this one point.
@@ -231,7 +245,8 @@ function lightPole(root, x, z, side = 1) {
   root.add(box(0.16, 9.2, 0.16, material('#6f767c', { metalness: 0.4 }), [x, 4.6, z]));
   const arm = box(2.6, 0.14, 0.14, material('#6f767c', { metalness: 0.4 }), [x + side * 1.3, 9.1, z]);
   root.add(arm);
-  root.add(box(0.7, 0.12, 0.34, material('#f3e2b6', { roughness: 0.4 }), [x + side * 2.5, 9.02, z]));
+  const lens=box(0.7,0.12,0.34,material('#f3e2b6',{roughness:.4}),[x+side*2.5,9.02,z]);
+  lens.name='i77-overhead-sodium-lens';root.add(lens);
 }
 
 function trafficCar(color, truck = false) {
@@ -257,8 +272,11 @@ export function buildCorridor({ settings = {} } = {}) {
   const traffic = [];
 
   // Land either side of the road.
-  root.add(box(320, 0.1, LENGTH + 240, material('#40503a', { roughness: 1 }), [10, -0.07, LENGTH / 2]));
-  grounds.push({ minX: -150, maxX: 170, minZ: -40, maxZ: LENGTH + 80, top: 0, y: 0, tag: 'verge' });
+  const verge=material('#40503a',{roughness:1});
+  for(const [minZ,maxZ] of [[-120,CATAWBA_CHANNEL.minZ],[CATAWBA_CHANNEL.maxZ,LENGTH+120]]) {
+    root.add(box(320,.1,maxZ-minZ,verge,[10,-.07,(minZ+maxZ)/2]));
+    grounds.push({minX:-150,maxX:170,minZ:Math.max(-40,minZ),maxZ:Math.min(LENGTH+80,maxZ),top:0,y:0,tag:'verge'});
+  }
 
   const roadMat = travelRoadMaterial(settings);
   // Chester street, then the on-ramp.
@@ -293,13 +311,16 @@ export function buildCorridor({ settings = {} } = {}) {
 
   // Open only the northbound outside shoulder where the access roads meet it.
   guardRail(root, -0.9, 120, 217);
-  guardRail(root, -0.9, 266, 408);
+  guardRail(root, -0.9, 266, 395);
   guardRail(root, -0.9, 510, 691);
-  guardRail(root, -0.9, 760, LENGTH);
+  guardRail(root, -0.9, 855, 875);
+  guardRail(root, -0.9, 892, LENGTH);
   // Two openings on the southbound outer shoulder, no crossing of the median.
   guardRail(root, 32.9, 78, 217);
   guardRail(root, 32.9, 270, 425);
-  guardRail(root, 32.9, 464, LENGTH);
+  guardRail(root, 32.9, 464, 697);
+  guardRail(root, 32.9, 740, 844);
+  guardRail(root, 32.9, 873, LENGTH);
   // Reflect delineators with one instanced, fog-aware draw, not extra lights.
   const studs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.032, 0.32), paintMaterial('#dfd9c1'), 108);
   const studMatrix = new THREE.Matrix4();
@@ -372,6 +393,10 @@ export function buildCorridor({ settings = {} } = {}) {
   // directly to northbound traffic, without opening the median or crossing southbound.
   signBoard(root, 'EXIT 82\nRock Hill · Fuel →', { x: -4, y: 4.1, z: 465, w: 6.5, h: 2.3, rotation: Math.PI }).name = 'corridor-sign-exit-82-rock-hill';
   signBoard(root, 'I-77 NORTH\nCharlotte ↑', { x: -29, y: 3.6, z: 626, w: 5.6, h: 2.0 });
+  const i277Roads = addI277Connector(root,{roadMat,grounds,colliders});
+  const exit13Roads = addExit13Mouths(root,{roadMat,grounds});
+  const southernRoads = mountSouthernMouth(root,{roadMat,grounds});
+  const yorkRoads = mountYorkExits(root,{roadMat,grounds});
   const serviceRoads = [];
   const addServiceRoute = (points, name, label, tag) => {
     for (let i = 1; i < points.length; i += 1) {
@@ -416,6 +441,8 @@ export function buildCorridor({ settings = {} } = {}) {
   addServiceRoute(RICHBURG_SOUTH_DRIVE, 'i77-richburg-south-deck-', RICHBURG_SOUTH.label, 'richburg-south-ramp');
   signBoard(root, 'RICHBURG\nREST AREA →', { x: -4, y: 4.65, z: 216, w: 7.1, h: 2.3, rotation: Math.PI, bg: '#274a7a' });
   signBoard(root, 'I-77 NORTH\nCHARLOTTE ↑', { x: -41, y: 3.6, z: 340, w: 5.8, h: 2.0, bg: '#274a7a' });
+  addCatawbaCrossing(root,{north:NORTH,south:SOUTH,serviceRoads,
+    colliders,low:settings.mobile||settings.detail==='low'});
   const restLot = box(33, 0.07, 56, roadMat, [-48, 0.025, 319]);
   restLot.name = 'richburg-parking-forecourt';
   root.add(restLot);
@@ -525,6 +552,26 @@ export function buildCorridor({ settings = {} } = {}) {
   colliders.push({ minX: -57, maxX: -39, minZ: 598, maxZ: 606, tag: 'fuel-canopy', maxY: 4.7 });
 
   const oldTown = mountRockHillOldTown(root, colliders, grounds, { roadMat, low: settings.mobile || settings.detail === 'low' });
+  const library=buildRockHillMainLibrary({mobile:settings.mobile||settings.detail==='low'});
+  root.add(library.root);
+  grounds.push(...library.grounds);
+  colliders.push(...library.colliders);
+  const fireMuseum = buildRockHillFireMuseum({mobile:settings.mobile || settings.detail==='low'});
+  root.add(fireMuseum.root);
+  grounds.push(...fireMuseum.grounds);
+  colliders.push(...fireMuseum.colliders);
+  const crossPointe = buildRockHillCrossPointe();
+  root.add(crossPointe.root);
+  grounds.push(...crossPointe.grounds);
+  colliders.push(...crossPointe.colliders);
+  const wilsonPost = buildRockHillWilsonPost({mobile:settings.mobile || settings.detail==='low'});
+  root.add(wilsonPost.root);
+  grounds.push(...wilsonPost.grounds);
+  colliders.push(...wilsonPost.colliders);
+  const piedmontVisitor = buildRockHillPiedmontVisitor({mobile:settings.mobile || settings.detail==="low"});
+  root.add(piedmontVisitor.root);
+  grounds.push(...piedmontVisitor.grounds);
+  colliders.push(...piedmontVisitor.colliders);
   const colleges = buildRockHillCollegeCampuses({ roadMat, mobile: settings.mobile || settings.detail === 'low' });
   root.add(colleges.root);
   grounds.push(...colleges.grounds);
@@ -747,6 +794,7 @@ export function buildCorridor({ settings = {} } = {}) {
   const vergeX = [-85, 115];
   for (const z of vergeZ) {
     for (const x of vergeX) {
+      if (x<0&&z===820) continue;
       const kind = z % 3 === 0 ? 'pine' : 'oak';
       const season = z % 4 === 0 ? 'autumn' : 'summer';
       const tree = createTree({ x, z, kind, season, height: 4 + (z % 7), trunkRadius: 0.22 });
@@ -825,7 +873,8 @@ export function buildCorridor({ settings = {} } = {}) {
   const geoQuality = settings.detail === 'low' ? 'low' : settings.detail === 'ultra' ? 'high' : 'balanced';
   // Keep the coarse real terrain (including streamed place layers) below
   // both carriageways, the return apron and the Rock Hill service ramps.
-  const bridgeClearings = overpassClearings();
+  const bridgeClearings = [...overpassClearings(), CATAWBA_CHANNEL, I277_CORRIDOR_GRADING, ...YORK_I77_EXITS.map(exit=>exit.zone), ...library.clearings, ...fireMuseum.clearings, ...crossPointe.clearings, ...wilsonPost.clearings, ...piedmontVisitor.clearings,
+    { minX:-82,maxX:6,minZ:860,maxZ:897 }, { minX:24,maxX:83,minZ:829,maxZ:901 }];
   const gradedDeck = [
     ...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing,
     { minX: -69, maxX: 37, minZ: -12, maxZ: 964 },
@@ -837,6 +886,7 @@ export function buildCorridor({ settings = {} } = {}) {
     transform: { x: 16, z: 450 },
     layers: {
       flattenWorld: gradedDeck,
+      terrainCutoutsWorld: [CATAWBA_CHANNEL],
       streets: false,
       flatten: [
         { x: 0, z: -400, r: 140 }, { x: 0, z: -150, r: 140 },
@@ -856,6 +906,7 @@ export function buildCorridor({ settings = {} } = {}) {
     transform: { x: 16, z: 520 },
     layers: {
       flattenWorld: gradedDeck,
+      terrainCutoutsWorld: [CATAWBA_CHANNEL],
       flatten: [
         { x: 0, z: -80, r: 150 }, { x: 0, z: 170, r: 150 }, { x: 0, z: 420, r: 150 },
       ],
@@ -871,6 +922,7 @@ export function buildCorridor({ settings = {} } = {}) {
     transform: { x: 16, z: CORRIDOR_LANDMARKS.fortMill.z },
     layers: {
       flattenWorld: gradedDeck,
+      terrainCutoutsWorld: [CATAWBA_CHANNEL],
       flatten: [{ x: 0, z: -100, r: 160 }, { x: 0, z: 160, r: 160 }],
       featureBand: I77_DISTRICT_FEATURE_BANDS.fortMill,
       clearings: [...bridgeClearings, OLD_TOWN_ROCK_HILL.grading, ROCK_HILL_COLLEGES.clearing, { minX: -60, maxX: 130, ...I77_DISTRICT_FEATURE_BANDS.fortMill }],
@@ -914,6 +966,7 @@ export function buildCorridor({ settings = {} } = {}) {
   // The verges, plantings, mileposts and service dressing are static. Merge
   // them, but never the asphalt: the weather system drives that material
   // through its own handle and the wetness test counts its meshes.
+  const sodium=mountSodiumLenses(root,['i77-overhead-sodium-lens']);
   const batching = batchStaticScene(root, { protectMaterials: [roadMat] });
 
   const nextgenDressing=mountNextgenSceneDressing(root,exit78Dressing({
@@ -933,9 +986,13 @@ export function buildCorridor({ settings = {} } = {}) {
     freeRoamSpawn: { x: -1.2, z: 9, heading: 0 },
     // The selected vehicle waits in the near lane at the Chester end.
     vanSpawn: { x: 2.6, z: 9, heading: 0 },
-    bounds: { minX: -90, maxX: 120, minZ: -10, maxZ: 1020 },
+    bounds: { minX: -174, maxX: 120, minZ: -10, maxZ: 1020 },
     grounds,
-    cameraRooms: colleges.cameraRooms,
+    cameraRooms: [...colleges.cameraRooms,...library.rooms,...fireMuseum.rooms,crossPointe.room,wilsonPost.room,piedmontVisitor.room],
+    weatherExclusions: [...library.rooms,...fireMuseum.rooms,crossPointe.room,wilsonPost.room,piedmontVisitor.room],
+    roadsideFood: crossPointe.menu,
+    chesterFuelBay: crossPointe.bay,
+    civicPlaces: [...library.places,...fireMuseum.places,...wilsonPost.places,...piedmontVisitor.places],
     homeAnchors: [
       { id: 'drive-car', label: 'Your car', prompt: 'Get in and drive to Charlotte', x: 2.6, z: 9, radius: 4.6 },
       { id: 'fuel-stop', label: 'Fuel & Go', prompt: 'Pull in at the Rock Hill fuel stop', ...FUEL_PULL_IN, radius: 7 },
@@ -958,9 +1015,10 @@ export function buildCorridor({ settings = {} } = {}) {
     },
     // Guidance milestones come from the places this scene actually built.
     milestones: [
+      CORRIDOR_LANDMARKS.exit79,
       CORRIDOR_LANDMARKS.exit82,
-      CORRIDOR_LANDMARKS.stateLine,
       CORRIDOR_LANDMARKS.fortMill,
+      CORRIDOR_LANDMARKS.stateLine,
       CORRIDOR_LANDMARKS.arrival,
       CORRIDOR_LANDMARKS.exit84,
     ],
@@ -969,6 +1027,7 @@ export function buildCorridor({ settings = {} } = {}) {
     arrival: { ...CORRIDOR_LANDMARKS.arrival, radius: 18, destination: 'charlotte' },
     fuelStop: { ...FUEL_PULL_IN, radius: 12 },
     update(delta, context = {}) {
+      sodium.update(context.hour);
       const playerVehicle = context.vehicle;
       for (const car of traffic) {
         const lanes = car.direction > 0 ? LANES_N : LANES_S;
@@ -1028,19 +1087,20 @@ export function buildCorridor({ settings = {} } = {}) {
         { from: { ...OFF_RAMP.join }, to: { x: 0, z: 12 }, width: 8 },
         RETURN_ROAD,
         TURNAROUND,
-        ...serviceRoads, oldTown.road, ...colleges.roads,
+        ...serviceRoads, ...i277Roads, ...exit13Roads, ...southernRoads, ...yorkRoads, oldTown.road, ...colleges.roads,
       ],
       buildings: [
         { x: -54.5, z: 312, w: 15, d: 12, label: 'Richburg Rest Shelter' },
         { x: 74.5, z: 325, w: 15, d: 12, label: 'Richburg Southbound Visitor Shelter' },
-        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse, ...colleges.buildings,
+        ...restrooms.map(({footprint}) => footprint), oldTown.courthouse, library.building, fireMuseum.building, crossPointe.building, wilsonPost.building, piedmontVisitor.building, ...colleges.buildings,
         { x: -48, z: 602, w: 18, d: 12, label: 'Rock Hill Fuel & Go' },
         { x: -62, z: 606, w: 13, d: 9, label: 'Fuel & Go store' },
       ],
       zones: [
+        { x:16,z:(CATAWBA_CHANNEL.minZ+CATAWBA_CHANNEL.maxZ)/2,r:15,label:'Catawba River' },
         { ...RICHBURG_REST, r: 13 },
         { ...RICHBURG_SOUTH, r: 13 },
-        ...restrooms.map(({entrance}) => entrance), oldTown.park, ...colleges.zones,
+        ...restrooms.map(({entrance}) => entrance), oldTown.park, library.zone, fireMuseum.zone, crossPointe.zone, wilsonPost.zone, piedmontVisitor.zone, ...colleges.zones,
         { ...FUEL_PULL_IN, r: 7, label: 'Fuel & Go' },
         { x: CORRIDOR_LANDMARKS.arrival.x, z: CORRIDOR_LANDMARKS.arrival.z, r: 11, label: '721 East Apartments' },
       ],

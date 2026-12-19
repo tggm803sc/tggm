@@ -56,10 +56,10 @@ test('remaining distance counts down as the car drives north', () => {
 test('the next milestone is the one ahead, with its distance', () => {
   const guidance = guidanceForCorridor();
   const before = guidance.updateAt(7, 400);
-  assert.equal(before.next.label, 'Exit 82 · Rock Hill');
-  assert.match(before.instruction, /Exit 82 · Rock Hill in \d+ m/);
+  assert.equal(before.next.label, 'Exit 79 · Dave Lyle Boulevard');
+  assert.match(before.instruction, /Exit 79 · Dave Lyle Boulevard in \d+ m/);
   const after = guidance.updateAt(7, 520);
-  assert.equal(after.next.label, 'NC state line');
+  assert.equal(after.next.label, 'Exit 85 · Fort Mill');
 });
 
 test('a car standing on a milestone is not told to reach it', () => {

@@ -1,3 +1,6 @@
+import { buildCharlotteMcDowellPost, MCDOWELL_POST_WALK } from './charlotte-mcdowell-post.js';
+import { buildCharlotteImaginOn, IMAGINON_WALK } from './charlotte-imaginon.js';
+import { buildUncCharlotteCampus } from './unc-charlotte-campus.js';
 import { districtCornerCrossing } from './street-right-of-way.js';
 /**
  * Midtown Meridian geometry.
@@ -2502,6 +2505,12 @@ export function buildDistrict({
       rotation: 0,
     }));
   });
+  if (plan.id === MIDTOWN_DISTRICT.id) {
+    const pole=box(.16,3.2,.16,sharedMaterial('#56605e',{roughness:.65}),[-136,1.60,55.1]);
+    const panel=signs.board('I-277 WEST','I-77 NORTH',{width:3.65,height:1.18,background:'#1b5437',color:'#fff5db'});
+    panel.name='i277-ninth-street-direction-sign';
+    panel.position.set(-136,3.14,55.1);panel.rotation.y=Math.PI/2;root.add(pole,panel);
+  }
   const propDetail = settings.detail || 'high';
   PARKED_CARS.forEach((car) => root.add(kitParkedCar({ ...car, detail: propDetail, name: 'midtown-parked-car' })));
   if (density >= 0.5) {
@@ -2903,6 +2912,7 @@ export function buildDistrict({
       ...venueFrontageRoutes({ landmarks, buildings }),
       ...PAVEMENT_LINKS,
       ...FORECOURT_LINKS,
+      ...(plan.id === MIDTOWN_DISTRICT.id ? [IMAGINON_WALK, MCDOWELL_POST_WALK] : []),
     ],
     lanes: TRAFFIC_LANES,
     venues: landmarks.filter((landmark) => landmark.entrance),
@@ -2915,6 +2925,15 @@ export function buildDistrict({
   // camera.
   const detailLod = createDetailLod({ meshes: detailMeshes });
   const uptownPlaza=plan.id===MIDTOWN_DISTRICT.id ? buildUptownPlaza({settings,hour}) : null;
+  const university = plan.id === MIDTOWN_DISTRICT.id
+    ? buildUncCharlotteCampus({low:settings.mobile||settings.detail==='low'}) : null;
+  const imaginOn = plan.id === MIDTOWN_DISTRICT.id
+    ? buildCharlotteImaginOn({mobile:settings.mobile || settings.detail === 'low'}) : null;
+  const mcDowellPost = plan.id === MIDTOWN_DISTRICT.id
+    ? buildCharlotteMcDowellPost({mobile:settings.mobile || settings.detail === 'low'}) : null;
+  if(mcDowellPost)root.add(mcDowellPost.root);
+  if(university)root.add(university.root);
+  if(imaginOn)root.add(imaginOn.root);
   if(uptownPlaza)root.add(uptownPlaza.group);
 
   // Walkable surfaces for the on-foot solver. Built from the same rectangles the
@@ -2976,10 +2995,12 @@ export function buildDistrict({
     nextgenReflectors:nextgenDressing?.getReflectors,
     detailLod,
     uptownPlaza,
-    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? [])],
+    grounds: [...grounds, ...(streetballCourt?.grounds ?? []), ...(driveThru?.grounds ?? []), ...(university?.grounds ?? []), ...(imaginOn?.grounds ?? []), ...(mcDowellPost?.grounds ?? [])],
+    cameraRooms: [...(university?.rooms ?? []), ...(imaginOn?.rooms ?? []), ...(mcDowellPost?.rooms ?? [])],
+    civicPlaces: [...(imaginOn?.places ?? []), ...(mcDowellPost?.places ?? [])],
     roadsideFood: driveThru?.points ?? [],
     streetballVenues,
-    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || [])],
+    colliders: [...plan.colliders, ...(driveThru?.colliders ?? []), ...(streetballCourt?.colliders ?? []), ...(studioStreet?.colliders || []), ...(studioRow?.colliders || []), ...(uptownPlaza?.colliders || []), ...(university?.colliders ?? []), ...(imaginOn?.colliders ?? []), ...(mcDowellPost?.colliders ?? [])],
     street2026: studioStreet,
     studioRow,
     sky,
@@ -3011,7 +3032,7 @@ export function buildDistrict({
       pedestrianCrossings,
       density: Math.max(0.4, Math.min(1, density)),
     },
-    map: plan.map,
+    map: university ? {...plan.map,buildings:[...plan.map.buildings,...university.buildings,...imaginOn.buildings,...mcDowellPost.buildings],zones:[...plan.map.zones,...university.zones,...imaginOn.zones,...mcDowellPost.zones]} : plan.map,
     // What the config built, so QA can read the mix without walking the scene.
     district: { id: plan.id, name: plan.name, ...plan.stats },
     // QA reads the plan, not the merged meshes: the static batch owns geometry.
