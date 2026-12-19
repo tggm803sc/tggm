@@ -41,7 +41,7 @@ test('the allowlisted actors are grounded on exact surfaces and new triggers lea
     const extension=pilotCastPlacements({...opts,plans,registry});
     const core=pilotCastPlacements(opts);
     assert.deepEqual(extension.map(row=>row.npc.id),[plan.id]);
-    assert.deepEqual(core.map(row=>row.npc.id),[scene===room?keon.id:coach.id]);
+    assert.deepEqual(core.map(row=>row.npc.id),scene===room?[keon.id,"pachino"]:[coach.id]);
     const {x,y,z}=extension[0].position;
     assert.equal(blockedByCapsule(scene.colliders,x,z,y,{radius:.63}),null);
     for(const point of protectedPoints)

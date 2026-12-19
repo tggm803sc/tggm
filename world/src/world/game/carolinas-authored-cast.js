@@ -49,9 +49,9 @@ collaborator('g-boy','G-Boy','studio','live-room-west',fit(2,'taper','ink varsit
 collaborator('bowser','Bowser','motors','trunk-test-side',fit(0,'short-twist','moss utility jacket','#a5bf67','idle'),
   ['Leave your car parked. We’ll check the low end on my demo coupe.','Start the 32 Hz Trunk Test','Open the demo trunk from the gold mark and check both meter readings.','Come by when the bay is clear.','The 32 Hz reference is on your card. We didn’t touch anybody’s tune.'],
   ['32 Hz Trunk Test','Open the parked demo trunk, measure both synth tones, then identify the 32 Hz setting.',['open-demo-trunk','measure-demo-a','measure-demo-b','identify-32hz'],'32hz-meter-reference']);
-collaborator('pachino','Pachino','studio','playback-sofa',fit(0,'side-part','rust overcoat','#d77e58','talk'),
-  ['Try it on the little speaker before we trust the big pair.','Compare the speakers','Switch the monitor and note what disappears.','Don’t turn it up just to win.','That little speaker caught what the big ones missed.'],
-  ['Little Speaker Test','Check the same mix on two booth monitor presets.',['select-small-speaker','compare-monitor-mix'],'monitor-compare-slot']);
+collaborator('pachino','Pachino','records','master-print-aisle',fit(0,'side-part','rust overcoat','#d77e58','talk'),
+  ['Before we file this reference, let’s make sure the bass leaves room for the melody.','Start Star Carolina Master Print','Compare both versions at the practice desk, pick the trimmed mix, then print your private cue card.','No copies leave the shop.','You gave the melody room. Your private cue card is still on file.'],
+  ['Star Carolina Master Print','Audition two mixes at Second Spin, choose the one with reduced bass, and print a private cue card.',['audition-master-a','audition-master-b','choose-bass-trim','print-reference-card'],'star-carolina-private-card']);
 collaborator('lord-g','Lord-G','vault','soundcheck-wing',fit(0,'shaved','plum show jacket','#bb92cf','perform'),
   ['Show me where the first light comes in.','Walk the light cues','Call the opener and check the blackout before the next cue.','See you at soundcheck.','We still use that clean opening cue.'],
   ['First Light','Set an opening stage cue and test the blackout.',['place-open-cue','test-blackout'],'concert-light-cue']);
