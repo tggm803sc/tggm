@@ -4,6 +4,7 @@ import { I85_SCENE } from '../data/exit13-i85.js';
 import { buildI85Exit13 } from './exit13-i85.js';
 import { i277Unlocked } from '../data/i277-connector.js';
 import { i77TouchLaneSteer } from './i77-touch-lane-assist.js';
+import { groundedDriveSpeedProfile } from './grounded-drive-speed-profile.js';
 import { EXIT65_LANES } from './exit65-interchange.js';
 import { buildRailRideView, mountRailPlatforms, nearRailDoors, RAIL_STOPS, railService, railStopsIn, requestRailExit, startRailRide, stepRailRide } from './passenger-rail.js';
 import { prepareRockHillReturnHandoff, ROCK_RETURN_ARRIVAL, ROCK_RETURN_CHARLOTTE, ROCK_RETURN_GATE,
@@ -9253,7 +9254,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       chesterHornAt=elapsed;
       if(!result.consumedHorn){chesterHornPending=true;audio.cue?.('horn',{gain:.42});}
     }
-    const activeSpec=result.boost&&!livePro?.tank?.boosting?{...wornSpec,acceleration:wornSpec.acceleration*1.28,maxSpeed:wornSpec.maxSpeed*1.10}:wornSpec;
+    let activeSpec=result.boost&&!livePro?.tank?.boosting?{...wornSpec,acceleration:wornSpec.acceleration*1.28,maxSpeed:wornSpec.maxSpeed*1.10}:wornSpec;
     const driveInput = {
       throttle: canDrive && !autoStop && !result.hold ? input.y : 0,
       // Screen-left steering is +heading in a camera looking down +z.
@@ -9274,6 +9275,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       radius: config.collision.halfWidth ?? config.collision.radius,
       halfLength: config.collision.halfLength ?? 1.3,
     };
+    // Ordinary driver only. Keep protected arcade, pro-tune and scripted routes unchanged.
+    activeSpec=groundedDriveSpeedProfile(activeSpec,{
+      sceneId:currentSceneId,vehicle:vanState,vehicleId:activeVehicleType,driveInput,footprint,
+      keyboardForward:keys.has('w')||keys.has('arrowup'),shift:keys.has('shift'),
+      eligible:canDrive&&arcadeAllowed&&!pendingWorldMission&&!autoStop&&!ready&&!result.boost&&!result.hold&&
+        condition>=30&&!hud.phoneOpen&&!hud.paused&&!handbrake,
+      obstacles:(typeof traffic?.obstacleBoxes==='function'||typeof sceneInfo?.localTraffic?.obstacleBoxes==='function')&&Array.isArray(sceneInfo?.colliders)?solids:null,
+    });
     // Keep each collision sample inside half the car's width even when the
     // renderer supplies a long frame at highway speed.
     const travel = (Math.abs(vanState.speed) + activeSpec.acceleration * delta) * delta;

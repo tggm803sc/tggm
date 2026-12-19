@@ -861,7 +861,10 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   markChesterCourthouse(historic.group);
   root.add(historic.group);
   colliders.push(...historic.colliders);
-  const infill=buildChesterDowntownInfill({roads:downtown.roads,keepClear:historic.colliders});
+  const civic=buildChesterCivicLandmarks({settings});
+  const heritage=buildChesterHeritageVenues({settings});
+  const infill=buildChesterDowntownInfill({roads:downtown.roads,settings,
+    keepClear:[...historic.colliders,...civic.colliders,...heritage.colliders]});
   root.add(infill.root);colliders.push(...infill.colliders);
   const downtownFinish=buildChesterDowntownFinish({roads:downtown.roads,colliders});
   root.add(downtownFinish.root);colliders.push(...downtownFinish.colliders);
@@ -872,8 +875,6 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const annex=architectureDowntown.studioDoor;
   const annexPaving=annex?[{minX:annex.x-.74,maxX:annex.x+.74,minZ:annex.z-.74,maxZ:annex.z+.74,
     y:.06,top:.06,tag:'chester-studio-door-paving'}]:[];
-  const civic=buildChesterCivicLandmarks({settings});
-  const heritage=buildChesterHeritageVenues({settings});
   root.add(civic.root,heritage.root);
   colliders.push(...civic.colliders,...heritage.colliders);
   const downtownShoppers=buildChesterDowntownShoppers({settings});
@@ -980,7 +981,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   colliders.push(...walnut.colliders);
   const architectureBypass=buildChesterArchitectureBypass(roadMat,{
     mobile:!!settings.mobile||settings.detail==='low',colliders:[...colliders,...rural.colliders],
-    grounds:[...bypass.grounds,...rural.grounds,...outbound.grounds,...sc72.grounds],
+    grounds:[...bypass.grounds,...rural.grounds,...outbound.grounds,...sc72.grounds,...streetLinks.grounds],
   });
   root.add(architectureBypass.root);
   colliders.push(...architectureBypass.colliders);

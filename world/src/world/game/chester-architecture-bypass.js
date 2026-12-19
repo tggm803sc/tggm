@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
+import { pbr } from './street-kit.js';
 import { readableSignMaterial } from './meshes.js';
 import { sc9PointAt, SC9_WIDTH } from '../life/chester-sc9-route.js';
 
@@ -14,7 +17,7 @@ const intersections=(a,b, margin=0)=>a.minX<b.maxX+margin&&a.maxX>b.minX-margin&
 const reservedGarageReturn={minX:680,maxX:950,minZ:8,maxZ:15};
 const fixtureColours=['#50565d','#eddbc5','#264a64','#a94e4e','#424043'];
 
-function createBatches(root) {
+function createBatches(root, mobile) {
   const groups=new Map();
   const geo=new THREE.BoxGeometry(1,1,1);
   function add(name,mat,color,x,y,z,w,h,d,rotation=0) {
@@ -28,6 +31,32 @@ function createBatches(root) {
     const shade=new THREE.Color();
     for(const [key,rows] of groups) {
       const [name,kind]=key.split('|');
+      if(kind==='wall'){
+        // One static wall draw as before. Build UVs in metres before baking so
+        // a 35 m facade doesn't stretch the same brick tile used by a pier.
+        const parts=rows.map(p=>{
+          const g=new THREE.BoxGeometry(p.w,p.h,p.d);
+          projectChesterUV(g,1.64,.88);
+          g.rotateY(p.rotation).translate(p.x,p.y,p.z);
+          const rgba=new Float32Array(g.attributes.position.count*3);
+          shade.set(p.color);
+          for(let i=0;i<rgba.length;i+=3)shade.toArray(rgba,i);
+          g.setAttribute('color',new THREE.BufferAttribute(rgba,3));
+          return g;
+        });
+        const material=pbr('brick',[1,1],{
+          roughness:.89,normalScale:.44,metalness:0,anisotropy:mobile?1:2,ao:!mobile,
+        });
+        material.vertexColors=true;
+        material.map??=chesterFinish('brick');
+        const baked=mergeGeometries(parts);
+        parts.forEach(g=>g.dispose());
+        const mesh=new THREE.Mesh(baked,material);
+        mesh.name=name;
+        mesh.geometry.computeBoundingSphere();
+        root.add(mesh);total+=rows.length;
+        continue;
+      }
       const material=kind==='light'?new THREE.MeshBasicMaterial({toneMapped:false}):
         new THREE.MeshStandardMaterial({roughness:kind==='glass'?.32:kind==='metal'?.52:.89,metalness:kind==='metal'?.24:0});
       const mesh=new THREE.InstancedMesh(geo,material,rows.length);
@@ -48,7 +77,7 @@ export function buildChesterArchitectureBypass(roadMat,{mobile=false,colliders: 
   root.name='chester-bypass-commercial-architecture';
   const grounds=[],colliders=[],buildings=[],landmarks=[],clearings=[];
   const accepted=[];
-  const batch=createBatches(root);
+  const batch=createBatches(root,mobile);
   const part=(mat,color,x,y,z,w,h,d,angle)=>batch.add('chester-bypass-infill-'+mat,mat,color,x,y,z,w,h,d,angle);
   const groundMat=roadMat||new THREE.MeshStandardMaterial({color:'#45484a',roughness:.93});
   const worldRoadHeight=.073;
@@ -154,6 +183,25 @@ export function buildChesterArchitectureBypass(roadMat,{mobile=false,colliders: 
       if(i>1&&i%3===0&&(!mobile||i<5)&&!garage)parked(sx+width/2,stallZ,i,side);
     }
     landmarks.push({id:originTag,label,x,z:front-side*.82,r:2.1});
+  }
+  // Tie the east public sidewalk to the west Motors bay sidewalk only.
+  // Derive both end edges from the walk surfaces actually mounted; never
+  // bridge across the drive lanes or extend a walking slab into a missing lot.
+  const publicWalk=existingGrounds.find(g=>g.tag==='chester-continuous-walk'&&
+    g.minX>=879&&g.maxX<=885&&g.minZ<=37.2&&g.maxZ>=38.8);
+  const motorsWalk=grounds.find(g=>g.tag==='chester-bypass-infill-motors-bays-side-pavement'&&
+    g.maxX<896&&g.minZ<=37.2&&g.maxZ>=38.8);
+  if(publicWalk&&motorsWalk){
+    const start=publicWalk.maxX,end=motorsWalk.minX,width=end-start;
+    const link={minX:start,maxX:end,minZ:37.2,maxZ:38.8};
+    if(width>.5&&width<14&&
+       Math.abs(publicWalk.top-motorsWalk.top)<.06&&
+       ![...existing,...colliders].some(g=>intersections(link,g,.20))&&
+       !existingGrounds.some(g=>g!==publicWalk&&intersections(link,g))){
+      surface('chester-bypass-motors-pedestrian-link',(start+end)/2,38,width,1.6,'sidewalk',
+        (publicWalk.top+motorsWalk.top)/2);
+      clearings.push(link);
+    }
   }
   return {root,grounds,colliders,buildings,landmarks,clearings,
     stats:{...batch.finish(),lots:accepted,garageBays:accepted.includes('motors-bays')?3:0}};
