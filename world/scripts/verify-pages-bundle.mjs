@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { PLAYER_IDENTITIES, CAST_CLIP_LIBRARY_META } from '../src/world/game/identity-library.js';
 import { censusReport, countExtensions, walkFiles } from './lib/asset-census.mjs';
 import { assertNoPrivateBuildAssets, isPrivateBuildAsset } from './public-build-assets.mjs';
 
@@ -74,6 +75,22 @@ if (mobileAvatars.length !== 1) {
   if (mobile.length !== mobileBytes || createHash('sha256').update(mobile).digest('hex') !== mobilePin) {
     fail('mobile avatar does not match the source pin');
   }
+}
+
+// The Vite 6 migration must preserve each nested cast outfit and shared clip
+// library, not merely the total number of GLBs. Compare the actual shipped
+// bytes against the existing identity pins.
+const castPins = [
+  ...PLAYER_IDENTITIES.filter(identity => identity.kind === 'authored')
+    .flatMap(identity => identity.outfits.map(outfit => ({ file: 'cast/' + outfit.id + '.glb', bytes: outfit.bytes, sha256: outfit.sha256 }))),
+  CAST_CLIP_LIBRARY_META,
+];
+for (const pin of castPins) {
+  const stem = pin.file.split('/').pop().replace(/\.glb$/, '');
+  const matches = readdirSync(assetsDir).filter(name => name.startsWith(stem + '-') && name.endsWith('.glb'));
+  if (matches.length !== 1) { fail(`expected exactly one built cast asset: ${stem}, found ${matches.length}`); continue; }
+  const buffer = readFileSync(join(assetsDir, matches[0]));
+  if (buffer.length !== pin.bytes || createHash('sha256').update(buffer).digest('hex') !== pin.sha256) fail(`cast asset ${stem} does not match the source pin`);
 }
 
 // 3. Every reference a page carries resolves, and none is absolute.
