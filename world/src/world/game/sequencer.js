@@ -67,7 +67,7 @@ export function mountSequencer({
   saveLabel = 'Save session',
   practice = null,
 }) {
-  const overlay = h('div', { class: 'w-overlay w-sequencer', role: 'dialog', 'aria-label': `${heading} session` });
+  const overlay = h('div', { class: 'w-overlay w-sequencer', role: 'dialog', 'aria-modal': 'true', 'data-pad-choice': '', 'aria-label': `${heading} session` });
   const pattern = initial?.pattern ? JSON.parse(JSON.stringify(initial.pattern)) : defaultPattern();
   let bpm = initial?.bpm || 92;
   let playing = false;
@@ -341,10 +341,8 @@ export function mountSequencer({
   function close() {
     if(closed)return;
     closed=true;
-    if(practice){
-      document.removeEventListener('visibilitychange',interruptPractice);
-      window.removeEventListener('keydown',interruptPractice,true);
-    }
+    window.removeEventListener('keydown',interruptPractice,true);
+    if(practice)document.removeEventListener('visibilitychange',interruptPractice);
     stop();
     overlay.remove();
     onClose?.({ saved, reviewed });
@@ -352,12 +350,12 @@ export function mountSequencer({
 
   let onReview = null;
   updateReview();
+  window.addEventListener('keydown',interruptPractice,true);
   if(practice){
     document.addEventListener('visibilitychange',interruptPractice);
-    window.addEventListener('keydown',interruptPractice,true);
     updatePractice();
-    playBtn.focus();
   }
+  playBtn.focus();
 
   return {
     onReview(fn) {
