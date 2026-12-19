@@ -154,14 +154,36 @@ try{
   await keon.prompt.getByText(/Second Spin Practice Desk/).waitFor();
   const deck=keon.page.getByRole('dialog',{name:'Second Spin Practice Desk session'});
   await keon.press(2,()=>deck.waitFor());
-  // The existing sequencer’s grid is exercised as pointer here; this suite
-  // separately uses Xbox X/B in the venue and cast dialogue.
-  const keep=deck.getByRole('button',{name:'Keep practice take'});
+  const focusWithPad = async (target) => {
+    for (let i=0;i<42;i++) {
+      if (await target.evaluate(el=>document.activeElement===el)) return;
+      await keon.press(13);
+      assert.equal(await deck.evaluate(el=>el.contains(document.activeElement)),true,'D-pad focus escaped the desk');
+    }
+    assert.fail('D-pad did not reach '+await target.getAttribute('aria-label'));
+  };
+  const ready = () => deck.locator(':scope[data-pad-ready]').waitFor();
+  const kick = deck.getByRole('button',{name:'Kick step 2',exact:true});
+  const keep = deck.getByRole('button',{name:'Keep practice take'});
+  const readTake = () => keon.page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save)).then(readChesterRehearsal);
+  const beforeCancel = await readTake();
+  await ready();
   assert.ok(await keep.isDisabled());
-  await deck.getByRole('button',{name:'Kick step 2',exact:true}).click();
-  await deck.getByRole('button',{name:/ Play$/}).click();
+  await focusWithPad(kick);
+  const original=await kick.getAttribute('aria-pressed');
+  await keon.press(0,()=>kick.locator(':scope:not([aria-pressed="'+original+'"])').waitFor());
+  await keon.press(1,()=>deck.waitFor({state:'hidden'}));
+  assert.deepEqual(await readTake(),beforeCancel,'B cancel persisted a take');
+  await keon.press(2,()=>deck.waitFor());
+  await ready();
+  await focusWithPad(kick);
+  const fresh=await kick.getAttribute('aria-pressed');
+  await keon.press(2,()=>kick.locator(':scope:not([aria-pressed="'+fresh+'"])').waitFor());
+  await focusWithPad(deck.getByRole('button',{name:/ Play$/}));
+  await keon.press(0,()=>deck.getByRole('button',{name:/Stop/}).waitFor());
   await deck.getByText('Full loop auditioned. Your private take is ready.').waitFor();
-  await keep.click();await deck.waitFor({state:'hidden'});
+  await focusWithPad(keep);
+  await keon.press(0,()=>deck.waitFor({state:'hidden'}));
   assert.equal((await keon.snapshot()).progress.active?.step,1);
   console.log('Keon X/B and a genuinely auditioned take verified; marking the first kick.');
   const saved=await keon.page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
@@ -179,7 +201,7 @@ try{
   const kept=await keon.page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
   assert.equal(readChesterRehearsal(kept).last?.id,readChesterRehearsal(saved).last?.id);
   await keon.closeChecks();
-  receipt.keon=keonDone;receipt.sequencer='pointer';
+  receipt.keon=keonDone;receipt.sequencer='simulated Xbox X/A/B and D-pad';
   await writeFile(out+'/keon-receipt.json',JSON.stringify({...receipt},null,2));
   console.log('PASS Keon: authored rig, Xbox X/B, validated practice and first kick selection, cue marker persists through Continue');
  }

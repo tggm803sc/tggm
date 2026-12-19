@@ -51,12 +51,13 @@ const prompt=t=>page.getByRole('button',{name:t}).waitFor({state:'visible'});
 const snapshot=()=>page.evaluate(()=>({mixer:window.__TGG_WORLD__.session.debugRoomMixer(),mic:window.__annexMic.length,
   end:window.__annexMic.every(t=>t.readyState==='ended'),cash:window.__TGG_WORLD__.save.profile.cash,
   saveMusic:window.__TGG_WORLD__.save.world.music}));
-const pressX=async condition=>{
-  await page.evaluate(()=>Object.assign(window.__annexPad.buttons[2],{pressed:true,touched:true,value:1}));
+const pressPad=async (index,condition)=>{
+  await page.evaluate(i=>Object.assign(window.__annexPad.buttons[i],{pressed:true,touched:true,value:1}),index);
   try{await page.waitForFunction(condition);}
-  finally{await page.evaluate(()=>Object.assign(window.__annexPad.buttons[2],{pressed:false,touched:false,value:0}));}
+  finally{await page.evaluate(i=>Object.assign(window.__annexPad.buttons[i],{pressed:false,touched:false,value:0}),index);}
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 };
+const pressX=condition=>pressPad(2,condition);
 try{
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
@@ -91,16 +92,17 @@ try{
   await prompt(/Play the Chester Annex beat pads/);
   await pressX(()=>!!document.querySelector('.w-sequencer'));
   const pads=page.getByRole('dialog',{name:'Annex Beat Pads session'});
-  await pads.getByRole('button',{name:/ Play$/}).click();
-  await pads.getByRole('button',{name:/ Stop$/}).waitFor();
-  await pads.getByRole('button',{name:'Close session',exact:true}).click();
+  await page.locator('.w-sequencer[data-pad-ready]').waitFor();
+  assert.equal(await pads.getByRole('button',{name:/ Play$/}).evaluate(el=>el===document.activeElement),true);
+  await pressPad(0,()=>document.querySelector('.w-sequencer .w-seq-transport button')?.textContent.includes('Stop'));
+  await pressPad(1,()=>!document.querySelector('.w-sequencer'));
   const final=await snapshot();
   assert.equal(final.cash,original.cash);assert.deepEqual(final.saveMusic,original.saveMusic);
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   await writeFile(out+'/annex-receipt.json',JSON.stringify({
     xboxEntrance:true,activePhysicalFaders:true,earnedPlaques:interior.earnedPlaques,
-    syntheticVocal:true,micReleased:final.end,originalBeatPadTransport:true,careerAndRegularSlotUntouched:true,
+    syntheticVocal:true,micReleased:final.end,originalBeatPadTransport:true,simulatedXboxBeatPads:true,careerAndRegularSlotUntouched:true,
   },null,2));
   console.log('PASS Chester Annex: Xbox X, rendered mixer, both earned plaques, opt-in synthetic vocal take, beat pads and isolated save');
 }finally{await browser.close();}

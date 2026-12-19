@@ -84,7 +84,7 @@ export function gameplayPad(pad, deadzone = 0.16) {
 }
 
 const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden]), .w-dialogue[data-pad-choice][aria-modal="true"]:not([hidden])';
+const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden]), .w-dialogue[data-pad-choice][aria-modal="true"]:not([hidden]), .w-sequencer[data-pad-choice][aria-modal="true"]:not([hidden])';
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;

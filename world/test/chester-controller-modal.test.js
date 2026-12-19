@@ -97,3 +97,19 @@ test('a cast dialogue ignores its held opening X, then acknowledges release and 
   assert.deepEqual(clicks,['Confirm','Confirm']);
   controller.destroy();
 });
+
+test('the sequencer keeps Xbox focus local and ignores the X that opened it',()=>{
+  const {doc,background,set,press,modalButton,clicks,controller,reopen}=padFixture('.w-sequencer[data-pad-choice]','Second Spin Practice Desk session');
+  const modal=reopen();
+  background.focus();
+  set(PAD.X,true);
+  assert.equal(doc.activeElement,modalButton.Cancel);
+  assert.deepEqual(clicks,[]);
+  set(PAD.X,false);
+  assert.equal(modal.hasAttribute('data-pad-ready'),true);
+  press(PAD.DOWN);
+  assert.equal(doc.activeElement,modalButton.Confirm);
+  press(PAD.X);
+  assert.deepEqual(clicks,['Confirm']);
+  controller.destroy();
+});
