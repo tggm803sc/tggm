@@ -1,28 +1,65 @@
-const $=id=>document.getElementById(id),token=document.querySelector('meta[name=tgg-token]').content;
-let state,kind='chester',selected=null,busy=false;
-const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
-function row(name,detail,status){const d=el('div','','row'),a=el('div','');a.append(el('b',name),el('small',detail));d.append(a,el('span',status,status));return d;}
-function render(){
- if(!state)return;
- const run=state.runs.find(r=>r.id===selected)||state.runs.find(r=>r.kind===kind);
- $('lane').textContent=state.active?'Lane active':'Lane idle';$('commit').textContent=state.commit?.slice(0,12)||'Unknown';
- $('preview').textContent=state.preview;$('run').disabled=busy||!!state.active;$('stop').disabled=busy||!state.active;
- $('profileField').hidden=kind!=='matrix';$('heading').textContent=kind==='chester'?'Chester landmarks':'Device playtest';
- $('description').textContent=kind==='chester'?'Targeted source regression tests; in-game visual verification remains separate.':'Actual disposable Chromium Continue, walking and driving checks.';
- const shown=run?.kind===kind?run:null;
- const steps=shown?.kind==='matrix'&&shown.scorecard?.rows.length?shown.scorecard.rows.map(r=>({name:r.id,status:r.status,detail:r.reason||r.actions})):
- shown?.steps|| (kind==='chester'?state.landmarks.map(l=>({name:l.name,status:'untested'})):[{name:'Continue',status:'untested'},{name:'Family home',status:'untested'},{name:'Driving',status:'untested'}]);
- $('checks').replaceChildren(...steps.map(r=>row(r.name,r.detail||(kind==='chester'?'Source regression · visual sign-off pending':'Disposable Chromium · emulated input'),r.status)));
- $('passed').textContent=steps.filter(r=>r.status==='passed').length;$('failed').textContent=steps.filter(r=>['failed','timeout'].includes(r.status)).length;$('remaining').textContent=steps.filter(r=>!['passed','failed','timeout'].includes(r.status)).length;
- $('status').textContent=shown?.phase||'Not run';$('status').className='pill '+(shown?.phase||'');
- $('log').textContent=shown?.log||'No tests started.';$('runTime').textContent=shown?new Date(shown.createdAt).toLocaleString():'Waiting for a run';
- $('evidence').hidden=!shown?.scorecard;$('frames').replaceChildren();
- if(shown?.scorecard){$('report').href='/evidence/'+shown.id+'/scorecard.json';for(const r of shown.scorecard.rows){if(!r.screenshot)continue;const image=document.createElement('img');image.src='/evidence/'+shown.id+'/'+encodeURIComponent(r.screenshot);image.alt=r.id+' browser evidence';const div=el('div','');div.append(image,el('small',r.id+' · '+r.status));$('frames').append(div);}}
- $('history').replaceChildren(...state.runs.map(r=>{const b=el('button',(r.kind==='chester'?'Chester landmarks':'Device playtest')+' · '+r.phase+' · '+new Date(r.createdAt).toLocaleTimeString());b.onclick=()=>{selected=r.id;kind=r.kind;choose();render()};return b;}));if(!state.runs.length)$('history').textContent='No runs yet.';
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
+const when=ms=>new Date(ms).toLocaleTimeString();
+const short=sha=>sha.slice(0,8);
+const tabs=[...document.querySelectorAll('[role="tab"]')];
+function choose(index,focus=false){
+  tabs.forEach((tab,i)=>{
+    tab.setAttribute('aria-selected',i===index?'true':'false');
+    tab.tabIndex=i===index?0:-1;
+    $(tab.getAttribute('aria-controls')).hidden=i!==index;
+  });
+  if(focus)tabs[index].focus();
 }
-function choose(){document.querySelectorAll('.suite').forEach(b=>{b.classList.toggle('selected',b.dataset.kind===kind);b.setAttribute('aria-pressed',String(b.dataset.kind===kind));});}
-document.querySelectorAll('.suite').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;selected=null;choose();render()});choose();
-async function refresh(){try{const r=await fetch('/api/state');if(!r.ok)throw Error('Console not reachable');state=await r.json();render();}catch(e){$('lane').textContent='Disconnected';$('run').disabled=true;$('stop').disabled=true;$('error').textContent=e.message;}}
-async function action(path,body){busy=true;render();$('error').textContent='';try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-TGG-Token':token},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.id)selected=j.id;}catch(e){$('error').textContent=e.message;}finally{busy=false;await refresh();}}
-$('run').onclick=()=>action('/api/run',{kind,profile:$('profile').value});$('stop').onclick=()=>action('/api/stop',{});
-await refresh();setInterval(refresh,1500);
+tabs.forEach((tab,index)=>{
+  tab.addEventListener('click',()=>choose(index));
+  tab.addEventListener('keydown',event=>{
+    const n=tabs.length;
+    const next=event.key==='ArrowRight'?(index+1)%n:event.key==='ArrowLeft'?(index+n-1)%n:
+      event.key==='Home'?0:event.key==='End'?n-1:null;
+    if(next!==null){event.preventDefault();choose(next,true);}
+  });
+});
+const groups={
+  'game-checks':['chester-route','gate-9-audio','graphics'],
+  'chester-checks':['second-spin','annex','motors','court','walnut'],
+  'qa-checks':['pr-1133','pr-1150','device-matrix'],
+  'auto-checks':['superstar'],
+};
+const qaIds=new Set([...groups['chester-checks'],...groups['qa-checks']]);
+const labels={'ready':'Ready','walking-out':'Walking out','approaching-car':'Approaching starter car','seated':'Driver seat reached','manual':'Manual control','blocked':'Blocked by game state'};
+function render(data){
+  const {gpu,superstar,tasks}=data;
+  $('connection').textContent='Local status refreshed at '+when(data.now);
+  $('lane').textContent={held:'GPU reserved',unclaimed:'No cooperating runner',unknown:'GPU unverified'}[gpu.state];
+  $('gpu-detail').textContent=gpu.state==='held'?gpu.owner+' · '+short(gpu.build)+' · since '+when(gpu.startedAt):
+    gpu.state==='unclaimed'?'The cooperative lock is not currently held.':'GPU lock cannot be verified. Do not start another lane.';
+  $('superstar').textContent=superstar.state==='observed'?(superstar.active?'Live · Active':'Live · Inactive'):
+    superstar.state==='stale'?'Stale observation':'Unavailable';
+  $('superstar-detail').textContent=superstar.state==='observed'?labels[superstar.stage]+' · '+short(superstar.build)+' · '+when(superstar.at):
+    'No current exact-build observation from an owned disposable Superstar lane.';
+  const qa=tasks.filter(x=>qaIds.has(x.id));
+  $('passed').textContent=String(qa.filter(x=>x.state==='passed').length);
+  $('failed').textContent=String(qa.filter(x=>x.state==='failed').length);
+  $('remaining').textContent=String(qa.filter(x=>!['passed','failed'].includes(x.state)).length);
+  for(const [target,ids] of Object.entries(groups)){
+    $(target).replaceChildren(...tasks.filter(task=>ids.includes(task.id)).map(task=>{
+    const row=el('div','','row'),body=el('div',''),meta=el('small',task.description);
+    if(task.build){meta.textContent+=' · '+short(task.build)+' · '+when(task.at);meta.title=task.build;}
+    body.append(el('b',task.title),meta);row.append(body,el('span',task.state,task.state));return row;
+    }));
+  }
+}
+async function poll(){
+  try{
+    const res=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+    if(!res.ok)throw Error('Unavailable');render(await res.json());
+  }catch{
+    $('connection').textContent='Local status unavailable. Earlier receipts are not current.';
+    $('lane').textContent='GPU unverified';
+    $('gpu-detail').textContent='GPU lock cannot be verified.';
+    $('superstar').textContent='Unavailable';
+    $('superstar-detail').textContent='No current disposable browser observation.';
+  }finally{setTimeout(poll,3000);}
+}
+poll();
