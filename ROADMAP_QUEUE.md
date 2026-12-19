@@ -43,3 +43,4 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [x] Rock Hill Wilson Street Post Office: step-free approach from Fountain Park, walk-in counter, parcel area, and mailbox lockers.
 - [x] Rock Hill Piedmont Medical Center visitor lobby: a signed west-side pedestrian connection, covered entry, reception, and waiting area.
 - [x] Charlotte ImaginOn public reading lobby: step-free Uptown sidewalk link, shelves, reading tables, and welcome board.
+- [x] Downtown Charlotte McDowell Street Post Office: step-free East End approach, covered entry, parcel counter, and mailbox lobby.
