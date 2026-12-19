@@ -28,10 +28,10 @@ function metrics(viewer){
 function render(){
  if(!state)return;
  const running=active(),viewerRun=chooseRun('viewer'),qaRun=chooseRun($('suite').value),autoRun=chooseRun('autonomous');
- $('lane').textContent=running?'Lane active':state.laneLocked?'Lane locked':'Lane idle';$('commit').textContent=state.commit?.slice(0,12)||'Unknown';$('preview').textContent=state.preview;
+ $('lane').textContent=state.coder?.phase==='running'?'Coder active':running?'Lane active':state.laneLocked?'Lane locked':'Lane idle';$('commit').textContent=state.commit?.slice(0,12)||'Unknown';$('preview').textContent=state.preview;
  $('sideTitle').textContent=titles[workspace];document.querySelectorAll('.workspace').forEach(s=>s.hidden=s.id!==workspace);
  document.querySelectorAll('[data-workspace]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.workspace===workspace));b.tabIndex=b.dataset.workspace===workspace?0:-1;});
- const lease=state.board?.gpu;$('sharedLane').textContent=lease?.state==='held'?'Reserved by '+lease.owner+' · '+lease.build.slice(0,8):lease?.state==='unclaimed'?'No cooperating reservation; other GPU activity unverified.':'GPU reservation unverified.';
+ const lease=state.board?.gpu;$('sharedLane').textContent=lease?.state==='held'?'Reserved by '+lease.owner+(lease.build?' · '+lease.build.slice(0,8):' · local model'):lease?.state==='unclaimed'?'No cooperating reservation; other GPU activity unverified.':'GPU reservation unverified.';
  $('history').replaceChildren(...state.runs.map(r=>{const b=el('button',({viewer:'Game viewer',chester:'Chester landmarks',matrix:'Device playtest','landmark-browser':'Annex + Walnut browser',autonomous:'Autonomous QA'}[r.kind]||r.kind)+' · '+r.phase+' · '+new Date(r.createdAt).toLocaleTimeString());b.onclick=()=>{selected[r.kind]=r.id;workspace=r.kind==='viewer'?'game':r.kind==='autonomous'?'auto':'qa';if(workspace==='qa')$('suite').value=r.kind;render()};return b;}));if(!state.runs.length)$('history').textContent='No runs yet.';
  // GAME-FIRST
  const v=viewerRun?.viewer,live=running?.id===viewerRun?.id&&v?.ready;
@@ -71,6 +71,14 @@ function render(){
   if(drawer==='evidence'){if(bug.evidence){const img=document.createElement('img');img.src=url({id:bug.runId},bug.evidence);img.alt='Recorded bug evidence';drawerBox.append(img);}else drawerBox.append(el('p','No image attached.'));const run=state.runs.find(r=>r.id===bug.runId);if(run?.reportWritten){const a=el('a','Open run report ↗');a.href=url(run,'run-report.json');drawerBox.append(a);}}
  }
  document.querySelectorAll('[data-drawer]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.drawer===drawer)));
+ const coder=state.coder;
+ $('coderPhase').textContent=coder?.phase||'disabled';$('coderMessage').textContent=coder?.message||'Local Coder disabled.';
+ $('coderModel').disabled=busy||!coder?.enabled||coder.phase==='running';$('coderStatus').disabled=busy||!coder?.enabled||coder.phase==='running';
+ $('coderIdle').disabled=busy||!coder?.enabled||!canRun();$('coderVerify').disabled=!coder?.enabled||!canRun()||!$('coderIdle').checked;
+ const info=coder?.inventory;$('coderInventory').textContent=info?'Ollama '+(info.ollama||'version unreported')+' · Installed: '+(info.installed.map(x=>x.model).join(', ')||'none of the supported models')+' · Loaded models: '+(info.loadedCount??'unknown'):'No local model check yet.';
+ const receipt=coder?.receipt, receiptBox=$('coderReceipt');receiptBox.replaceChildren();
+ if(receipt){for(const [label,value] of [['Model',receipt.model],['Prompt / generated tokens',receipt.promptTokens+' / '+receipt.generatedTokens],['Requested / observed context',receipt.requestedContext+' / '+(receipt.observedContext??'unreported')],['GPU',receipt.gpuNames.join(', ')||'Unreported'],['VRAM',Number.isFinite(receipt.vramBytes)?(receipt.vramBytes/2**30).toFixed(2)+' GiB':'Unreported'],['Offload',receipt.gpuOffload],['Observed',new Date(receipt.at).toLocaleString()]]){const item=el('div','','coder-metric');item.append(el('small',label),el('b',value));receiptBox.append(item);}}
+ else receiptBox.textContent='No inference receipt in this session.';
  const shown=workspace==='game'?viewerRun:workspace==='qa'?qaRun:autoRun;$('log').textContent=shown?.log||'No tests started.';$('logTime').textContent=shown?new Date(shown.createdAt).toLocaleString():'Waiting for a run';
 }
 const tabs=[...document.querySelectorAll('[data-workspace]')];tabs.forEach((b,i)=>{
@@ -80,8 +88,11 @@ const tabs=[...document.querySelectorAll('[data-workspace]')];tabs.forEach((b,i)
 document.querySelectorAll('[data-drawer]').forEach(b=>b.onclick=()=>{drawer=b.dataset.drawer;render()});
 $('bugSelect').onchange=()=>{selectedBug=$('bugSelect').value;render()};$('suite').onchange=render;
 function error(msg){$('error').textContent=msg||'';$('error').hidden=!msg;}
-async function refresh(){try{const r=await fetch('/api/state');if(!r.ok)throw Error('Console not reachable');state=await r.json();render();}catch(e){state=null;$('lane').textContent='Disconnected';for(const id of ['openViewer','pauseViewer','takeBack','capture','gameBug','qaRun','qaStop','autoRun','autoTake','autoStop','autoBug'])$(id).disabled=true;error(e.message);}}
+async function refresh(){try{const r=await fetch('/api/state');if(!r.ok)throw Error('Console not reachable');state=await r.json();render();}catch(e){state=null;$('lane').textContent='Disconnected';for(const id of ['openViewer','pauseViewer','takeBack','capture','gameBug','qaRun','qaStop','autoRun','autoTake','autoStop','autoBug','coderStatus','coderVerify','coderModel','coderIdle'])$(id).disabled=true;error(e.message);}}
 async function action(path,body){busy=true;render();error('');try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-TGG-Token':token},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error);if(j.id&&j.kind)selected[j.kind]=j.id;return j;}catch(e){error(e.message);return null;}finally{busy=false;await refresh();}}
+$('coderIdle').onchange=render;
+$('coderStatus').onclick=()=>action('/api/coder-status',{model:$('coderModel').value});
+$('coderVerify').onclick=()=>{const confirmed=$('coderIdle').checked;$('coderIdle').checked=false;return action('/api/coder-verify',{model:$('coderModel').value,confirmIdle:confirmed});};
 $('openViewer').onclick=()=>action('/api/run',{kind:'viewer'});
 $('qaRun').onclick=()=>action('/api/run',{kind:$('suite').value,profile:$('profile').value});
 $('autoRun').onclick=()=>action('/api/run',{kind:'autonomous',profile:$('autoProfile').value});

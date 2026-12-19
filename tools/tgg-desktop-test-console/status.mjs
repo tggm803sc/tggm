@@ -53,6 +53,13 @@ export function createGpuLane({stateDir,now=Date.now}){
     const key=files[0].slice(0,-5);
     if(!token.test(key))return {state:'unknown',reason:'invalid-lock'};
     const m=(await readSafe(metadata(key),1024)).value;
+    // The separately installed, verified direct Ollama runner deliberately has
+    // no World commit SHA. Observe its own lease schema without granting the
+    // console authority to release it or treating it as a gameplay receipt.
+    if(m?.owner==='tgg-coder-local'&&m.lease===key&&Number.isSafeInteger(m.pid)&&m.pid>0&&
+       ['qwen2.5-coder:7b','qwen3.5:4b'].includes(m.model)&&m.version==='1.0.0'&&
+       typeof m.startedAt==='string'&&acceptableTime(Date.parse(m.startedAt),now()))
+      return {state:'held',owner:m.owner,build:null,startedAt:Date.parse(m.startedAt),coverage:'cooperating-runners-only'};
     if(!metadataValid(m,key))return {state:'unknown',reason:'invalid-lock'};
     return {state:'held',owner:m.owner,build:m.build,startedAt:m.startedAt,coverage:'cooperating-runners-only'};
   }

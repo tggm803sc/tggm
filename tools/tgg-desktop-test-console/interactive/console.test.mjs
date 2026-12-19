@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,readdir,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {permittedRequest} from './preview-worker.mjs';
@@ -18,7 +18,7 @@ test('priority plan has five groups and matrix is allowlisted',()=>{
  assert.deepEqual(plan('landmark-browser',null,base,'/tmp','/world').map(s=>s.id),['annex-browser','walnut-browser']);
  assert.deepEqual(plan('matrix','mobile',base,'/tmp')[0].args,['scripts/tgg-playtest-matrix.mjs','--base',base,'--out','/tmp','--profile','mobile']);
 });
-async function fixture(t,{viewerFixture=false}={}){
+async function fixture(t,{viewerFixture=false,enableLocalCoder=false,coderDependencies={}}={}){
  const root=await mkdtemp(join(tmpdir(),'tgg-console-test-')),world=join(root,'world');await mkdir(join(world,'test'),{recursive:true});await mkdir(join(world,'scripts'));await writeFile(join(world,'package.json'),'{"type":"module"}');
  for(const group of landmarks)for(const f of group.files)await writeFile(join(world,f),"import test from 'node:test'; test('fixture',async()=>{await new Promise(r=>setTimeout(r,100));});");
  await writeFile(join(world,'scripts/tgg-playtest-matrix.mjs'),"import {writeFile} from 'node:fs/promises'; const out=process.argv[process.argv.indexOf('--out')+1]; const profile=process.argv[process.argv.indexOf('--profile')+1]; await writeFile(out+'/scorecard.json',JSON.stringify({version:1,inProgress:false,rows:['title','house','driving'].map(id=>({id,tier:'smoke',profile,status:'passed'}))}));");
@@ -32,7 +32,7 @@ process.on('message',m=>{if(m.type==='stop')process.disconnect();if(m.type==='vi
   runner=(exe,args,opts)=>spawn(exe,args[0].endsWith('preview-worker.mjs')?[worker,args[3]]:args,opts);
  }
  const stateDir=join(root,'board');await mkdir(stateDir);
- const app=await createConsole({world,preview:base,root:join(root,'receipts'),stateDir,revision:()=>build,runner});
+ const app=await createConsole({world,preview:base,root:join(root,'receipts'),stateDir,revision:()=>build,runner,enableLocalCoder,coderDependencies});
  t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
  const html=await (await fetch(app.url)).text();const token=html.match(/name="tgg-token" content="([^"]+)/)[1];
  const post=(path,body,headers={})=>fetch(app.url+path,{method:'POST',headers:{origin:app.url,'content-type':'application/json','x-tgg-token':token,...headers},body:JSON.stringify(body)});
@@ -121,4 +121,44 @@ test('owned viewer IPC carries an actual fixture image, capture receipt, pause a
  assert.equal((await f.post('/api/take-back',{runId:id})).status,202);
  const stopped=await f.wait();assert.equal(stopped.phase,'cancelled');assert.equal(stopped.viewer.ready,false);
  assert.equal((await f.post('/api/capture',{runId:id})).status,409);
+});
+
+import {claimLane} from '../local-coder/tgg-coder.mjs';
+const localModel='qwen2.5-coder:7b';
+const validSmoke=()=>({type:'local-smoke',model:localModel,at:new Date().toISOString(),promptTokens:73,generatedTokens:7,requestedContext:8192,observedContext:8192,gpuNames:['Fixture GPU'],vramBytes:1234,totalBytes:1234,gpuOffload:'full',exactSmokeReply:true,finishReason:'stop',private:'must-not-return'});
+test('local coder stays disabled by default; no inference or status action',async t=>{
+ const f=await fixture(t);assert.equal((await f.state()).coder.enabled,false);
+ assert.equal((await f.post('/api/coder-status',{model:localModel})).status,403);
+ assert.equal((await f.post('/api/coder-verify',{model:localModel,confirmIdle:true})).status,403);
+});
+test('explicit local coder uses same GPU lane, rejects arbitrary requests and writes only structured receipt',async t=>{
+ let requests=0,done;const held=new Promise(r=>{done=r;});let ready;const claimed=new Promise(r=>{ready=r;});let f;
+ const coderDependencies={localStatus:async()=>({ollama:'fixture',installed:[{model:localModel,architectureContext:32768,private:'hidden'}],loaded:[],private:'hidden'}),localInfer:async ({dir,model,confirmIdle,verify})=>{
+  assert.equal(model,localModel);assert.equal(confirmIdle,true);assert.equal(verify,true);requests++;const lane=await claimLane(dir,model);ready();await held;assert.equal(await lane.release(),true);return validSmoke();
+ }};
+ f=await fixture(t,{enableLocalCoder:true,coderDependencies});
+ assert.equal((await f.post('/api/coder-status',{model:localModel})).status,200);assert.equal(JSON.stringify((await f.state()).coder.inventory).includes('hidden'),false);
+ assert.equal((await f.post('/api/coder-verify',{model:localModel,confirmIdle:true},{origin:'https://malicious.invalid'})).status,403);
+ for(const body of [{model:'unknown:cloud',confirmIdle:true},{model:localModel,confirmIdle:false},{model:localModel,confirmIdle:true,prompt:'arbitrary'}])assert.equal((await f.post('/api/coder-verify',body)).status,400);
+ assert.equal(requests,0);
+ const release=await acquireLane(f.stateDir,{owner:'superstar',build});assert.equal((await f.post('/api/coder-verify',{model:localModel,confirmIdle:true})).status,409);await release();
+ assert.equal((await f.post('/api/coder-verify',{model:localModel,confirmIdle:true})).status,202);await claimed;
+ let state;try{state=await f.state();assert.equal(state.coder.phase,'running');assert.equal(state.board.gpu.owner,'tgg-coder-local');assert.equal(state.board.gpu.build,null);assert.equal(state.laneLocked,true);
+ assert.equal((await f.post('/api/run',{kind:'chester'})).status,409);assert.equal((await f.post('/api/coder-verify',{model:localModel,confirmIdle:true})).status,409);
+ }finally{done();}for(let i=0;i<100;i++){state=await f.state();if(state.coder.phase!=='running')break;await new Promise(r=>setTimeout(r,10));}
+ assert.equal(state.coder.phase,'verified');assert.equal(state.laneLocked,false);assert.equal(state.coder.receipt.promptTokens,73);assert.equal('private' in state.coder.receipt,false);
+ const receiptFiles=(await readdir(f.app.root)).filter(x=>x.startsWith('local-coder-'));assert.equal(receiptFiles.length,1);assert.deepEqual(JSON.parse(await readFile(join(f.app.root,receiptFiles[0]),'utf8')),state.coder.receipt);assert.equal(requests,1);
+});
+test('incomplete or failed local inference never produces a verified receipt',async t=>{
+ const f=await fixture(t,{enableLocalCoder:true,coderDependencies:{localInfer:async()=>({...validSmoke(),exactSmokeReply:false})}});
+ await f.post('/api/coder-verify',{model:localModel,confirmIdle:true});let state;
+ for(let i=0;i<100;i++){state=await f.state();if(state.coder.phase!=='running')break;await new Promise(r=>setTimeout(r,10));}
+ assert.equal(state.coder.phase,'blocked');assert.equal(state.coder.receipt,null);
+});
+
+test('inconsistent GPU allocation is rejected instead of showing full offload',async t=>{
+ const f=await fixture(t,{enableLocalCoder:true,coderDependencies:{localInfer:async()=>({...validSmoke(),vramBytes:0})}});
+ await f.post('/api/coder-verify',{model:localModel,confirmIdle:true});let state;
+ for(let i=0;i<100;i++){state=await f.state();if(state.coder.phase!=='running')break;await new Promise(r=>setTimeout(r,10));}
+ assert.equal(state.coder.phase,'blocked');assert.equal(state.coder.receipt,null);
 });

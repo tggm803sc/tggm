@@ -13,7 +13,7 @@ test('Chromium console: all three workspaces, buttons, results, defect drawer an
  for(const l of landmarks)for(const file of l.files)await writeFile(join(world,file),"import test from 'node:test'; test('UI fixture',()=>{});");
  await writeFile(join(world,'scripts/tgg-playtest-matrix.mjs'),"import {writeFile} from 'node:fs/promises'; const out=process.argv[process.argv.indexOf('--out')+1]; const profile=process.argv[process.argv.indexOf('--profile')+1]; await writeFile(out+'/scorecard.json',JSON.stringify({version:1,inProgress:false,rows:['title','house','driving'].map(id=>({id,tier:'smoke',profile,status:'passed'}))}));");
  const stateDir=join(root,'board');await mkdir(stateDir);
- const app=await createConsole({world,preview:'http://127.0.0.1:41880/world.html',root:join(root,'receipts'),stateDir,revision:()=> '1'.repeat(40)});
+ const app=await createConsole({world,preview:'http://127.0.0.1:41880/world.html',root:join(root,'receipts'),stateDir,revision:()=> '1'.repeat(40),enableLocalCoder:true,coderDependencies:{localStatus:async()=>({ollama:'fixture',installed:[{model:'qwen2.5-coder:7b',architectureContext:32768}],loaded:[]}),localInfer:async()=>({type:'local-smoke',model:'qwen2.5-coder:7b',at:new Date().toISOString(),promptTokens:73,generatedTokens:7,requestedContext:8192,observedContext:8192,gpuNames:['Fixture GPU (not hardware proof)'],vramBytes:1024,totalBytes:1024,gpuOffload:'full',exactSmokeReply:true,finishReason:'stop'})}});
  let browser;
  t.after(async()=>{await browser?.close();await app.close();await rm(root,{recursive:true,force:true});});
  // UI-only test, no game WebGL workload.
@@ -35,6 +35,12 @@ test('Chromium console: all three workspaces, buttons, results, defect drawer an
  await page.getByRole('tab',{name:'Autonomous Testing',exact:true}).click();
  assert.equal(await page.locator('#autoTimeline .milestone').count(),6);
  assert.match(await page.locator('#auto .notice').textContent(),/Native F8 connection unverified/);
+ assert.equal(await page.locator('#coderVerify').isDisabled(),true);
+ await page.locator('#coderStatus').click();await page.waitForFunction(()=>document.querySelector('#coderInventory').textContent.includes('qwen2.5-coder:7b'));
+ await page.locator('#coderIdle').check();await page.locator('#coderVerify').click();
+ await page.waitForFunction(()=>document.querySelector('#coderPhase').textContent==='verified');
+ assert.match(await page.locator('#coderReceipt').textContent(),/73 \/ 7/);
+ assert.match(await page.locator('#coderReceipt').textContent(),/Fixture GPU/);
  await page.locator('#autoRun').click();
  await page.waitForFunction(()=>document.querySelector('#autoStatus').textContent==='passed');
  assert.equal(await page.locator('#autoTimeline .passed').count(),6);

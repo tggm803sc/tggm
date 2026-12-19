@@ -32,7 +32,7 @@ function render(data){
   const {gpu,superstar,tasks}=data;
   $('connection').textContent='Local status refreshed at '+when(data.now);
   $('lane').textContent={held:'GPU reserved',unclaimed:'No cooperating runner',unknown:'GPU unverified'}[gpu.state];
-  $('gpu-detail').textContent=gpu.state==='held'?gpu.owner+' · '+short(gpu.build)+' · since '+when(gpu.startedAt):
+  $('gpu-detail').textContent=gpu.state==='held'?gpu.owner+(gpu.build?' · '+short(gpu.build):' · local model')+' · since '+when(gpu.startedAt):
     gpu.state==='unclaimed'?'The cooperative lock is not currently held.':'GPU lock cannot be verified. Do not start another lane.';
   $('superstar').textContent=superstar.state==='observed'?(superstar.active?'Live · Active':'Live · Inactive'):
     superstar.state==='stale'?'Stale observation':'Unavailable';

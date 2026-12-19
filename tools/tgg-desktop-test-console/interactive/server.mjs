@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
 import {createGpuLane,createBoardSnapshot} from '../status.mjs';
+import {createLocalCoder} from './local-coder.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 export const landmarks=[
@@ -80,7 +81,7 @@ export function timeline(r){
   {name:queueStages[5],status:r.reportWritten?'passed':r.phase==='running'?'queued':'untested'}
  ];
 }
-export async function createConsole({world,preview,port=0,runner=spawn,root,stateDir,revision=checkout,timeoutMs=12*60*1000}){
+export async function createConsole({world,preview,port=0,runner=spawn,root,stateDir,revision=checkout,timeoutMs=12*60*1000,enableLocalCoder=false,coderDependencies={}}){
  world=resolve(world);preview=validatePreview(preview);
  if(!existsSync(join(world,'package.json')))throw Error('World checkout not found.');
  root=root||await mkdtemp(join(os.tmpdir(),'tgg-test-console-'));await mkdir(root,{recursive:true});
@@ -90,6 +91,7 @@ export async function createConsole({world,preview,port=0,runner=spawn,root,stat
  let repository=null;try{repository=execFileSync('git',['rev-parse','--show-toplevel'],{cwd:actualWorld,encoding:'utf8',timeout:3000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();if(repository)repository=await realpath(repository);}catch{}
  if(within(actualWorld,stateDir)||within(stateDir,actualWorld)||(repository&&(within(repository,stateDir)||within(stateDir,repository))))throw Error('Use a dedicated private receipt directory outside the World checkout.');
  const gpu=createGpuLane({stateDir});
+ const coder=createLocalCoder({enabled:enableLocalCoder,stateDir,legacyDir:process.platform==='win32'?join(os.homedir(),'.tgg','platform','connect'):undefined,root,...coderDependencies});
  const token=randomBytes(24).toString('hex'),runs=[],bugs=[];let active=null,child=null,stopping=false,timedOut=false,release=null,task=null;
  const publicRun=r=>({id:r.id,kind:r.kind,profile:r.profile,createdAt:r.createdAt,finishedAt:r.finishedAt,commit:r.commit,phase:r.phase,
   steps:r.steps.map(({id,name,type,status,exitCode,startedAt,endedAt})=>({id,name,type,status,exitCode,startedAt,endedAt})),log:r.log,
@@ -196,18 +198,30 @@ export async function createConsole({world,preview,port=0,runner=spawn,root,stat
    if(req.method==='GET'&&path==='/api/state'){
     if(active)await updateScore(active);
     const board=await createBoardSnapshot({stateDir,gpu});
-    return send(200,{preview,commit:revision(world),active:active?.id||null,laneLocked:board.gpu.state!=='unclaimed',runs:runs.map(publicRun),bugs,landmarks,profiles,board,nativeF8:board.superstar.state});
+    return send(200,{preview,commit:revision(world),active:active?.id||null,laneLocked:board.gpu.state!=='unclaimed'||coder.running,coder:coder.snapshot(),runs:runs.map(publicRun),bugs,landmarks,profiles,board,nativeF8:board.superstar.state});
    }
    if(req.method==='POST'){
     if(req.headers.origin!==origin||req.headers['x-tgg-token']!==token||!req.headers['content-type']?.startsWith('application/json'))return send(403,{error:'Unauthorized local action'});
     const body=await readBody(req);
+    if(path==='/api/coder-status'){
+     if(!enableLocalCoder)return send(403,{error:'Local Coder is disabled.'});
+     try{return send(200,await coder.inspect(body.model));}catch{return send(409,{error:'Local Ollama status unavailable or unsupported model.'});}
+    }
+    if(path==='/api/coder-verify'){
+     if(!enableLocalCoder)return send(403,{error:'Local Coder is disabled.'});
+     if(active||coder.running)return send(409,{error:'One testing lane is already occupied.'});
+     const lane=await gpu.inspect();
+     if(active||coder.running||lane.state!=='unclaimed')return send(409,{error:'Shared GPU lane is held or unverified.'});
+     if(Object.keys(body).length!==2||!coder.start({model:body.model,confirmIdle:body.confirmIdle}))return send(400,{error:'Select an installed local model and confirm all other GPU jobs are idle.'});
+     return send(202,{phase:'running'});
+    }
     if(path==='/api/run'){
-     if(active)return send(409,{error:'One testing lane is already occupied.'});
+     if(active||coder.running)return send(409,{error:'One testing lane is already occupied.'});
      const {kind,profile}=body,id=new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomBytes(4).toString('hex'),out=join(root,id);
      const steps=plan(kind,profile,preview,out,world).map(s=>({...s,status:'queued',exitCode:null}));
      const missing=steps.flatMap(s=>s.type==='unit'?s.files:s.type==='browser'?[s.args[0]]:[]).filter(f=>!existsSync(resolve(world,f)));
      if(missing.length)return send(409,{error:'Required test files are missing: '+missing.join(', ')});
-     if(active)return send(409,{error:'One testing lane is already occupied.'});
+     if(active||coder.running)return send(409,{error:'One testing lane is already occupied.'});
      const r={id,kind,profile:profiles.includes(profile)?profile:null,createdAt:new Date().toISOString(),commit:revision(world),phase:'running',steps,log:'',captures:[],receipts:[]};
      if(!/^[a-f0-9]{40}$/.test(r.commit||''))return send(409,{error:'A verified Git checkout SHA is required for the shared GPU reservation.'});
      if(kind==='viewer')r.viewer={ready:false,paused:false,frame:null,metrics:[],error:null};
@@ -249,12 +263,12 @@ export async function createConsole({world,preview,port=0,runner=spawn,root,stat
   }catch(e){if(!res.headersSent)return send(400,{error:String(e.message).slice(0,350)});res.end();}
  });
  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',ok);});
- return {server,url:'http://127.0.0.1:'+server.address().port,root,close:async()=>{stopping=true;kill();await task;await new Promise(r=>server.close(r));}};
+ return {server,url:'http://127.0.0.1:'+server.address().port,root,close:async()=>{stopping=true;kill();await task;await coder.wait();await new Promise(r=>server.close(r));}};
 }
 export async function runInteractiveCli(args){
- const {values}=parseArgs({args,options:{world:{type:'string',default:resolve(here,'../../../world')},preview:{type:'string'},'state-dir':{type:'string',default:process.env.TGG_CONSOLE_STATE_DIR},port:{type:'string',default:'41990'}}});
+ const {values}=parseArgs({args,options:{world:{type:'string',default:resolve(here,'../../../world')},preview:{type:'string'},'state-dir':{type:'string',default:process.env.TGG_CONSOLE_STATE_DIR},port:{type:'string',default:'41990'},'enable-local-coder':{type:'boolean',default:false}}});
  if(!values.preview||!values['state-dir'])throw Error('Use --preview http://127.0.0.1:41880/world.html --state-dir <participating private Studio QA receipt directory>.');
- const app=await createConsole({world:values.world,preview:values.preview,stateDir:values['state-dir'],port:Number(values.port)});
+ const app=await createConsole({world:values.world,preview:values.preview,stateDir:values['state-dir'],port:Number(values.port),enableLocalCoder:values['enable-local-coder']});
  console.log('TGG Studio Testing Console: '+app.url+'\nEvidence folder (temporary): '+app.root+'\nShared QA reservation directory: '+values['state-dir']);
  for(const sig of ['SIGINT','SIGTERM'])process.once(sig,async()=>{await app.close();process.exit(0);});
 }

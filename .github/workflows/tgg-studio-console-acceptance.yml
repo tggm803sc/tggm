@@ -1,0 +1,27 @@
+name: TGG Studio Console Acceptance
+on:
+  pull_request:
+    paths:
+      - 'tools/tgg-desktop-test-console/**'
+      - '.github/workflows/tgg-studio-console-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  console-ui-and-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Backend and local coder contracts (no real GPU or Ollama)
+        run: node --test tools/tgg-desktop-test-console/console.test.mjs tools/tgg-desktop-test-console/interactive/console.test.mjs tools/tgg-desktop-test-console/local-coder/tgg-coder.test.mjs
+      - name: Install locked browser-test dependencies
+        working-directory: world
+        run: npm ci --ignore-scripts
+      - name: Install Chromium
+        working-directory: world
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Three workspaces, local coder fixture and responsive UI
+        run: node --test tools/tgg-desktop-test-console/browser.test.mjs tools/tgg-desktop-test-console/interactive/browser.test.mjs
