@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHESTER_DOWNTOWN_SOURCE, CHESTER_DOWNTOWN_BOUNDS, projectChesterDowntown, planChesterDowntown } from './chester-downtown.js';
 import { chesterFinish, projectChesterUV } from '../game/chester-residential-materials.js';
+import { pbr } from '../game/street-kit.js';
 
 export const CHESTER_INFILL_FOOTPRINTS=Object.freeze([
   ['w120426423',-221.75,-435,8.89,3.47,.4636],
@@ -29,6 +30,11 @@ export const CHESTER_INFILL_FOOTPRINTS=Object.freeze([
   ['w928793371',401.5,-160.5,8.84,4.45,2.3444],
   ['w1093418997',199,-312.25,6.04,4.1,-.6823],
   ['w1093418998',219.5,-385,13.83,7.03,-.7929],
+  // Authored, reduced shells at three OSM polygon centers around the Gadsden
+  // Street approach. Do not infer tenants, heights or surveyed wall extents.
+  ['w928784328',241,-1.5,8,5,Math.PI],
+  ['w1338989949',206.75,-79,5.37,2.58,0],
+  ['w928784310',270.5,55.75,8,5,Math.PI],
 ].map(Object.freeze));
 
 // Include not only collision solids but the full landmark frontages:
@@ -75,6 +81,11 @@ export function planChesterDowntownInfill({roads=planChesterDowntown(),keepClear
   return accepted;
 }
 
+const GADSDEN_STYLE = Object.freeze({
+  w928784328: { type:'brick commercial frontage', wall:'#a36349', awning:'#3e5855' },
+  w1338989949: { type:'brick workshop frontage', wall:'#b37659', awning:'#595c4b' },
+  w928784310: { type:'sided residential frontage', wall:'#bcc5ae', awning:'#68785c' },
+});
 const FAMILY=['#d4c2ad','#c3c6b6','#a4b7b1','#d6c5ad','#beb5ab'];
 const TRIM='#d8d0bb', GLASS='#3a5459';
 
@@ -86,8 +97,10 @@ export function buildChesterDowntownInfill(options) {
   for (const b of buildings) {
     const {w,d,heading,x,z,i}=b;
     const style=i%5,h=w>12?6.16:(d>5&&style===1)?5.5:2.9+(i%3)*.21;
-    const civic=style===2||w>12;
-    const wall=civic?'brick':'clapboard';
+    const frontage=GADSDEN_STYLE[b.id];
+    const civic=frontage ? !frontage.type.startsWith('sided') : style===2||w>12;
+    const wall=civic?'brick':'clapboard', finish=frontage?.wall??FAMILY[i%FAMILY.length];
+    if(frontage)root.userData.frontages=[...(root.userData.frontages??[]),{sourceWay:b.id,type:frontage.type}];
     function push(kind,color,g,tx,ty,tz,angle=0) {
       if(kind!=='solid')projectChesterUV(g,kind==='brick'?1.22:kind==='shingles'?1.6:2.1,kind==='brick'?.54:1.35);
       const u=g.index?g.toNonIndexed():g;
@@ -99,7 +112,7 @@ export function buildChesterDowntownInfill(options) {
       bins[kind].push(u);
     }
     const bx=(kind,col,a,b,c,x0,y0,z0,angle)=>push(kind,col,new THREE.BoxGeometry(a,b,c),x0,y0,z0,angle);
-    bx(wall,FAMILY[i%FAMILY.length],w,h,d,0,h/2,0);
+    bx(wall,finish,w,h,d,0,h/2,0);
     bx('solid','#87857a',w+.06,.29,d+.06,0,.145,0);
     const front=d/2+.045;
     if(civic){
@@ -115,7 +128,16 @@ export function buildChesterDowntownInfill(options) {
         gable.moveTo(-w/2,0);gable.lineTo(w/2,0);gable.lineTo(0,rise-.05);gable.closePath();
         const g=new THREE.ShapeGeometry(gable);
         if(side<0)g.rotateY(Math.PI);
-        push(wall,FAMILY[i%FAMILY.length],g,0,h,side*(d/2+.025));
+        push(wall,finish,g,0,h,side*(d/2+.025));
+      }
+    }
+    if(frontage){
+      // Shallow projecting trim stays within the same conservative clearance
+      // box as the eave. No new solid joins the roadway or walking area.
+      bx('solid',frontage.awning,w*.79,.15,.19,0,2.45,front+.10);
+      bx('solid',TRIM,w*.82,.08,.20,0,2.54,front+.10);
+      for(const x0 of [-w*.37,w*.37]){
+        bx('solid',TRIM,.10,1.37,.06,x0,1.7,front+.09);
       }
     }
     for(const sign of [-1,1]){
@@ -123,7 +145,11 @@ export function buildChesterDowntownInfill(options) {
         const ww=Math.min(w*.2,1.40),zh=sign*front;
         bx('solid',TRIM,ww+.17,1.25,.10,u,y,zh);
         bx('solid',GLASS,ww,.99,.08,u,y,zh+sign*.057);
-        bx('solid','#789190',ww*.90,.24,.018,u,y+.29,zh+sign*.104);
+        // This distant painted glint only faces the street. One quad replaces
+        // a six-sided box to keep the district within its Mobile Low budget.
+        const glint=new THREE.PlaneGeometry(ww*.90,.24);
+        if(sign<0)glint.rotateY(Math.PI);
+        push('solid','#789190',glint,u,y+.29,zh+sign*.113);
         bx('solid',TRIM,.055,1.07,.039,u,y,zh+sign*.108);
         bx('solid',TRIM,ww+.15,.095,.13,u,y-.63,zh+sign*.054);
       }
@@ -134,7 +160,14 @@ export function buildChesterDowntownInfill(options) {
   }
   for(const [kind,parts] of Object.entries(bins)){
     if(!parts.length)continue;
-    const material=new THREE.MeshStandardMaterial({map:kind==='solid'?null:chesterFinish(kind),vertexColors:true,roughness:.85});
+    const pbrKey=kind==='brick'?'brick':kind==='clapboard'?'wood':null;
+    const low=options?.settings?.mobile||options?.settings?.detail==='low';
+    const material=pbrKey ? pbr(pbrKey,[1,1],{
+      roughness:.85,metalness:0,normalScale:.48,ao:!low,
+      anisotropy:low?1:options?.settings?.anisotropy??2,
+    }) : new THREE.MeshStandardMaterial({roughness:.85});
+    material.vertexColors=true;
+    if(kind!=='solid'&&!material.map)material.map=chesterFinish(kind);
     const mesh=new THREE.Mesh(mergeGeometries(parts),material);
     mesh.name='chester-infill-'+kind;mesh.receiveShadow=true;
     parts.forEach(p=>p.dispose());root.add(mesh);

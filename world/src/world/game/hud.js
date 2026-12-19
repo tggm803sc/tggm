@@ -993,6 +993,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     state.dialogueOpen = false;
     root.classList.remove('in-conversation');
     dialogueOverlay.hidden = true;
+    if(dialogueOverlay.hasAttribute?.('data-pad-choice')){
+      dialogueOverlay.removeAttribute('data-pad-choice');
+      dialogueOverlay.removeAttribute('data-pad-ready');
+      dialogueOverlay.removeAttribute('aria-modal');
+    }
     if (dialogueOverlay.classList.contains('w-checkout')) {
       dialogueOverlay.classList.remove('w-checkout');
       root.classList.remove('in-market-checkout');
@@ -1028,7 +1033,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
    * is one action, not a pick followed by a confirmation click. Story branches
    * keep `playDialogue`: their consequence deserves the beat.
    */
-  function choose({ speaker = '', line = '', detail = '', options = [], checkout = null } = {}) {
+  function choose({ speaker = '', line = '', detail = '', options = [], checkout = null, controllerChoice = false } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = [];
       dialogueIndex = 0;
@@ -1046,6 +1051,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         checkoutWallet.textContent = 'Wallet ' + fmtMoney(checkout.cash);
         checkoutWallet.hidden = false;
       }
+      if(controllerChoice){
+        dialogueOverlay.setAttribute('data-pad-choice','');
+        dialogueOverlay.setAttribute('aria-modal','true');
+      }
       options.forEach((option) => {
         const button = choiceButton(option, { confirm: false });
         if (checkout) {
@@ -1054,7 +1063,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         }
         dialogueChoices.appendChild(button);
       });
-      if (checkout) dialogueChoices.querySelector('button')?.focus({ preventScroll: true });
+      if (checkout||controllerChoice) dialogueChoices.querySelector('button')?.focus({ preventScroll: true });
     });
   }
 
@@ -1447,8 +1456,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   // Keyboard support for advancing dialogue.
   const onKey = (event) => {
     if (!state.dialogueOpen) return;
-    if (dialogueOverlay.classList.contains('w-checkout')) {
-      event.stopImmediatePropagation(); // keep shop controls from entering the world input queue
+    if (dialogueOverlay.classList.contains('w-checkout')||dialogueOverlay.hasAttribute?.('data-pad-choice')) {
+      event.stopImmediatePropagation(); // scoped dialogue owns Escape and keyboard navigation
       if (event.key === 'Escape') {
         event.preventDefault();
         cancelDialogue();
