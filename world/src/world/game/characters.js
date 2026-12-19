@@ -22,6 +22,7 @@ import { characterLoadCache } from './character-load-cache.js';
 import { createCrowd } from './crowd-figures.js';
 import { AUTHORED_CHARACTERS, CHARACTER_LOD } from './character-catalog.js';
 import { calibrationFor, groundOffsetFor, liftFor } from './cast-calibration.js';
+import { finishAuthoredCastFigure } from './cast-visual-finish.js';
 // Resolved as URLs, not imported: the assets are fetched by GLTFLoader and the
 // module graph stays testable in Node.
 const ASSET = (path) => new URL(`../assets/characters/${path}`, import.meta.url).href;
@@ -238,6 +239,7 @@ export function loadAuthoredCharacter(id = 'male-suit', { retryFailed = false, p
  */
 export function createAuthoredFigure({ resource, x = 0, z = 0, heading = 0, proxySeed = 3, role = 'idle' }) {
   const model = cloneSkinned(resource.scene);
+  finishAuthoredCastFigure(model,resource.id);
   model.scale.setScalar(resource.scale || 1);
   model.position.y = resource.groundOffset || 0;
   const mixer = new THREE.AnimationMixer(model);

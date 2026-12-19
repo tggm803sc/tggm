@@ -12,7 +12,8 @@ test('both quality tiers draw genuine curved eyes, contoured sleeves and rounded
     const rig = person.userData.rig;
     assert.equal(rig.ankles.length, 2);
     for (const eye of rig.studio.eyes) {
-      const iris = eye.children.find(mesh => mesh.material?.emissiveIntensity === .04);
+      const iris = eye.getObjectByName('studio-eye-iris');
+      assert.ok(iris?.isMesh, 'a named curved iris is present on each eye');
       iris.geometry.computeBoundingBox();
       assert.ok(iris.geometry.boundingBox.max.z - iris.geometry.boundingBox.min.z > .003);
       assert.ok(iris.material.isMeshStandardMaterial);

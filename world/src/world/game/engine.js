@@ -1,4 +1,5 @@
 import { DEVICE_QUALITY_TARGETS, cappedBackBufferRatio } from './device-quality-targets.js';
+import { renderCouchView } from './couch-viewport.js';
 /**
  * TGG World renderer and frame loop.
  *
@@ -248,7 +249,7 @@ export function createGameplayRenderer(make, { antialias, mobile }) {
   }
 }
 
-export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false, nextgenPreferences = {} }) {
+export function createEngine({ container, profile = 'auto', onFrame, timeOfDay = 'night', realisticLighting = false, nextgenPreferences = {}, couchCameras = null }) {
   // No extra passes, lights, shadows or texture cost. Keep the mobile contract intact.
   const mobileDevice = detectProfile() === 'mobile';
   // A narrow resized desktop window still uses the explicit PC ceiling.
@@ -1093,8 +1094,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // Keep the shadow frustum over the camera, snapped to a 4 m grid so the
     // map does not shimmer as the player walks.
     if (renderer.shadowMap.enabled) refreshShadows(delta, camera);
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
+    const splitCameras=couchCameras?.();
+    const split=splitCameras?.length>1&&renderCouchView({renderer,scene,cameras:splitCameras,
+      width:container.clientWidth,height:container.clientHeight,
+      onCamera:view=>skyDome?.position.set(view.position.x,view.position.y-12,view.position.z)});
+    if (!split && composer) composer.render();
+    else if (!split) renderer.render(scene, camera);
     // Rolling half-second sample on wall-clock timestamps. Using the clamped
     // simulation delta here would hide any frame slower than 50 ms.
     if (!sampleStart) sampleStart = now;
