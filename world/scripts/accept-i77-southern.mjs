@@ -6,6 +6,7 @@ import { createCareerSave, SAVE_KEY, writeSave } from '../src/world/save.js';
 import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { skipMovingDay } from '../src/world/entry.js';
 import { SOUTHERN_I77,SOUTHERN_MOUTH,SOUTHERN_EXITS,SOUTHERN_TURN } from '../src/world/data/i77-southern.js';
+import { OLD_RICHBURG_ROAD } from '../src/world/game/old-richburg-road.js';
 import { GREAT_FALLS_SC97 } from '../src/world/game/great-falls-sc97.js';
 import { exit13Points } from '../src/world/game/exit13-i85.js';
 import { withWorldPosition } from '../src/world/world-position.js';
@@ -108,11 +109,20 @@ try {
   const visited=new Set();const [a,b]=SOUTHERN_EXITS;
   const [fork]=GREAT_FALLS_SC97.route;
   assert.deepEqual(fork,b.local[1]);
-  const route=[{x:28,z:414},{x:28,z:368},...a.leave,...a.local.slice(1),...a.rejoin.slice(1),
+  const route=[{x:28,z:414},{x:28,z:368},...a.leave,...OLD_RICHBURG_ROAD.out.slice(1),...OLD_RICHBURG_ROAD.local.slice(1),...OLD_RICHBURG_ROAD.back.slice(1),...a.rejoin.slice(1),
     {x:28,z:186},...b.leave,...GREAT_FALLS_SC97.route,...b.rejoin,...SOUTHERN_TURN,
     {x:5,z:49},{x:5,z:112},{x:5,z:215},{x:5,z:317},{x:5,z:412}];
-  let arrival=null;const crossed=new Set();
+  let arrival=null,richburg=null,richburgReturn=false;const crossed=new Set();
   const back=await follow(exit13Points(route),'scene-corridor',null,async p=>{
+    if(!richburg&&p.x>207&&p.x<219&&Math.abs(p.z-274)<2.6){
+      richburg=p;
+      if(process.argv[6]){
+        const frame=await page.evaluate(()=>window.__TGG_WORLD__.session.captureFrame());
+        assert.ok(frame.startsWith('data:image/png;base64,'));
+        await writeFile(process.argv[6],Buffer.from(frame.split(',')[1],'base64'));
+      }
+    }
+    if(richburg&&p.x>147&&p.x<195&&Math.abs(p.z-248)<2.6)richburgReturn=true;
     if(p.x>95&&p.z>243&&p.z<277)visited.add(62);
     if(p.x>95&&p.z>85&&p.z<126)visited.add(55);
     if(p.x>=173&&p.x<=184&&Math.abs(p.z-121)<2.8&&!crossed.has('outbound')){
@@ -133,6 +143,7 @@ try {
       }
     }
   });
+  assert.ok(richburg&&richburgReturn,'Exit 62 drive reached Richburg and returned by its signed feeder');
   assert.deepEqual([...visited],[62,55]);
   assert.deepEqual([...crossed],['outbound','return']);
   assert.ok(arrival,'touch route reached Great Falls before rejoining I-77');
@@ -147,5 +158,5 @@ try {
   }
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),normal);
   assert.deepEqual(errors,[]);
-  console.log('SOUTHERN_I77_PASSED',JSON.stringify({out,back,merge,arrival,crossed:[...crossed],visited:[...visited],regularSaveUntouched:true}));
+  console.log('SOUTHERN_I77_PASSED',JSON.stringify({out,back,merge,richburg,richburgReturn,arrival,crossed:[...crossed],visited:[...visited],regularSaveUntouched:true}));
 } finally { await browser.close(); }
