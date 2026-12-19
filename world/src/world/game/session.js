@@ -17,6 +17,8 @@ import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, makeChesterBu
 import { mountChesterBus } from './chester-bus-visual.js';
 import { EXTENDED_CAST_PILOTS, EXTENDED_CAST_PILOT_REGISTRY, extendedPilotPlan, extendedPilotProgress, extendedPilotView } from './extended-carolinas-cast-pilot.js';
 import { CAROLINAS_CAST_PILOT, pilotCastCheckpointAt, pilotCastPlacements, pilotCastProgress, pilotCastView, pilotKickIndex } from './carolinas-cast-pilot.js';
+import { getAuthoredCastNpc } from './carolinas-authored-cast.js';
+import { LORD_G_RUN,dressLordGRoute,lordGCheckpoint,lordGDrivingHint,lordGParked } from './lord-g-midnight-run.js';
 import { createPilotCastVisual } from './carolinas-cast-pilot-visual.js';
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
 import { controllerPlaytestActions } from './playtest-recorder.js';
@@ -2584,6 +2586,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       offsetZ:chesterStreetOffset(),low:engine.settings.mobile||engine.profile==='mobile-low',
       doc:container.ownerDocument,
     });
+    dressLordGRoute(sceneInfo,sceneId);
     // Walkable surfaces belong to the scene that was just attached, so the solver
     // is rebuilt with it: a footway, a venue floor and the airport apron are
     // three different sets of tops.
@@ -5187,6 +5190,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       spawn: { ...link.spawn }, vehicleSpawn: { ...link.spawn } });
     enterVehicle('driver', { continuing: true });
     vanState.speed = arrivingSpeed;
+    if(link.id===LORD_G_RUN.link)noteLordGDrive(null,link.id);
     updateCamera(1 / 60, true);
     if (link.to === 'scene-district' && pinnedMapVenue) {
       const target = pinnedMapVenue;
@@ -11464,7 +11468,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':'field plan')+' saved.',4);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':'field plan')+' saved.',4);
     }
     return true;
   }
@@ -11578,6 +11582,45 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
+  const lordGActor=getAuthoredCastNpc('lord-g');
+  function lordGActive(){
+    if(currentMissionId||(currentSceneId!==LORD_G_RUN.startScene&&currentSceneId!==LORD_G_RUN.endScene))return null;
+    const active=pilotCastProgress(save).active;
+    return active?.id===LORD_G_RUN.id?active:null;
+  }
+  function noteLordGDrive(previous,linkId){
+    const active=lordGActive();
+    if(!active||mode!=='vehicle'||playerSeatId!=='driver'||seatEntry||seatExit)return;
+    const checkpoint=lordGCheckpoint(active.step,{sceneId:currentSceneId,driven:true,vehicle:vanState,previous,linkId});
+    if(checkpoint&&commitCarolinasCast(lordGActor,'checkpoint',{checkpoint})&&active.step===2)
+      hud.showToast('South End curb reached · get out and take the reference to the gold mark.',4);
+  }
+  function lordGDispatchVehicle(){
+    if(currentSceneId!==LORD_G_RUN.startScene||mode!=='foot'||hud.dialogueOpen||hud.phoneOpen||hud.paused||
+       !vanMesh||!lordGActive()||distance(player,LORD_G_RUN.dispatch)<1.58||
+       distance(player,LORD_G_RUN.leaveBay)>9||distance(player,vanState)>3.5)return false;
+    setPrompt('Press E · Get in for the South End delivery');
+    if(interactPressed){interactPressed=false;enterVehicle('driver');}
+    return true;
+  }
+  function lordGDropObjective(){
+    if(mode!=='foot'||currentSceneId!==LORD_G_RUN.endScene||hud.dialogueOpen||hud.phoneOpen||hud.paused||
+       photoMode||cultureOpen()||!vanMesh||distance(player,LORD_G_RUN.drop)>LORD_G_RUN.drop.radius)return false;
+    if(lordGActive()?.step!==3)return false;
+    if(!lordGParked(vanState)){setPrompt('Park your car in the marked South End curb bay first.');return true;}
+    setPrompt('Press E · Hand over the South End reference');
+    if(!interactPressed)return true;
+    interactPressed=false;clearCultureInput();
+    const room=sceneInfo;
+    void hud.choose({speaker:'South End receiving desk',line:'The reference is here. Log it against Lord-G’s dispatch?',
+      options:[{id:'deliver',label:'Log the reference'},{id:'leave',label:'Not now'}],controllerChoice:true}).then(answer=>{
+      if(answer!=='deliver'||destroyed||sceneInfo!==room||lordGActive()?.step!==3)return;
+      const checkpoint=lordGCheckpoint(3,{sceneId:currentSceneId,mode,vehicle:vanState,player,interact:true});
+      if(checkpoint)commitCarolinasCast(lordGActor,'checkpoint',{checkpoint});
+    });
+    return true;
+  }
+
   let castGroundMarker=null;
   function carolinasCastObjective(walking) {
     if(castGroundMarker&&castGroundMarker.parent!==sceneInfo?.root)castGroundMarker=null;
@@ -11634,13 +11677,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
         detail='Which step has the first kick in your saved take?';
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
       }
+    } else if(personal&&npc.id==='lord-g'){
+      detail=lordGDrivingHint(active.step,currentSceneId,vanState);
+      choices=[{id:'cancel',label:'Cancel the South End run'}];
     } else if(personal&&npc.id==='pachino'){
       const cancel={id:'cancel',label:'Cancel the master print'};
       if(active.step===2){
@@ -11689,6 +11735,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else detail='Finish or cancel your other cast practice first.';
     void hud.choose({speaker:view.speaker,line:view.greeting,detail,options:[...choices,close],controllerChoice:true}).then(answer=>{
       if(!live())return;
+      if(answer==='offer'&&npc.id==='lord-g'&&!i277Unlocked(save)){
+        hud.showToast('The Exit 9 connector opens after your first night at 721 East.',4);
+        return;
+      }
       if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
       if(npc.id==='pachino'&&personal){
@@ -13881,6 +13931,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const drivewayDrive = mode === 'vehicle' && playerSeatId === 'driver' && !currentMissionId && !seatEntry && !seatExit
       && (currentSceneId === 'scene-family-home' || currentSceneId === 'scene-neighborhood');
     const preDrive = drivewayDrive ? {x:vanState.x,z:vanState.z} : null;
+    const lordGPrevious=currentSceneId===LORD_G_RUN.startScene&&mode==='vehicle'&&lordGActive()?.step===0
+      ?{x:vanState.x,z:vanState.z}:null;
     const movementScene = currentSceneId;
     updateSouthboundStandby(delta);
     const castWalkStart=(currentSceneId==='scene-neighborhood'||(currentSceneId==='scene-family-home'&&castGroundMarker?.visible))
@@ -13977,9 +14029,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const atCurbOpening = !activeCabin && actionOpeningObjective(delta);
     tickChesterRoute(delta,engineElapsed);
     tickLiveCityEvent(delta,engineElapsed);
+    noteLordGDrive(lordGPrevious);
     const atAttraction = activeCabin || updateCabinRide(delta,cabinBackPressed) || atCurbOpening || southboundBoardObjective() || localBusStopObjective(busDriveEdge) || chesterRaceObjectives(delta) || chesterValetObjectives() ||
       passengerRailObjective(connectedPad) || crewMeetObjective() ||
-      bowserTrunkObjective(delta) || carolinasCastObjective(Boolean(castWalkStart&&distance(player,castWalkStart)>.002)) ||
+      bowserTrunkObjective(delta) || lordGDropObjective() || lordGDispatchVehicle() || carolinasCastObjective(Boolean(castWalkStart&&distance(player,castWalkStart)>.002)) ||
       chesterArchitectureObjectives() || publicPlaceObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     localBusOperatorPressed = expressBoardPressed = false;
@@ -14128,6 +14181,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     else if (currentMissionId === 'm1-03-play-it-for-the-city') districtObjectives(delta);
     else if (currentMissionId === FREIGHT_MISSION_ID) freightRunObjectives(delta);
     else airportObjectives(delta);
+    const lordGGuidance=mode==='vehicle'&&!atAttraction?lordGActive():null;
+    if(lordGGuidance&&!hud.paused&&!hud.phoneOpen)
+      setPrompt(lordGDrivingHint(lordGGuidance.step,currentSceneId,vanState));
     if(furnitureSeat&&mode==='foot'&&!currentMissionId&&!kitchenActive())setSeatedPrompt();
     else if (!atAttraction && (promptWrites===beforeRoomPrompt||!lastPrompt) && decorateHomeUnit() &&
         !promptBuiltObjectUse() && promptWrites===beforeRoomPrompt && sceneInfo?.playerFurniture) {

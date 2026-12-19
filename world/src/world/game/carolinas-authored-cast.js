@@ -17,6 +17,7 @@ export const CAST_1086_SITES = Object.freeze({
   depot:site('chester','scene-neighborhood','chester-gadsden-depot'),
   fuel:site('rock-hill','scene-corridor','rock-hill-fuel-and-go'),
   oldTown:site('rock-hill','scene-corridor','rock-hill-old-town'),
+  exit65:site('chester','scene-corridor','exit65-dispatch'),
   nightlife:site('charlotte','scene-venue-neon-room','neon-room'),
   arena:site('charlotte','scene-venue-uptown-arena','uptown-arena'),
 });
@@ -52,9 +53,9 @@ collaborator('bowser','Bowser','motors','trunk-test-side',fit(0,'short-twist','m
 collaborator('pachino','Pachino','records','master-print-aisle',fit(0,'side-part','rust overcoat','#d77e58','talk'),
   ['Before we file this reference, let’s make sure the bass leaves room for the melody.','Start Star Carolina Master Print','Compare both versions at the practice desk, pick the trimmed mix, then print your private cue card.','No copies leave the shop.','You gave the melody room. Your private cue card is still on file.'],
   ['Star Carolina Master Print','Audition two mixes at Second Spin, choose the one with reduced bass, and print a private cue card.',['audition-master-a','audition-master-b','choose-bass-trim','print-reference-card'],'star-carolina-private-card']);
-collaborator('lord-g','Lord-G','vault','soundcheck-wing',fit(0,'shaved','plum show jacket','#bb92cf','perform'),
-  ['Show me where the first light comes in.','Walk the light cues','Call the opener and check the blackout before the next cue.','See you at soundcheck.','We still use that clean opening cue.'],
-  ['First Light','Set an opening stage cue and test the blackout.',['place-open-cue','test-blackout'],'concert-light-cue']);
+collaborator('lord-g','Lord-G','exit65','dispatch-apron',fit(0,'shaved','plum show jacket','#bb92cf','idle'),
+  ['Take the reference north. Keep it steady and leave it at the marked South End curb, not the station tracks.','Start Midnight Run to South End','Merge north, take the signed Exit 9 connector, park off the travel lane, and make the drop on foot.','The dispatch stays here if you need to come back.','South End signed for the reference. No rush and no scratches.'],
+  ['Midnight Run to South End','Complete the ordinary signed road handoffs and leave the reference at the South End curb.',['merge-northbound','take-exit-nine','park-south-end','deliver-south-end'],'south-end-drop-receipt']);
 collaborator('keon','Keon','records','listening-wall',fit(2,'short-coils','cream overshirt','#ddc9a8','idle'),
   ['Don’t buy it yet. Hear where the kick sits first.','Run a listening comparison','Audition a practice loop with a kick, keep the take, then bring me its first kick.','Put it back in the right crate.','I moved the demo you marked to the front of the bin.'],
   ['Find the First Kick','Audition and keep one original practice loop, then mark its first kick.',['keep-kick-practice-take','mark-kick-cue'],'rehearsal-cue-marker']);
