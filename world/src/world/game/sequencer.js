@@ -104,6 +104,7 @@ export function mountSequencer({
     step: 1,
     value: bpm,
     class: 'w-range',
+    disabled: Boolean(practice?.referenceOnly),
     oninput: (event) => {
       bpm = Number(event.target.value);
       bpmLabel.textContent = `${bpm} BPM`;
@@ -115,6 +116,7 @@ export function mountSequencer({
     class: 'w-btn',
     type: 'button',
     text: 'Clear',
+    disabled: Boolean(practice?.referenceOnly),
     onclick: () => {
       TRACKS.forEach((track) => {
         pattern[track.id] = Array(STEPS).fill(false);
@@ -146,6 +148,7 @@ export function mountSequencer({
         class: `w-pad ${pattern[track.id][step] ? 'on' : ''}`,
         'aria-label': `${track.label} step ${step + 1}`,
         'aria-pressed':String(!!pattern[track.id][step]),
+        disabled: Boolean(practice?.referenceOnly),
         style: { '--pad': track.color },
         onclick: () => {
           pattern[track.id][step] = !pattern[track.id][step];
@@ -178,6 +181,7 @@ export function mountSequencer({
     value: initial?.title || defaultTitle,
     maxlength: '40',
     'aria-label': 'Session title',
+    disabled: Boolean(practice?.referenceOnly),
   });
   const saveBtn = h('button', {
     class: 'w-btn primary',
@@ -204,7 +208,7 @@ export function mountSequencer({
       'div',
       { class: 'w-modal w-modal-wide' },
       header,
-      h('p', { class: 'w-seq-hint', text: practice?'Program the existing eight-step instruments. Audition your synthesized mix, then save a private Chester practice take. No microphone, release or charge.':`Program four tracks across eight steps. Press Play, then ${reviewLabel.toLowerCase()}. Nothing here resolves itself.` }),
+      h('p', { class: 'w-seq-hint', text: practice?.referenceOnly?'Play the original reference loop all the way through, then confirm the audition. No recording or release.':practice?'Program the existing eight-step instruments. Audition your synthesized mix, then save a private Chester practice take. No microphone, release or charge.':`Program four tracks across eight steps. Press Play, then ${reviewLabel.toLowerCase()}. Nothing here resolves itself.` }),
       transport,
       grid,
       reviewHost,
@@ -225,7 +229,7 @@ export function mountSequencer({
     if(!practice)return;
     const hasLayers=TRACKS.filter(track=>pattern[track.id].some(Boolean)).length>=2;
     saveBtn.disabled=!auditioned||!hasLayers;
-    auditionHint.textContent=message||(auditioned&&hasLayers?'Full loop auditioned. Your private take is ready.':
+    auditionHint.textContent=message||(auditioned&&hasLayers?(practice.referenceOnly?'Full reference loop auditioned. Confirm to continue.':'Full loop auditioned. Your private take is ready.'):
       hasLayers?'Play one full loop to unlock Keep practice take.':'Activate steps in at least two instruments.');
   }
 
