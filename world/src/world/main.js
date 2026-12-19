@@ -60,6 +60,9 @@ import './ui/game-shell-2027.css';
 // rather than inside gameplay modules: the session and its overlays are loaded
 // directly by the Node test runner, which cannot resolve a `.css` import.
 import './ui/cinematics-2027.css';
+import './ui/lost-heir.css';
+import { mountLostHeir } from './ui/lost-heir.js';
+
 import './ui/mystic-2027.css';
 import './game/studio-2027.css';
 import './game/surreal-video.css';
@@ -1234,6 +1237,18 @@ function showSettingsScreen() {
   return panel;
 }
 
+// Leaving or reloading the standalone episode must never churn a career or
+// production project revision. A real game launch resumes ordinary autosave.
+let bonusMenuVisit = false;
+function openLostHeirEpisode() {
+  bonusMenuVisit = true;
+  clearRoot();
+  mountLostHeir(root, {onBack:()=>{
+    showMenu();
+    root.querySelector('[aria-label="The Lost Heir Bonus Episode"]')?.focus();
+  }});
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
@@ -1268,6 +1283,7 @@ function showMenu() {
       startGame(missionId);
     },
     onLife: () => showLifeHub('home'),
+    onLostHeir: () => openLostHeirEpisode(),
     onMap: () => showWorldMap('meridian'),
     onInventory: () => showInventory('all'),
     onCareerSelect: () => showCareerSelect(),
@@ -1449,6 +1465,7 @@ function openPhotoModeInGame() {
 }
 
 function startGame(missionId, options = {}) {
+  bonusMenuVisit = false;
   if (!RUNTIME.save) {
     showCreation();
     return;
@@ -4179,6 +4196,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('beforeunload', () => {
+  if (bonusMenuVisit && !RUNTIME.session) return;
   try {
     if (RUNTIME.save) {
       // Never force here: an unload is exactly where a stale tab used to
