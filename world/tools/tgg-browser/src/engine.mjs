@@ -9,6 +9,7 @@ import { chromium, devices } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromiumArgs, chromiumExecutable, launchEnv, prepareRuntime } from './runtime.mjs';
+import { waitForCaptureReadiness } from './capture-readiness.mjs';
 
 export const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
@@ -102,9 +103,13 @@ export class Session {
     return this.page.evaluate(fn, arg);
   }
 
-  async screenshot(name, { fullPage = false, clip } = {}) {
+  async screenshot(name, { fullPage = false, clip, timeout = 45000 } = {}) {
     const file = join(this.evidenceDir, `${this.name}-${name}.png`);
-    await this.page.screenshot({ path: file, fullPage, clip });
+    const size = this.page.viewportSize();
+    await waitForCaptureReadiness(this.page, {
+      viewport: size,
+    });
+    await this.page.screenshot({ path: file, fullPage, clip, timeout });
     return file;
   }
 
