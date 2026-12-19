@@ -45,10 +45,13 @@ test('mount reads require real checked anchors from one loaded venue; no global 
   assert.deepEqual(castAtVenue({...query,resolveAnchor:()=>({...pos,heading:null})}),[]);
   assert.deepEqual(castAtVenue({...query,venueId:'the-vault',resolveAnchor:()=>pos}),[]);
   assert.equal(castAtVenue({...query,resolveAnchor:()=>pos,limit:100}).length,4);
-  const fifth=getAuthoredCastNpc('meechie-bow-boa');
+  // Test the budget independently of roster moves, such as Bowser's real venue.
+  const current=castAtVenue({...query,resolveAnchor:()=>pos}).map(row=>row.npc);
+  const fifth={...npc,id:'fixture-far-actor',anchorId:'fixture-far-anchor'};
+  const registry=[...current,fifth];
   const spaced=anchor=>({...pos,x:anchor===fifth.anchorId?40:0});
-  assert.ok(!castAtVenue({...query,resolveAnchor:spaced,focus:{x:0,z:0}}).some(i=>i.npc===fifth));
-  assert.equal(castAtVenue({...query,resolveAnchor:spaced,focus:{x:40,z:-3}})[0].npc,fifth);
+  assert.ok(!castAtVenue({...query,registry,resolveAnchor:spaced,focus:{x:0,z:0}}).some(i=>i.npc===fifth));
+  assert.equal(castAtVenue({...query,registry,resolveAnchor:spaced,focus:{x:40,z:-3}})[0].npc,fifth);
   assert.deepEqual(castAtVenue({...query,resolveAnchor:anchor=>anchor===npc.anchorId?pos:null}),
     [{npc,position:{x:2,y:.12,z:-3,heading:1.2}}]);
 });

@@ -315,6 +315,7 @@ import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer } from './sequencer.js';
 import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
+import { BOWSER_BAY,BOWSER_TONES,BOWSER_TONE_SECONDS,bowserDemoSite,buildBowserTrunkDemo } from './bowser-trunk-test.js';
 import { ringPrompt } from './venue-prompt.js';
 import { createVehicleState, resolveObstacles, resolveVehicleFootprint, speedKmh, stepVehicle, withinRadius, clampToBounds } from '../driving.js';
 import { FOOT, buildSurfaceIndex, blockedByCapsule, groundAt, stepFoot, footAnimationSpeed } from './foot-physics.js';
@@ -11462,7 +11463,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':'field plan')+' saved.',4);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':'field plan')+' saved.',4);
     }
     return true;
   }
@@ -11485,6 +11486,74 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       },
       onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
     });
+  }
+
+  function bowserTrunkObjective(delta) {
+    if(currentSceneId!=='scene-neighborhood'||!sceneInfo?.motorsYard)return false;
+    const nearBay=distance(player,BOWSER_BAY.car)<19;
+    let demo=sceneInfo.bowserTrunkDemo;
+    if(!nearBay&&!demo)return false;
+    const active=pilotCastProgress(save).active;
+    const testing=active?.id==='tgg-cast-1086:bowser'&&!currentMissionId;
+    if(demo&&(!testing||!nearBay)){
+      sceneInfo.colliders=sceneInfo.colliders.filter(row=>row!==demo.collider);
+      demo.root.removeFromParent();engine.disposeScene(demo.root);sceneInfo.bowserTrunkDemo=null;demo=null;
+    }
+    if(!testing||!nearBay)return false;
+    if(!demo&&mode==='foot'){
+      const site=bowserDemoSite(footSurfaces,solidColliders(),vanMesh?vanState:null);
+      if(site&&distance(player,site)>2.8){
+        demo=sceneInfo.bowserTrunkDemo=buildBowserTrunkDemo(site);
+        demo.wantsOpen=active.step>0;
+        sceneInfo.root.add(demo.root);sceneInfo.colliders.push(demo.collider);
+      }
+    }
+    const atMeter=mode==='foot'&&footState.grounded&&distance(player,BOWSER_BAY.mark)<=BOWSER_BAY.radius;
+    if(!demo){
+      if(!atMeter)return false;
+      setPrompt('Keep the demo bay clear · stand behind the mark and park your car away.');
+      return true;
+    }
+    demo.tick(delta);
+    if(!atMeter||hud.dialogueOpen||hud.paused||hud.phoneOpen||cultureOpen()||sequencerOpen||photoMode){
+      demo.meter=null;
+      return false;
+    }
+    if(active.step===3){
+      setPrompt('Return to Bowser · Test A 48 Hz / Test B 32 Hz');
+      return true;
+    }
+    const npc=npcs.find(row=>row.data.pilotNpc?.id==='bowser')?.data.pilotNpc;
+    if(!npc)return false;
+    if(active.step===0){
+      if(!demo.wantsOpen){
+        setPrompt('Press E · Open the demo trunk');
+        if(interactPressed){interactPressed=false;clearCultureInput();demo.wantsOpen=true;audio.cargoLatch?.();}
+      }else{
+        setPrompt('Opening the parked demo trunk',demo.open);
+        if(demo.open>=.99&&commitCarolinasCast(npc,'checkpoint',{checkpoint:'open-demo-trunk'}))
+          hud.showToast('Demo trunk open · take both meter readings.',3);
+      }
+      return true;
+    }
+    const test=BOWSER_TONES[active.step-1];
+    if(!test||demo.open<.9)return false;
+    if(!demo.meter){
+      setPrompt('Press E · Measure test '+test.label);
+      if(interactPressed){
+        interactPressed=false;clearCultureInput();
+        demo.meter={test,elapsed:0};audio.unlock?.();audio.blip?.(test.hz,BOWSER_TONE_SECONDS,'sine',.065);
+      }
+      return true;
+    }
+    const meter=demo.meter;
+    meter.elapsed+=Math.max(0,delta);
+    setPrompt('Measuring test '+test.label+' · '+test.hz+' Hz',Math.min(1,meter.elapsed/BOWSER_TONE_SECONDS));
+    if(meter.elapsed>=BOWSER_TONE_SECONDS){
+      demo.meter=null;
+      if(commitCarolinasCast(npc,'checkpoint',{checkpoint:test.checkpoint}))hud.showToast('Test '+test.label+' measured '+test.hz+' Hz.',3);
+    }
+    return true;
   }
 
   let castGroundMarker=null;
@@ -11543,12 +11612,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
         detail='Which step has the first kick in your saved take?';
         choices=[beat,(beat+2)%8,(beat+5)%8].sort((a,b)=>a-b).map(i=>({id:'kick-'+i,label:'Step '+(i+1)}));
+      }
+    } else if(personal&&npc.id==='bowser'){
+      const cancel={id:'cancel',label:'Cancel the trunk test'};
+      if(active.step===3){
+        detail='The reference needs 32 Hz. Which of your readings matches it?';
+        choices=[{id:'bowser-test-a',label:'Choose test A · 48 Hz'},{id:'bowser-test-b',label:'Choose test B · 32 Hz'},cancel];
+      }else{
+        detail='Use the marked test position behind the parked blue coupe, not your own car.';
+        choices=[cancel];
       }
     } else if(personal&&npc.id==='trey-v'){
       const cancel={id:'cancel',label:'Cancel the comparison'};
@@ -11582,6 +11660,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(!live())return;
       if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
+      if(npc.id==='bowser'&&personal){
+        if(answer==='bowser-test-b')commitCarolinasCast(npc,'checkpoint',{checkpoint:'identify-32hz'});
+        else if(answer==='bowser-test-a')hud.showToast('A reads 48 Hz. Match the 32 Hz reference.',3);
+      }
       if(npc.id==='trey-v'&&personal){
         if(answer==='trey-audition')openTreyAudition(npc,active.step,live);
         if(answer==='trey-take-b')commitCarolinasCast(npc,'checkpoint',{checkpoint:treyCheckpoint(2)});
@@ -13848,7 +13930,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     tickLiveCityEvent(delta,engineElapsed);
     const atAttraction = activeCabin || updateCabinRide(delta,cabinBackPressed) || atCurbOpening || southboundBoardObjective() || localBusStopObjective(busDriveEdge) || chesterRaceObjectives(delta) || chesterValetObjectives() ||
       passengerRailObjective(connectedPad) || crewMeetObjective() ||
-      carolinasCastObjective(Boolean(castWalkStart&&distance(player,castWalkStart)>.002)) ||
+      bowserTrunkObjective(delta) || carolinasCastObjective(Boolean(castWalkStart&&distance(player,castWalkStart)>.002)) ||
       chesterArchitectureObjectives() || publicPlaceObjectives() || chesterCityObjectives() || chesterWalkInShopObjective() || crewHangoutObjectives() || sideHustleObjectives() ||
       motorsYardObjectives() || sparringObjectives() || cultureObjectives() || streetballObjectives() || nextAlbumsWorldObjective() || chesterCareerObjectives() || liveCityEventObjectives() || nearbySoundInteraction();
     localBusOperatorPressed = expressBoardPressed = false;
@@ -14379,6 +14461,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugCarolinasCast:()=>({
       progress:pilotCastProgress(save),
       extended:extendedPilotProgress(save),
+      bowserDemo:sceneInfo?.bowserTrunkDemo?{open:sceneInfo.bowserTrunkDemo.open,meter:sceneInfo.bowserTrunkDemo.meter?.test.hz??null}:null,
       actors:npcs.filter(row=>row.data.pilotNpc).map(row=>({id:row.data.id,authored:row.visual?.authored===true,position:{x:row.mesh.position.x,y:row.mesh.position.y,z:row.mesh.position.z}})),
     }),
     debugChesterRehearsal:()=>({plaque:sceneInfo?.root?.getObjectByName('chester-sign-second-spin-practice-earned')?.visible===true,open:!!chesterRehearsalPanel}),

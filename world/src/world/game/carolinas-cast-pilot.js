@@ -19,6 +19,9 @@ const pilot = [
   {id:'trey-v',sceneId:'scene-venue-studio-808',venueId:'studio-808',anchorId:'control-room-wall',
     position:{x:-5.65,z:-2.65,heading:Math.PI/2},groundTag:'studio-808-floor',
     note:'Two-Take Late Night cue card: Take B clears step five before the hook enters on six.'},
+  {id:'bowser',sceneId:'scene-neighborhood',venueId:'chester-motors-yard',anchorId:'trunk-test-side',
+    position:{x:-165.5,z:-122.1,heading:Math.PI/2},groundTag:'chester-us321-motors-yard-apron',
+    note:'32 Hz Trunk Test cue card: test B reads 32 Hz; test A reads 48 Hz.'},
 ].map(row=>Object.freeze({...row,position:Object.freeze(row.position),markers:Object.freeze((row.markers||[]).map(Object.freeze))}));
 export const CAROLINAS_CAST_PILOT=Object.freeze(pilot);
 const byId=new Map(pilot.map(row=>[row.id,row]));
