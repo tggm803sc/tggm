@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildConnectedChester } from '../src/world/game/connected-chester.js';
 import { mountChesterMotorsYard } from '../src/world/game/chester-motors-yard.js';
+import { infillOverlapsRoad } from '../src/world/geo/chester-downtown-infill.js';
+import { groundAt, blockedByCapsule, buildSurfaceIndex } from '../src/world/game/foot-physics.js';
 import { planChesterDowntown } from '../src/world/geo/chester-downtown.js';
 import { valetSitesForScene } from '../src/world/garage-valet.js';
 import { crewMeetLocation } from '../src/world/crew-night-meets.js';
@@ -34,4 +36,37 @@ test('Motors Yard is one connected Chester parcel with an independent counter, v
   }
   assert.equal(crewMeetLocation('scene-district'),null);
   assert.equal(valetSitesForScene('scene-district').some(site=>site.id==='motors-yard'),false);
+});
+
+test('Motors Yard east verge meets the apron cleanly without touching public lanes or access',()=>{
+ for(const streetFrame of [true,false]){
+   const info=buildConnectedChester({streetFrame,settings:{mobile:true,detail:'low'}});
+   const dz=info.street.root.position.z;
+   mountChesterMotorsYard(info);
+   const name='chester-motors-yard-east-verge';
+   const verge=info.root.getObjectByName(name), walk=info.grounds.find(g=>g.tag===name);
+   assert.ok(verge&&walk);
+   assert.ok(verge.children.length<=4);
+   assert.ok(verge.children.every(m=>m.isInstancedMesh&&!m.isLight));
+   assert.ok(verge.children.reduce((sum,m)=>sum+m.count,0)<=14);
+   const native={...walk,minZ:walk.minZ-dz,maxZ:walk.maxZ-dz};
+   assert.ok(!planChesterDowntown().some(r=>infillOverlapsRoad(native,r)));
+   const apron=info.grounds.find(g=>g.tag==='chester-us321-motors-yard-apron');
+   assert.ok(Math.abs(walk.minX-apron.maxX)<1e-8);
+   assert.ok(walk.minZ>apron.minZ&&walk.maxZ<apron.maxZ);
+   assert.ok(walk.top-apron.top<.1);
+   const surface=buildSurfaceIndex(info.grounds);
+   for(let z=walk.minZ+.4;z<walk.maxZ;z+=.7){
+     assert.ok(groundAt(surface,-149.3,z,{feetY:Infinity}));
+     assert.equal(blockedByCapsule(info.colliders,-149.3,z,walk.top),null);
+   }
+ }
+});
+
+test('Motors Yard keeps an occupied exterior verge clear',()=>{
+ const info=buildConnectedChester({streetFrame:true,settings:{mobile:true}});
+ info.colliders.push({tag:'protected-test-lot',minX:-149.5,maxX:-149,minZ:-111,maxZ:-110});
+ mountChesterMotorsYard(info);
+ assert.equal(info.root.getObjectByName('chester-motors-yard-east-verge'),undefined);
+ assert.ok(info.root.getObjectByName('chester-us321-motors-yard-driveway'));
 });

@@ -27,6 +27,7 @@ import { canUseNextgenDof, createNextgenDofPass, normalizePhotoLens, tuneNextgen
 import { NEXTGEN_REFLECTOR_LIMIT, NextgenReflectionsPass, nextgenDesktop, reflectionPlan } from './nextgen-reflections.js';
 import { applyNextgenMaterialDetail, nextgenMaterialCacheStats, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
+import { createEnvironmentTargetCache } from './environment-target-cache.js';
 import { createPoolManager, createVectorPool } from './object-pool.js';
 import { detectAndroidProfile, applyAndroidContract, textureResolutionFor, drawCallPolicy, isWeakGpu } from './android-performance.js';
 
@@ -509,7 +510,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   // reflecting a sharp photograph. It changes with the city clock.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const hdrCache = new Map();
-  let hdrTarget = null;
+  // Adaptive resolution is independent of these renderer-owned HDR targets.
+  // Ultra retains the active target and one recent time-of-day probe.
+  const hdrCapacity = () => settings.id === 'pc-ultra' && !settings.mobile && !androidContract ? 2 : 1;
+  const hdrTargets = createEnvironmentTargetCache(hdrCapacity());
   let environmentMode = null;
   let environmentRequest = null;
   let environmentProbeTier = 'procedural';
@@ -536,10 +540,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
         else hdrCache.set(sourceUrl, source);
       }
       if (token !== environmentToken) return;
-      const next = pmrem.fromEquirectangular(source);
-      hdrTarget?.dispose?.();
-      hdrTarget = next;
-      scene.environment = next.texture;
+      hdrTargets.select(sourceUrl, () => pmrem.fromEquirectangular(source), texture => { scene.environment = texture; });
       environmentProbeTier = mobileNight ? 'mobile-night-512' : 'original-1k';
       // Ultra boosts the same HDR probes; there is no planar/SSR pass yet.
       scene.environmentIntensity = settings.reflections ? 1.25 : 1;
@@ -802,6 +803,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       fog: preset.fog,
       sun: preset.moon,
       cloudCover,
+      matchFogHorizon: realisticLightingEnabled,
     });
   }
 
@@ -865,6 +867,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     Object.assign(settings, androidContract ? applyAndroidContract(next, true) : next);
     settings.mobile = Boolean(next.mobile);
     activeProfile = settings.id;
+    hdrTargets.setCapacity(hdrCapacity());
     adaptiveScale = 1;
     pressureScale = 1;
     ladderScale = 1;
@@ -1413,7 +1416,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       window.removeEventListener('orientationchange', resize);
       teardownPost();
       scene.environment = null;
-      hdrTarget?.dispose?.();
+      hdrTargets.dispose();
       proceduralEnvironmentTarget?.dispose?.();
       for (const source of hdrCache.values()) source.dispose?.();
       hdrCache.clear();
