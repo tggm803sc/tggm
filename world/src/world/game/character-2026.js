@@ -523,7 +523,7 @@ function skinToneTexture(tone) {
   return texture;
 }
 
-function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 1, lod = 0 }) {
+function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 1, lod = 0, physicalCornea = false }) {
   const eye = new THREE.Group();
   // Palpebral opening, not eyeball: the aperture this ring cuts is what reads
   // as an eye, and at 0.062 the face had two beads in a wide expanse of cheek.
@@ -563,17 +563,20 @@ function buildEye({ side, eyeColors, skinMat, headW, headD, spacing = 1, size = 
   for (let i = 0; i < irisUv.count; i++) {
     irisUv.setXY(i, .5 + irisPosition.getX(i) / r, .5 + irisPosition.getY(i) / r);
   }
+  const IrisMaterial=physicalCornea ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const iris = new THREE.Mesh(
     irisGeometry,
-    new THREE.MeshStandardMaterial({
+    new IrisMaterial({
       color: eyeColors,
       map: irisMap || null,
-      roughness: 0.32,
-      metalness: 0.02,
+      roughness: physicalCornea ? .27 : .32,
+      metalness: physicalCornea ? 0 : .02,
+      ...(physicalCornea ? {clearcoat:.85,clearcoatRoughness:.16,ior:1.376} : {}),
       emissive: eyeColors,
       emissiveIntensity: 0.018,
     }),
   );
+  iris.name = 'studio-eye-iris';
   iris.scale.set(1, 1, 0.24);
   iris.position.z = r * 0.43;
   eye.add(iris);
@@ -841,6 +844,7 @@ function buildHead(params, materials) {
       headD,
       spacing: faceRig.eyeSpacing,
       size: faceRig.eyeSize,
+      physicalCornea:params.physicalSkin&&!params.lod,
     });
     // A canthal tilt, not a roll of the eyeball: the whole aperture turns with
     // the lid, which is what makes an eye read as narrow or open.
@@ -1490,6 +1494,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
   sole.position.set(0, -H * 0.016, H * 0.038);
   ankle.add(sole);
   const upper = new THREE.Mesh(new THREE.SphereGeometry(H * 0.044, 26, 18), shoeMat);
+  upper.name = `garment-shoe-upper-${side < 0 ? 'left' : 'right'}`;
   upper.scale.set(1.0, 0.62, 1.72);
   upper.position.set(0, H * 0.002, H * 0.038);
   ankle.add(upper);
@@ -1521,7 +1526,7 @@ function buildLeg({ side, H, build, hipW, legLength, clothing, skin, shoeMat, lo
  * Build the player. Returns a group whose `userData.rig` matches the walk-cycle
  * contract used by `animateAvatar`, plus studio handles for expression/blink.
  */
-export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', seed } = {}) {
+export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', seed, physicalSkin = false } = {}) {
   const palette = resolveAvatarPalette(avatar);
   const look = palette.studio || {};
   const face = FACE_PRESETS[look.face] || FACE_PRESETS.oval;
@@ -1558,7 +1563,8 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
    * physical sheen/clearcoat stack was what produced the porcelain read in
    * closeup without ever crossing into realism.
    */
-  const skin = new THREE.MeshStandardMaterial({
+  const SkinMaterial=physicalSkin&&!lod ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const skin = new SkinMaterial({
     color: skinColor,
     map: skinToneTexture(skinColor),
     roughness: clamp(finish.roughness + 0.14, 0.55, 0.96),
@@ -1566,6 +1572,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
     // A lower environment response keeps a face from reading as porcelain under
     // the studio rim while still catching a highlight on the nose and brow.
     envMapIntensity: 0.42,
+    ...(physicalSkin&&!lod ? {clearcoat:.15,clearcoatRoughness:.58,ior:1.43} : {}),
   });
   const hair = new THREE.MeshPhysicalMaterial({
     color: hairColor,
@@ -1721,6 +1728,7 @@ export function buildStudioCharacter(avatar = {}, { scale = 1, detail = 'hero', 
       headD,
       face,
       faceRig,
+      physicalSkin,
       hairStyle: hairPick,
       hairColor,drip,
       eyeColor: eyes.color,

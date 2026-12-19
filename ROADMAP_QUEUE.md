@@ -32,6 +32,9 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 ### Interstate and regional links (#1060)
 - [x] Rock Hill Exit 79 (SC-122 Dave Lyle Boulevard) and Fort Mill Exit 85 (SC-160), including drivable local turnaround and I-77 rejoin at each exit.
 - [x] US-321 Lowrys Highway: playable two-lane approach from Chester, signed turnaround and drive back to town.
+- [x] Exit 55 / SC-97: drivable Great Falls approach, outbound and return crossings at Rocky Creek, and paved return to I-77.
+- [x] Exit 62 / S-56: drivable Old Richburg Road approach, village frontage, and signed return to I-77.
+- [x] SC-72 Saluda Road: marked approach and local turnaround from the Cochran Bypass, leaving the existing Rock Hill route intact.
 
 ### Device quality (#1081)
 - [x] PC and mobile render targets, warm sodium streetlights, cutout-safe HUD and gesture-driven WebAudio. Desktop and emulated mobile Chromium verified; real-device frame rates and Safari hardware remain unmeasured.
@@ -43,3 +46,6 @@ The checked boxes describe work verified in the linked feature PR, not deploymen
 - [x] Rock Hill Wilson Street Post Office: step-free approach from Fountain Park, walk-in counter, parcel area, and mailbox lockers.
 - [x] Rock Hill Piedmont Medical Center visitor lobby: a signed west-side pedestrian connection, covered entry, reception, and waiting area.
 - [x] Charlotte ImaginOn public reading lobby: step-free Uptown sidewalk link, shelves, reading tables, and welcome board.
+- [x] Downtown Charlotte McDowell Street Post Office: step-free East End approach, covered entry, parcel counter, and mailbox lobby.
+- [x] Charlotte Fire Station 1: a step-free East End public viewing apron with a staged engine and ladder truck.
+- [x] Charlotte Town Center Market & Fuel: East End driveway, walk-in grocery checkout, and a marked fuel bay with save-and-resume receipts.

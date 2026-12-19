@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { walk } from '../tools/tgg-browser/src/fs.mjs';
+import { assertNoPrivateBuildAssets } from './public-build-assets.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -32,6 +33,7 @@ const LEDGER = 'bundle.sha256.json';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 async function archive() {
+  assertNoPrivateBuildAssets(join(BUNDLE, 'assets'));
   const files = ['manifest.json', 'worker.js', 'builder-api.mjs', ...(await walk(join(BUNDLE, 'assets'))).map((file) => `assets/${file}`)];
   await mkdir(join(OUT, 'assets'), { recursive: true });
   const ledger = { createdAt: new Date().toISOString(), base: BASE, files: [] };

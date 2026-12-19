@@ -18,6 +18,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 
 import { censusReport, countExtensions, walkFiles } from './lib/asset-census.mjs';
+import { assertNoPrivateBuildAssets, isPrivateBuildAsset } from './public-build-assets.mjs';
 
 const DIST = 'dist';
 const PAGES = ['index', 'world', 'play', 'forge', 'graphics', 'identity', 'engineering', 'builder', 'workbench', 'specialists', 'projectforge', 'cloud'];
@@ -35,6 +36,9 @@ if (!existsSync(DIST) || !existsSync(assetsDir)) {
   console.error('dist/ is missing — run `npm run build` first.');
   process.exit(1);
 }
+
+// Fail before inventorying or stamping a stale build.
+assertNoPrivateBuildAssets(DIST);
 
 // 1. Every page entry, non-empty.
 PAGES.forEach((page) => {
@@ -95,7 +99,7 @@ const totalBytes = bundle.reduce((sum, file) => sum + file.size, 0);
 
 // 4. Census: a build that silently drops the heavy assets still passes 1-3.
 const currencyOf = (files) => countExtensions(files);
-const sources = currencyOf([...walkFiles('src'), ...walkFiles('public')]);
+const sources = currencyOf([...walkFiles('src'), ...walkFiles('public', { exclude: isPrivateBuildAsset })]);
 const census = censusReport({
   floors: FLOORS,
   sources,

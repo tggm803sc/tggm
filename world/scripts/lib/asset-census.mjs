@@ -28,14 +28,15 @@ export const COUNTED_EXTENSIONS = ['.glb', '.jpg', '.hdr'];
 export const DEFAULT_SKIP = new Set(['node_modules', 'dist', 'artifacts', 'deploy', 'test-support', 'data', '.git']);
 
 /** Walk a directory and return file paths relative to it. */
-export function walkFiles(dir, { skip = DEFAULT_SKIP, prefix = '' } = {}) {
+export function walkFiles(dir, { skip = DEFAULT_SKIP, prefix = '', exclude = () => false } = {}) {
   if (!fs.existsSync(dir)) return [];
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (skip.has(entry.name)) continue;
     const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (exclude(relative)) continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkFiles(full, { skip, prefix: relative }));
+    if (entry.isDirectory()) out.push(...walkFiles(full, { skip, prefix: relative, exclude }));
     else out.push(relative);
   }
   return out;

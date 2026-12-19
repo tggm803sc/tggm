@@ -333,11 +333,13 @@ import { createRidePassengerFigure } from './ride-figure.js';
 import { activeSideHustle, nearSideHustleBay, sideHustleMarkers, sideHustlePrompt } from '../side-hustles.js';
 import { addSideHustleBays } from './side-hustle-bays.js';
 import { runQc } from './qc-supervisor.js';
-import { createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
+import { act4DecisionOptions, createMissionRun, currentStep, dispatchMissionEvent, objectiveProgress } from '../mission-state.js';
 import { missionById, sceneById, MISSIONS } from '../data/story.js';
 import { GATE9_MISSION_ID, gate9State, startMission } from '../progression.js';
 import { nextStoryMission, storyOffer } from '../story-journey.js';
+import { legacyCampaignView } from '../story/legacy-campaign.js';
 import { worldMissionRoute } from '../world-mission-route.js';
+import { FLATS_INVITE_ID, flatsInvitePoint, flatsTermsAccepted, isFlatsTerms } from '../story/flats-invite-route.js';
 import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
@@ -5776,6 +5778,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return null;
     }
+    if (currentMissionId === FLATS_INVITE_ID && run.status === 'active') {
+      return flatsInvitePoint(currentStep(run)?.objectiveId, sceneInfo, vanMesh && vanState, mode === 'vehicle' && playerSeatId === 'driver');
+    }
     if (isDay4Mission(currentMissionId)) {
       const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
       if (!beat) return null;
@@ -5977,6 +5982,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       bookings: bookingBoard(save, { day: cityDay, hour: cityHour }),
       liveCircuit: circuitSummary(save),
       missions: { ...missionRows(save, run, secondSingleCatalogue(save)), active, nextStory: !run || completed ? storyOffer(save) : null },
+      legacyCampaign: legacyCampaignView(save, { activeMissionId: run && !completed ? currentMissionId : null }),
       darkDays:darkDaysBoard(save),
       chesterCareerRoute:readChesterRoute(),
       nextAlbums:nextAlbumsBoard(save),
@@ -7874,7 +7880,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function objectiveMarker() {
-    if (!run) return objectivePoint();
+    if (!run || currentMissionId === FLATS_INVITE_ID) return objectivePoint();
     if (isDay4Mission(currentMissionId)) {
       const beat = day4Beat(currentMissionId, currentStep(run)?.objectiveId);
       if (!beat) return null;
@@ -8033,15 +8039,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (hud.dialogueOpen || !run || !beat) return;
     const activeRun = run;
     const activeScene = currentSceneId;
+    const flatsTerms = isFlatsTerms(activeRun);
+    const options = !flatsTerms ? beat.branch?.options : [
+      ...beat.branch.options, { id: 'leave-flats-terms', label: 'Not yet', response: 'The run stays on hold. Radio Nia again when you are ready.' },
+    ];
     const choice = await hud.playDialogue({
       lines: (beat.lines || []).filter(lineVisible).map((entry) => ({ speakerId: entry.speakerId, line: entry.line })),
       branch: beat.branch
-        ? { id: `${currentMissionId}-${beat.objectiveId}`, prompt: beat.branch.prompt, options: beat.branch.options }
+        ? { id: `${currentMissionId}-${beat.objectiveId}`, prompt: beat.branch.prompt, options }
         : null,
       speakerFor: speakerName,
     });
     if (!stillLive(activeRun, activeScene)) return;
-    if (choice) dispatch({ type: 'choose', choiceId: choice });
+    if (flatsTerms && !flatsTermsAccepted(choice)) return;
+    if (act4DecisionOptions(activeRun)) {
+      // Closing the choice leaves this objective exactly where it was. Do not
+      // play the completion audio/tutorial or apply an answer to another page.
+      if (!choice || !dispatch({ type: 'choose', choiceId: choice }).ok) return;
+    } else if (choice) dispatch({ type: 'choose', choiceId: choice });
     completeBeat(beat);
   }
 
@@ -8138,6 +8153,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ambientNpcTalk();
       return;
     }
+    const flatsDriver = currentMissionId === FLATS_INVITE_ID && mode === 'vehicle' && playerSeatId === 'driver';
+    const flatsTarget = flatsDriver && flatsInvitePoint(step, sceneInfo, vanState, true);
+    if (flatsTarget && isFlatsTerms(run) && withinRadius(vanState, flatsTarget, flatsTarget.radius)) {
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(stopped ? 'Press E to radio Nia · choose your terms' : 'Stop at the marker to radio Nia');
+      if (stopped && interactPressed) {
+        interactPressed = false;
+        void runBeatDialogue(beat);
+      }
+      return;
+    }
+    if (currentMissionId === FLATS_INVITE_ID && mode === 'vehicle' && playerSeatId !== 'driver') {
+      const stopped = Math.abs(vanState.speed) < 1.5;
+      setPrompt(stopped ? 'Press E to get out · this run needs a driver' : 'Take the driver’s seat to continue');
+      if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
+      return;
+    }
     // Any street beat that asks for the van mounts it, not just the Flats run.
     if (beat.point === 'van' || beat.objectiveId === 'reach-flats') {
       if (mode === 'vehicle') {
@@ -8145,11 +8177,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       if (vanState && distance(player, vanState) <= 4.6) {
-        setPrompt('Press E to take the van');
+        const flats = currentMissionId === FLATS_INVITE_ID;
+        setPrompt(flats ? beat.prompt : 'Press E to take the van');
         if (interactPressed) {
-          enterVehicle();
-          dispatch({ type: 'enter-vehicle' });
-          if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
+          const boarded = enterVehicle();
+          if (boarded || !flats) {
+            dispatch({ type: 'enter-vehicle' });
+            if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
+          }
         }
       } else {
         setPrompt(beat.away);
@@ -8214,6 +8249,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     });
     if (result.complete) finishMission(result.rewards);
+    if (currentMissionId === FLATS_INVITE_ID && event.type !== 'choose') {
+      drawMap();
+      syncPhone();
+    }
     return result;
   }
 

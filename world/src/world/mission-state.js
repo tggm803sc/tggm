@@ -6,6 +6,8 @@
  * The QA Director uses the same table to prove the mission is implementable.
  */
 import { missionById } from './data/story.js';
+import { FLATS_INVITE_ID, flatsTermsAccepted, isFlatsTerms } from './story/flats-invite-route.js';
+import { day4Beat } from './day4-missions.js';
 
 export const MISSION_EVENTS = {
   // Chapter 5 street missions (src/world/street-missions.js).
@@ -228,6 +230,15 @@ export function currentStep(run) {
   return run?.steps?.[run.stepIndex] || null;
 }
 
+// Act 4 dialogue defines branches per objective (not just per mission):
+// each of the three festival pages must use its own decision and Pier 12
+// cannot carry an unrelated or absent answer into Act 5.
+export function act4DecisionOptions(run) {
+  const mission = run && missionById(run.missionId);
+  if (!mission?.chapterId?.startsWith('ch-a4-')) return null;
+  return day4Beat(run.missionId, currentStep(run)?.objectiveId)?.branch?.options || null;
+}
+
 export function objectiveProgress(run) {
   if (!run) return { done: 0, total: 0, percent: 0 };
   const total = run.steps.length;
@@ -251,9 +262,14 @@ export function dispatchMissionEvent(run, event) {
     return { ok: true, changed: true, run: { ...run, elapsed }, dialogue: [] };
   }
 
+  const act4 = missionById(run.missionId)?.chapterId?.startsWith('ch-a4-');
+  const options = act4 ? act4DecisionOptions(run) : null;
   if (event.type === 'choose') {
-    const mission = missionById(run.missionId);
-    const allowed = new Set(mission?.branches || []);
+    if (run.missionId === FLATS_INVITE_ID && !isFlatsTerms(run)) {
+      return { ok: false, reason: 'Reach Nia’s check-in before choosing your terms.', run };
+    }
+    const allowed = new Set(act4 ? (options || []).map(option => option.id)
+      : missionById(run.missionId)?.branches || []);
     if (!allowed.has(event.choiceId)) {
       return { ok: false, reason: `Unknown or unauthorized choice ${event.choiceId}.`, run };
     }
@@ -273,6 +289,13 @@ export function dispatchMissionEvent(run, event) {
     };
   }
 
+  if (isFlatsTerms(run) && !flatsTermsAccepted(run.choiceId)) {
+    return { ok: false, reason: 'Choose and confirm your terms before taking the run.', run };
+  }
+
+  if (options && !options.some(option => option.id === run.choiceId)) {
+    return { ok: false, reason: 'Answer the current Act 4 decision before continuing.', run };
+  }
   const nextIndex = run.stepIndex + 1;
   const completed = [...run.completed, step.objectiveId];
   const cargoLoaded = run.cargoLoaded || step.objectiveId === 'load-cargo';
