@@ -4,14 +4,19 @@ on:
     branches: ['star/world-mobile-qa-2027']
 permissions:
   contents: read
+concurrency:
+  group: star-world-mobile-qa
+  cancel-in-progress: true
 jobs:
   build-and-emulated-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: git switch -c star/world-mobile-qa-2027
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
