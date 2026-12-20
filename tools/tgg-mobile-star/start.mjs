@@ -1,4 +1,4 @@
-// Explicit local operator launcher. Separate loopback CONNECT service; nothing is exposed automatically.
+// Explicit local operator launcher. Isolated relay by default; --existing attaches without changing its network routes.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp } from 'node:fs/promises';
@@ -8,30 +8,40 @@ import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { client, runOne, ADAPTER, PROJECT, OP } from './worker.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-const port=10051,base='http://127.0.0.1:'+port;
-const master=randomBytes(32).toString('hex');
-const dir=join(process.env.LOCALAPPDATA||homedir(),'TGG','StarMobile');await mkdir(dir,{recursive:true});
-const data=await mkdtemp(join(dir,'session-'));
-const relay=spawn(process.execPath,[join(root,'tgg-connect','server.mjs')],{cwd:root,env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:master,TGG_CONNECT_DATA:data},stdio:['ignore','inherit','inherit']});
-let died=false;relay.on('exit',()=>{died=true;});relay.on('error',()=>{died=true;});
+const existing=process.argv.includes('--existing');
+const port=existing?10050:10051,base='http://127.0.0.1:'+port;
+const master=existing?process.env.TGG_CONNECT_TOKEN:randomBytes(32).toString('hex');
+if(!master||master.length<32)throw new Error('Existing CONNECT master credential required locally');
+let data=null,relay=null,died=false;
+if(!existing){
+ const dir=join(process.env.LOCALAPPDATA||homedir(),'TGG','StarMobile');await mkdir(dir,{recursive:true});
+ data=await mkdtemp(join(dir,'session-'));
+ relay=spawn(process.execPath,[join(root,'tgg-connect','server.mjs')],{cwd:root,env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:master,TGG_CONNECT_DATA:data},stdio:['ignore','inherit','inherit']});
+ relay.on('exit',()=>{died=true;});relay.on('error',()=>{died=true;});
+}
 const delay=ms=>new Promise(r=>setTimeout(r,ms));const admin=client(base,master);
-let shutdown=false;let active=null;let rl;
-async function stop(){if(shutdown)return;shutdown=true;rl?.close();if(active)await active.catch(()=>{});if(!died)relay.kill();console.log('Star Mobile stopped; no live game changes.');}
+let shutdown=false;let active=null;let rl;const issued=[];
+async function stop(){if(shutdown)return;shutdown=true;rl?.close();if(active)await active.catch(()=>{});if(existing){for(const id of issued)await admin('/v1/credentials/'+id,'DELETE').catch(()=>console.log('Credential revocation unavailable; expires within 24 hours.'));}else if(relay&&!died)relay.kill();console.log('Star Mobile stopped; no live game changes.');}
 process.on('SIGINT',()=>{void stop();});process.on('SIGTERM',()=>{void stop();});
 try{
- let ready=false;for(let i=0;i<30&&!died;i++){try{await admin('/v1/adapters');ready=true;break;}catch{await delay(300);}}if(!ready||died)throw new Error('Dedicated relay failed to start; check port 10051. Existing CONNECT was not changed.');
- await admin('/v1/adapters','POST',{schema:'tgg.connect.adapter.v1',adapter_id:ADAPTER,display_name:'Star Mobile House Builder',version:'1.0.0',runtime:'node',capabilities:[OP],auth_modes:['scoped-adapter-token'],scopes:['tasks:read','tasks:write'],limits:{max_items:8}});
- const credential={adapter_id:ADAPTER,scopes:['tasks:read','tasks:write'],projects:[PROJECT]};
- const phone=(await admin('/v1/credentials','POST',credential)).token;
- const worker=(await admin('/v1/credentials','POST',credential)).token;
+ let registry;
+ for(let i=0;i<(existing?1:30)&&!died;i++){try{await admin('/v1/credentials');registry=await admin('/v1/adapters');break;}catch{await delay(300);}}
+ if(!registry||died)throw new Error(existing?'Existing CONNECT not reachable or credential rejected; no route or registry changes made.':'Dedicated relay failed to start; check port 10051. Existing CONNECT was not changed.');
+ const manifest={schema:'tgg.connect.adapter.v1',adapter_id:ADAPTER,display_name:'Star Mobile House Builder',version:'1.0.0',runtime:'node',capabilities:[OP],auth_modes:['scoped-adapter-token'],scopes:['tasks:read','tasks:write'],limits:{max_items:8}};
+ const prior=registry.adapters?.find(a=>a.adapter_id===ADAPTER);
+ if(prior){if(prior.display_name!==manifest.display_name||prior.version!==manifest.version||prior.runtime!==manifest.runtime||JSON.stringify(prior.capabilities)!==JSON.stringify(manifest.capabilities)||JSON.stringify(prior.scopes)!==JSON.stringify(manifest.scopes)||prior.built_in)throw new Error('Adapter ID already belongs to a different contract; no overwrite.');}
+ else await admin('/v1/adapters','POST',manifest);
+ const credential={adapter_id:ADAPTER,scopes:['tasks:read','tasks:write'],projects:[PROJECT],expires_at:new Date(Date.now()+86400000).toISOString()};
+ const mint=async()=>{const r=await admin('/v1/credentials','POST',credential);if(r.credential?.id)issued.push(r.credential.id);return r.token;};
+ const phone=await mint(),worker=await mint();
  const workapi=client(base,worker);
  const model=process.env.TGG_STAR_OLLAMA_MODEL||'';
  console.log('\nSTAR MOBILE ONLINE — local relay '+base);
  console.log('Private phone token (enter ONLY on your own phone):\n'+phone);
  console.log('Project: tggm | Adapter: star-mobile');
- console.log('Configure a PRIVATE Tailscale Serve route to '+base+' only after checking existing routes. Never use Funnel.');
+ console.log(existing?'Use the EXISTING private HTTPS CONNECT hostname. No Tailscale routes changed.':'Configure a PRIVATE Tailscale Serve route to '+base+' only after checking existing routes. Never use Funnel.');
  console.log('Commands: list, approve <task UUID>, blueprint <task UUID>, quit');
- console.log('Game draft output: '+data);
+ console.log(existing?'Game draft output: existing CONNECT ledger (scoped tasks only).':'Game draft output: '+data);
  // Fixed worker loop; no arbitrary model-generated code or shell commands.
  const poll=async()=>{while(!shutdown&&!died){active=runOne(workapi,{model,log:console.log}).catch(()=>console.log('Worker poll unavailable'));await active;active=null;await delay(1200);}};
  void poll();rl=createInterface({input:process.stdin,output:process.stdout});
