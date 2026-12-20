@@ -16,3 +16,33 @@ test('rejects unapproved, foreign project and altered operation',()=>{
  const t={task_id:'12345678-1234-1234-1234-123456789abc',project_id:'tggm',target_adapter:'star-mobile',operation:'studio.draft.review',status:'queued',approval:{required:true,approved:true},inputs:{branch_policy:'isolated-draft-only'}};
  assert.equal(eligible(t),true);assert.equal(eligible({...t,approval:{required:true,approved:false}}),false);assert.equal(eligible({...t,project_id:'other'}),false);assert.equal(eligible({...t,operation:'git.push'}),false);assert.throws(()=>client('https://example.com','x'.repeat(32)));
 });
+
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { runOne } from './worker.mjs';
+test('real CONNECT: phone submits blocked task, owner approves, worker generates valid room', {timeout:30000},async()=>{
+ const listener=createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
+ const dir=await mkdtemp(join(tmpdir(),'tgg-mobile-bridge-'));const master=randomBytes(32).toString('hex');const base='http://127.0.0.1:'+port;
+ const child=spawn(process.execPath,['tgg-connect/server.mjs'],{env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:master,TGG_CONNECT_DATA:dir},stdio:'ignore'});
+ const admin=client(base,master);
+ try{
+  let ready=false;for(let i=0;i<40;i++){try{await admin('/v1/adapters');ready=true;break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(ready);
+  await admin('/v1/adapters','POST',{schema:'tgg.connect.adapter.v1',adapter_id:'star-mobile',display_name:'test',version:'1',runtime:'node',capabilities:['studio.draft.review'],auth_modes:['scoped-adapter-token'],scopes:['tasks:read','tasks:write'],limits:{}});
+  const cfg={adapter_id:'star-mobile',scopes:['tasks:read','tasks:write'],projects:['tggm']};
+  const phone=client(base,(await admin('/v1/credentials','POST',cfg)).token),worker=client(base,(await admin('/v1/credentials','POST',cfg)).token);
+  const id=randomUUID();
+  const envelope={schema:'tgg.connect.task.v1',task_id:id,created_at:new Date().toISOString(),requested_by:'phone',project_id:'tggm',operation:'studio.draft.review',target_adapter:'star-mobile',idempotency_key:id,inputs:{prompt:'Chester TV and lamp',draft:'',branch_policy:'isolated-draft-only'},approval:{required:true,policy:'owner-review'}};
+  const posted=await phone('/v1/tasks','POST',envelope);assert.equal(posted.task.status,'blocked');
+  assert.equal(await runOne(worker),null);
+  await assert.rejects(phone('/v1/tasks/'+id+'/approve','POST',{actor:'phone'}));
+  await admin('/v1/tasks/'+id+'/approve','POST',{actor:'test-owner'});
+  const built=await runOne(worker);assert.equal(built.items,2);assert.equal(built.liveSaveChanged,false);assert.equal(validateRoom(built.blueprint,{unit:FAMILY_BUILD_UNIT}).ok,true);
+  const receipt=await phone('/v1/tasks/'+id);assert.equal(receipt.task.status,'succeeded');assert.equal(receipt.task.outputs.sha256,built.sha256);
+  assert.equal(await runOne(worker),null);
+ }finally{if(child.exitCode===null){child.kill();await once(child,'exit').catch(()=>{});}await rm(dir,{recursive:true,force:true});}
+});
