@@ -9,7 +9,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function visible(e){if(!e||e.disabled||e.getBoundingClientRect().width<=0||e.getBoundingClientRect().height<=0)return false;const style=frame.contentWindow.getComputedStyle(e);return style.visibility!=='hidden'&&style.display!=='none';}
 async function wait(fn,label,ms=45000){ui.textContent=label;const end=Date.now()+ms;while(Date.now()<end&&!stopped){const value=fn();if(value)return value;await sleep(200);}throw Error(stopped?'Stopped':label+' timed out');}
 const doc=()=>frame.contentDocument;
-function button(regex){return [...doc().querySelectorAll('button')].find(e=>visible(e)&&regex.test(e.innerText.trim()));}
+function button(regex){return [...doc().querySelectorAll('button')].find(e=>visible(e)&&regex.test((e.getAttribute('aria-label')||e.innerText).trim()));}
 async function click(fn,label){const e=await wait(fn,label);if(stopped)throw Error('Stopped');e.click();checks.push(label);await sleep(350);}
 async function finish(status,error=''){
  if(done)return;done=true;
