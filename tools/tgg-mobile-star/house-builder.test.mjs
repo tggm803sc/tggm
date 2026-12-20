@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { runOne } from './worker.mjs';
+import { autoDrafts, PLAN } from './auto-drafts.mjs';
 test('real CONNECT: phone submits blocked task, owner approves, worker generates valid room', {timeout:30000},async()=>{
  const listener=createServer();await new Promise(r=>listener.listen(0,'127.0.0.1',r));const port=listener.address().port;await new Promise(r=>listener.close(r));
  const dir=await mkdtemp(join(tmpdir(),'tgg-mobile-bridge-'));const master=randomBytes(32).toString('hex');const base='http://127.0.0.1:'+port;
@@ -44,5 +45,14 @@ test('real CONNECT: phone submits blocked task, owner approves, worker generates
   const built=await runOne(worker);assert.equal(built.items,2);assert.equal(built.liveSaveChanged,false);assert.equal(validateRoom(built.blueprint,{unit:FAMILY_BUILD_UNIT}).ok,true);
   const receipt=await phone('/v1/tasks/'+id);assert.equal(receipt.task.status,'succeeded');assert.equal(receipt.task.outputs.sha256,built.sha256);
   assert.equal(await runOne(worker),null);
+  const other=randomUUID();
+  await phone('/v1/tasks','POST',{...envelope,task_id:other,idempotency_key:other});
+  assert.deepEqual(await autoDrafts(admin,worker,{next:true,stopped:()=>true}),[]);
+  let stopped=false;
+  const first=await autoDrafts(admin,worker,{next:true,stopped:()=>stopped,log:s=>{if(s.startsWith('AUTO TEST PASS'))stopped=true;}});
+  assert.equal(first.length,1);
+  const ids=await autoDrafts(admin,worker,{next:true});assert.equal(ids.length,PLAN.length);
+  for(const autoId of ids){const {task}=await phone('/v1/tasks/'+autoId);assert.equal(task.status,'succeeded');assert.equal(task.outputs.liveSaveChanged,false);assert.ok(validateRoom(task.outputs.blueprint,{unit:FAMILY_BUILD_UNIT}).ok);}
+  assert.equal((await phone('/v1/tasks/'+other)).task.status,'blocked');
  }finally{if(child.exitCode===null){child.kill();await once(child,'exit').catch(()=>{});}await rm(dir,{recursive:true,force:true});}
 });
