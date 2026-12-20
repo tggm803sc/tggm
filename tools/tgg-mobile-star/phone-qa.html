@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TGG Star Mobile QA</title><style>
+*{box-sizing:border-box}body{margin:0;background:#111214;color:#f0e8d4;font:14px system-ui}header{padding:10px 12px;display:flex;align-items:center;gap:10px;min-height:56px}strong{color:#e8bc61}#status{flex:1}button{background:#832f31;color:white;border:0;border-radius:8px;padding:10px}iframe{border:0;width:100%;height:calc(100dvh - 95px);display:block}#detail{padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head><body><header><strong>STAR / QA</strong><span id="status">Starting disposable career…</span><button id="stop">STOP</button></header><div id="detail">Dedicated private test origin • no live career</div><iframe id="game" title="TGG World private test"></iframe><script>
+'use strict';
+const nonce='__STAR_NONCE__', commit='__STAR_COMMIT__';
+const ui=document.getElementById('status'),detail=document.getElementById('detail'),frame=document.getElementById('game');
+let stopped=false,done=false;const checks=[],faults=[];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function visible(e){if(!e||e.disabled||e.getBoundingClientRect().width<=0||e.getBoundingClientRect().height<=0)return false;const style=frame.contentWindow.getComputedStyle(e);return style.visibility!=='hidden'&&style.display!=='none';}
+async function wait(fn,label,ms=45000){ui.textContent=label;const end=Date.now()+ms;while(Date.now()<end&&!stopped){const value=fn();if(value)return value;await sleep(200);}throw Error(stopped?'Stopped':label+' timed out');}
+const doc=()=>frame.contentDocument;
+function button(regex){return [...doc().querySelectorAll('button')].find(e=>visible(e)&&regex.test(e.innerText.trim()));}
+async function click(fn,label){const e=await wait(fn,label);if(stopped)throw Error('Stopped');e.click();checks.push(label);await sleep(350);}
+async function finish(status,error=''){
+ if(done)return;done=true;
+ const report={schema:'tgg.star.phone-qa.v1',nonce,commit,status,checks,faults,error:String(error).slice(0,300),android:/Android/i.test(navigator.userAgent),viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},finished:new Date().toISOString()};
+ ui.textContent=status.toUpperCase();detail.textContent=checks.length+' steps • '+(error||'Actual family-home render verified')+' • sending receipt…';
+ try{const r=await fetch('/__star/report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(report)});if(!r.ok)throw Error('Rejected');detail.textContent=checks.length+' steps • '+(error||'Actual family-home render verified')+' • receipt saved on PC';}catch{detail.textContent=checks.length+' steps • '+error+' • receipt not saved; take screenshot.';}
+}
+document.getElementById('stop').onclick=()=>{stopped=true;frame.remove();void finish('stopped','Owner stopped');};
+(async()=>{try{
+ frame.src='/world.html';
+ await wait(()=>doc()?.readyState==='complete'&&doc()?.querySelector('.w-menu-entry'), 'Load World menu',90000);
+ const win=frame.contentWindow;
+ win.addEventListener('error',e=>{if(faults.length<20)faults.push(String(e.message||'Runtime error').slice(0,200));});
+ win.addEventListener('unhandledrejection',()=>{if(faults.length<20)faults.push('Unhandled promise rejection');});
+ await click(()=>button(/^start a new life/i),'Start New Life');
+ const name=await wait(()=>[...doc().querySelectorAll('input')].find(e=>visible(e)&&(e.getAttribute('aria-label')==='Character name'||[...doc().querySelectorAll('label')].some(l=>l.textContent.trim()==='Character name'&&(l.control===e||l.contains(e))))),'Character name');
+ name.value='Star Mobile QA';name.dispatchEvent(new win.Event('input',{bubbles:true}));name.dispatchEvent(new win.Event('change',{bubbles:true}));
+ const next=()=>click(()=>button(/^continue$/i),'Continue creator');
+ await next();await click(()=>[...doc().querySelectorAll('.w-card-choice')].find(visible),'Select character preset');await next();await next();
+ await click(()=>[...doc().querySelectorAll('.w-card-choice')].find(e=>visible(e)&&e.innerText.includes('Music Producer')),'Select career');await next();
+ await click(()=>button(/^start career$/i),'Start career');
+ await wait(()=>[...doc().querySelectorAll('h1,h2,h3')].find(e=>visible(e)&&e.innerText.trim()==='Pick a car'),'Car picker');
+ await click(()=>[...doc().querySelectorAll('.w-menu-entry:not(.is-disabled)')].find(e=>visible(e)&&e.innerText.includes('Meridian Horizon')),'Select Meridian Horizon');
+ await wait(()=>win.__TGG_WORLD__?.session?.debugState?.sceneId==='scene-family-home','Load Chester family home',120000);
+ await wait(()=>win.__TGG_WORLD__?.session?.debugState?.perf?.drawCalls>10&&[...doc().querySelectorAll('canvas')].some(visible),'Verify rendered 3D world',90000);
+ checks.push('Family home drawn (over 10 draw calls)');
+ if(faults.length)throw Error('Observed game runtime error');
+ await finish('pass');
+ }catch(e){await finish(stopped?'stopped':'fail',e.message);}})();
+</script></body></html>
