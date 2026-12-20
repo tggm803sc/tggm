@@ -1,16 +1,19 @@
 // Explicit local operator launcher. Isolated relay by default; --existing attaches without changing its network routes.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { client, runOne, ADAPTER, PROJECT, OP } from './worker.mjs';
+import { autoDrafts } from './auto-drafts.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const existing=process.argv.includes('--existing');
+const autoMode=process.argv.includes('--auto-mode'), autoNext=process.argv.includes('--auto-next');
+if(autoNext&&!autoMode)throw new Error('--auto-next requires --auto-mode');
 const port=existing?10050:10051,base='http://127.0.0.1:'+port;
-const master=existing?process.env.TGG_CONNECT_TOKEN:randomBytes(32).toString('hex');
+const master=existing?(process.env.TGG_CONNECT_TOKEN || await readFile(join(process.env.TGG_PLATFORM_DATA||join(homedir(),'.tgg','platform'),'connect-token'),'utf8').then(s=>s.trim()).catch(()=>'')):randomBytes(32).toString('hex');
 if(!master||master.length<32)throw new Error('Existing CONNECT master credential required locally');
 let data=null,relay=null,died=false;
 if(!existing){
@@ -41,9 +44,15 @@ try{
  console.log('Project: tggm | Adapter: star-mobile');
  console.log(existing?'Use the EXISTING private HTTPS CONNECT hostname. No Tailscale routes changed.':'Configure a PRIVATE Tailscale Serve route to '+base+' only after checking existing routes. Never use Funnel.');
  console.log('Commands: list, approve <task UUID>, blueprint <task UUID>, quit');
+ console.log('AUTO MODE '+(autoMode?'ON':'OFF')+' | AUTO NEXT '+(autoNext?'ON':'OFF')+' | AUTO TEST: World blueprint validation only');
  console.log(existing?'Game draft output: existing CONNECT ledger (scoped tasks only).':'Game draft output: '+data);
  // Fixed worker loop; no arbitrary model-generated code or shell commands.
- const poll=async()=>{while(!shutdown&&!died){active=runOne(workapi,{model,log:console.log}).catch(()=>console.log('Worker poll unavailable'));await active;active=null;await delay(1200);}};
+ const poll=async()=>{
+  if(autoMode){
+   active=autoDrafts(admin,workapi,{next:autoNext,stopped:()=>shutdown||died,model,log:console.log}).then(ids=>console.log('AUTO PLAN finished: '+ids.length+' verified drafts; waiting for owner-reviewed tasks.')).catch(e=>console.log('AUTO PLAN stopped: '+String(e.message).slice(0,150)));
+   await active;active=null;
+  }
+  while(!shutdown&&!died){active=runOne(workapi,{model,log:console.log}).catch(()=>console.log('Worker poll unavailable'));await active;active=null;await delay(1200);}};
  void poll();rl=createInterface({input:process.stdin,output:process.stdout});
  const clean=s=>String(s??'').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,240);
  for await(const line of rl){
