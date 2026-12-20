@@ -110,7 +110,7 @@ jobs:
           (
             set -euo pipefail
             cd tgg-game3d
-            npx playwright install --with-deps chromium
+            node ../.github/scripts/ensure-playwright-chromium.mjs
             npm run test:mobile
           ) > "$RUNNER_TEMP/tgg-pages-phone-smoke.log" 2>&1 &
           phone_pid=$!
