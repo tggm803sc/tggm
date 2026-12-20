@@ -1,0 +1,26 @@
+name: TGG Screen Controller Android
+on:
+  push:
+    branches: ['star/screen-controller-2027']
+    paths: ['tgg-screen-controller/**', '.github/workflows/tgg-screen-controller-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test controller policy
+        run: |
+          mkdir -p /tmp/controller-tests
+          javac -d /tmp/controller-tests tgg-screen-controller/src/com/tgg/screencontroller/Policy.java tgg-screen-controller/tests/PolicyTest.java
+          java -cp /tmp/controller-tests com.tgg.screencontroller.PolicyTest
+      - name: Build and verify debug APK
+        run: bash tgg-screen-controller/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Screen-Controller-2027-debug
+          path: tgg-screen-controller/build/TGG-Screen-Controller-2027-debug.apk
+          if-no-files-found: error
