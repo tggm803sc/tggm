@@ -1,0 +1,21 @@
+name: TGG Game Studio Mobile APK
+on:
+  push:
+    branches: ['star/game-studio-mobile-2027']
+    paths: ['tgg-game-studio-mobile/**', '.github/workflows/tgg-game-studio-mobile.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify debug APK
+        run: bash tgg-game-studio-mobile/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Game-Studio-2027-debug
+          path: tgg-game-studio-mobile/build/TGG-Game-Studio-2027-debug.apk
+          if-no-files-found: error
