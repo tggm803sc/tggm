@@ -1,0 +1,17 @@
+name: TGG Mobile Star Bridge
+on:
+  push:
+    branches: ['star/mobile-studio-bridge-2027']
+    paths: ['tools/tgg-mobile-star/**', '.github/workflows/tgg-mobile-star-bridge.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate bridge and actual World room blueprint
+        run: |
+          node --check tools/tgg-mobile-star/start.mjs
+          node --test tools/tgg-mobile-star/house-builder.test.mjs
