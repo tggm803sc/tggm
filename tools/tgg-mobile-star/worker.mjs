@@ -10,9 +10,9 @@ export function client(base,token){
  };
 }
 export function eligible(t){return !!t&&uuid.test(t.task_id)&&t.project_id===PROJECT&&t.target_adapter===ADAPTER&&t.operation===OP&&t.status==='queued'&&t.approval?.required===true&&t.approval?.approved===true&&t.inputs?.branch_policy==='isolated-draft-only';}
-export async function runOne(api,{model='',log=()=>{}}={}){
+export async function runOne(api,{model='',log=()=>{},taskId=null}={}){
  const {tasks}=await api('/v1/tasks?status=queued&limit=100');
- const task=tasks.find(eligible);if(!task)return null;
+ const task=tasks.find(t=>eligible(t)&&(!taskId||t.task_id===taskId));if(!task)return null;
  const base='/v1/tasks/'+task.task_id;
  let claimed;
  try{claimed=(await api(base+'/claim','POST',{adapter_id:ADAPTER})).task;}catch(e){if(/not_claimable|scope_forbidden/.test(e.message))return null;throw e;}
