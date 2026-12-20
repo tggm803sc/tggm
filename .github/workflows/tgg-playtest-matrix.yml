@@ -74,7 +74,7 @@ jobs:
           done
           args=()
           if [[ "$TGG_MATRIX_EXTENDED" == true ]]; then args+=(--all); fi
-          npm run playtest:matrix -- --base http://127.0.0.1:4173/world.html --save-scope family-house --timeout 90000 --out .proof/playtest-matrix "${args[@]}"
+          npm run playtest:matrix -- --base http://127.0.0.1:4173/world.html --save-scope family-house --timeout 90000 --movement-timeout 40000 --out .proof/playtest-matrix "${args[@]}"
       - name: Ensure JSON and Markdown scorecards exist
         if: always()
         env:

@@ -18,9 +18,10 @@ const { values: opt } = parseArgs({options:{
   profile:{type:'string',multiple:true}, all:{type:'boolean'}, help:{type:'boolean'},
   'save-scope':{type:'string',default:'standard'},
   timeout:{type:'string',default:'45000'},
+  'movement-timeout':{type:'string',default:'30000'},
 }});
 if (opt.help) {
-  console.log('npm run playtest:matrix -- [--base http://127.0.0.1:4173/world.html] [--out DIR] [--profile tv-1080p|desktop-720p|mobile|xbox] [--all] [--save-scope standard|family-house] [--timeout MS]');
+  console.log('npm run playtest:matrix -- [--base http://127.0.0.1:4173/world.html] [--out DIR] [--profile tv-1080p|desktop-720p|mobile|xbox] [--all] [--save-scope standard|family-house] [--timeout MS] [--movement-timeout MS]');
   process.exit(0);
 }
 const url = loopbackPage(opt.base);
@@ -29,6 +30,8 @@ assert.ok(profiles.every(p=>Object.hasOwn(PROFILES,p)),'Unknown profile.');
 assert.match(opt['save-scope'],/^(standard|family-house)$/);
 const timeout = Number(opt.timeout);
 assert.ok(Number.isInteger(timeout)&&timeout>=1000&&timeout<=180000,'Expected a timeout of 1000–180000 ms.');
+const movementTimeout = Number(opt['movement-timeout']);
+assert.ok(Number.isInteger(movementTimeout)&&movementTimeout>=1000&&movementTimeout<=90000,'Expected a movement timeout of 1000–90000 ms.');
 const storageKey = opt['save-scope'] === 'standard' ? SAVE_KEY : 'tgg-world:qa:family-house:saves:v1';
 const rows = availableChecks(profiles,opt.all);
 const out = opt.out;
@@ -36,13 +39,13 @@ await mkdir(out,{recursive:true});
 
 function storedCareer(spec, driving) {
   const mode = driving ? 'vehicle' : 'foot';
-  const pose = driving ? { x:19, y:0, z:11.95, heading:Math.PI/2 } : { x:7.42, y:0, z:2.02, heading:Math.PI/2 };
+  const pose = driving ? { x:19, y:0, z:11.95, heading:Math.PI/2 } : { x:0, y:0, z:5.85, heading:0 };
   let save = skipMovingDay(createCareerSave({ stage:'chester',vehicleId:'performance-sedan',
     profile:{id:'tgg-playtest-disposable',name:'Jordan',careerId:'music-producer',cash:2600},
   }).save).save;
   save.world.entry.starterGaragePending=false;
   save.settings={...save.settings,sound:false,touchControls:spec.input==='touch',
-    reducedMotion:true,displayProfile:spec.quality};
+    reducedMotion:true,displayProfile:spec.displayProfile};
   if (opt.all&&!driving) {
     const properties=Object.fromEntries([...STOREFRONTS,UPTOWN_PENTHOUSE].map(({id,residence})=>
       [id,{business:residence?'residence':'boutique',purchaseDay:1,paidThrough:1,lifetime:0}]));
@@ -58,7 +61,7 @@ function storedCareer(spec, driving) {
 async function openContext(browser,spec,driving) {
   const touch=spec.input==='touch';
   const context=await browser.newContext({viewport:{width:spec.width,height:spec.height},
-    hasTouch:touch,isMobile:touch,serviceWorkers:'block',reducedMotion:'reduce',storageState:storedCareer(spec,driving)});
+    deviceScaleFactor:spec.deviceScaleFactor,hasTouch:touch,isMobile:touch,serviceWorkers:'block',reducedMotion:'reduce',storageState:storedCareer(spec,driving)});
   try {
     await context.route('**/*', route=>{
       const target=new URL(route.request().url());
@@ -138,11 +141,11 @@ async function hold(world,kind,finish) {
   const {page,spec,client}=world;
   if (spec.input==='gamepad') {
     if (kind==='gas') await gamepad(page,PAD.RT,1);
-    else await page.evaluate(()=>{ window.tggQAPad.axes[0]=-.8; });
+    else await page.evaluate(()=>{ window.tggQAPad.axes[1]=-.8; });
     try { await finish(); }
     finally {
       if (kind==='gas') await gamepad(page,PAD.RT,0);
-      else await page.evaluate(()=>{ window.tggQAPad.axes[0]=0; });
+      else await page.evaluate(()=>{ window.tggQAPad.axes[1]=0; });
     }
   } else if (spec.input==='touch') {
     const target=page.locator(kind==='gas'?'.w-touch-btn.gas':'.w-stick');
@@ -153,12 +156,13 @@ async function hold(world,kind,finish) {
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     try {
       if (kind!=='gas') {
-        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,x:point.x-30}]});
+        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y-30}]});
       }
       await finish();
     } finally { await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); }
   } else {
-    const key=kind==='gas'?'KeyW':'KeyA';
+    // A/D turn the camera on foot; only W/S move the capsule.
+    const key='KeyW';
     await page.keyboard.down(key);
     try { await finish(); } finally { await page.keyboard.up(key); }
   }
@@ -216,15 +220,19 @@ async function checkPhone(world,row) {
 
 async function checkMovement(world,row,driving) {
   const page=world.page;
-  if (driving) {
-    assert.equal((await driveState(page)).canDrive,true,'Driving fixture did not restore the driver seat');
-    await hold(world,'gas',()=>page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().speed>3,undefined,{timeout:10000}));
-  } else {
-    const start=await footState(page);
-    await hold(world,'walk',()=>page.waitForFunction(pos=>{
-      const current=window.__TGG_WORLD__.session.debugState.player;
-      return Math.hypot(current.x-pos.x,current.z-pos.z)>.18;
-    },start,{timeout:10000}));
+  try {
+    if (driving) {
+      assert.equal((await driveState(page)).canDrive,true,'Driving fixture did not restore the driver seat');
+      await hold(world,'gas',()=>page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().speed>3,undefined,{timeout:movementTimeout}));
+    } else {
+      const start=await footState(page);
+      await hold(world,'walk',()=>page.waitForFunction(pos=>{
+        const current=window.__TGG_WORLD__.session.debugState.player;
+        return Math.hypot(current.x-pos.x,current.z-pos.z)>.18;
+      },start,{timeout:movementTimeout}));
+    }
+  } catch (error) {
+    throw new Error(`Could not ${driving?'accelerate':'walk'} via ${world.spec.input}: ${error.message}`,{cause:error});
   }
   row.steps.push(driving?'accelerate':'walk');
 }
@@ -255,7 +263,7 @@ async function run(row,world,action,{shot=true}={}) {
   if (shot === true || (shot === 'failure' && (failure || errors.length>start))) {
     try {
       row.screenshot=row.profile+'-'+row.id+'.png';
-      await page.screenshot({path:join(out,row.screenshot),animations:'disabled',timeout:Math.min(timeout,20000)});
+      await page.screenshot({path:join(out,row.screenshot),animations:'allow',timeout:Math.min(timeout,45000)});
     } catch (error) {
       row.screenshot=null;
       failure ||= 'Cannot capture evidence: '+String(error.message).slice(0,320);

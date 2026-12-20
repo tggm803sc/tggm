@@ -8,6 +8,7 @@
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
+import { captureCinematicEvidence } from './browser/cinematic-evidence.mjs';
 import { createCinematicCareer } from './browser/create-cinematic-career.mjs';
 import { chromiumArgs, chromiumExecutable } from '../tools/tgg-browser/src/runtime.mjs';
 
@@ -40,7 +41,7 @@ page.on('console', (message) => {
 });
 page.setDefaultTimeout(45000);
 
-const shot = async (name) => page.screenshot({ path: `${out}/${name}.png` });
+const shot = async (name) => captureCinematicEvidence(page, `${out}/${name}.png`);
 const check = (condition, label) => {
   if (!condition) throw new Error(`FAIL ${label}`);
   console.log(`ok ${label}`);

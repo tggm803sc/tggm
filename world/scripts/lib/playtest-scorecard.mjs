@@ -1,8 +1,8 @@
 export const PROFILES = Object.freeze({
-  'tv-1080p': { width:1920, height:1080, input:'keyboard', quality:'mobile-low' },
-  'desktop-720p': { width:1280, height:720, input:'keyboard', quality:'mobile-low' },
-  'mobile': { width:390, height:844, input:'touch', quality:'mobile-low' },
-  'xbox': { width:1280, height:720, input:'gamepad', quality:'mobile-low' },
+  'tv-1080p': { width:1920, height:1080, input:'keyboard', quality:'low', displayProfile:'performance', deviceScaleFactor:0.75 },
+  'desktop-720p': { width:1280, height:720, input:'keyboard', quality:'low', displayProfile:'performance', deviceScaleFactor:0.75 },
+  'mobile': { width:390, height:844, input:'touch', quality:'low', displayProfile:'performance', deviceScaleFactor:1 },
+  'xbox': { width:1280, height:720, input:'gamepad', quality:'low', displayProfile:'performance', deviceScaleFactor:0.75 },
 });
 
 export const SMOKE_CHECKS = Object.freeze([
@@ -17,6 +17,7 @@ export function scorecardMarkdown(report) {
     ...(report.inProgress ? ['', 'Partial report; the run has not finished.'] : []),
     ...(report.setupError ? ['', 'Setup error: '+esc(report.setupError)] : []),
     '', 'Chromium viewport/input emulation only. FPS is measured requestAnimationFrame cadence in this runner, not a physical device benchmark.',
+    'Software-renderer smoke checks use the Performance display preset and lower desktop/TV/Xbox pixel density. Layout assertions still use the full CSS viewport.',
     'Scene-bank checks use the existing QA scene-entry hook. They do not verify every quest, transition, or interaction in a scene.',
     '', '| Profile | Scene / check | Outcome | Measured FPS | Evidence / notes |', '|---|---|---|---:|---|'];
   for (const row of report.rows) lines.push(
