@@ -1,4 +1,14 @@
 import { normalizeCatalogAudioPath } from '../story/custom-music-catalog.js';
+import { isSuperstarLocalRelease } from '../story/superstar-release-rotation.js';
+
+const LOCAL_AUDIO_LIMIT = 64 * 1024 * 1024;
+const LOCAL_AUDIO_EXTENSIONS = /\.(?:mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i;
+
+function validLocalAudio(file) {
+  return typeof File !== 'undefined' && file instanceof File &&
+    file.size > 0 && file.size <= LOCAL_AUDIO_LIMIT && LOCAL_AUDIO_EXTENSIONS.test(file.name) &&
+    (!file.type || file.type.startsWith('audio/') || file.type === 'video/webm');
+}
 
 export const CUSTOM_MUSIC_SOURCES = Object.freeze({
   car: '98.7 Charlotte Heat',
@@ -33,8 +43,17 @@ export function createCustomMusicPlayback({
   baseURL = globalThis.location?.href ?? globalThis.document?.URL,
   createMedia = () => new Audio(),
   isMuted = () => false,
+  createObjectURL = file => URL.createObjectURL(file),
+  revokeObjectURL = url => URL.revokeObjectURL(url),
 } = {}) {
   let media = null;
+  let objectURL = null;
+  // Exactly one optional file, held only for the current game session. No DB,
+  // save, upload, history, or attempt to infer an original recording.
+  let attached = null;
+  const fileListeners = new Set();
+  const hasLocal = id => attached !== null && attached.id === id;
+  const publishFile = () => { for (const listener of fileListeners) listener(); };
   let request = 0;
   let snapshot = Object.freeze({ state: 'idle', source: null, title: '' });
   const listeners = new Set();
@@ -47,18 +66,39 @@ export function createCustomMusicPlayback({
     ++request;
     const previous = media;
     media = null;
-    if (!previous) return;
     try {
-      previous.pause();
-      previous.removeAttribute('src');
-      previous.load();
+      if (previous) {
+        previous.pause();
+        previous.removeAttribute('src');
+        previous.load();
+      }
     } catch { /* The media element may already have been detached. */ }
+    if (objectURL !== null) {
+      const url = objectURL;
+      objectURL = null;
+      revokeObjectURL(url);
+    }
   }
 
   function stop(source) {
     if (source && source !== snapshot.source) return;
     clear();
     if (snapshot.state !== 'idle') publish('idle');
+  }
+
+  function attachLocal(id, file) {
+    if (!isSuperstarLocalRelease(id) || !validLocalAudio(file)) return false;
+    if (objectURL !== null) stop();
+    attached = { id, file };
+    publishFile();
+    return true;
+  }
+
+  function forgetLocal(id) {
+    if (!attached || (id && !hasLocal(id))) return;
+    if (objectURL !== null) stop();
+    attached = null;
+    publishFile();
   }
 
   function play(track, source) {
@@ -69,8 +109,9 @@ export function createCustomMusicPlayback({
       publish('muted', source, title);
       return false;
     }
-    const url = customMusicAudioURL(track?.audioPath, baseURL);
-    if (!url) {
+    const local = isSuperstarLocalRelease(track?.id);
+    const url = local ? null : customMusicAudioURL(track?.audioPath, baseURL);
+    if (local ? !hasLocal(track.id) : !url) {
       publish('unavailable', source, title);
       return false;
     }
@@ -82,6 +123,7 @@ export function createCustomMusicPlayback({
       publish('unavailable', source, title);
     };
     try {
+      if (local) objectURL = createObjectURL(attached.file);
       const item = createMedia();
       media = item;
       item.volume = source === 'car' ? 0.32 : 0.42;
@@ -91,7 +133,7 @@ export function createCustomMusicPlayback({
       item.addEventListener('ended', () => {
         if (token === request) stop(source);
       }, { once: true });
-      item.src = url;
+      item.src = local ? objectURL : url;
       publish('loading', source, title);
       // Synchronous from the clicked control, not after waiting on a Promise.
       const started = item.play();
@@ -109,7 +151,11 @@ export function createCustomMusicPlayback({
 
   return {
     get state() { return snapshot; },
-    play, stop,
+    play, stop, attachLocal, forgetLocal, hasLocal,
+    subscribeFile(listener) {
+      fileListeners.add(listener);
+      return () => fileListeners.delete(listener);
+    },
     subscribe(listener) {
       listeners.add(listener);
       listener(snapshot);
@@ -137,37 +183,81 @@ export function makeCustomMusicControls({
   const stop = make('button');
   stop.type = 'button';
   stop.textContent = 'Stop';
+  const file = make('input');
+  file.type = 'file';
+  file.accept = 'audio/*,.mp3,.wav,.ogg,.oga,.m4a,.aac,.flac,.opus,.webm';
+  file.setAttribute('aria-label', 'Choose local audio for this release');
+  const attach = make('button');
+  attach.type = 'button';
+  attach.textContent = 'Choose local audio';
+  const forget = make('button');
+  forget.type = 'button';
+  forget.textContent = 'Remove local audio';
+  const localOptions = make('div');
+  localOptions.className = 'w-custom-music-actions';
+  localOptions.append(attach, forget);
+  file.hidden = true;
   const note = make('p');
   note.setAttribute('role', 'status');
   const actions = make('div');
   actions.className = 'w-custom-music-actions';
   actions.append(play, stop);
-  panel.append(picker, actions, note);
+  panel.append(picker, localOptions, file, actions, note);
   root.append(summary, panel);
   let source = null;
   let tracks = [];
   let trackKey = null;
+  let rejected = false;
+  const selectedTrack = () => tracks.find(row => row.id === picker.value);
 
   function update(snapshot) {
     const current = snapshot.source === source;
     const running = current && ['loading', 'playing'].includes(snapshot.state);
+    const selected = selectedTrack();
+    const requiresLocal = !!selected?.localOnly;
+    const attached = requiresLocal && player.hasLocal(selected.id);
     play.textContent = 'Play track';
-    play.disabled = !tracks.length;
+    play.disabled = !selected || (requiresLocal && !attached);
+    localOptions.hidden = !requiresLocal;
+    forget.hidden = !attached;
     stop.disabled = !running;
     const text = !tracks.length
       ? (['car', 'station', 'stream'].includes(source) ? 'No catalog releases on air yet.' : 'No catalog audio is available in this build.')
       : current && snapshot.state === 'loading' ? `Loading “${snapshot.title}”…`
       : current && snapshot.state === 'playing' ? `Playing “${snapshot.title}”`
-      : current && snapshot.state === 'unavailable' ? 'Audio could not play. Check that this build includes the track file, then retry.'
+      : rejected ? 'Choose a supported audio file up to 64 MB.'
+      : requiresLocal && !attached ? 'Release listing only. Choose your own audio file to play it locally; no recording is included.'
+      : current && snapshot.state === 'unavailable' ? 'Audio could not play. Check the file and format, then retry.'
       : current && snapshot.state === 'muted' ? 'Game sound is muted. Turn it on, then press Play.'
+      : attached ? 'Local audio ready for this session. Press Play to listen.'
       : 'Choose a track and press Play.';
     if (note.textContent !== text) note.textContent = text;
   }
 
   const unsubscribe = player.subscribe(update);
+  const unsubscribeFile = player.subscribeFile(() => update(player.state));
+  picker.addEventListener('change', () => { rejected = false; update(player.state); });
+  attach.addEventListener('click', () => file.click());
+  file.addEventListener('change', () => {
+    const track = selectedTrack();
+    const item = file.files?.[0];
+    file.value = '';
+    if (!item || !track?.localOnly || !source || onPlay(source, track) === false) return;
+    rejected = !player.attachLocal(track.id, item);
+    update(player.state);
+  });
+  forget.addEventListener('click', () => {
+    const track = selectedTrack();
+    if (track?.localOnly) player.forgetLocal(track.id);
+    rejected = false;
+    update(player.state);
+  });
   play.addEventListener('click', () => {
-    const track = tracks.find(row => row.id === picker.value);
-    if (track && source && onPlay(source, track) !== false) player.play(track, source);
+    const track = selectedTrack();
+    if (track && source && !play.disabled && onPlay(source, track) !== false) {
+      rejected = false;
+      player.play(track, source);
+    }
   });
   stop.addEventListener('click', () => player.stop(source));
   root.addEventListener('toggle', () => { if (!root.open && source) player.stop(source); });
@@ -175,11 +265,12 @@ export function makeCustomMusicControls({
   return {
     root,
     setSource(next, nextTracks = []) {
-      const key = JSON.stringify(nextTracks.map(({ id, title, audioPath }) => [id, title, audioPath]));
+      const key = JSON.stringify(nextTracks.map(({ id, title, audioPath, localOnly }) => [id, title, audioPath, localOnly]));
       if (source === next && trackKey === key) return;
       if (source !== next) { if (source) player.stop(source); root.open = false; }
       source = next;
       tracks = nextTracks;
+      rejected = false;
       trackKey = key;
       root.hidden = !source;
       summary.textContent = CUSTOM_MUSIC_SOURCES[source] || 'Catalog audio';
@@ -187,7 +278,8 @@ export function makeCustomMusicControls({
       picker.replaceChildren(...tracks.map(track => {
         const option = make('option');
         option.value = track.id;
-        option.textContent = track.artist ? `${track.title} · ${track.artist}` : track.title;
+        const title = track.artist ? `${track.title} · ${track.artist}` : track.title;
+        option.textContent = track.localOnly ? `${title} (local audio)` : title;
         return option;
       }));
       if (tracks.some(track => track.id === remembered)) picker.value = remembered;
@@ -197,6 +289,7 @@ export function makeCustomMusicControls({
     destroy() {
       if (source) player.stop(source);
       unsubscribe();
+      unsubscribeFile();
       root.remove();
     },
   };

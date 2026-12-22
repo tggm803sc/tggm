@@ -65,6 +65,7 @@ import { normalizeDirectorTake } from '../../act2-director-take.js';
 import { createAct2Gram } from '../../act2-gram.js';
 import { ACT2_CYPHER_SPOTS, openAct2Radio } from '../../act2-radio.js';
 import { CUSTOM_MUSIC_TRACKS } from '../story/custom-music-catalog.js';
+import { superstarReleaseRotationFor } from '../story/superstar-release-rotation.js';
 import { createCustomMusicPlayback, makeCustomMusicControls, linkCatalogToWorldRadio, FAMILY_BOOMBOX } from './custom-music-playback.js';
 import { buildAct2CypherMarker } from '../../act2-radio-marker.js';
 import { openCypherBattlePanel } from '../../act2-cypher-battle.js';
@@ -616,10 +617,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     catalogControls.root.hidden = true;
     catalogHud.append(catalogControls.root);
   }
-  function catalogTracksFor(source) {
-    return ['car', 'station', 'stream', 'stage'].includes(source)
+  function catalogTracksFor(source, includeRotation = true) {
+    const campaignTracks = ['car', 'station', 'stream', 'stage'].includes(source)
       ? CUSTOM_MUSIC_TRACKS.filter(track => customMusicTrackReleased(save, track.id))
       : CUSTOM_MUSIC_TRACKS;
+    return includeRotation ? [...campaignTracks, ...superstarReleaseRotationFor(source)] : campaignTracks;
   }
   function nearbyCatalogSource() {
     if (!player || !sceneInfo || photoMode || furnitureBuild || streetballPanel || wardrobePanel ||
@@ -7160,7 +7162,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         state: save?.world?.act2Radio,
         releases,
         catalogPlayer,
-        catalogTracks: catalogTracksFor(app === 'stream' ? 'stream' : 'station'),
+        catalogTracks: catalogTracksFor(app === 'stream' ? 'stream' : 'station', false),
         onSave: state => writeCulture('act2Radio', state),
         introCurb: spot?.curbOpening===true,
         onDuel: app==='cypher'&&spot&&!spot.curbOpening?()=>enterPlazaDuel(spot):null,
@@ -14505,6 +14507,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     closeCulture();
     catalogControls?.destroy();
     catalogPlayer.stop();
+    catalogPlayer.forgetLocal();
     rolloutDirector?.dispose();
     act2Director?.dispose();
     act2Gram?.dispose();
