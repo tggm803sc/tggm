@@ -4,12 +4,18 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,isCodeMutation} from './core-store.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
+import {requireMasterToken} from './master-token.mjs';
+import {loadOperationWorkflowPolicy,requireTaskWorkflowPolicy,githubWorkflowRepository,assertPrivateSandboxIdentity,githubDraftReceiptIds,attestGithubDraftCreation,approvedDraftChange,attestGithubDraftArtifact} from './workflow-policy.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
 const PORT=Number(process.env.TGG_CONNECT_PORT||10050);
 const TOKEN=String(process.env.TGG_CONNECT_TOKEN||'');
+const SAFE_RECOVERY_MODE=process.env.TGG_SAFE_RECOVERY_MODE!=='false';
+const CONTAINER_BRIDGE=process.env.TGG_CONNECT_CONTAINER_BRIDGE==='1'&&HOST==='0.0.0.0';
+// Container bridge is not proof of Docker/network isolation: require an independent explicit bind opt-in.
+const ALLOW_REMOTE_BIND=process.env.TGG_CONNECT_ALLOW_NON_LOOPBACK==='1';
 const DATA=path.resolve(process.env.TGG_CONNECT_DATA||path.join(process.env.HOME||process.cwd(),'.tgg','connect'));
 const SOURCE_URL=String(process.env.TGG_SOURCE_URL||'http://127.0.0.1:10030').replace(/\/$/,'');
 const PROJECTS_URL=String(process.env.TGG_PROJECTS_URL||'http://127.0.0.1:10020').replace(/\/$/,'');
@@ -17,7 +23,7 @@ const CHUNK_SIZE=4*1024*1024;
 const MAX_CHUNK=8*1024*1024;
 const MAX_FILE=4*1024*1024*1024;
 const ID=/^[0-9a-f-]{36}$/i;
-const PROJECT_ID=/^[a-z][a-z0-9._-]{1,79}$/;
+const SCOPE_ID=/^[a-z][a-z0-9._-]{1,79}$/;
 const RATE_LIMIT=1200;
 const RATE_WINDOW_MS=60_000;
 const rateLimits=new Map();
@@ -25,11 +31,22 @@ const TRANSFERS=path.join(DATA,'transfers');
 const OBJECTS=path.join(DATA,'objects');
 const transferLocks=new Map();
 
-if(!TOKEN||TOKEN.length<32)throw new Error('TGG_CONNECT_TOKEN_required_minimum_32_characters');
 if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw new Error('invalid_TGG_CONNECT_PORT');
+const LOOPBACK_BINDS=new Set(['127.0.0.1','::1']);
+if(!LOOPBACK_BINDS.has(HOST)&&(SAFE_RECOVERY_MODE||!ALLOW_REMOTE_BIND)){
+  throw new Error('non_loopback_bind_forbidden');
+}
+const TOKEN_MODE=requireMasterToken(TOKEN,{allowLegacy:process.env.TGG_CONNECT_LEGACY_TOKEN_MIGRATION==='1'});
+if(TOKEN_MODE==='legacy-migration'){
+  process.stderr.write('TGG CONNECT WARNING: legacy master token migration is enabled; rotate privately to a generated tgm_ token.\n');
+}
+const ALLOWED_HOSTS=new Set(['127.0.0.1:'+PORT,'localhost:'+PORT,'[::1]:'+PORT]);
+if(CONTAINER_BRIDGE)ALLOWED_HOSTS.add('tgg-connect:'+PORT);
+else if(!LOOPBACK_BINDS.has(HOST))ALLOWED_HOSTS.add(HOST.toLowerCase()+':'+PORT);
 await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
-await initCoreStore(DATA);
+const OPERATION_WORKFLOW_POLICY=await loadOperationWorkflowPolicy(process.env.TGG_CONNECT_WORKFLOW_POLICY_FILE);
+await initCoreStore(DATA,OPERATION_WORKFLOW_POLICY);
 await initCredentialStore(DATA);
 
 const json=(res,status,data,headers={})=>{
@@ -96,8 +113,55 @@ function withinRateLimit(req){
   if(rateLimits.size>10000){for(const [entry,value] of rateLimits)if(now-value.started>=RATE_WINDOW_MS)rateLimits.delete(entry);}
   return state.count<=RATE_LIMIT;
 }
+async function verifyGithubOutcome(task,outputs){
+  const policy=requireTaskWorkflowPolicy(task,OPERATION_WORKFLOW_POLICY);
+  // A remote workflow cannot certify a local bundle import, push attribution,
+  // or which fields were changed by a PR update. Those remain unverified.
+  if(task.operation!=='git.pull-request.create')throw new Error('github_outcome_not_supported');
+  const ids=githubDraftReceiptIds(outputs);
+  const expected=approvedDraftChange(task.inputs);
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  try{
+    const headers={'accept':'application/vnd.github+json','user-agent':'tgg-connect-verifier'};
+    if(process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN)headers.authorization='Bearer '+process.env.TGG_CONNECT_GITHUB_VERIFY_TOKEN;
+    const apiRoot='https://api.github.com/repos/'+githubWorkflowRepository(policy).split('/').map(encodeURIComponent).join('/');
+    const lookup=async route=>{
+      const response=await fetch(apiRoot+route,{headers,signal:controller.signal,redirect:'error'});
+      if(!response.ok)throw new Error('github_evidence_lookup_failed');
+      return response.json();
+    };
+    if(policy.sandbox_repository)assertPrivateSandboxIdentity(policy,await lookup(''));
+    const [run,pr]=await Promise.all([lookup('/actions/runs/'+ids.run),lookup('/pulls/'+ids.number)]);
+    const verified=attestGithubDraftCreation(task,policy,run,pr,ids);
+    // List only the approved run's artifacts and fetch the approved one-file
+    // outcome at the immutable head. No artifact download or archive execution.
+    const encodedPath=expected.path.split('/').map(encodeURIComponent).join('/');
+    const [artifacts,files,content]=await Promise.all([
+      lookup('/actions/runs/'+ids.run+'/artifacts?per_page=100'),
+      lookup('/pulls/'+ids.number+'/files?per_page=2'),
+      lookup('/contents/'+encodedPath+'?ref='+verified.output.head_sha),
+    ]);
+    return attestGithubDraftArtifact(task,verified,ids,artifacts,files,content);
+  }finally{clearTimeout(timeout);}
+}
+// Only the successful claimant receives the live lease ticket.
+function taskView(task){return {...task,claim_id:null};}
 function requireMaster(principal){
   if(principal?.kind!=='master')throw new Error('master_credential_required');
+}
+function validateHostAndOrigin(req){
+  const host=String(req.headers.host||'').toLowerCase();
+  if(!ALLOWED_HOSTS.has(host))throw new Error('host_header_forbidden');
+  // Browsers must identify the exact origin serving the console. Non-browser
+  // clients without an Origin header still require a scoped bearer token.
+  if(req.headers.origin!==undefined){
+    let parsed;
+    try{parsed=new URL(String(req.headers.origin));}catch{throw new Error('origin_header_forbidden');}
+    if(parsed.origin!==String(req.headers.origin)||parsed.origin!=='http://'+host){
+      throw new Error('origin_header_forbidden');
+    }
+  }
 }
 function expectedChunkBytes(meta,index){
   return Math.max(0,Math.min(meta.chunk_size,meta.size-index*meta.chunk_size));
@@ -114,6 +178,7 @@ async function readChunk(req,expected){
 }
 
 async function route(req,res){
+  validateHostAndOrigin(req);
   const url=new URL(req.url,'http://127.0.0.1');
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
   if(req.method==='GET'&&url.pathname==='/console'){
@@ -163,15 +228,23 @@ async function route(req,res){
 
   if(req.method==='GET'&&url.pathname==='/v1/tasks'){
     requireScope(principal,'tasks:read');
-    const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
-    const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
-    return json(res,200,{ok:true,tasks});
+    const targetAdapter=url.searchParams.get('target_adapter');
+    const operations=new Set(url.searchParams.getAll('operation'));
+    if(targetAdapter!==null&&!SCOPE_ID.test(targetAdapter))throw new Error('invalid_target_adapter');
+    if([...operations].some(operation=>!/^[a-z][a-z0-9._-]{1,99}$/.test(operation)))throw new Error('invalid_task_operation');
+    const tasks=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'),task=>
+      hasScope(principal,'tasks:read',task.project_id)&&
+      (principal.kind==='master'||task.target_adapter===principal.adapter_id)&&
+      (!targetAdapter||task.target_adapter===targetAdapter)&&
+      (!operations.size||operations.has(task.operation))
+    );
+    return json(res,200,{ok:true,tasks:tasks.map(taskView)});
   }
   if(req.method==='POST'&&url.pathname==='/v1/tasks'){
     const input=await readJson(req);
     requireScope(principal,'tasks:write',input.project_id);
     if(principal.kind!=='master'&&input.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
-    return json(res,201,{ok:true,task:await createTask(input)});
+    return json(res,201,{ok:true,task:taskView(await createTask(input))});
   }
   const taskParts=url.pathname.split('/').filter(Boolean);
   if(taskParts[0]==='v1'&&taskParts[1]==='tasks'&&ID.test(taskParts[2]||'')){
@@ -180,7 +253,7 @@ async function route(req,res){
     if(req.method==='GET'&&!action){
       requireScope(principal,'tasks:read',task.project_id);
       if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task});
+      return json(res,200,{ok:true,task:taskView(task)});
     }
     if(req.method==='POST'&&action==='claim'){
       const input=await readJson(req);
@@ -194,24 +267,38 @@ async function route(req,res){
       requireScope(principal,'tasks:write',task.project_id);
       const adapterId=principal.kind==='master'?String(input.adapter_id||task.target_adapter):principal.adapter_id;
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await heartbeatTask(taskId,adapterId,input.claim_id)});
+      return json(res,200,{ok:true,task:taskView(await heartbeatTask(taskId,adapterId,input.claim_id))});
     }
     if(req.method==='POST'&&action==='approve'){
-      requireScope(principal,'tasks:approve',task.project_id);
+      requireMaster(principal);
       const input=await readJson(req);
-      return json(res,200,{ok:true,task:await approveTask(taskId,input.actor||principal.adapter_id)});
+      return json(res,200,{ok:true,task:taskView(await approveTask(taskId,principal.id))});
     }
     if(req.method==='POST'&&action==='status'){
       requireScope(principal,'tasks:write',task.project_id);
       if(principal.kind!=='master'&&(task.target_adapter!==principal.adapter_id||task.claimed_by!==principal.adapter_id))throw new Error('adapter_task_scope_forbidden');
-      return json(res,200,{ok:true,task:await transitionTask(taskId,await readJson(req))});
+      const input=await readJson(req);
+      // Verification metadata is never accepted from an adapter or caller.
+      if(Array.isArray(input.evidence))input.evidence=input.evidence.filter(item=>item?.source!=='server-github-actions-api');
+      if(input.status==='succeeded'&&isCodeMutation(task.operation)){
+        try{
+          const verified=await verifyGithubOutcome(task,input.outputs);
+          input.outputs=verified.output;
+          input.evidence=[verified.attestation];
+        }catch(error){
+          // Failing closed releases the claim, but does not mark a code task successful.
+          const blocked=await transitionTask(taskId,{status:'blocked',claim_id:input.claim_id,error:'github_evidence_unverified'});
+          return json(res,409,{ok:false,error:'github_evidence_unverified',task:taskView(blocked)});
+        }
+      }
+      return json(res,200,{ok:true,task:taskView(await transitionTask(taskId,input))});
     }
   }
 
   if(req.method==='POST'&&url.pathname==='/v1/transfers'){
     const input=await readJson(req);
     const projectId=String(input.project_id||'tgg-shared');
-    if(!PROJECT_ID.test(projectId))throw new Error('invalid_project_id');
+    if(!SCOPE_ID.test(projectId))throw new Error('invalid_project_id');
     requireScope(principal,'artifacts:write',projectId);
     const size=Number(input.size),sha256=String(input.sha256||'').toLowerCase();
     if(!Number.isSafeInteger(size)||size<1||size>MAX_FILE)throw new Error('invalid_artifact_size');
@@ -301,7 +388,7 @@ const server=http.createServer((req,res)=>{
   route(req,res).catch(error=>{
     if(!res.headersSent){
       const message=String(error.message||error);
-      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values/.test(message)?400:500;
+      const status=/not_found/.test(message)?404:/auth/.test(message)?401:/scope_forbidden|adapter_task_scope_forbidden|master_credential_required|host_header_forbidden|origin_header_forbidden|branch_ownership_violation|unclassified_repository_operation|workflow_policy_violation|approval_required|approval_required_by_policy|task_approval_required/.test(message)?403:/incomplete|conflict|not_uploading|not_complete|integrity|not_registered|awaiting_approval|state_transition|success_evidence_required|built_in_adapter_cannot_be_overridden|task_claim_mismatch|task_not_claimable|task_claim_required|task_lease_expired|adapter_capability_not_supported/.test(message)?409:/invalid|mismatch|too_large|must_not_contain|request_body|credential_reference|secret_values|expected_github_workflow_policy_required|reserved_verification_field/.test(message)?400:500;
       json(res,status,{ok:false,error:message});
     }else res.destroy(error);
   });

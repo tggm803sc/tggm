@@ -115,16 +115,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Generate disposable CONNECT master credential for hosted smoke
+        run: echo "TGG_CONNECT_TOKEN=$(node tgg-connect/master-token.mjs)" >> "$GITHUB_ENV"
       - name: Start TGG Source, Projects, CONNECT, Deploy and publish Hub / World / Living City
         env:
           TGG_WORKSPACE_ROOT: ${{ github.workspace }}
           TGG_PLATFORM_DATA: ${{ runner.temp }}/tgg-platform
-          TGG_CONNECT_TOKEN: ci-only-connect-token-0123456789abcdef0123456789abcdef
         run: npm run tgg:platform:start
       - name: Verify TGG OS, World and Living City releases are live
         env:
           TGG_DEPLOY_URL: http://127.0.0.1:8788
-          TGG_CONNECT_TOKEN: ci-only-connect-token-0123456789abcdef0123456789abcdef
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.TGG_DEPLOY_URL;

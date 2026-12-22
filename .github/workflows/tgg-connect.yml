@@ -33,3 +33,24 @@ jobs:
           node-version: 22
       - name: Verify TGG CONNECT MCP and worker
         run: npm run check:tgg-connect
+      - name: Verify rendered Compose startup and internal Host policy
+        env:
+          TGG_DEPLOY_TOKEN: fixture
+          TGG_SOURCE_GIT_TOKEN: fixture
+          TGG_CONNECT_TOKEN: fixture
+          TGG_MCP_TOKEN: fixture
+          TGG_CONNECT_WORKER_TOKEN: fixture
+        run: |
+          unset TGG_SAFE_RECOVERY_MODE
+          docker compose -f deployment/TGGDeployCompose.yml config --format json > "$RUNNER_TEMP/connect-compose.json"
+          TGG_CONNECT_COMPOSE_CONFIG="$RUNNER_TEMP/connect-compose.json" node --test tgg-connect/test/startup-policy.test.mjs
+  windows-policy-acl:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify Windows owner-only policy ACL
+        run: node --test tgg-connect/test/startup-policy.test.mjs
