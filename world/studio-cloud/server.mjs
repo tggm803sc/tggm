@@ -8,6 +8,7 @@ import {discoverModels,routeTable} from '../src/production/model-router.mjs';
 import {createDemand,CLAIM_WAIT_MS,PROBE_STARTS_PER_MINUTE} from './worker-demand.mjs';
 
 const MAX_BODY=64*1024;
+const MAX_PENDING_JOBS=256;
 
 async function body(req){
   let size=0;const chunks=[];
@@ -44,9 +45,10 @@ function operatorLogin(req,allowlist){
   return {login,reason:null};
 }
 
-export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE}){
+export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollamaUrl='http://127.0.0.1:11434',now=Date.now,probeStartsPerMinute=PROBE_STARTS_PER_MINUTE,maxPendingJobs=MAX_PENDING_JOBS}){
   const allowlist=new Set(operatorLogins.map(login=>String(login).trim().toLowerCase()).filter(Boolean));
   if(!allowlist.size)throw Error('At least one Tailscale operator login is required');
+  if(!Number.isSafeInteger(maxPendingJobs)||maxPendingJobs<1||maxPendingJobs>MAX_PENDING_JOBS)throw Error('Invalid pending job limit');
   const queue=createQueueStore(queuePath);
   const workers=createWorkerStore(workersPath);
   const demand=createDemand();
@@ -105,10 +107,10 @@ export function createStudioCloud({queuePath,workersPath,operatorLogins=[],ollam
         if(typeof data.id!=='string'||!data.id)return sendJson(res,400,{error:'Job id required'});
         if(data.type===ASSIGNMENT_TYPE){
           const assignment=normalizeAssignmentJob(data,identity.login);
-          await queue.seed([assignment]);
+          await queue.seed([assignment],maxPendingJobs);
           return sendJson(res,200,{queued:true,id:assignment.id,operator:identity.login});
         }
-        await queue.seed([{id:data.id,type:data.type||'general',priority:Number(data.priority)||0,requires:Array.isArray(data.requires)?data.requires:[],payload:data.payload||{}}]);
+        await queue.seed([{id:data.id,type:data.type||'general',priority:Number(data.priority)||0,requires:Array.isArray(data.requires)?data.requires:[],payload:data.payload||{}}],maxPendingJobs);
         if(data.type==='model-probe')demand.wake();
         return sendJson(res,200,{queued:true,id:data.id,operator:identity.login});
       }

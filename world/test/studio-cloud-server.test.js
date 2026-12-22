@@ -251,3 +251,28 @@ test('the continuous worker drains two locally approved probes without an extern
     await rm(dir,{recursive:true,force:true});
   }
 });
+
+
+test('operator admission caps pending jobs atomically, preserves duplicate retries and frees reviewed slots',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'tgg-queue-limit-'));
+  const {app,operator,worker}=await start(dir,{maxPendingJobs:1});
+  try{
+    const batch=await Promise.all(['first','second'].map(id=>enqueueProbe(operator,id)));
+    assert.deepEqual(batch.map(r=>r.status).sort(),[200,429]);
+    const index=batch.findIndex(r=>r.status===200);
+    const admitted=['first','second'][index];
+    const rejected=['first','second'][1-index];
+    assert.equal((await enqueueProbe(operator,admitted,{payload:{prompt:'do not overwrite'}})).status,200);
+    assert.equal((await call(operator,'/jobs/'+rejected)).status,404);
+    const leased=await call(worker,'/jobs/claim',{login:null,xff:null,method:'POST',body:{worker:'bounded-worker'}});
+    assert.equal(leased.json.job.id,admitted);
+    assert.equal((await enqueueProbe(operator,rejected)).status,429);
+    const finished=await call(worker,'/jobs/finish',{login:null,xff:null,method:'POST',body:{id:admitted,worker:'bounded-worker',attempt:leased.json.job.attempt,evidence:{kind:'model-probe'}}});
+    assert.equal(finished.json.job.status,'review');
+    assert.equal((await enqueueProbe(operator,rejected)).status,200);
+    assert.equal((await call(operator,'/jobs/'+admitted)).json.job.status,'review');
+  }finally{
+    await Promise.all([close(app.operatorServer),close(app.workerServer)]);
+    await rm(dir,{recursive:true,force:true});
+  }
+});
