@@ -13,20 +13,20 @@ on:
       extended:
         description: Include extended disposable checkpoints beyond smoke
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
   group: tgg-playtest-matrix-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   scorecard:
     # Playwright 1.56.1 does not support Chromium installation on Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +44,7 @@ jobs:
       - name: Test report and matrix contracts
         id: contracts
         run: |
-          node --test tgg-cloud/beta/reports.test.mjs tgg-cloud/beta/portal.test.mjs world/test/playtest-matrix.test.js world/test/playtest-recorder.test.js
+          node --test tgg-cloud/beta/reports.test.mjs tgg-cloud/beta/portal.test.mjs world/test/playtest-matrix.test.js world/test/playtest-recorder.test.js world/test/playtest-execution.test.js
       - name: Build a disposable World QA bundle
         id: build
         working-directory: world
@@ -62,7 +62,7 @@ jobs:
         id: matrix
         working-directory: world
         env:
-          TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
+          TGG_MATRIX_EXTENDED: ${{ github.event_name == 'pull_request' || inputs.extended }}
         run: |
           mkdir -p .proof/playtest-matrix
           python3 -m http.server 4173 --bind 127.0.0.1 --directory .proof/playtest-build > .proof/playtest-matrix/http.log 2>&1 &
@@ -78,7 +78,7 @@ jobs:
       - name: Ensure JSON and Markdown scorecards exist
         if: always()
         env:
-          TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
+          TGG_MATRIX_EXTENDED: ${{ github.event_name == 'pull_request' || inputs.extended }}
           NODE_OUTCOME: ${{ steps.node.outcome }}
           INSTALL_OUTCOME: ${{ steps.install.outcome }}
           CONTRACT_OUTCOME: ${{ steps.contracts.outcome }}
