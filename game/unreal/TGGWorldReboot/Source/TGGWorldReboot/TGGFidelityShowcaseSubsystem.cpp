@@ -1,4 +1,5 @@
 #include "TGGFidelityShowcaseSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -13,7 +14,7 @@
 
 namespace
 {
-    const TCHAR* StageReceipt = TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config/TGG_VFIDELITY_REAL_ASSET_STAGE_RUNTIME.ini");
+    const TCHAR* StageReceipt = TEXT("TGG_VFIDELITY_REAL_ASSET_STAGE_RUNTIME.ini");
 
     struct FStageEntry
     {
@@ -87,8 +88,7 @@ void UTGGFidelityShowcaseSubsystem::StageExistingAssets()
             TEXT("RequestedObjects=5\nLoadedMeshes=0\nSpawnedMeshes=0\n")
             TEXT("GameComplete=false\nProductionSaveMutated=false\n"),
             *FDateTime::UtcNow().ToIso8601());
-        FFileHelper::SaveStringToFile(MissingPawn, StageReceipt,
-            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        TGGNativeQA::WriteReceipt(MissingPawn, StageReceipt);
         bFinished = true;
         World->GetTimerManager().ClearTimer(StageTimer);
         return;
@@ -165,8 +165,7 @@ void UTGGFidelityShowcaseSubsystem::StageExistingAssets()
         SpawnedMeshes == UE_ARRAY_COUNT(StageEntries) ? TEXT("ALL_STAGE_ASSETS_PRESENT")
           : TEXT("PARTIAL_STAGE_REVIEW"),
         LoadedMeshes, SpawnedMeshes, *Observed);
-    FFileHelper::SaveStringToFile(
-        Output, StageReceipt, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    TGGNativeQA::WriteReceipt(Output, StageReceipt);
     bFinished = true;
     World->GetTimerManager().ClearTimer(StageTimer);
 }

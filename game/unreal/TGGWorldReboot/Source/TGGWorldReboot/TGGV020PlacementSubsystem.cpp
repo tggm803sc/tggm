@@ -1,4 +1,5 @@
 #include "TGGV020PlacementSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -62,12 +63,11 @@ void UTGGV020PlacementSubsystem::OnWorldBeginPlay(UWorld& InWorld)
     SpawnVerifiedLevel01Assets(InWorld);
     bPlacementApplied = true;
 
-    InWorld.GetTimerManager().SetTimer(
-        PixelQATimer,
-        this,
-        &UTGGV020PlacementSubsystem::CapturePixelProof,
-        8.0f,
-        false);
+    if (TGGNativeQA::IsEnabled())
+    {
+        InWorld.GetTimerManager().SetTimer(
+            PixelQATimer, this, &UTGGV020PlacementSubsystem::CapturePixelProof, 8.0f, false);
+    }
 }
 
 void UTGGV020PlacementSubsystem::SpawnVerifiedLevel01Assets(UWorld& World)
@@ -131,13 +131,13 @@ void UTGGV020PlacementSubsystem::WritePlacementReceipt(int32 SpawnedCount, int32
             RequestedCount,
             SpawnedCount);
 
-    const FString Path = FString(TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config")) / TEXT("TGG_V020_LEVEL01_PLACEMENT_RECEIPT.ini");
-    FFileHelper::SaveStringToFile(Receipt, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    TGGNativeQA::WriteReceipt(Receipt, TEXT("TGG_V020_LEVEL01_PLACEMENT_RECEIPT.ini"));
 }
 
 void UTGGV020PlacementSubsystem::CapturePixelProof()
 {
-    const FString ReceiptPath = FString(TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config")) / TEXT("TGG_V020_PIXEL_QA_RECEIPT.ini");
+    if (!TGGNativeQA::IsEnabled()) return;
+    const FString ReceiptPath = TGGNativeQA::ReceiptPath(TEXT("TGG_V020_PIXEL_QA_RECEIPT.ini"));
 
     UWorld* World = GetWorld();
     if (!World)

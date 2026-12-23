@@ -1,4 +1,5 @@
 #include "TGGRebootGameMode.h"
+#include "TGGNativeQAPolicy.h"
 
 #include "TGGRebootCharacter.h"
 #include "TGGRebootHUD.h"
@@ -71,7 +72,8 @@ void ATGGRebootGameMode::BeginPlay()
     }
 
     LoadProgress();
-    InitializeColdRestartVerification();
+    // Legacy V015-V017 mission/cold-restart probes require isolated fixture migration.
+    // Ordinary game startup must not arm these tests.
     BuildCity();
     BuildPopulation();
     BuildTraffic();
@@ -116,15 +118,11 @@ void ATGGRebootGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     UpdateMission();
-    RunAutomatedPlaytest(DeltaSeconds);
-
-    if (!bColdRestartResumeMode)
+    if (TGGNativeQA::IsEnabled())
     {
-        RunAutomatedMissionTest(DeltaSeconds);
-        RunAutomatedCompletionStateTest(DeltaSeconds);
+        RunAutomatedPlaytest(DeltaSeconds);
     }
-
-    RunAutomatedColdRestartTest(DeltaSeconds);
+    // V015-V017 retained for migration, not run automatically or by this QA mode.
 }
 
 AStaticMeshActor* ATGGRebootGameMode::SpawnMesh(UStaticMesh* Mesh, const FVector& Location, const FVector& Scale, bool bCollision)
@@ -1492,6 +1490,7 @@ void ATGGRebootGameMode::UpdateMission()
 
 void ATGGRebootGameMode::LoadProgress()
 {
+    if (TGGNativeQA::IsEnabled()) return; // Never load the owner's career in QA.
     if (!UGameplayStatics::DoesSaveGameExist(TEXT("TGGWorldRebootSlot"), 0))
     {
         return;
@@ -1515,6 +1514,7 @@ void ATGGRebootGameMode::LoadProgress()
 
 void ATGGRebootGameMode::SaveProgress()
 {
+    if (TGGNativeQA::IsEnabled()) return; // The V014 probe owns a separate temporary slot.
     UTGGRebootSaveGame* Save = Cast<UTGGRebootSaveGame>(
         UGameplayStatics::CreateSaveGameObject(UTGGRebootSaveGame::StaticClass()));
 
@@ -1543,7 +1543,7 @@ void ATGGRebootGameMode::SaveProgress()
 
 void ATGGRebootGameMode::RunAutomatedPlaytest(float DeltaSeconds)
 {
-    if (bVerificationFinished || !GetWorld())
+    if (!TGGNativeQA::IsEnabled() || bVerificationFinished || !GetWorld())
     {
         return;
     }
@@ -1703,12 +1703,12 @@ void ATGGRebootGameMode::RunAutomatedPlaytest(float DeltaSeconds)
         ObjectivePoints.Num() == 3 &&
         ObjectiveMarkers.Num() == 3;
 
-    const FString VerifySlot(TEXT("TGGWorldRebootVerifySlot"));
+    const FString VerifySlot = TGGNativeQA::VerificationSlot();
     UTGGRebootSaveGame* VerifySave = Cast<UTGGRebootSaveGame>(
         UGameplayStatics::CreateSaveGameObject(UTGGRebootSaveGame::StaticClass()));
 
     bool bSaveReloadPass = false;
-    if (VerifySave)
+    if (VerifySave && !UGameplayStatics::DoesSaveGameExist(VerifySlot, 0))
     {
         VerifySave->CoresCollected = 2;
         VerifySave->Cash = 777;
@@ -1727,7 +1727,8 @@ void ATGGRebootGameMode::RunAutomatedPlaytest(float DeltaSeconds)
             VerifyLoaded->XP == 333 &&
             VerifyLoaded->LastPlayerLocation.Equals(FVector(111.0f, 222.0f, 333.0f), 0.1f);
 
-        UGameplayStatics::DeleteGameInSlot(VerifySlot, 0);
+        const bool bDeleted = UGameplayStatics::DeleteGameInSlot(VerifySlot, 0);
+        bSaveReloadPass = bSaveReloadPass && bDeleted && !UGameplayStatics::DoesSaveGameExist(VerifySlot, 0);
     }
 
     const bool bOverallPass =
@@ -1794,16 +1795,13 @@ void ATGGRebootGameMode::RunAutomatedPlaytest(float DeltaSeconds)
         BoolText(bMissionConfigPass),
         BoolText(bSaveReloadPass));
 
-    const FString ReceiptPath(
-        TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config/TGG_V014_PLAYTEST_RECEIPT.ini"));
-
-    const bool bReceiptWritten = FFileHelper::SaveStringToFile(Receipt, *ReceiptPath);
+    const bool bReceiptWritten = TGGNativeQA::WriteReceipt(Receipt, TEXT("playtest-v014.json"));
 
     UE_LOG(
         LogTemp,
         Display,
         TEXT("TGG_AUTOPLAYTEST_V014 overall=%s receipt=%s"),
-        BoolText(bOverallPass),
+        BoolText(bOverallPass && bReceiptWritten),
         bReceiptWritten ? TEXT("WRITTEN") : TEXT("WRITE_FAILED"));
 
     if (GEngine)
@@ -1811,8 +1809,8 @@ void ATGGRebootGameMode::RunAutomatedPlaytest(float DeltaSeconds)
         GEngine->AddOnScreenDebugMessage(
             -1,
             12.0f,
-            bOverallPass ? FColor::Green : FColor::Red,
-            bOverallPass
+            (bOverallPass && bReceiptWritten) ? FColor::Green : FColor::Red,
+            (bOverallPass && bReceiptWritten)
                 ? TEXT("TGG V014 AUTO PLAYTEST: PASS")
                 : TEXT("TGG V014 AUTO PLAYTEST: HOLD"));
     }

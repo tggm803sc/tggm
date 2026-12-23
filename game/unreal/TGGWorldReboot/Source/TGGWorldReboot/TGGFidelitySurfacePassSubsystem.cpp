@@ -1,4 +1,5 @@
 #include "TGGFidelitySurfacePassSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -13,8 +14,7 @@
 
 namespace
 {
-    const TCHAR* SurfaceReceipt =
-        TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config/TGG_VFIDELITY_SURFACE_PASS_RUNTIME.ini");
+    const TCHAR* SurfaceReceipt = TEXT("TGG_VFIDELITY_SURFACE_PASS_RUNTIME.ini");
     constexpr int32 MaxCandidates = 2000;
     constexpr int32 MaxChanges = 700;
     constexpr int32 BatchSize = 30;
@@ -160,6 +160,5 @@ void UTGGFidelitySurfacePassSubsystem::WriteReceipt(const FString& State) const
         RoadChanged, FacadeChanged, UtilityChanged, MeshSkipped, MaxChanges,
         BatchSize,
         (WetConcrete && Gunmetal && Steel) ? TEXT("true") : TEXT("false"));
-    FFileHelper::SaveStringToFile(
-        S, SurfaceReceipt, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    TGGNativeQA::WriteReceipt(S, SurfaceReceipt);
 }

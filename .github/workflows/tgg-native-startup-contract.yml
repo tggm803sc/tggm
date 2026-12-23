@@ -1,0 +1,23 @@
+name: TGG Native Startup Contract
+on:
+  pull_request:
+    paths:
+      - 'game/unreal/TGGWorldReboot/Source/**'
+      - 'game/unreal/scripts/native-startup-safety.test.mjs'
+      - '.github/workflows/tgg-native-startup-contract.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-native-startup-contract-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  source-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test game/unreal/scripts/native-startup-safety.test.mjs
+      - run: echo "Static source contract only; no Unreal compiler, game launch, or device verification."
