@@ -1,4 +1,5 @@
 #include "TGGCityRPGSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -113,9 +114,12 @@ void UTGGCityRPGSubsystem::OnWorldBeginPlay(UWorld& InWorld)
     CoupeMesh = LoadObject<UStaticMesh>(nullptr,
         TEXT("/Game/TGG/Vehicles/Level01/SM_TGG_Player_TGG01_Coupe.SM_TGG_Player_TGG01_Coupe"));
 
-    if (USaveGame* Existing = UGameplayStatics::LoadGameFromSlot(CitySaveSlot.ToString(), 0))
+    if (!TGGNativeQA::IsEnabled())
     {
-        Profile = Cast<UTGGCityRPGSaveGame>(Existing);
+        if (USaveGame* Existing = UGameplayStatics::LoadGameFromSlot(CitySaveSlot.ToString(), 0))
+        {
+            Profile = Cast<UTGGCityRPGSaveGame>(Existing);
+        }
     }
     if (!Profile)
     {
@@ -129,6 +133,7 @@ void UTGGCityRPGSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 
 void UTGGCityRPGSubsystem::SaveProgress()
 {
+    if (TGGNativeQA::IsEnabled()) return;
     if (Profile)
     {
         UGameplayStatics::SaveGameToSlot(Profile, CitySaveSlot.ToString(), 0);

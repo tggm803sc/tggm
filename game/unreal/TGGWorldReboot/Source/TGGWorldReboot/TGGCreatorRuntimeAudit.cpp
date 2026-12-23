@@ -151,7 +151,7 @@ static bool TickAudit(float DeltaTime)
 }
 static bool RegisterAudit()
 {
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&TickAudit), 2.0f);
+    // Legacy audit writes outside the project; retain it for migration, not startup.
     return true;
 }
 static const bool bAuditRegistered = RegisterAudit();

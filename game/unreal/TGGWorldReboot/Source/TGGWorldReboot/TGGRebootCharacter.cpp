@@ -1,4 +1,5 @@
 #include "TGGRebootCharacter.h"
+#include "TGGNativeQAPolicy.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -149,7 +150,7 @@ void ATGGRebootCharacter::BeginPlay()
     Super::BeginPlay();
 
     // Opt-in only: never actuate input or write test data during ordinary gameplay.
-    bTGGMovementQAEnabled = FParse::Param(FCommandLine::Get(), TEXT("TGGMovementQA"));
+    bTGGMovementQAEnabled = TGGNativeQA::IsEnabled() && FParse::Param(FCommandLine::Get(), TEXT("TGGMovementQA"));
     if (bTGGMovementQAEnabled)
     {
         UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: ARMED (SIMULATED, NOT PHYSICAL KEYBOARD)"));
@@ -411,9 +412,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
 void ATGGRebootCharacter::WriteMovementQAReceipt(const TCHAR* Status, float DistanceCm)
 {
     bTGGMovementQAFinished = true;
-    const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TGGQA"));
-    IFileManager::Get().MakeDirectory(*Dir, true);
-    const FString Path = FPaths::Combine(Dir, TEXT("movement_qa_latest.json"));
+    const FString Path = TGGNativeQA::ReceiptPath(TEXT("movement-qa.json"));
     const FString Json = FString::Printf(
         TEXT("{\n  \"schema\": \"tgg.world.movement.qa.v1\",\n  \"status\": \"%s\",\n  \"mode\": \"opt_in_simulated_character_movement\",\n  \"physical_keyboard_verified\": false,\n  \"distance_cm\": %.3f,\n  \"test_duration_seconds\": %.3f\n}\n"),
         Status, DistanceCm, TGGMovementQAMoveSeconds);
