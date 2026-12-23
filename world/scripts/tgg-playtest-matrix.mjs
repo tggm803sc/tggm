@@ -37,7 +37,7 @@ await mkdir(out,{recursive:true});
 
 function storedCareer(spec, driving) {
   const mode = driving ? 'vehicle' : 'foot';
-  const pose = driving ? { x:19, y:0, z:11.95, heading:Math.PI/2 } : { x:7.42, y:0, z:2.02, heading:Math.PI/2 };
+  const pose = driving ? { x:19, y:0, z:11.95, heading:Math.PI/2 } : { x:7.42, y:0, z:2.02, heading:Math.PI };
   let save = skipMovingDay(createCareerSave({ stage:'chester',vehicleId:'performance-sedan',
     profile:{id:'tgg-playtest-disposable',name:'Jordan',careerId:'music-producer',cash:2600},
   }).save).save;
@@ -139,11 +139,11 @@ async function hold(world,kind,finish) {
   const {page,spec,client}=world;
   if (spec.input==='gamepad') {
     if (kind==='gas') await gamepad(page,PAD.RT,1);
-    else await page.evaluate(()=>{ window.tggQAPad.axes[0]=-.8; });
+    else await page.evaluate(()=>{ window.tggQAPad.axes[1]=-.8; });
     try { await finish(); }
     finally {
       if (kind==='gas') await gamepad(page,PAD.RT,0);
-      else await page.evaluate(()=>{ window.tggQAPad.axes[0]=0; });
+      else await page.evaluate(()=>{ window.tggQAPad.axes[1]=0; });
     }
   } else if (spec.input==='touch') {
     const target=page.locator(kind==='gas'?'.w-touch-btn.gas':'.w-stick');
@@ -154,12 +154,13 @@ async function hold(world,kind,finish) {
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     try {
       if (kind!=='gas') {
-        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,x:point.x-30}]});
+        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y-30}]});
       }
       await finish();
     } finally { await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); }
   } else {
-    const key=kind==='gas'?'KeyW':'KeyA';
+    // W translates; A only steers the keyboard character's yaw.
+    const key='KeyW';
     await page.keyboard.down(key);
     try { await finish(); } finally { await page.keyboard.up(key); }
   }

@@ -1687,9 +1687,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // appointment, so they are on the floor even when the doors are shut.
     const venue = sceneInfo.venue;
     const host = venue ? roomHost(venue) : null;
-    const hostOnShift = !venue || host.id !== venue.npc.id || isVenueOpen(venue, cityHour);
+    const hostOnShift = !host || host.id !== venue.npc.id || isVenueOpen(venue, cityHour);
     npcs = (sceneInfo.npcs || [])
-      .map((npc) => (venue && npc.id === venue.npc.id ? host : npc))
+      .map((npc) => (host && npc.id === venue.npc.id ? host : npc))
       .filter((npc) => hostOnShift || npc.id !== host?.id)
       .map(makeNpc);
   }
@@ -1699,6 +1699,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const venue = sceneInfo?.venue;
     if (!venue) return;
     const host = roomHost(venue);
+    if (!host) return;
     const open = isVenueOpen(venue, cityHour) || Boolean(bookedMission(venue)) || Boolean(stagedMission(venue));
     const current = npcs.find((npc) => npc.data.id === host.id);
     if (!open && current) {
@@ -2915,16 +2916,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (storyAppointment) {
       hud.showSubtitle('Studio 808', 'Maya’s invite is good. The desk is straight ahead.', 4.2);
     } else hud.showSubtitle(
-      openNow ? host.name : venue.name,
+      openNow ? (host?.name || venue.name) : venue.name,
       openNow
-        ? greeting?.line || host.barks?.[0] || venue.blurb
+        ? greeting?.line || host?.barks?.[0] || venue.blurb
         : `Closed · doors ${venueHoursLabel(venue)}. The floor is dark.`,
       4.2,
     );
     // A booking turns the doorman into a host: the room already knows the name.
     const arrival = callbacks.onBookingArrival?.({ venueId, day: cityDay, hour: cityHour });
     if (arrival?.line) {
-      const booked = npcs.find((npc) => npc.data.id === arrival.offer.npcId) || npcs.find((npc) => npc.data.id === host.id);
+      const booked = npcs.find((npc) => npc.data.id === arrival.offer.npcId) || npcs.find((npc) => npc.data.id === host?.id);
       if (booked) {
         booked.mesh.rotation.y = Math.atan2(
           player.x - booked.mesh.position.x,
@@ -14154,7 +14155,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       navTarget = null;
       if (sceneInfo?.venue) {
         const host = roomHost(sceneInfo.venue);
-        const previous = npcs.find(npc => npc.data.id === sceneInfo.venue.npc.id && npc.data.id !== host?.id);
+        const previous = npcs.find(npc => npc.data.id === sceneInfo.venue.npc?.id && npc.data.id !== host?.id);
         if (previous) {
           previous.mesh.parent?.remove(previous.mesh);
           engine.disposeScene(previous.mesh);
