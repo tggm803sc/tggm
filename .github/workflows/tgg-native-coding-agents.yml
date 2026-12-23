@@ -1,0 +1,93 @@
+name: TGG Native Coding Agents
+on:
+  pull_request:
+    paths:
+      - 'tgg-native-agents/**'
+      - '.github/workflows/tgg-native-coding-agents.yml'
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Issue containing a tgg-fix:v1 block'
+        required: true
+        type: string
+      agent:
+        description: 'TGG agent lane'
+        required: true
+        type: choice
+        options: [scout, forge, parallel, cloud]
+      create_draft_pr:
+        description: 'Approve creation of a new isolated draft PR (default is preview only)'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: tgg-native-agents-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  safety-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check tgg-native-agents/agent.mjs && node --test tgg-native-agents/agent.test.mjs
+  propose:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: safety-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TGG_ISSUE: ${{ inputs.issue_number }}
+      TGG_AGENT: ${{ inputs.agent }}
+      TGG_PROPOSE: ${{ inputs.create_draft_pr }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify issue and agent parameters
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TGG_ISSUE" =~ ^[1-9][0-9]{0,7}$ ]] || exit 2
+          [[ "$TGG_AGENT" =~ ^(scout|forge|parallel|cloud)$ ]] || exit 2
+      - name: Read GitHub issue through built-in GitHub credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh issue view "$TGG_ISSUE" --repo "$GITHUB_REPOSITORY" --json body --jq '.body // ""' > "$RUNNER_TEMP/tgg-issue.md"
+      - name: Preview exact bounded patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tgg-native-agents/agent.mjs plan --agent "$TGG_AGENT" --issue-file "$RUNNER_TEMP/tgg-issue.md"
+      - name: Create isolated branch and draft PR
+        if: env.TGG_PROPOSE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="star/tgg-agent-$TGG_AGENT-issue-$TGG_ISSUE-run-$GITHUB_RUN_ID"
+          git switch -c "$branch"
+          node tgg-native-agents/agent.mjs apply --agent "$TGG_AGENT" --issue-file "$RUNNER_TEMP/tgg-issue.md" > "$RUNNER_TEMP/result.json"
+          changed="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).path' "$RUNNER_TEMP/result.json")"
+          git diff --check
+          case "$changed" in *.mjs|*.js) node --check "$changed";; esac
+          node --test tgg-native-agents/agent.test.mjs
+          git add -- "$changed"
+          [[ "$(git diff --cached --name-only | wc -l)" -eq 1 ]] || exit 2
+          git -c user.name="TGG Native Agent" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "fix(tgg): bounded issue #$TGG_ISSUE via $TGG_AGENT"
+          git push origin "$branch"
+          printf '%s\n' "Bounded deterministic TGG fix for issue #$TGG_ISSUE." "Lane: $TGG_AGENT. One file changed. No external AI model, merge, deploy or live save." "Review required." > "$RUNNER_TEMP/pr-body.md"
+          gh pr create --repo "$GITHUB_REPOSITORY" --draft --base main --head "$branch" --title "Draft: TGG $TGG_AGENT fix issue #$TGG_ISSUE" --body-file "$RUNNER_TEMP/pr-body.md"
+      - name: Preview-only summary
+        if: env.TGG_PROPOSE != 'true'
+        run: echo "Preview only. No branch, commit, or PR created." >> "$GITHUB_STEP_SUMMARY"
