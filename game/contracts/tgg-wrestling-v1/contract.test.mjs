@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {contract,validate,receipt,resolveCollision,eliminateOutside,strike,simulateRumble} from './contract.mjs';
+import {readFileSync} from 'node:fs';
+test('version, four archetypes, five styles and isolated storage',()=>assert.equal(validate(contract),true));
+test('invalid attribute rejected',()=>{const c=structuredClone(contract);c.archetypes.powerhouse.strike=101;assert.throws(()=>validate(c));});
+test('unknown territory style rejected',()=>{const c=structuredClone(contract);c.territories[0].style='unknown';assert.throws(()=>validate(c));});
+test('foreign career namespace rejected',()=>{const c=structuredClone(contract);c.integration.saveNamespace='career';assert.throws(()=>validate(c));});
+test('collision separation handles identical coordinates',()=>{const a={x:0,z:0},b={x:0,z:0};resolveCollision(a,b);assert.equal(b.x-a.x,900);});
+test('ring-out eliminates once, boundary is in bounds',()=>{let a=[{id:'a',x:4550,z:0},{id:'b',x:4551,z:0}];assert.deepEqual(eliminateOutside(a),['b']);assert.deepEqual(eliminateOutside(a),[]);assert.equal(a[0].out,undefined);});
+test('finisher requires momentum, consumes it, pushes opponent out',()=>{let a={x:3500,z:0,hp:100,momentum:64,cooldown:0},b={x:4200,z:0,hp:100};assert.equal(strike(a,b,'finisher',contract.styles.grappling),false);a.momentum=65;assert.equal(strike(a,b,'finisher',contract.styles.grappling),true);assert.equal(a.momentum,0);assert.deepEqual(eliminateOutside([{id:'b',...b}]),['b']);});
+for(const style of ['grappling','timing','arcade','hardcore'])test(style+' 4-wrestler deterministic elimination',()=>{const a=simulateRumble(17,style),b=simulateRumble(17,style);assert.equal(receipt(a),receipt(b));assert.ok(a.winner);assert.equal(a.actors.filter(x=>!x.out).length,1);assert.ok(a.events.some(x=>x[3]==='finisher'));console.log(style,receipt(a));});
+test('eight-wrestler seeded tournament',()=>{const a=simulateRumble(319,'arcade',8);assert.ok(a.winner);assert.equal(a.actors.filter(x=>!x.out).length,1);});
+test('style presets change results',()=>assert.notEqual(receipt(simulateRumble(7,'grappling')),receipt(simulateRumble(7,'arcade'))));
+test('embedded contract matches source exactly',()=>{const h=readFileSync(new URL('../../../world/games/tgg-world-collide/index.html',import.meta.url),'utf8');const embedded=h.match(/<script type="application\/json" id="wrestlingContract">([\s\S]*?)<\/script>/)?.[1];assert.deepEqual(JSON.parse(embedded),contract);});

@@ -1,0 +1,33 @@
+{
+  "schema": "tgg.wrestling.v1",
+  "revision": 1,
+  "units": {"position":"millimeters","tickHz":60,"meterMax":100},
+  "archetypes": {
+    "powerhouse":{"strike":85,"grapple":90,"aerial":35,"submission":60,"hardcore":75,"stamina":70,"charisma":80},
+    "high-flyer":{"strike":65,"grapple":55,"aerial":95,"submission":50,"hardcore":55,"stamina":90,"charisma":85},
+    "technician":{"strike":65,"grapple":85,"aerial":60,"submission":95,"hardcore":45,"stamina":85,"charisma":75},
+    "brawler":{"strike":95,"grapple":70,"aerial":35,"submission":45,"hardcore":95,"stamina":75,"charisma":80}
+  },
+  "styles":{
+    "grappling":{"label":"Spirit Grappling","speed":1,"damage":1,"cost":1,"cooldown":1,"special":65,"timingWindow":0,"ringOut":false},
+    "timing":{"label":"Precision Timing","speed":0.82,"damage":1.12,"cost":1.1,"cooldown":1.25,"special":75,"timingWindow":0.22,"ringOut":false},
+    "arcade":{"label":"Velocity Arcade","speed":1.34,"damage":1.25,"cost":0.8,"cooldown":0.68,"special":45,"timingWindow":0,"ringOut":false},
+    "hardcore":{"label":"Underground","speed":1.12,"damage":1.35,"cost":0.95,"cooldown":0.85,"special":55,"timingWindow":0,"ringOut":false},
+    "tactical":{"label":"Tactical Booking","speed":1,"damage":1,"cost":1,"cooldown":1,"special":65,"timingWindow":0,"ringOut":false}
+  },
+  "territories":[
+    {"id":"chester","name":"Chester Civic Arena","style":"grappling","ringShape":"4_sided"},
+    {"id":"meridian","name":"Meridian All-Star Circuit","style":"arcade","ringShape":"4_sided"},
+    {"id":"iron-road","name":"Iron Road Invitational","style":"timing","ringShape":"4_sided"},
+    {"id":"warehouse","name":"TGG Underground","style":"hardcore","ringShape":"4_sided"},
+    {"id":"skyline","name":"Skyline Lucha Circuit","style":"arcade","ringShape":"4_sided"},
+    {"id":"retro","name":"TGG Retro Hall","style":"arcade","ringShape":"4_sided"}
+  ],
+  "rulesets":{
+    "classic":{"duration":180,"winConditions":["pinfall","ko"],"dqEnabled":true},
+    "submission":{"duration":180,"winConditions":["submission"],"dqEnabled":true},
+    "iron":{"duration":90,"winConditions":["points"],"dqEnabled":true},
+    "gauntlet":{"duration":240,"winConditions":["over_top_rope","ko"],"dqEnabled":false}
+  },
+  "integration":{"lifeSchema":"tgg.life.v1","saveNamespace":"tgg-ring-2027-v1","nativePolicy":"adapter-only-until-module-owner-release"}
+}
