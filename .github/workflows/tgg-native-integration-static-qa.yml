@@ -1,0 +1,61 @@
+name: TGG Integrated Native Source QA
+on:
+  push:
+    branches: [qa/tgg-native-import-star-20261224]
+permissions:
+  contents: read
+jobs:
+  source-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Phase 72–77 and player contract tests
+        run: node --test scripts/star-ai/phase72-receipt-adapter.test.mjs world/test/production-pipeline.test.js game/contracts/tgg-player-v1/tgg-player.v1.test.mjs
+      - name: Native startup source tests (not Unreal execution)
+        run: node --test game/unreal/scripts/native-startup-safety.test.mjs
+      - name: Asset and importer preflight tests
+        run: |
+          python3 -m unittest discover -s scripts/blender -p 'test_*.py' -v
+          python3 -m unittest discover -s tools/tgg-production -p 'test_*.py' -v
+          python3 -m unittest discover -s tools/star-native-authored-assets -p test_verify_native_import.py -v
+          python3 -m py_compile scripts/blender/repair_tgg_fbx_and_lods.py scripts/blender/phase72_assets.py tools/star-native-authored-assets/ImportFamilyHouse.py tools/star-native-authored-assets/verify_native_import.py
+      - name: Parse both Windows scripts (syntax only)
+        shell: pwsh
+        run: |
+          foreach ($file in @('scripts/unreal/run_ue58_isolated_qa.ps1', 'tools/star-native-authored-assets/Invoke-TGGNativeImport.ps1')) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path (Get-Location) $file), [ref]$tokens, [ref]$errors)
+            if ($errors.Count -ne 0) { $errors | Format-List; exit 1 }
+            Write-Host "PASS: $file syntax only"
+          }
+  web-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked browser build dependencies
+        working-directory: world
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Merged-file syntax and browser matrix regression tests
+        working-directory: world
+        run: |
+          node --check scripts/accept-chester-annex.mjs
+          node --check src/world/game/interiors.js
+          node --check src/world/game/session.js
+          node --test test/playtest-matrix.test.js test/playtest-venue-repair.test.js test/playtest-execution.test.js test/playtest-shards.test.js
+      - name: Build browser application (no deployment)
+        working-directory: world
+        run: npm run build
