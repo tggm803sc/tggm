@@ -1,0 +1,265 @@
+{
+  "schema": 1,
+  "repository": "tggm803sc/tggm",
+  "baseline": {
+    "candidate_sha": "834341e92ba865801c9f19473b8549454b951949",
+    "execution_sha": "116c3b72097d3bb9a18d098d7b2f619fc583ddaf",
+    "run_id": 51499862419,
+    "artifact_id": 17733827213,
+    "zip_sha256": "6deb00568064901b3cc46f7aab961336bb89538e5220a1557be1171f4c541bde",
+    "scorecard_sha256": "031df30b12f79656f9039df33f71759508b91e0090aed19b56b5bfd2354a7c2e",
+    "summary": {
+      "passed": 172,
+      "failed": 0,
+      "untested": 0
+    },
+    "scope": "synthetic-browser",
+    "observed": "2026-12-24",
+    "artifact_expires_at": "2026-12-29T03:39:18Z",
+    "run_url": "https://github.com/tggm803sc/tggm/actions/runs/51499862419",
+    "merge_job_url": "https://github.com/tggm803sc/tggm/actions/runs/51499862419/job/159163330460"
+  },
+  "profiles": {
+    "tv-1080p": {
+      "width": 1920,
+      "height": 1080,
+      "input": "keyboard",
+      "quality": "mobile-low"
+    },
+    "desktop-720p": {
+      "width": 1280,
+      "height": 720,
+      "input": "keyboard",
+      "quality": "mobile-low"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "input": "touch",
+      "quality": "mobile-low"
+    },
+    "xbox": {
+      "width": 1280,
+      "height": 720,
+      "input": "gamepad",
+      "quality": "mobile-low"
+    }
+  },
+  "checks": [
+    {
+      "id": "title",
+      "tier": "smoke",
+      "scene": "title-screen"
+    },
+    {
+      "id": "house",
+      "tier": "smoke",
+      "scene": "scene-family-home"
+    },
+    {
+      "id": "driving",
+      "tier": "smoke",
+      "scene": "scene-neighborhood"
+    },
+    {
+      "id": "scene-corridor",
+      "tier": "scene-bank",
+      "scene": "scene-corridor"
+    },
+    {
+      "id": "scene-i85-exit13",
+      "tier": "scene-bank",
+      "scene": "scene-i85-exit13"
+    },
+    {
+      "id": "scene-i77-southern",
+      "tier": "scene-bank",
+      "scene": "scene-i77-southern"
+    },
+    {
+      "id": "scene-apartments",
+      "tier": "scene-bank",
+      "scene": "scene-apartments"
+    },
+    {
+      "id": "scene-district",
+      "tier": "scene-bank",
+      "scene": "scene-district"
+    },
+    {
+      "id": "scene-airport",
+      "tier": "scene-bank",
+      "scene": "scene-airport"
+    },
+    {
+      "id": "scene-clt-tour",
+      "tier": "scene-bank",
+      "scene": "scene-clt-tour"
+    },
+    {
+      "id": "scene-tour-hub",
+      "tier": "scene-bank",
+      "scene": "scene-tour-hub"
+    },
+    {
+      "id": "scene-studio",
+      "tier": "scene-bank",
+      "scene": "scene-studio"
+    },
+    {
+      "id": "scene-wild-kingdom",
+      "tier": "scene-bank",
+      "scene": "scene-wild-kingdom"
+    },
+    {
+      "id": "scene-chester-state-park",
+      "tier": "scene-bank",
+      "scene": "scene-chester-state-park"
+    },
+    {
+      "id": "scene-chester-second-spin",
+      "tier": "scene-bank",
+      "scene": "scene-chester-second-spin"
+    },
+    {
+      "id": "scene-chester-studio-808-annex",
+      "tier": "scene-bank",
+      "scene": "scene-chester-studio-808-annex"
+    },
+    {
+      "id": "scene-venue-neon-room",
+      "tier": "scene-bank",
+      "scene": "scene-venue-neon-room"
+    },
+    {
+      "id": "scene-venue-the-current",
+      "tier": "scene-bank",
+      "scene": "scene-venue-the-current"
+    },
+    {
+      "id": "scene-venue-vega-casting",
+      "tier": "scene-bank",
+      "scene": "scene-venue-vega-casting"
+    },
+    {
+      "id": "scene-venue-the-vault",
+      "tier": "scene-bank",
+      "scene": "scene-venue-the-vault"
+    },
+    {
+      "id": "scene-venue-meridian-diner",
+      "tier": "scene-bank",
+      "scene": "scene-venue-meridian-diner"
+    },
+    {
+      "id": "scene-venue-harborline",
+      "tier": "scene-bank",
+      "scene": "scene-venue-harborline"
+    },
+    {
+      "id": "scene-venue-west-depot",
+      "tier": "scene-bank",
+      "scene": "scene-venue-west-depot"
+    },
+    {
+      "id": "scene-venue-crown-records",
+      "tier": "scene-bank",
+      "scene": "scene-venue-crown-records"
+    },
+    {
+      "id": "scene-venue-voss-office",
+      "tier": "scene-bank",
+      "scene": "scene-venue-voss-office"
+    },
+    {
+      "id": "scene-venue-meridian-festival",
+      "tier": "scene-bank",
+      "scene": "scene-venue-meridian-festival"
+    },
+    {
+      "id": "scene-venue-nadine-salon",
+      "tier": "scene-bank",
+      "scene": "scene-venue-nadine-salon"
+    },
+    {
+      "id": "scene-venue-studio-808",
+      "tier": "scene-bank",
+      "scene": "scene-venue-studio-808"
+    },
+    {
+      "id": "scene-venue-meridian-hall",
+      "tier": "scene-bank",
+      "scene": "scene-venue-meridian-hall"
+    },
+    {
+      "id": "scene-venue-meridian-block",
+      "tier": "scene-bank",
+      "scene": "scene-venue-meridian-block"
+    },
+    {
+      "id": "scene-venue-pier-12",
+      "tier": "scene-bank",
+      "scene": "scene-venue-pier-12"
+    },
+    {
+      "id": "scene-venue-the-crown",
+      "tier": "scene-bank",
+      "scene": "scene-venue-the-crown"
+    },
+    {
+      "id": "scene-venue-salt-flats",
+      "tier": "scene-bank",
+      "scene": "scene-venue-salt-flats"
+    },
+    {
+      "id": "scene-venue-east-lofts",
+      "tier": "scene-bank",
+      "scene": "scene-venue-east-lofts"
+    },
+    {
+      "id": "scene-venue-east-tower",
+      "tier": "scene-bank",
+      "scene": "scene-venue-east-tower"
+    },
+    {
+      "id": "scene-venue-west-annex",
+      "tier": "scene-bank",
+      "scene": "scene-venue-west-annex"
+    },
+    {
+      "id": "scene-venue-afterline",
+      "tier": "scene-bank",
+      "scene": "scene-venue-afterline"
+    },
+    {
+      "id": "scene-venue-violet-switch",
+      "tier": "scene-bank",
+      "scene": "scene-venue-violet-switch"
+    },
+    {
+      "id": "scene-venue-uptown-arena",
+      "tier": "scene-bank",
+      "scene": "scene-venue-uptown-arena"
+    },
+    {
+      "id": "scene-storefront-paper-lantern",
+      "tier": "scene-bank",
+      "scene": "scene-storefront-paper-lantern"
+    },
+    {
+      "id": "scene-storefront-cinder-window",
+      "tier": "scene-bank",
+      "scene": "scene-storefront-cinder-window"
+    },
+    {
+      "id": "scene-storefront-nightglass",
+      "tier": "scene-bank",
+      "scene": "scene-storefront-nightglass"
+    },
+    {
+      "id": "scene-storefront-uptown-penthouse",
+      "tier": "scene-bank",
+      "scene": "scene-storefront-uptown-penthouse"
+    }
+  ]
+}

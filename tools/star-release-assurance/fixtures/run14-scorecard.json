@@ -1,0 +1,2833 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-24T03:39:18.827Z",
+  "mode": "scene-bank",
+  "inProgress": false,
+  "engine": "Chromium (four separate profiles)",
+  "renderer": "SwiftShader",
+  "physicalDevicesTested": false,
+  "setupError": null,
+  "profiles": {
+    "tv-1080p": {
+      "width": 1920,
+      "height": 1080,
+      "input": "keyboard",
+      "quality": "mobile-low"
+    },
+    "desktop-720p": {
+      "width": 1280,
+      "height": 720,
+      "input": "keyboard",
+      "quality": "mobile-low"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "input": "touch",
+      "quality": "mobile-low"
+    },
+    "xbox": {
+      "width": 1280,
+      "height": 720,
+      "input": "gamepad",
+      "quality": "mobile-low"
+    }
+  },
+  "summary": {
+    "passed": 172,
+    "failed": 0,
+    "untested": 0
+  },
+  "rows": [
+    {
+      "id": "title",
+      "scene": "title-screen",
+      "tier": "smoke",
+      "actions": "Native Continue opens a disposable Chester career",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "native Continue restored disposable save"
+      ],
+      "errors": []
+    },
+    {
+      "id": "house",
+      "scene": "scene-family-home",
+      "tier": "smoke",
+      "actions": "Walk in the house, check HUD, open and close phone home",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "walk",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "screenshot": "tv-1080p-house.png",
+      "errors": []
+    },
+    {
+      "id": "driving",
+      "scene": "scene-neighborhood",
+      "tier": "smoke",
+      "actions": "Continue in car, accelerate, check instruments and clear windshield",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "accelerate",
+        "clear windshield and no instrumentation overlap"
+      ],
+      "frames": null,
+      "screenshot": "tv-1080p-driving.png",
+      "errors": []
+    },
+    {
+      "id": "scene-corridor",
+      "scene": "scene-corridor",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-i85-exit13",
+      "scene": "scene-i85-exit13",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-i77-southern",
+      "scene": "scene-i77-southern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-apartments",
+      "scene": "scene-apartments",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-district",
+      "scene": "scene-district",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-airport",
+      "scene": "scene-airport",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-clt-tour",
+      "scene": "scene-clt-tour",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-tour-hub",
+      "scene": "scene-tour-hub",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-studio",
+      "scene": "scene-studio",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-wild-kingdom",
+      "scene": "scene-wild-kingdom",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-state-park",
+      "scene": "scene-chester-state-park",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-second-spin",
+      "scene": "scene-chester-second-spin",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-studio-808-annex",
+      "scene": "scene-chester-studio-808-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-neon-room",
+      "scene": "scene-venue-neon-room",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-current",
+      "scene": "scene-venue-the-current",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-vega-casting",
+      "scene": "scene-venue-vega-casting",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-vault",
+      "scene": "scene-venue-the-vault",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-diner",
+      "scene": "scene-venue-meridian-diner",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-harborline",
+      "scene": "scene-venue-harborline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-depot",
+      "scene": "scene-venue-west-depot",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-crown-records",
+      "scene": "scene-venue-crown-records",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-voss-office",
+      "scene": "scene-venue-voss-office",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-festival",
+      "scene": "scene-venue-meridian-festival",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-nadine-salon",
+      "scene": "scene-venue-nadine-salon",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-studio-808",
+      "scene": "scene-venue-studio-808",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-hall",
+      "scene": "scene-venue-meridian-hall",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-block",
+      "scene": "scene-venue-meridian-block",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-pier-12",
+      "scene": "scene-venue-pier-12",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-crown",
+      "scene": "scene-venue-the-crown",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-salt-flats",
+      "scene": "scene-venue-salt-flats",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-lofts",
+      "scene": "scene-venue-east-lofts",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-tower",
+      "scene": "scene-venue-east-tower",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-annex",
+      "scene": "scene-venue-west-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-afterline",
+      "scene": "scene-venue-afterline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-violet-switch",
+      "scene": "scene-venue-violet-switch",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-uptown-arena",
+      "scene": "scene-venue-uptown-arena",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-paper-lantern",
+      "scene": "scene-storefront-paper-lantern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-cinder-window",
+      "scene": "scene-storefront-cinder-window",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-nightglass",
+      "scene": "scene-storefront-nightglass",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-uptown-penthouse",
+      "scene": "scene-storefront-uptown-penthouse",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "tv-1080p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "title",
+      "scene": "title-screen",
+      "tier": "smoke",
+      "actions": "Native Continue opens a disposable Chester career",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "native Continue restored disposable save"
+      ],
+      "errors": []
+    },
+    {
+      "id": "house",
+      "scene": "scene-family-home",
+      "tier": "smoke",
+      "actions": "Walk in the house, check HUD, open and close phone home",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "walk",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "screenshot": "desktop-720p-house.png",
+      "errors": []
+    },
+    {
+      "id": "driving",
+      "scene": "scene-neighborhood",
+      "tier": "smoke",
+      "actions": "Continue in car, accelerate, check instruments and clear windshield",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "accelerate",
+        "clear windshield and no instrumentation overlap"
+      ],
+      "frames": null,
+      "screenshot": "desktop-720p-driving.png",
+      "errors": []
+    },
+    {
+      "id": "scene-corridor",
+      "scene": "scene-corridor",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-i85-exit13",
+      "scene": "scene-i85-exit13",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-i77-southern",
+      "scene": "scene-i77-southern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-apartments",
+      "scene": "scene-apartments",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-district",
+      "scene": "scene-district",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-airport",
+      "scene": "scene-airport",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-clt-tour",
+      "scene": "scene-clt-tour",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-tour-hub",
+      "scene": "scene-tour-hub",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-studio",
+      "scene": "scene-studio",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-wild-kingdom",
+      "scene": "scene-wild-kingdom",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-state-park",
+      "scene": "scene-chester-state-park",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-second-spin",
+      "scene": "scene-chester-second-spin",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-studio-808-annex",
+      "scene": "scene-chester-studio-808-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-neon-room",
+      "scene": "scene-venue-neon-room",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-current",
+      "scene": "scene-venue-the-current",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-vega-casting",
+      "scene": "scene-venue-vega-casting",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-vault",
+      "scene": "scene-venue-the-vault",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-diner",
+      "scene": "scene-venue-meridian-diner",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-harborline",
+      "scene": "scene-venue-harborline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-depot",
+      "scene": "scene-venue-west-depot",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-crown-records",
+      "scene": "scene-venue-crown-records",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-voss-office",
+      "scene": "scene-venue-voss-office",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-festival",
+      "scene": "scene-venue-meridian-festival",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-nadine-salon",
+      "scene": "scene-venue-nadine-salon",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-studio-808",
+      "scene": "scene-venue-studio-808",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-hall",
+      "scene": "scene-venue-meridian-hall",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-block",
+      "scene": "scene-venue-meridian-block",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-pier-12",
+      "scene": "scene-venue-pier-12",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-crown",
+      "scene": "scene-venue-the-crown",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-salt-flats",
+      "scene": "scene-venue-salt-flats",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-lofts",
+      "scene": "scene-venue-east-lofts",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-tower",
+      "scene": "scene-venue-east-tower",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-annex",
+      "scene": "scene-venue-west-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-afterline",
+      "scene": "scene-venue-afterline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-violet-switch",
+      "scene": "scene-venue-violet-switch",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-uptown-arena",
+      "scene": "scene-venue-uptown-arena",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-paper-lantern",
+      "scene": "scene-storefront-paper-lantern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-cinder-window",
+      "scene": "scene-storefront-cinder-window",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-nightglass",
+      "scene": "scene-storefront-nightglass",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-uptown-penthouse",
+      "scene": "scene-storefront-uptown-penthouse",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "desktop-720p",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "title",
+      "scene": "title-screen",
+      "tier": "smoke",
+      "actions": "Native Continue opens a disposable Chester career",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "native Continue restored disposable save"
+      ],
+      "errors": []
+    },
+    {
+      "id": "house",
+      "scene": "scene-family-home",
+      "tier": "smoke",
+      "actions": "Walk in the house, check HUD, open and close phone home",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "walk",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 3,
+        "sampleMs": 1033.3,
+        "meanObservedFps": 2.9,
+        "p95FrameMs": 350
+      },
+      "screenshot": "mobile-house.png",
+      "errors": []
+    },
+    {
+      "id": "driving",
+      "scene": "scene-neighborhood",
+      "tier": "smoke",
+      "actions": "Continue in car, accelerate, check instruments and clear windshield",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "accelerate",
+        "clear windshield and no instrumentation overlap"
+      ],
+      "frames": {
+        "intervals": 4,
+        "sampleMs": 966.7,
+        "meanObservedFps": 4.14,
+        "p95FrameMs": 250
+      },
+      "screenshot": "mobile-driving.png",
+      "errors": []
+    },
+    {
+      "id": "scene-corridor",
+      "scene": "scene-corridor",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 850,
+        "meanObservedFps": 7.06,
+        "p95FrameMs": 166.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-i85-exit13",
+      "scene": "scene-i85-exit13",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 8,
+        "sampleMs": 933.2,
+        "meanObservedFps": 8.57,
+        "p95FrameMs": 116.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-i77-southern",
+      "scene": "scene-i77-southern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 4,
+        "sampleMs": 866.6,
+        "meanObservedFps": 4.62,
+        "p95FrameMs": 216.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-apartments",
+      "scene": "scene-apartments",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 1016.7,
+        "meanObservedFps": 5.9,
+        "p95FrameMs": 233.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-district",
+      "scene": "scene-district",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 4,
+        "sampleMs": 1033.3,
+        "meanObservedFps": 3.87,
+        "p95FrameMs": 300
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-airport",
+      "scene": "scene-airport",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 883.2,
+        "meanObservedFps": 6.79,
+        "p95FrameMs": 183.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-clt-tour",
+      "scene": "scene-clt-tour",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 10,
+        "sampleMs": 933.3,
+        "meanObservedFps": 10.71,
+        "p95FrameMs": 166.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-tour-hub",
+      "scene": "scene-tour-hub",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 10,
+        "sampleMs": 916.5,
+        "meanObservedFps": 10.91,
+        "p95FrameMs": 100
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-studio",
+      "scene": "scene-studio",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 4,
+        "sampleMs": 1049.9,
+        "meanObservedFps": 3.81,
+        "p95FrameMs": 416.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-wild-kingdom",
+      "scene": "scene-wild-kingdom",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 8,
+        "sampleMs": 900,
+        "meanObservedFps": 8.89,
+        "p95FrameMs": 150
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-chester-state-park",
+      "scene": "scene-chester-state-park",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 9,
+        "sampleMs": 883.3,
+        "meanObservedFps": 10.19,
+        "p95FrameMs": 133.4
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-chester-second-spin",
+      "scene": "scene-chester-second-spin",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 899.9,
+        "meanObservedFps": 7.78,
+        "p95FrameMs": 133.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-chester-studio-808-annex",
+      "scene": "scene-chester-studio-808-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 850,
+        "meanObservedFps": 8.24,
+        "p95FrameMs": 150
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-neon-room",
+      "scene": "scene-venue-neon-room",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 900,
+        "meanObservedFps": 6.67,
+        "p95FrameMs": 166.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-current",
+      "scene": "scene-venue-the-current",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 933.4,
+        "meanObservedFps": 7.5,
+        "p95FrameMs": 166.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-vega-casting",
+      "scene": "scene-venue-vega-casting",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 950,
+        "meanObservedFps": 6.32,
+        "p95FrameMs": 166.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-vault",
+      "scene": "scene-venue-the-vault",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 966.6,
+        "meanObservedFps": 6.21,
+        "p95FrameMs": 316.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-diner",
+      "scene": "scene-venue-meridian-diner",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 899.9,
+        "meanObservedFps": 6.67,
+        "p95FrameMs": 150
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-harborline",
+      "scene": "scene-venue-harborline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 1016.6,
+        "meanObservedFps": 5.9,
+        "p95FrameMs": 333.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-depot",
+      "scene": "scene-venue-west-depot",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 916.7,
+        "meanObservedFps": 6.55,
+        "p95FrameMs": 166.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-crown-records",
+      "scene": "scene-venue-crown-records",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 8,
+        "sampleMs": 916.6,
+        "meanObservedFps": 8.73,
+        "p95FrameMs": 233.4
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-voss-office",
+      "scene": "scene-venue-voss-office",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 5,
+        "sampleMs": 866.7,
+        "meanObservedFps": 5.77,
+        "p95FrameMs": 183.4
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-festival",
+      "scene": "scene-venue-meridian-festival",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 966.6,
+        "meanObservedFps": 6.21,
+        "p95FrameMs": 166.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-nadine-salon",
+      "scene": "scene-venue-nadine-salon",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 5,
+        "sampleMs": 899.9,
+        "meanObservedFps": 5.56,
+        "p95FrameMs": 299.9
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-studio-808",
+      "scene": "scene-venue-studio-808",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 5,
+        "sampleMs": 983.3,
+        "meanObservedFps": 5.08,
+        "p95FrameMs": 316.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-hall",
+      "scene": "scene-venue-meridian-hall",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 5,
+        "sampleMs": 949.9,
+        "meanObservedFps": 5.26,
+        "p95FrameMs": 283.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-block",
+      "scene": "scene-venue-meridian-block",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 916.6,
+        "meanObservedFps": 6.55,
+        "p95FrameMs": 300.1
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-pier-12",
+      "scene": "scene-venue-pier-12",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 999.9,
+        "meanObservedFps": 6,
+        "p95FrameMs": 166.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-crown",
+      "scene": "scene-venue-the-crown",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 5,
+        "sampleMs": 1016.6,
+        "meanObservedFps": 4.92,
+        "p95FrameMs": 233.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-salt-flats",
+      "scene": "scene-venue-salt-flats",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 5,
+        "sampleMs": 933.3,
+        "meanObservedFps": 5.36,
+        "p95FrameMs": 283.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-lofts",
+      "scene": "scene-venue-east-lofts",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 916.5,
+        "meanObservedFps": 7.64,
+        "p95FrameMs": 150
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-tower",
+      "scene": "scene-venue-east-tower",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 883.3,
+        "meanObservedFps": 7.92,
+        "p95FrameMs": 216.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-annex",
+      "scene": "scene-venue-west-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 8,
+        "sampleMs": 933.3,
+        "meanObservedFps": 8.57,
+        "p95FrameMs": 216.7
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-afterline",
+      "scene": "scene-venue-afterline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 933.2,
+        "meanObservedFps": 7.5,
+        "p95FrameMs": 299.9
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-violet-switch",
+      "scene": "scene-venue-violet-switch",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 6,
+        "sampleMs": 1083.2,
+        "meanObservedFps": 5.54,
+        "p95FrameMs": 316.6
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-venue-uptown-arena",
+      "scene": "scene-venue-uptown-arena",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 9,
+        "sampleMs": 883.3,
+        "meanObservedFps": 10.19,
+        "p95FrameMs": 183.2
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-paper-lantern",
+      "scene": "scene-storefront-paper-lantern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 933.3,
+        "meanObservedFps": 7.5,
+        "p95FrameMs": 133.4
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-cinder-window",
+      "scene": "scene-storefront-cinder-window",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 8,
+        "sampleMs": 850,
+        "meanObservedFps": 9.41,
+        "p95FrameMs": 183.4
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-nightglass",
+      "scene": "scene-storefront-nightglass",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 8,
+        "sampleMs": 949.9,
+        "meanObservedFps": 8.42,
+        "p95FrameMs": 233.3
+      },
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-uptown-penthouse",
+      "scene": "scene-storefront-uptown-penthouse",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "mobile",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": {
+        "intervals": 7,
+        "sampleMs": 949.9,
+        "meanObservedFps": 7.37,
+        "p95FrameMs": 266.6
+      },
+      "errors": []
+    },
+    {
+      "id": "title",
+      "scene": "title-screen",
+      "tier": "smoke",
+      "actions": "Native Continue opens a disposable Chester career",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "native Continue restored disposable save"
+      ],
+      "errors": []
+    },
+    {
+      "id": "house",
+      "scene": "scene-family-home",
+      "tier": "smoke",
+      "actions": "Walk in the house, check HUD, open and close phone home",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "walk",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "screenshot": "xbox-house.png",
+      "errors": []
+    },
+    {
+      "id": "driving",
+      "scene": "scene-neighborhood",
+      "tier": "smoke",
+      "actions": "Continue in car, accelerate, check instruments and clear windshield",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "accelerate",
+        "clear windshield and no instrumentation overlap"
+      ],
+      "frames": null,
+      "screenshot": "xbox-driving.png",
+      "errors": []
+    },
+    {
+      "id": "scene-corridor",
+      "scene": "scene-corridor",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-i85-exit13",
+      "scene": "scene-i85-exit13",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-i77-southern",
+      "scene": "scene-i77-southern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-apartments",
+      "scene": "scene-apartments",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-district",
+      "scene": "scene-district",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-airport",
+      "scene": "scene-airport",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-clt-tour",
+      "scene": "scene-clt-tour",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-tour-hub",
+      "scene": "scene-tour-hub",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-studio",
+      "scene": "scene-studio",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-wild-kingdom",
+      "scene": "scene-wild-kingdom",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-state-park",
+      "scene": "scene-chester-state-park",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-second-spin",
+      "scene": "scene-chester-second-spin",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-chester-studio-808-annex",
+      "scene": "scene-chester-studio-808-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-neon-room",
+      "scene": "scene-venue-neon-room",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-current",
+      "scene": "scene-venue-the-current",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-vega-casting",
+      "scene": "scene-venue-vega-casting",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-vault",
+      "scene": "scene-venue-the-vault",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-diner",
+      "scene": "scene-venue-meridian-diner",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-harborline",
+      "scene": "scene-venue-harborline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-depot",
+      "scene": "scene-venue-west-depot",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-crown-records",
+      "scene": "scene-venue-crown-records",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-voss-office",
+      "scene": "scene-venue-voss-office",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-festival",
+      "scene": "scene-venue-meridian-festival",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-nadine-salon",
+      "scene": "scene-venue-nadine-salon",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-studio-808",
+      "scene": "scene-venue-studio-808",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-hall",
+      "scene": "scene-venue-meridian-hall",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-meridian-block",
+      "scene": "scene-venue-meridian-block",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-pier-12",
+      "scene": "scene-venue-pier-12",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-the-crown",
+      "scene": "scene-venue-the-crown",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-salt-flats",
+      "scene": "scene-venue-salt-flats",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-lofts",
+      "scene": "scene-venue-east-lofts",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-east-tower",
+      "scene": "scene-venue-east-tower",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-west-annex",
+      "scene": "scene-venue-west-annex",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-afterline",
+      "scene": "scene-venue-afterline",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-violet-switch",
+      "scene": "scene-venue-violet-switch",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-venue-uptown-arena",
+      "scene": "scene-venue-uptown-arena",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-paper-lantern",
+      "scene": "scene-storefront-paper-lantern",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-cinder-window",
+      "scene": "scene-storefront-cinder-window",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-nightglass",
+      "scene": "scene-storefront-nightglass",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    },
+    {
+      "id": "scene-storefront-uptown-penthouse",
+      "scene": "scene-storefront-uptown-penthouse",
+      "tier": "scene-bank",
+      "actions": "QA scene entry, render check, phone interaction and basic HUD geometry",
+      "profile": "xbox",
+      "status": "passed",
+      "reason": "",
+      "steps": [
+        "scene entry, frames, HUD",
+        "phone grid and close"
+      ],
+      "frames": null,
+      "errors": []
+    }
+  ]
+}
