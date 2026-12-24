@@ -1,0 +1,28 @@
+name: Star AI release assurance 101-110
+on:
+  push:
+    branches:
+      - star/release-assurance-101-110-20261224
+    paths:
+      - 'tools/star-release-assurance/**'
+      - '.github/workflows/star-release-assurance.yml'
+permissions:
+  contents: read
+jobs:
+  assurance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/star-release-assurance
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify assurance contracts
+        run: node --test tools/star-release-assurance/assurance.test.mjs
+      - name: Re-verify historical matrix bytes
+        run: node tools/star-release-assurance/baseline-audit.mjs tools/star-release-assurance/fixtures/run14-scorecard.json
+      - name: Report current candidate separately
+        run: node tools/star-release-assurance/report.mjs "$GITHUB_SHA"
