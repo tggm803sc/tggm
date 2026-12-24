@@ -1,0 +1,193 @@
+{
+    "schema":  "tgg.mvp.receipt.v1",
+    "kind":  "bootstrap",
+    "mode":  "Install",
+    "ok":  true,
+    "changed":  true,
+    "at":  "2026-12-24T11:10:45Z",
+    "installRoot":  "C:\\Users\\mjaco\\AppData\\Local\\TGG\\MVP-2027",
+    "repoCommit":  null,
+    "actions":  [
+                    "created install root C:\\Users\\mjaco\\AppData\\Local\\TGG\\MVP-2027",
+                    "created isolated worktree at C:\\Users\\mjaco\\AppData\\Local\\TGG\\MVP-2027\\freebuff-suite (commit c27541f8242dc37cf4dfe1d5a871a9443eaa730d)",
+                    "wrote C:\\Users\\mjaco\\AppData\\Local\\TGG\\MVP-2027\\install-manifest.json"
+                ],
+    "checks":  [
+                   {
+                       "id":  "tools.node",
+                       "required":  true,
+                       "ok":  true,
+                       "detail":  "C:\\Program Files\\nodejs\\node.exe"
+                   },
+                   {
+                       "id":  "tools.git",
+                       "required":  true,
+                       "ok":  true,
+                       "detail":  "C:\\Users\\mjaco\\AppData\\Local\\Programs\\@codebufffreebuff-desktop\\resources\\git\\ucrt64\\bin\\git.exe"
+                   },
+                   {
+                       "id":  "tools.powershell",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "5.1.26100.10248"
+                   },
+                   {
+                       "id":  "tgg-auto.manifest",
+                       "required":  true,
+                       "ok":  true,
+                       "detail":  "C:\\Users\\mjaco\\.freebuff\\worktrees\\58bb6e05\\1353964647737862e66444e04b0dc33ef933f8adb5a63319\\tgg-auto\\manifest.json"
+                   },
+                   {
+                       "id":  "tgg-auto.ps1",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "C:\\Users\\mjaco\\.freebuff\\worktrees\\58bb6e05\\1353964647737862e66444e04b0dc33ef933f8adb5a63319\\tgg-auto\\TGG-Auto.ps1"
+                   },
+                   {
+                       "id":  "tgg-auto.cmd",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "C:\\Users\\mjaco\\.freebuff\\worktrees\\58bb6e05\\1353964647737862e66444e04b0dc33ef933f8adb5a63319\\tgg-auto\\TGG-Auto.cmd"
+                   },
+                   {
+                       "id":  "recovery.db",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "D:\\TGG\\RecoveryEngine\\tgg-recovery.db"
+                   },
+                   {
+                       "id":  "recovery.heartbeat",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "D:\\TGG\\RecoveryEngine\\heartbeat.json"
+                   },
+                   {
+                       "id":  "unreal.project",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "C:\\Users\\mjaco\\TGG-WORLD-MASTER-2027"
+                   },
+                   {
+                       "id":  "unreal.engine",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "C:\\Program Files\\Epic Games\\UE_5.8"
+                   },
+                   {
+                       "id":  "ports.connect",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "TGG CONNECT 127.0.0.1:10050 listening"
+                   },
+                   {
+                       "id":  "ports.higgsfield",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "TGG Higgsfield 127.0.0.1:10040 listening"
+                   },
+                   {
+                       "id":  "ports.mission-control",
+                       "required":  false,
+                       "ok":  false,
+                       "detail":  "Mission Control 127.0.0.1:10080 not listening"
+                   },
+                   {
+                       "id":  "ports.ollama",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "Ollama 127.0.0.1:11434 listening"
+                   },
+                   {
+                       "id":  "ollama.model",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "tgg-studio-coder:latest present"
+                   },
+                   {
+                       "id":  "net.tailscale",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "private tailnet reachable"
+                   },
+                   {
+                       "id":  "mobile.loopback",
+                       "required":  false,
+                       "ok":  true,
+                       "detail":  "loopback 127.0.0.1:10080 with token-gated terminal"
+                   },
+                   {
+                       "id":  "installer.files",
+                       "required":  true,
+                       "ok":  true,
+                       "detail":  "all installer files present"
+                   }
+               ],
+    "layers":  [
+                   {
+                       "id":  1,
+                       "name":  "FreeBuff suite in isolated worktree",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  2,
+                       "name":  "TGG Auto PowerShell application",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  3,
+                       "name":  "Persistent scheduling, crash recovery, SQLite evidence",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  4,
+                       "name":  "Local AI agent and failover",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  5,
+                       "name":  "Unreal automation without competing builds",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  6,
+                       "name":  "Authenticated private mobile controls",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  7,
+                       "name":  "TGG Higgsfield local capabilities",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   },
+                   {
+                       "id":  8,
+                       "name":  "Installation, recovery, security and integration verification",
+                       "state":  "ready",
+                       "missing":  [
+
+                                   ]
+                   }
+               ],
+    "backupPath":  null,
+    "scriptSha256":  "b6ab118b187aaf087f1de0ff7e1aeda17b1a1b05dd64f1e6f2efbf5746c3696e"
+}
