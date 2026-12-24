@@ -1,0 +1,38 @@
+name: Star native source and asset recovery inventory
+on:
+  push:
+    branches: [star/native-source-asset-recovery-20261224]
+    paths:
+      - 'tools/star-native-source-recovery/**'
+      - '.github/workflows/star-native-source-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/star-native-source-recovery
+            game/unreal/TGGWorldReboot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test recovery scanner and save exclusions
+        run: node --test tools/star-native-source-recovery/source-asset-inventory.test.mjs
+      - name: Inventory actual published native candidate (not gameplay proof)
+        run: |
+          mkdir -p .proof/star-native-source-recovery
+          node tools/star-native-source-recovery/source-asset-inventory.mjs game/unreal/TGGWorldReboot > .proof/star-native-source-recovery/inventory.json
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(".proof/star-native-source-recovery/inventory.json")); if(r.roots[0].projectCount!==1||r.runtimeStatus!=="UNTESTED") process.exit(1); console.log(JSON.stringify(r.roots[0].projects.map(({projectFile,engineAssociation,defaultGameMode,configuredMaps,blockers,runtimeStatus})=>({projectFile,engineAssociation,defaultGameMode,configuredMaps,blockers,runtimeStatus})),null,2))'
+          sha256sum .proof/star-native-source-recovery/inventory.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: star-native-source-inventory-${{ github.sha }}
+          path: .proof/star-native-source-recovery/inventory.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 5

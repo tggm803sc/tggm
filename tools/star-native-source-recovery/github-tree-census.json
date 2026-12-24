@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "scope": "GitHub complete recursive tree inventories, matched path suffixes; local backups and untracked work not accessible",
+  "repository": "tggm803sc/tggm",
+  "runtimeStatus": "UNTESTED",
+  "candidates": [
+    {
+      "branch": "dot/chester-unreal-edit-play-proof",
+      "commit": "58981981f5530ea0fb8351d199c578c7ea5953da",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": [
+        "game/unreal/scripts/chester_edit_play_comparison.py"
+      ]
+    },
+    {
+      "branch": "feat/connect-real-unreal-tggworldreboot",
+      "commit": "9b7eabb74d8a6b38b73029402bff71c62ae916b8",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/TGGWorldReboot/TGGWorldReboot.uproject",
+          "blob": "2001709cc8970124aaa1307282f315f122f2fd4e"
+        }
+      ],
+      "existingAssetOrMapScripts": [
+        "game/unreal/Content/Python/sync_tgg_assets.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/TGG_NEO_AUTO_NEXT_V139.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/tgg_reconnect_runner.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/tgg_workstation.py"
+      ]
+    },
+    {
+      "branch": "feat/studio-unreal-glb-export",
+      "commit": "46f6b016cba2d54fcea753e2dcab2bbd60ff7755",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/TGGWorldReboot/TGGWorldReboot.uproject",
+          "blob": "2001709cc8970124aaa1307282f315f122f2fd4e"
+        }
+      ],
+      "existingAssetOrMapScripts": [
+        "game/unreal/Content/Python/sync_tgg_assets.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/TGG_NEO_AUTO_NEXT_V139.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/tgg_reconnect_runner.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/tgg_workstation.py"
+      ]
+    },
+    {
+      "branch": "feat/tgg-world-unreal-bootstrap-mainline",
+      "commit": "4cbefaacc3dde60b214ca78ac000831b79fdc40a",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": []
+    },
+    {
+      "branch": "feat/tgg-world-unreal-project-bootstrap",
+      "commit": "d1f918da7d45fb55bc42a0c5d77c1d094bd443af",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": []
+    },
+    {
+      "branch": "feat/tgg-world-unreal-scaffold-mainline-v2",
+      "commit": "876658fef376344c9b9ae3ffce2685fee18b5fac",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": []
+    },
+    {
+      "branch": "fix/chester-browser-unreal-studio-bridge",
+      "commit": "678d01cc31ce5bacd83c2e80ca2a3014ae595d81",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/TGGWorldReboot/TGGWorldReboot.uproject",
+          "blob": "2001709cc8970124aaa1307282f315f122f2fd4e"
+        }
+      ],
+      "existingAssetOrMapScripts": [
+        "game/unreal/Content/Python/sync_tgg_assets.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/TGG_NEO_AUTO_NEXT_V139.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/tgg_reconnect_runner.py",
+        "game/unreal/TGGWorldReboot/Config/TGG_V025_EXTERNAL_SNAPSHOT/tgg_workstation.py"
+      ]
+    },
+    {
+      "branch": "codex/world-native-asset-verification",
+      "commit": "2ceabe1895e911536cbb41f9d780794b14cef5e5",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": []
+    },
+    {
+      "branch": "feat/tgg-world-master-all-slices",
+      "commit": "29884e952ff376f8578bdcc570b20f6d4afffd2a",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": []
+    },
+    {
+      "branch": "feat/master-visual-rebuild-family-house",
+      "commit": "37db5e6039d90aedf1f9a6881d1f78f4e0897537",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [
+        {
+          "path": "game/unreal/Source/TggWorld/Private/TggWorldGameMode.cpp",
+          "blob": "d48171ab0a0e43015e9f7488c400f39c1540c1ee"
+        },
+        {
+          "path": "game/unreal/Source/TggWorld/TggWorld.Build.cs",
+          "blob": "a5ad5e2fee64673d2697e69b7d69fd7948a49a65"
+        },
+        {
+          "path": "game/unreal/TggWorld.uproject",
+          "blob": "51fd200bd5bcec813be0031abbc13e6aaead898e"
+        }
+      ],
+      "existingAssetOrMapScripts": []
+    },
+    {
+      "branch": "tgg-world-mega-1000x",
+      "commit": "3b68669787d8b450caea4b78bde9c91c8741ffff",
+      "treeTruncated": false,
+      "trackedUnrealPackages": 0,
+      "trackedMaps": 0,
+      "canonicalModuleFiles": [],
+      "existingAssetOrMapScripts": []
+    }
+  ]
+}
