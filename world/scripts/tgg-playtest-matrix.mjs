@@ -10,6 +10,7 @@ import { SAVE_KEY, createCareerSave, writeSave } from '../src/world/save.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 import { writeSlice } from '../src/world/life/life-save.js';
 import { STOREFRONTS, UPTOWN_PENTHOUSE } from '../src/world/storefront-empire.js';
+import { readinessBudgets, matrixExitCode, SWIFTSHADER_ARGS, capturePlaytestEvidence } from './lib/playtest-execution.mjs';
 import { PROFILES, availableChecks, frameStats, loopbackPage, overlap, scorecardMarkdown } from './lib/playtest-matrix.mjs';
 
 const { values: opt } = parseArgs({options:{
@@ -36,7 +37,7 @@ await mkdir(out,{recursive:true});
 
 function storedCareer(spec, driving) {
   const mode = driving ? 'vehicle' : 'foot';
-  const pose = driving ? { x:19, y:0, z:11.95, heading:Math.PI/2 } : { x:7.42, y:0, z:2.02, heading:Math.PI/2 };
+  const pose = driving ? { x:19, y:0, z:11.95, heading:Math.PI/2 } : { x:7.42, y:0, z:2.02, heading:Math.PI };
   let save = skipMovingDay(createCareerSave({ stage:'chester',vehicleId:'performance-sedan',
     profile:{id:'tgg-playtest-disposable',name:'Jordan',careerId:'music-producer',cash:2600},
   }).save).save;
@@ -103,7 +104,7 @@ async function openContext(browser,spec,driving) {
 
 // The browser can legitimately take several seconds to produce its first
 // frames on CPU-only 1080p. Readiness is not the separately reported FPS.
-const frameDeadline=Math.min(timeout,20_000);
+const {frames:frameDeadline,movement:movementDeadline}=readinessBudgets(timeout);
 const stepFrames=(page,count=3)=>page.evaluate(({n,deadline})=>new Promise(resolve=>{
   let remaining=n;
   const timer=setTimeout(()=>resolve(false),deadline);
@@ -138,11 +139,11 @@ async function hold(world,kind,finish) {
   const {page,spec,client}=world;
   if (spec.input==='gamepad') {
     if (kind==='gas') await gamepad(page,PAD.RT,1);
-    else await page.evaluate(()=>{ window.tggQAPad.axes[0]=-.8; });
+    else await page.evaluate(()=>{ window.tggQAPad.axes[1]=-.8; });
     try { await finish(); }
     finally {
       if (kind==='gas') await gamepad(page,PAD.RT,0);
-      else await page.evaluate(()=>{ window.tggQAPad.axes[0]=0; });
+      else await page.evaluate(()=>{ window.tggQAPad.axes[1]=0; });
     }
   } else if (spec.input==='touch') {
     const target=page.locator(kind==='gas'?'.w-touch-btn.gas':'.w-stick');
@@ -153,12 +154,13 @@ async function hold(world,kind,finish) {
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
     try {
       if (kind!=='gas') {
-        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,x:point.x-30}]});
+        await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,y:point.y-30}]});
       }
       await finish();
     } finally { await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); }
   } else {
-    const key=kind==='gas'?'KeyW':'KeyA';
+    // W translates; A only steers the keyboard character's yaw.
+    const key='KeyW';
     await page.keyboard.down(key);
     try { await finish(); } finally { await page.keyboard.up(key); }
   }
@@ -218,13 +220,13 @@ async function checkMovement(world,row,driving) {
   const page=world.page;
   if (driving) {
     assert.equal((await driveState(page)).canDrive,true,'Driving fixture did not restore the driver seat');
-    await hold(world,'gas',()=>page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().speed>3,undefined,{timeout:10000}));
+    await hold(world,'gas',()=>page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().speed>3,undefined,{timeout:movementDeadline}));
   } else {
     const start=await footState(page);
     await hold(world,'walk',()=>page.waitForFunction(pos=>{
       const current=window.__TGG_WORLD__.session.debugState.player;
       return Math.hypot(current.x-pos.x,current.z-pos.z)>.18;
-    },start,{timeout:10000}));
+    },start,{timeout:movementDeadline}));
   }
   row.steps.push(driving?'accelerate':'walk');
 }
@@ -255,7 +257,7 @@ async function run(row,world,action,{shot=true}={}) {
   if (shot === true || (shot === 'failure' && (failure || errors.length>start))) {
     try {
       row.screenshot=row.profile+'-'+row.id+'.png';
-      await page.screenshot({path:join(out,row.screenshot),animations:'disabled',timeout:Math.min(timeout,20000)});
+      await capturePlaytestEvidence(page,join(out,row.screenshot),timeout);
     } catch (error) {
       row.screenshot=null;
       failure ||= 'Cannot capture evidence: '+String(error.message).slice(0,320);
@@ -268,7 +270,7 @@ async function run(row,world,action,{shot=true}={}) {
   console.log(`${row.profile} ${row.id} ${row.status}${failure?': '+failure:''}`);
 }
 async function assertScene(page,id) {
-  assert.ok(await stepFrames(page),'Scene did not render three browser frames within '+frameDeadline+' ms');
+  assert.ok(await stepFrames(page),'Scene did not render three browser frames within '+frameDeadline+' ms (expected '+id+')');
   const info=await page.evaluate(()=>window.__TGG_WORLD__.session.debugState);
   assert.equal(info.sceneId,id,'wrong active scene');
   assert.ok(Number.isFinite(info.player.x)&&Number.isFinite(info.player.z),'invalid player spawn');
@@ -294,9 +296,7 @@ async function publish(inProgress) {
 await publish(true);
 try {
   const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
-  browser=await chromium.launch({...launchOptions,args:[
-    '--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage',
-  ]});
+  browser=await chromium.launch({...launchOptions,args:[...SWIFTSHADER_ARGS]});
   console.log('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
   browserVersion=browser.version();
   for (const profile of new Set(profiles)) {
@@ -346,4 +346,4 @@ finally { await browser?.close(); }
 
 const summary=await publish(false);
 console.log(JSON.stringify({summary,setupError,out}));
-process.exitCode=setupError?2:summary.failed?1:0;
+process.exitCode=matrixExitCode({rows,profiles,all:opt.all,setupError});
