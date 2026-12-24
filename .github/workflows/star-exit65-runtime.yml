@@ -1,0 +1,78 @@
+name: Star Exit 65 live browser QA
+on:
+  push:
+    branches:
+      - star/exit65-runtime-proof-20261224
+    paths:
+      - 'world/scripts/star-accept-exit65-runtime.mjs'
+      - 'world/src/world/geo/guidance.js'
+      - 'tools/star-exit65-runtime/**'
+      - '.github/workflows/star-exit65-runtime.yml'
+permissions:
+  contents: read
+concurrency:
+  group: star-exit65-runtime-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  drive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install pinned World dependencies and Chromium
+        working-directory: world
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Exit 65 regression contracts and existing route geometry
+        run: |
+          node --test tools/star-exit65-runtime/exit65-gates.test.mjs \
+            world/test/geo-guidance.test.js world/test/exit65-interchange.test.js \
+            world/test/chester-state-park.test.js world/test/travel-return-chester.test.js
+      - name: Build disposable World QA bundle
+        working-directory: world
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: |
+          node --input-type=module <<'JS'
+          import {build} from 'vite';
+          import config from './vite.config.js';
+          await build({...config,configFile:false,build:{...config.build,minify:false,reportCompressedSize:false,
+            emptyOutDir:true,outDir:'.proof/star-exit65-build',
+            rollupOptions:{...config.build.rollupOptions,input:{world:'world.html'}}}});
+          JS
+      - name: Drive through Exit 65 using keyboard in real WebGL runtime
+        working-directory: world
+        run: |
+          mkdir -p .proof/star-exit65-runtime
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory .proof/star-exit65-build > .proof/star-exit65-runtime/http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl --fail --silent http://127.0.0.1:4173/world.html >/dev/null; then break; fi
+            sleep .25
+          done
+          curl --fail --silent http://127.0.0.1:4173/world.html >/dev/null
+          set -o pipefail
+          node scripts/star-accept-exit65-runtime.mjs 2>&1 | tee .proof/star-exit65-runtime/drive.log
+          cd .proof/star-exit65-runtime
+          test -s receipt.json
+          test -s 01-driver-approaching-exit-65.png
+          test -s 02-driver-on-i77-north.png
+          sha256sum receipt.json 01-driver-approaching-exit-65.png 02-driver-on-i77-north.png | tee SHA256SUMS
+      - name: Archive evidence, including any failure logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-exit65-runtime-${{ github.sha }}
+          path: world/.proof/star-exit65-runtime/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 5

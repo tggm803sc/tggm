@@ -1,7 +1,7 @@
 /** Disposable localhost acceptance of the actual Chester Annex; no physical mic. */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {chromium} from 'playwright';
+import {loadStudioBrowser,describeStudioBrowser} from '../tools/tgg-browser/src/studio-runtime.mjs';
 import {createCareerSave,SAVE_KEY,writeSave} from '../src/world/save.js';
 import {withWorldPosition} from '../src/world/world-position.js';
 const [address,out]=process.argv.slice(2), url=new URL(address);
@@ -17,8 +17,10 @@ const saved=new Map(),sentinel='ordinary-career-untouched-by-annex';
 assert.ok(writeSave(withWorldPosition(career,{version:1,sceneId:'scene-neighborhood',mode:'foot',
   player:{x:37.8,z:18.43,y:.06,heading:0},vehicle:null,seatId:null,
 }),{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)}).ok);
-const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:[
+const {chromium,launchOptions,diagnostic}=await loadStudioBrowser();
+const browser=await chromium.launch({...launchOptions,args:[
   '--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+console.log('TGG browser receipt: '+JSON.stringify(describeStudioBrowser(diagnostic,browser)));
 const ctx=await browser.newContext({viewport:{width:880,height:590},reducedMotion:'reduce',
   storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[
     {name:'tgg-world:qa:family-house:saves:v1',value:saved.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel},

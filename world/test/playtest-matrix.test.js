@@ -13,6 +13,10 @@ test('every registered checkpoint and venue is represented with a unique check I
   assert.equal(new Set(SCENE_BANK).size,SCENE_BANK.length);
   assert.equal(new Set(CHECKS.map(c=>c.id)).size,CHECKS.length);
   for (const id of [...POSITION_SCENES,...VENUES.map(v=>'scene-venue-'+v.id)]) assert.ok(CHECKS.some(c=>c.scene===id),id);
+  const full=availableChecks(['tv-1080p','desktop-720p','mobile','xbox'],true);
+  assert.equal(full.length,172,'The extended matrix covers all 172 registered checks.');
+  assert.equal(new Set(full.map(row=>row.profile+':'+row.id)).size,172);
+  assert.ok(full.every(row=>row.reason==='setup not completed'));
   const rows=availableChecks(['xbox'],false);
   assert.ok(rows.filter(r=>r.profile==='xbox'&&r.tier==='scene-bank').every(r=>r.status==='untested'&&r.reason.includes('--all')));
   assert.ok(rows.filter(r=>r.profile==='mobile').every(r=>r.reason==='profile not selected'));

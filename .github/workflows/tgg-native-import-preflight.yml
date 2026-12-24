@@ -1,0 +1,22 @@
+name: TGG Native Import Preflight
+on:
+  push:
+    branches: [star/native-authored-import-preflight-20261224]
+  pull_request:
+    paths:
+      - 'tools/star-native-authored-assets/verify_native_import.py'
+      - 'tools/star-native-authored-assets/test_verify_native_import.py'
+      - 'tools/star-native-authored-assets/ImportFamilyHouse.py'
+      - '.github/workflows/tgg-native-import-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  offline-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools/star-native-authored-assets -p test_verify_native_import.py -v
+      - run: python3 -m py_compile tools/star-native-authored-assets/ImportFamilyHouse.py
