@@ -1,0 +1,60 @@
+name: Star native entry and Exit 65 QA
+on:
+  push:
+    branches:
+      - star/native-exit65-readiness-20261224
+    paths:
+      - 'tools/star-native-exit65/**'
+      - 'world/src/world/geo/guidance.js'
+      - '.github/workflows/star-native-exit65.yml'
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/star-native-exit65
+            world/src/world
+            game/unreal/TGGWorldReboot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regression contracts
+        run: node --test tools/star-native-exit65/exit65-gates.test.mjs tools/star-native-exit65/native-startup-audit.test.mjs
+      - name: Read-only actual candidate startup audit (not runtime proof)
+        run: node tools/star-native-exit65/native-startup-audit.mjs game/unreal/TGGWorldReboot --report-only
+  route-geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            world/src
+            world/test
+            world/public/geo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing pinned runtime dependency only
+        run: npm --prefix world ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Existing Chester, corridor, Exit 65 and lake geometry contracts
+        run: |
+          node --test --test-concurrency=2 \
+            world/test/geo-guidance.test.js \
+            world/test/world-road-links.test.js \
+            world/test/exit65-interchange.test.js \
+            world/test/chester-street-connections.test.js \
+            world/test/chester-outbound-approach.test.js \
+            world/test/chester-state-park.test.js \
+            world/test/chester-state-park-trail.test.js \
+            world/test/world-regional-road-route.test.js \
+            world/test/travel-return-chester.test.js \
+            world/test/exit78-drive.test.js \
+            world/test/corridor-exit-signs.test.js
