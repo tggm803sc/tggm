@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as b from './tgg-transform-bridge.mjs';
+const near=(a,c)=>assert.ok(Math.abs(a-c)<1e-9);
+const mat=(a,c)=>a.forEach((r,i)=>r.forEach((v,j)=>near(v,c[i][j])));
+test('60 Hz',()=>assert.equal(b.TICK_HZ,60));
+test('ring boundary',()=>{const p={x:3.048,y:1.2192,z:-3.048};const u=b.threePosToUnrealCm(p);near(u.x,304.8);near(u.y,304.8);near(u.z,121.92);const q=b.unrealCmPosToThree(u);for(const k of ['x','y','z'])near(q[k],p[k]);});
+test('identity',()=>{const i=[[1,0,0],[0,1,0],[0,0,1]];mat(b.threeMat3ToUnrealMat3(i),i);mat(b.unrealMat3ToThreeMat3(i),i);});
+test('yaw',()=>{const r=[[0,0,1],[0,1,0],[-1,0,0]];const u=b.threeMat3ToUnrealMat3(r);mat(u,[[0,1,0],[-1,0,0],[0,0,1]]);mat(b.unrealMat3ToThreeMat3(u),r);});
+test('arbitrary rotation',()=>{const a=.37,c=Math.cos(a),s=Math.sin(a),d=Math.cos(.81),e=Math.sin(.81);const r=[[d,e*s,e*c],[0,c,-s],[-e,d*s,d*c]];mat(b.unrealMat3ToThreeMat3(b.threeMat3ToUnrealMat3(r)),r);});
+test('PRNG',()=>{let s=0x12345678;for(const expected of [2274908837,358294691,1210119364]){s=b.nextRandomUint32(s);assert.equal(s,expected);}assert.throws(()=>b.nextRandomUint32(0),RangeError);});
+test('commands',()=>{const a={tickIndex:12,actorId:2,actionCode:5},c={tickIndex:12,actorId:1,actionCode:9},d={tickIndex:11,actorId:9,actionCode:1};assert.deepEqual(b.sortCommands([a,c,d]),[d,c,a]);assert.throws(()=>b.sortCommands([a,a]),/duplicate/);});
