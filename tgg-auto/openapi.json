@@ -1,0 +1,37 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TGG Auto Suite 2027 API",
+    "version": "2027.1.1",
+    "description": "Mission Control, registered task definitions, transactional SQLite task store with leases and fencing, Auto Next queue, Evidence Vault and mobile terminal for the TGG Autonomous Development Suite 2027."
+  },
+  "servers": [{ "url": "http://127.0.0.1:10080" }],
+  "paths": {
+    "/health": { "get": { "summary": "Service health", "responses": { "200": { "description": "OK" } } } },
+    "/.well-known/tgg-auto.json": { "get": { "summary": "Discovery manifest", "responses": { "200": { "description": "OK" } } } },
+    "/v1/status": { "get": { "summary": "Mission Control status snapshot", "responses": { "200": { "description": "OK" } } } },
+    "/v1/tasks": {
+      "get": { "summary": "List tasks", "responses": { "200": { "description": "OK" } } },
+      "post": { "summary": "Create task (bearer token)", "responses": { "201": { "description": "Created" }, "401": { "description": "Unauthorized" } } }
+    },
+    "/v1/tasks/{id}": { "get": { "summary": "Get task", "responses": { "200": { "description": "OK" }, "404": { "description": "Not found" } } } },
+    "/v1/task-definitions": { "get": { "summary": "List registered approved task definitions", "responses": { "200": { "description": "OK" } } } },
+    "/v1/emergency/stop": { "post": { "summary": "Pause the scheduler, cancel queued and running tasks, terminate owned process trees (bearer token)", "responses": { "200": { "description": "OK" }, "401": { "description": "Unauthorized" } } } },
+    "/v1/tasks/{id}/retry": { "post": { "summary": "Retry failed or blocked task (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/tasks/{id}/cancel": { "post": { "summary": "Cancel task (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/scheduler/tick": { "post": { "summary": "Recover leases and refresh Auto Next queue (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/scheduler/pause": { "post": { "summary": "Pause scheduler (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/scheduler/resume": { "post": { "summary": "Resume scheduler (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/next": { "post": { "summary": "Run the next ready task (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/next/auto": { "post": { "summary": "Run ready tasks until done, failed or cap (bearer token)", "responses": { "200": { "description": "OK" } } } },
+    "/v1/evidence": { "get": { "summary": "List Evidence Vault receipts", "responses": { "200": { "description": "OK" } } } },
+    "/v1/evidence/verify": { "get": { "summary": "Verify receipt hash chain and evidence files", "responses": { "200": { "description": "OK" } } } },
+    "/v1/capabilities": { "get": { "summary": "Capability register from real manifests", "responses": { "200": { "description": "OK" } } } },
+    "/v1/connectors": { "get": { "summary": "Probe existing TGG service health", "responses": { "200": { "description": "OK" } } } },
+    "/v1/connect/status": { "get": { "summary": "TGG CONNECT adapters and task ledger summary", "responses": { "200": { "description": "OK" } } } },
+    "/v1/github/status": { "get": { "summary": "Read-only GitHub repository and run status", "responses": { "200": { "description": "OK" } } } },
+    "/v1/github/branches": { "get": { "summary": "Read-only GitHub branch ownership report", "responses": { "200": { "description": "OK" } } } },
+    "/v1/terminal/exec": { "post": { "summary": "Run one allowlisted mobile terminal command (bearer token)", "responses": { "200": { "description": "OK" }, "401": { "description": "Unauthorized" } } } },
+    "/v1/browser/smoke": { "post": { "summary": "Run browser smoke check and save a receipt (bearer token)", "responses": { "200": { "description": "OK" } } } }
+  }
+}

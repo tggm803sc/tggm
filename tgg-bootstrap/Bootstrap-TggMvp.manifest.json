@@ -1,0 +1,92 @@
+{
+  "schema": "tgg.mvp.manifest.v1",
+  "name": "TGG MVP Bootstrap 2027",
+  "version": "2027.1.0",
+  "owner": "TGG",
+  "branch": "freebuff/tgg-auto-suite-2027",
+  "baseCommit": "664cd1d",
+  "entry": "Bootstrap-TggMvp.ps1",
+  "defaultMode": "Plan",
+  "modes": ["Plan", "Install", "Verify", "Repair", "Rollback"],
+  "powershell": "5.1",
+  "files": [
+    "Bootstrap-TggMvp.ps1",
+    "TGG-Install.cmd",
+    "TGG-Doctor.ps1",
+    "TGG-Start.ps1",
+    "TGG-Stop.ps1",
+    "TGG-Rollback.ps1",
+    "Bootstrap-TggMvp.Tests.ps1",
+    "Bootstrap-TggMvp.manifest.json"
+  ],
+  "reusedInfrastructure": {
+    "freebuffSuite": "tgg-auto on branch freebuff/tgg-auto-suite-2027 at 664cd1d",
+    "unrealProject": "C:\\Users\\mjaco\\TGG-WORLD-MASTER-2027",
+    "recoveryEngine": "D:\\TGG\\RecoveryEngine",
+    "recoveryDatabase": "D:\\TGG\\RecoveryEngine\\tgg-recovery.db",
+    "ports": {
+      "tggConnect": 10050,
+      "tggHiggsfield": 10040,
+      "missionControl": 10080,
+      "ollama": 11434
+    },
+    "ollamaModel": "tgg-studio-coder:latest",
+    "privateNetwork": "tailscale"
+  },
+  "layers": [
+    { "id": 1, "name": "FreeBuff suite in isolated worktree", "checks": ["tgg-auto.manifest", "tools.node", "tools.git"] },
+    { "id": 2, "name": "TGG Auto PowerShell application", "checks": ["tgg-auto.ps1", "tgg-auto.cmd"] },
+    { "id": 3, "name": "Persistent scheduling, crash recovery, SQLite evidence", "checks": ["tgg-auto.manifest", "recovery.db", "recovery.heartbeat"] },
+    { "id": 4, "name": "Local AI agent and failover", "checks": ["ports.ollama", "ollama.model"] },
+    { "id": 5, "name": "Unreal automation without competing builds", "checks": ["unreal.project", "unreal.engine"] },
+    { "id": 6, "name": "Authenticated private mobile controls", "checks": ["net.tailscale", "mobile.loopback"] },
+    { "id": 7, "name": "TGG Higgsfield local capabilities", "checks": ["ports.higgsfield"] },
+    { "id": 8, "name": "Installation, recovery, security and integration verification", "checks": ["installer.files"] }
+  ],
+  "capabilities": {
+    "registry": "proposed-128-target",
+    "target": 128,
+    "targetClaimedComplete": false,
+    "measuredSource": "tgg-auto/manifest.json",
+    "measured": [
+      "mission-control",
+      "persistent-task-scheduler",
+      "auto-next-dependency-queue",
+      "branch-ownership-guard",
+      "evidence-vault",
+      "receipt-validation",
+      "powershell-dashboard",
+      "mobile-terminal",
+      "github-read-only-integration",
+      "browser-automated-testing",
+      "tgg-connect-adapter",
+      "capability-register",
+      "allowlisted-task-runner",
+      "durable-json-store",
+      "registered-task-definitions",
+      "bounded-task-parameters",
+      "transactional-sqlite-store",
+      "atomic-task-claims",
+      "renewable-leases",
+      "fencing-tokens",
+      "stale-lease-recovery",
+      "owned-process-tree-termination",
+      "pid-reuse-guard",
+      "emergency-stop",
+      "windows-file-lock-retry",
+      "legacy-json-migration"
+    ],
+    "completedCount": 0,
+    "countingRule": "Only a capability proven by an executed check counts as complete. Duplicate names and unimplemented entries are not counted."
+  },
+  "boundaries": {
+    "paidApis": false,
+    "productionMerge": false,
+    "branchPushFromInstaller": false,
+    "windowsServicesTouched": false,
+    "recoveryDatabaseWrite": false,
+    "elevationRequested": false,
+    "publicNotificationTopics": false,
+    "unrealCompilationStarted": false
+  }
+}
