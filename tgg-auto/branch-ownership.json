@@ -1,0 +1,30 @@
+{
+  "schema": "tgg.auto.branch-ownership.v1",
+  "owner": "TGG",
+  "writerBranch": "freebuff/tgg-auto-suite-2027",
+  "writerOwner": "freebuff",
+  "owners": [
+    { "owner": "freebuff", "prefixes": ["freebuff/"], "scope": "FreeBuff parallel development lanes (TGG Auto Suite 2027)" },
+    { "owner": "kilo", "prefixes": ["kilo/"], "scope": "Kilo parallel development lanes (native Windows compilation and Unreal repairs)" },
+    { "owner": "codex", "prefixes": ["codex/"], "scope": "Codex lanes" },
+    { "owner": "dot", "prefixes": ["dot/"], "scope": "Dot lanes" },
+    { "owner": "star", "prefixes": ["star/"], "scope": "Star lanes" },
+    { "owner": "bonnie", "prefixes": ["bonnie/"], "scope": "Bonnie lanes" },
+    { "owner": "builder", "prefixes": ["builder/"], "scope": "Builder lanes" },
+    { "owner": "draft", "prefixes": ["draft/"], "scope": "Draft lanes" },
+    { "owner": "chatgpt", "prefixes": ["chatgpt/"], "scope": "ChatGPT lanes" },
+    { "owner": "auto", "prefixes": ["auto/"], "scope": "Automation lanes" },
+    { "owner": "qa", "prefixes": ["qa/"], "scope": "QA lanes" },
+    { "owner": "ci", "prefixes": ["ci/"], "scope": "CI lanes" },
+    { "owner": "team", "prefixes": ["team/"], "scope": "Team lanes" },
+    { "owner": "integration", "prefixes": ["integration/"], "scope": "Integration lanes" }
+  ],
+  "sharedPrefixes": ["feat/", "fix/", "docs/", "chore/", "test/", "refactor/"],
+  "protectedBranches": ["main", "master", "release/*", "prod/*"],
+  "rules": [
+    "A branch prefix names its owner. Only that owner edits the branch.",
+    "Other owners may read, diagnose, verify and report on a foreign branch.",
+    "Protected branches are never written by the suite; changes go through pull requests.",
+    "The suite never merges, deploys or publishes."
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "owner": "TGG",
+  "service": "tgg-auto",
+  "name": "TGG Autonomous Development Suite 2027",
+  "version": "2027.1.0",
+  "status": "active-development-suite",
+  "branch": "freebuff/tgg-auto-suite-2027",
+  "description": "TGG Auto Suite 2027: Mission Control, persistent task scheduler, Auto Next dependency management, Evidence Vault receipt validation, PowerShell dashboard, mobile terminal, read-only GitHub integration, browser automated testing, TGG CONNECT adapter and TGG capability register.",
+  "openapi": "/openapi.json",
+  "health": "/health",
+  "manifest": "/.well-known/tgg-auto.json",
+  "default_host": "127.0.0.1",
+  "default_port": 10080,
+  "reuses": [
+    "tgg-autopilot/v1/policy.mjs",
+    "tgg-autopilot/v1/dashboard.mjs",
+    "tgg-autopilot/v1/github-readonly.mjs",
+    "tgg-autopilot/v1/run.mjs",
+    "tgg-connect REST API",
+    "tgg-flow health and capability manifest",
+    "tgg-projects framework-module-manifest-v1.json",
+    "tgg-source/tgg-projects/tgg-higgsfield/tgg-video-ai/tgg-agent capability manifests"
+  ],
+  "capabilities": [
+    "mission-control",
+    "persistent-task-scheduler",
+    "auto-next-dependency-queue",
+    "branch-ownership-guard",
+    "evidence-vault",
+    "receipt-validation",
+    "powershell-dashboard",
+    "mobile-terminal",
+    "github-read-only-integration",
+    "browser-automated-testing",
+    "tgg-connect-adapter",
+    "capability-register",
+    "allowlisted-task-runner",
+    "durable-json-store"
+  ],
+  "boundaries": {
+    "external_service_required": false,
+    "paid_api_required": false,
+    "production_merge_allowed": false,
+    "branch_push_allowed": false,
+    "arbitrary_shell": false,
+    "secret_values_committed": false
+  }
+}
