@@ -70,6 +70,7 @@ export async function runTask(task, {
     let ownershipLost = false;
     let spawnError = null;
     let terminated = null;
+    let termination = null;
     const stdoutChunks = [];
     const stderrChunks = [];
     let child;
@@ -78,10 +79,16 @@ export async function runTask(task, {
     let renewTimer = null;
     let renewInFlight = false;
 
-    const terminate = async (reason) => {
-      if (!entry || child?.exitCode !== null) return;
-      const outcome = await terminateOwnedTree(entry).catch((error) => ({terminated: false, reason: String(error?.message || error)}));
-      terminated = {reason, ...outcome};
+    const terminate = (reason) => {
+      if (termination) return termination;
+      if (!entry || child?.exitCode !== null) return Promise.resolve({terminated: false, reason: 'already_exited'});
+      termination = terminateOwnedTree(entry)
+        .catch((error) => ({terminated: false, reason: String(error?.message || error)}))
+        .then((outcome) => {
+          terminated = {reason, ...outcome};
+          return outcome;
+        });
+      return termination;
     };
 
     const stopWatchers = () => {
@@ -154,7 +161,7 @@ export async function runTask(task, {
       out.drain(stdoutChunks);
       err.drain(stderrChunks);
       releaseOwnedProcess(entry);
-      resolve({
+      const build = () => ({
         exitCode,
         stdout: stdoutChunks.join(''),
         stderr: stderrChunks.join(''),
@@ -166,6 +173,10 @@ export async function runTask(task, {
         pid: child?.pid ?? null,
         signal: signal ?? null,
       });
+      // If a tree kill is in flight, resolve only after it records its outcome.
+      // The child 'close' event can arrive before taskkill finishes.
+      if (termination) termination.finally(() => resolve(build()));
+      else resolve(build());
     };
     child.on('error', (error) => {
       spawnError = String(error?.message || error);
