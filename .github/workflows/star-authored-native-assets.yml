@@ -1,0 +1,69 @@
+name: Star authored native asset handoff
+on:
+  push:
+    branches: [star/native-authored-asset-handoff-20261224]
+    paths:
+      - 'world/scripts/star-export-authored-native-assets.mjs'
+      - 'world/scripts/star-export-family-house-layout.mjs'
+      - '.github/workflows/star-authored-native-assets.yml'
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - name: Install pinned World dependencies and Chromium
+        working-directory: world
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Export original authored floor plan and collision reference
+        working-directory: world
+        run: |
+          node scripts/star-export-family-house-layout.mjs .proof/star-native-assets
+      - name: Build isolated authored World QA
+        working-directory: world
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: |
+          node --input-type=module <<'JS'
+          import {build} from 'vite';
+          import config from './vite.config.js';
+          await build({...config,configFile:false,build:{...config.build,minify:false,reportCompressedSize:false,
+            emptyOutDir:true,outDir:'.proof/star-native-assets-build',
+            rollupOptions:{...config.build.rollupOptions,input:{world:'world.html'}}}});
+          JS
+      - name: Export actual authored house and car using public browser export launcher
+        working-directory: world
+        run: |
+          mkdir -p .proof/star-native-assets
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory .proof/star-native-assets-build > .proof/star-native-assets/http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl --fail --silent http://127.0.0.1:4173/world.html >/dev/null; then break; fi
+            sleep .25
+          done
+          curl --fail --silent http://127.0.0.1:4173/world.html >/dev/null
+          set -o pipefail
+          node scripts/star-export-authored-native-assets.mjs http://127.0.0.1:4173/world.html .proof/star-native-assets 2>&1 | tee .proof/star-native-assets/export.log
+          cd .proof/star-native-assets
+          sha256sum chester-family-house.glb meridian-horizon.glb chester-family-house-layout.json export-receipt.json | tee SHA256SUMS
+      - name: Publish disposable asset handoff and evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-native-authored-assets-${{ github.sha }}
+          path: world/.proof/star-native-assets/
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 5
