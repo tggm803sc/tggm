@@ -7,7 +7,7 @@ No global installs, no admin rights, no secrets written to disk.
 param(
   [string]$Url = 'http://127.0.0.1:10080',
   [string]$Token = $env:TGG_AUTO_TOKEN,
-  [ValidateSet('status', 'tasks', 'evidence', 'capabilities', 'connectors', 'github', 'run-next', 'verify', 'help')]
+  [ValidateSet('status', 'tasks', 'evidence', 'capabilities', 'connectors', 'github', 'run-next', 'verify', 'definitions', 'stop', 'help')]
   [string]$Action = 'status',
   [switch]$Json,
   [int]$TimeoutSec = 20
@@ -187,15 +187,35 @@ function Show-Verify {
   if (-not $result.ok) { exit 1 }
 }
 
+function Show-Definitions {
+  $data = Invoke-Tgg -Path '/v1/task-definitions'
+  if ($Json) { $data | ConvertTo-Json -Depth 8; return }
+  Write-Title 'REGISTERED TASK DEFINITIONS'
+  foreach ($item in $data.definitions) {
+    Write-Host ('  ' + $item.id.PadRight(24) + ' ' + $item.category)
+  }
+}
+
+function Invoke-EmergencyStop {
+  if (-not $Token) {
+    Write-Host 'Token required: set TGG_AUTO_TOKEN or pass -Token.'
+    exit 3
+  }
+  $result = Invoke-Tgg -Path '/v1/emergency/stop' -Method 'POST' -Body '{}'
+  if ($Json) { $result | ConvertTo-Json -Depth 8; return }
+  Write-Host ('Emergency stop: cancelled=' + $result.cancelled.Count + ' schedulerPaused=' + $result.scheduler.paused)
+}
+
 function Show-Help {
   Write-Host 'TGG Auto PowerShell dashboard'
   Write-Host ''
   Write-Host 'Usage:'
-  Write-Host '  powershell -NoProfile -ExecutionPolicy Bypass -File tgg-auto/TGG-Auto.ps1 -Action status'
-  Write-Host '  powershell -NoProfile -ExecutionPolicy Bypass -File tgg-auto/TGG-Auto.ps1 -Action tasks -Json'
+  Write-Host '  powershell -NoProfile -File tgg-auto/TGG-Auto.ps1 -Action status'
+  Write-Host '  powershell -NoProfile -File tgg-auto/TGG-Auto.ps1 -Action tasks -Json'
   Write-Host ''
-  Write-Host 'Actions: status, tasks, evidence, capabilities, connectors, github, run-next, verify, help'
+  Write-Host 'Actions: status, tasks, evidence, capabilities, connectors, github, run-next, verify, definitions, stop, help'
   Write-Host 'Options: -Url http://127.0.0.1:10080  -Token <operator token>  -Json  -TimeoutSec 20'
+  Write-Host 'No execution policy change is requested. This dashboard is an API client of Mission Control; it never schedules work itself.'
 }
 
 try {
@@ -208,6 +228,8 @@ try {
     'github' { Show-Github }
     'run-next' { Invoke-RunNext }
     'verify' { Show-Verify }
+    'definitions' { Show-Definitions }
+    'stop' { Invoke-EmergencyStop }
     'help' { Show-Help }
   }
   exit 0

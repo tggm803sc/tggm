@@ -4,8 +4,9 @@
 import * as store from './store.mjs';
 import {DEFAULT_TASKS} from './plan.mjs';
 import {runTask} from './runner.mjs';
+import {terminateAllOwnedProcesses} from './process-tree.mjs';
 
-export async function seedDefaultPlan({dataRoot} = {}) {
+export async function seedDefaultPlan({dataRoot, repoRoot} = {}) {
   const created = [];
   const existing = [];
   for (const task of DEFAULT_TASKS) {
@@ -14,7 +15,7 @@ export async function seedDefaultPlan({dataRoot} = {}) {
       existing.push(task.id);
       continue;
     }
-    await store.createTask({...task, createdBy: 'tgg-auto-seed'}, {dataRoot});
+    await store.createTask({...task, createdBy: 'tgg-auto-seed'}, {dataRoot, repoRoot});
     created.push(task.id);
   }
   const tasks = await store.listTasks({dataRoot});
@@ -37,20 +38,32 @@ export async function schedulerTick({dataRoot, now = Date.now()} = {}) {
   };
 }
 
-export async function runNext({dataRoot, repoRoot, worker = 'tgg-auto-worker', now = Date.now()} = {}) {
+export async function runNext({dataRoot, repoRoot, worker = 'tgg-auto-worker', now = Date.now(), leaseMs} = {}) {
   const state = await store.getSchedulerState({dataRoot});
   if (state.paused) return {ok: false, reason: 'scheduler_paused'};
-  const task = await store.claimNext({dataRoot, worker, now});
+  const effectiveLease = Number(leaseMs) || Number(process.env.TGG_AUTO_LEASE_MS) || 10 * 60 * 1000;
+  const task = await store.claimNext({dataRoot, worker, now, leaseMs: effectiveLease});
   if (!task) return {ok: false, reason: 'no_ready_tasks'};
-  return runTask(task, {dataRoot, repoRoot, worker});
+  return runTask(task, {dataRoot, repoRoot, worker, leaseMs: effectiveLease});
 }
 
-export async function runAuto({dataRoot, repoRoot, maxTasks = 5, stopOnFailure = true, worker = 'tgg-auto-worker'} = {}) {
+/**
+ * Emergency stop: pause the scheduler, cancel queued and running tasks in one
+ * transaction (which fences every running worker), then terminate every owned
+ * process tree in this process.
+ */
+export async function emergencyStop({dataRoot, actor = 'operator', reason = 'emergency_stop'} = {}) {
+  const stop = await store.emergencyStop({dataRoot, actor, reason});
+  const terminated = await terminateAllOwnedProcesses().catch(() => []);
+  return {...stop, terminated};
+}
+
+export async function runAuto({dataRoot, repoRoot, maxTasks = 5, stopOnFailure = true, worker = 'tgg-auto-worker', leaseMs} = {}) {
   const cap = Math.max(1, Math.min(25, Number(maxTasks) || 5));
   const ran = [];
   let stopReason = 'max_tasks_reached';
   for (let index = 0; index < cap; index += 1) {
-    const result = await runNext({dataRoot, repoRoot, worker});
+    const result = await runNext({dataRoot, repoRoot, worker, leaseMs});
     if (!result.ok && result.reason) {
       stopReason = result.reason;
       break;
@@ -79,8 +92,8 @@ export async function cancelTask(id, {dataRoot} = {}) {
   return store.cancelTask(id, {dataRoot});
 }
 
-export async function createTask(input, {dataRoot} = {}) {
-  return store.createTask(input, {dataRoot});
+export async function createTask(input, {dataRoot, repoRoot} = {}) {
+  return store.createTask(input, {dataRoot, repoRoot});
 }
 
 export async function listTasks(options = {}) {

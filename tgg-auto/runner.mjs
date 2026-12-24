@@ -1,115 +1,23 @@
 /**
- * TGG Auto Suite 2027 - allowlisted task runner.
- * No shell. Programs come from a fixed allowlist. Git/gh/PowerShell write
- * operations are denied. Children never receive suite or repository secrets.
+ * TGG Auto Suite 2027 - registered task runner.
+ * The runner resolves a registered definition, spawns it without a shell,
+ * tracks it in the owned process table, renews its lease while it runs,
+ * watches for fencing or emergency stop, and terminates the whole owned
+ * process tree on timeout or loss of ownership.
  */
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {appendReceipt, prepareEvidenceFile} from './vault.mjs';
-import {appendEvent, finishTask} from './store.mjs';
+import {appendEvent, finishTask, getTask, renewLease} from './store.mjs';
+import {resolveTaskDefinition} from './registry.mjs';
+import {assertCommandAllowed, sanitizedEnv, repoRootFrom} from './command-policy.mjs';
+import {registerOwnedProcess, releaseOwnedProcess, terminateOwnedTree} from './process-tree.mjs';
 
-const ALLOWED_BASENAMES = new Set(['node', 'node.exe', 'git', 'git.exe', 'gh', 'gh.exe', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe']);
-const GIT_READ_ONLY_SUBCOMMANDS = new Set(['status', 'rev-parse', 'log', 'diff', 'show', 'ls-files', 'describe', 'merge-base']);
-const GIT_BRANCH_READ_FLAGS = new Set(['--show-current', '--list', '-a', '-r', '--contains', '--merged', '--no-merged']);
-const GH_READ_SUBCOMMANDS = new Set(['view', 'list', 'status', 'checks', 'diff']);
-const GH_WRITE_WORDS = /\b(merge|create|delete|edit|close|reopen|comment|review|approve|push|upload|rename|transfer|dispatch|rerun|cancel|enable|disable)\b/i;
-const DENY_ARGS = [
-  {re: /(^|\s)--force(-with-lease)?(\s|$)/i, reason: 'force_flag_forbidden'},
-  {re: /(^|\s)--hard(\s|$)/i, reason: 'hard_flag_forbidden'},
-  {re: /\b(rm\s+-rf|shutdown|restart-computer|stop-computer|invoke-expression)\b/i, reason: 'destructive_command_forbidden'},
-];
-const SECRET_ENV = /(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY|CREDENTIAL)/i;
+export {assertCommandAllowed, sanitizedEnv, repoRootFrom} from './command-policy.mjs';
+export {resolveTaskDefinition, listTaskDefinitions} from './registry.mjs';
 
-export function repoRootFrom(repoRoot) {
-  return path.resolve(repoRoot || process.env.TGG_AUTO_REPO_ROOT || path.resolve(process.cwd()));
-}
-
-function inside(root, target) {
-  const rel = path.relative(root, target);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
-function resolveProgram(program) {
-  const raw = String(program || '').trim();
-  if (!raw) throw new Error('command_not_allowed');
-  const base = path.basename(raw).toLowerCase();
-  if (!ALLOWED_BASENAMES.has(base)) throw new Error('command_not_allowed:' + base);
-  const hasSeparator = raw.includes('/') || raw.includes('\\');
-  if (hasSeparator) {
-    const resolved = path.resolve(raw);
-    if (base.startsWith('node') && resolved.toLowerCase() === path.resolve(process.execPath).toLowerCase()) return process.execPath;
-    throw new Error('command_not_allowed:absolute_path');
-  }
-  if (base === 'node' || base === 'node.exe') return process.execPath;
-  return raw;
-}
-
-export function assertCommandAllowed(command = {}, {repoRoot} = {}) {
-  const root = repoRootFrom(repoRoot);
-  if (!command || typeof command !== 'object') throw new Error('command_not_allowed');
-  const program = resolveProgram(command.program);
-  const args = Array.isArray(command.args) ? command.args.map((x) => String(x)) : [];
-  if (args.length > 40 || args.some((x) => x.length > 600)) throw new Error('command_args_too_long');
-  const cwdRaw = typeof command.cwd === 'string' && command.cwd.trim() ? command.cwd.trim() : '.';
-  const cwd = path.resolve(root, cwdRaw);
-  if (!inside(root, cwd)) throw new Error('cwd_outside_repo');
-  const joined = args.join(' ');
-  for (const rule of DENY_ARGS) {
-    if (rule.re.test(joined)) throw new Error('command_denied:' + rule.reason);
-  }
-  const base = path.basename(program).toLowerCase();
-  if (base === 'git' || base === 'git.exe') {
-    const sub = args.find((x) => !x.startsWith('-'));
-    if (!sub || !GIT_READ_ONLY_SUBCOMMANDS.has(sub)) {
-      if (sub === 'branch') {
-        if (args.some((x) => ['-D', '-d', '-m', '-M', '--delete', '--move', '--copy', '-C'].includes(x))) throw new Error('command_denied:git_branch_write');
-      } else {
-        throw new Error('command_denied:git_mutation_forbidden');
-      }
-    }
-    if (sub === 'branch' && !args.some((x) => GIT_BRANCH_READ_FLAGS.has(x))) throw new Error('command_denied:git_branch_write');
-  }
-  if (base === 'gh' || base === 'gh.exe') {
-    const [group, action] = args.filter((x) => !x.startsWith('-'));
-    if (!group) throw new Error('command_denied:gh_action_required');
-    if (group === 'api') {
-      if (args.some((x) => ['-X', '--method', '-f', '--field', '-F', '--raw-field', '--input'].includes(x))) throw new Error('command_denied:gh_api_write_forbidden');
-      if (GH_WRITE_WORDS.test(joined)) throw new Error('command_denied:gh_write_forbidden');
-    } else if (group === 'repo' || group === 'run' || group === 'pr' || group === 'search' || group === 'auth' || group === 'status' || group === 'version') {
-      if (action && !GH_READ_SUBCOMMANDS.has(action)) throw new Error('command_denied:gh_command_forbidden');
-      if (group === 'run' && action === 'list') { /* read-only */ }
-      if (GH_WRITE_WORDS.test(joined)) throw new Error('command_denied:gh_write_forbidden');
-    } else {
-      throw new Error('command_denied:gh_command_forbidden');
-    }
-  }
-  if (base.startsWith('powershell') || base === 'pwsh' || base === 'pwsh.exe') {
-    if (args.some((x) => ['-Command', '-EncodedCommand', '-c', '-File'].includes(x) === false && /^-/.test(x) && !['-NoProfile', '-ExecutionPolicy', '-NonInteractive', '-File'].includes(x))) {
-      throw new Error('command_denied:powershell_argument');
-    }
-    const fileIndex = args.findIndex((x) => x.toLowerCase() === '-file');
-    if (fileIndex < 0) throw new Error('command_denied:powershell_file_only');
-    const script = args[fileIndex + 1];
-    if (!script || !/\.ps1$/i.test(script)) throw new Error('command_denied:powershell_file_only');
-    const scriptPath = path.resolve(cwd, script);
-    if (!inside(root, scriptPath)) throw new Error('command_denied:powershell_script_outside_repo');
-    if (args.some((x) => /^-command$|^-encodedcommand$|^-c$/i.test(x))) throw new Error('command_denied:powershell_command_forbidden');
-  }
-  return {program, args, cwd};
-}
-
-export function sanitizedEnv(env = process.env, extra = {}) {
-  const out = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (SECRET_ENV.test(key)) continue;
-    out[key] = value;
-  }
-  return {...out, ...extra, TGG_AUTO_CHILD: '1', GIT_TERMINAL_PROMPT: '0'};
-}
-
-function captureLimited(chunks, max = 262144) {
+function captureLimited(max = 262144) {
   let value = '';
   return {
     push(text) {
@@ -119,78 +27,178 @@ function captureLimited(chunks, max = 262144) {
     get() {
       return value;
     },
-    drain() {
+    drain(chunks) {
       chunks.push(value);
     },
   };
 }
 
-export async function runTask(task, {dataRoot, repoRoot, worker = 'tgg-auto-worker', env = process.env, spawnImpl = spawn} = {}) {
+export async function runTask(task, {
+  dataRoot,
+  repoRoot,
+  worker,
+  env = process.env,
+  spawnImpl = spawn,
+  leaseMs = 10 * 60 * 1000,
+  monitorMs = 120,
+  onSpawn = null,
+} = {}) {
   if (!task || !task.id) throw new Error('task_required');
+  if (!task.definitionId) throw new Error('task_definition_required');
   const root = repoRootFrom(repoRoot);
-  const command = assertCommandAllowed(task.command, {repoRoot: root});
+  // Always resolve the command from the registry, never from stored or caller args.
+  const resolved = resolveTaskDefinition(task.definitionId, task.params || {}, {repoRoot: root});
+  const command = assertCommandAllowed(resolved.command, {repoRoot: root});
+  const ownerWorker = worker || task.lease?.worker || 'tgg-auto-worker';
+  const leaseId = task.lease?.leaseId || null;
+  const fence = Number(task.fence ?? task.lease?.fence ?? 0);
   const runId = 'run-' + task.id + '-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex');
   const startedAt = new Date().toISOString();
-  const timeoutMs = Math.max(1000, Math.min(600000, Number(task.timeoutMs) || 120000));
-  const childEnv = sanitizedEnv(env, {TGG_AUTO_DATA: path.resolve(dataRoot), TGG_REPO_ROOT: root});
+  const timeoutMs = Math.max(1000, Math.min(600000, Number(task.timeoutMs) || resolved.timeoutMs || 120000));
+  const childEnv = sanitizedEnv(env, {
+    ...resolved.envParams,
+    TGG_AUTO_DATA: path.resolve(dataRoot),
+    TGG_REPO_ROOT: root,
+    TGG_TASK_ID: String(task.id),
+    TGG_TASK_FENCE: String(fence),
+  });
+
   const result = await new Promise((resolve) => {
     let settled = false;
     let timedOut = false;
+    let cancelled = false;
+    let ownershipLost = false;
     let spawnError = null;
+    let terminated = null;
     const stdoutChunks = [];
     const stderrChunks = [];
     let child;
+    let entry = null;
+    let monitorTimer = null;
+    let renewTimer = null;
+    let renewInFlight = false;
+
+    const terminate = async (reason) => {
+      if (!entry || child?.exitCode !== null) return;
+      const outcome = await terminateOwnedTree(entry).catch((error) => ({terminated: false, reason: String(error?.message || error)}));
+      terminated = {reason, ...outcome};
+    };
+
+    const stopWatchers = () => {
+      if (monitorTimer) clearInterval(monitorTimer);
+      if (renewTimer) clearInterval(renewTimer);
+      monitorTimer = null;
+      renewTimer = null;
+    };
+
     try {
       child = spawnImpl(command.program, command.args, {
         cwd: command.cwd,
         env: childEnv,
         shell: false,
         windowsHide: true,
+        detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (error) {
-      return resolve({exitCode: null, stdout: '', stderr: String(error?.message || error), timedOut: false, spawnError: String(error?.message || error)});
+      return resolve({exitCode: null, stdout: '', stderr: String(error?.message || error), timedOut: false, spawnError: String(error?.message || error), terminated: null, cancelled: false, ownershipLost: false});
     }
-    const out = captureLimited(stdoutChunks);
-    const err = captureLimited(stderrChunks);
+    entry = registerOwnedProcess(child, {taskId: task.id, fence});
+    if (onSpawn) {
+      try { onSpawn({pid: child.pid, token: entry.token, taskId: task.id, fence}); } catch {}
+    }
+    const out = captureLimited();
+    const err = captureLimited();
     child.stdout?.on('data', (chunk) => out.push(chunk.toString('utf8')));
     child.stderr?.on('data', (chunk) => err.push(chunk.toString('utf8')));
-    const timer = setTimeout(() => {
+
+    const timeoutTimer = setTimeout(() => {
       timedOut = true;
-      try { child.kill(); } catch {}
+      terminate('timeout').catch(() => {});
     }, timeoutMs);
-    const finish = (exitCode) => {
+
+    if (leaseId) {
+      const renewEvery = Math.max(250, Math.min(5000, Math.floor(leaseMs / 3)));
+      renewTimer = setInterval(async () => {
+        if (renewInFlight || settled) return;
+        renewInFlight = true;
+        try {
+          await renewLease(task.id, {dataRoot, worker: ownerWorker, leaseId, fence, leaseMs});
+        } catch (error) {
+          if (!settled) {
+            ownershipLost = true;
+            await terminate('lease_renewal_failed:' + String(error?.message || error));
+          }
+        } finally {
+          renewInFlight = false;
+        }
+      }, renewEvery);
+      monitorTimer = setInterval(async () => {
+        if (settled) return;
+        try {
+          const current = await getTask(task.id, {dataRoot});
+          if (current.state !== 'running' || Number(current.fence) !== fence) {
+            cancelled = current.state === 'cancelled';
+            ownershipLost = true;
+            await terminate(current.state === 'cancelled' ? 'emergency_stop' : 'fenced');
+          }
+        } catch {}
+      }, Math.max(50, monitorMs));
+    }
+
+    const finish = (exitCode, signal) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
-      out.drain();
-      err.drain();
-      resolve({exitCode, stdout: stdoutChunks.join(''), stderr: stderrChunks.join(''), timedOut, spawnError});
+      clearTimeout(timeoutTimer);
+      stopWatchers();
+      out.drain(stdoutChunks);
+      err.drain(stderrChunks);
+      releaseOwnedProcess(entry);
+      resolve({
+        exitCode,
+        stdout: stdoutChunks.join(''),
+        stderr: stderrChunks.join(''),
+        timedOut,
+        spawnError,
+        terminated,
+        cancelled,
+        ownershipLost,
+        pid: child?.pid ?? null,
+        signal: signal ?? null,
+      });
     };
     child.on('error', (error) => {
       spawnError = String(error?.message || error);
-      finish(null);
+      finish(null, null);
     });
     child.on('close', (code, signal) => {
-      finish(typeof code === 'number' ? code : (signal ? 1 : code));
+      finish(typeof code === 'number' ? code : (signal ? 1 : code), signal);
     });
   });
+
   const finishedAt = new Date().toISOString();
   const durationMs = Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt));
-  const ok = result.exitCode === 0 && !result.timedOut && !result.spawnError;
+  const ok = result.exitCode === 0 && !result.timedOut && !result.spawnError && !result.cancelled && !result.ownershipLost;
   const run = {
     schema: 'tgg.auto.run.v1',
     owner: 'TGG',
     service: 'tgg-auto',
     runId,
     taskId: task.id,
-    worker,
-    command: {program: task.command.program, args: command.args, cwd: path.relative(root, command.cwd) || '.'},
+    worker: ownerWorker,
+    definitionId: resolved.definitionId,
+    params: resolved.params,
+    command: {program: path.basename(command.program), args: command.args, cwd: path.relative(root, command.cwd) || '.'},
+    fence,
+    leaseId,
     startedAt,
     finishedAt,
     durationMs,
     exitCode: result.exitCode,
     timedOut: result.timedOut,
+    cancelled: result.cancelled === true,
+    ownershipLost: result.ownershipLost === true,
+    terminated: result.terminated || null,
     spawnError: result.spawnError,
     ok,
     stdout: result.stdout.slice(-120000),
@@ -199,23 +207,66 @@ export async function runTask(task, {dataRoot, repoRoot, worker = 'tgg-auto-work
   const runFile = await prepareEvidenceFile(dataRoot, 'runs/' + runId + '.json', JSON.stringify(run, null, 2) + '\n', 'run-record');
   const stdoutFile = await prepareEvidenceFile(dataRoot, 'runs/' + runId + '.stdout.txt', result.stdout, 'stdout');
   const stderrFile = await prepareEvidenceFile(dataRoot, 'runs/' + runId + '.stderr.txt', result.stderr, 'stderr');
+  const receiptExit = result.exitCode === null ? 1 : (ok ? 0 : (result.exitCode === 0 ? 1 : result.exitCode));
   const receipt = await appendReceipt({
     kind: 'task-run',
     status: ok ? 'passed' : 'failed',
-    exitCode: result.exitCode === null ? 1 : result.exitCode,
+    exitCode: receiptExit,
     taskId: task.id,
     runId,
-    summary: ok ? 'Task ' + task.id + ' finished with exit code 0.' : 'Task ' + task.id + ' failed: ' + (result.spawnError || (result.timedOut ? 'timed out after ' + timeoutMs + ' ms' : 'exit code ' + result.exitCode + '.')),
-    command: {program: task.command.program, args: command.args, cwd: path.relative(root, command.cwd) || '.'},
+    summary: ok
+      ? 'Task ' + task.id + ' finished with exit code 0.'
+      : 'Task ' + task.id + ' failed: ' + (result.spawnError
+        || (result.cancelled ? 'emergency stop'
+          : result.ownershipLost ? 'ownership lost'
+            : result.timedOut ? 'timed out after ' + timeoutMs + ' ms'
+              : 'exit code ' + result.exitCode + '.')),
+    command: {program: path.basename(command.program), args: command.args, cwd: path.relative(root, command.cwd) || '.'},
     startedAt,
     finishedAt,
     durationMs,
     evidence: [runFile, stdoutFile, stderrFile],
   }, {dataRoot});
-  const updatedTask = await finishTask(task.id, {
-    state: ok ? 'done' : 'failed',
-    result: {runId, receiptId: receipt.id, ok, exitCode: result.exitCode, timedOut: result.timedOut, durationMs, startedAt, finishedAt, spawnError: result.spawnError || null},
-  }, {dataRoot});
-  await appendEvent({dataRoot, type: 'task_run_recorded', taskId: task.id, detail: {runId, receiptId: receipt.id, ok}});
-  return {ok, task: updatedTask, run, receipt};
+
+  const resultSummary = {
+    runId,
+    receiptId: receipt.id,
+    ok,
+    exitCode: result.exitCode,
+    timedOut: result.timedOut,
+    cancelled: result.cancelled === true,
+    ownershipLost: result.ownershipLost === true,
+    fenced: false,
+    durationMs,
+    startedAt,
+    finishedAt,
+    spawnError: result.spawnError || null,
+  };
+  let updatedTask;
+  let fenced = false;
+  if (result.cancelled || result.ownershipLost) {
+    fenced = true;
+    resultSummary.fenced = true;
+    updatedTask = await getTask(task.id, {dataRoot});
+    await appendEvent({dataRoot, type: 'task_fenced_result_discarded', taskId: task.id, detail: {worker: ownerWorker, fence, leaseId}});
+  } else {
+    try {
+      updatedTask = await finishTask(task.id, {
+        state: ok ? 'done' : 'failed',
+        result: resultSummary,
+      }, {dataRoot, worker: ownerWorker, leaseId, fence});
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (/fencing_token_mismatch|task_not_running|task_cancelled/.test(message)) {
+        fenced = true;
+        resultSummary.fenced = true;
+        updatedTask = await getTask(task.id, {dataRoot});
+        await appendEvent({dataRoot, type: 'task_fenced_result_discarded', taskId: task.id, detail: {worker: ownerWorker, fence, leaseId, error: message}});
+      } else {
+        throw error;
+      }
+    }
+  }
+  await appendEvent({dataRoot, type: 'task_run_recorded', taskId: task.id, detail: {runId, receiptId: receipt.id, ok, fenced}});
+  return {ok: ok && !fenced, task: updatedTask, run, receipt, fenced};
 }

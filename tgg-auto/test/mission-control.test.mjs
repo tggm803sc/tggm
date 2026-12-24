@@ -104,10 +104,11 @@ test('full Mission Control flow: create task, run next, verify vault, terminal a
     const created = await json(instance.url + '/v1/tasks', {
       method: 'POST',
       headers: auth,
-      body: JSON.stringify({id: 'mc-echo', title: 'Mission Control echo', command: {program: 'node', args: ['-e', "console.log('mc-ok')"], cwd: '.'}, maxAttempts: 1, timeoutMs: 30000}),
+      body: JSON.stringify({id: 'mc-echo', title: 'Mission Control echo', definitionId: 'echo', params: {text: 'mc-ok'}, maxAttempts: 1, timeoutMs: 30000}),
     });
     assert.equal(created.status, 201);
     assert.equal(created.body.task.state, 'queued');
+    assert.equal(created.body.task.definitionId, 'echo');
     const next = await json(instance.url + '/v1/next', {method: 'POST', headers: auth, body: '{}'});
     assert.equal(next.status, 200);
     assert.equal(next.body.ok, true);

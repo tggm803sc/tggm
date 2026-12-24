@@ -4,5 +4,5 @@ rem Usage: TGG-Install.cmd [Plan^|Install^|Verify^|Repair^|Rollback] [more args]
 setlocal
 set "MODE=%~1"
 if "%MODE%"=="" set "MODE=Plan"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Bootstrap-TggMvp.ps1" -Mode %MODE% %2 %3 %4 %5 %6 %7 %8 %9
+powershell.exe -NoProfile -File "%~dp0Bootstrap-TggMvp.ps1" -Mode %MODE% %2 %3 %4 %5 %6 %7 %8 %9
 exit /b %ERRORLEVEL%

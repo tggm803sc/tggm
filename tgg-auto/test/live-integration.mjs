@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {startMissionControl} from '../mission-control.mjs';
 
@@ -151,7 +151,7 @@ async function main() {
     const create = async (id, extra = {}) => {
       const response = await fetch(mission.url + '/v1/tasks', {
         method: 'POST', headers: auth,
-        body: JSON.stringify({id, title: 'Live ' + id, command: {program: 'node', args: ['-e', "console.log('" + id + "-ok')"], cwd: '.'}, maxAttempts: 1, timeoutMs: 30000, ...extra}),
+        body: JSON.stringify({id, title: 'Live ' + id, definitionId: 'echo', params: {text: id + '-ok'}, maxAttempts: 1, timeoutMs: 30000, ...extra}),
       });
       return {status: response.status, body: await response.json()};
     };
@@ -179,7 +179,7 @@ async function main() {
       const script = path.join(ROOT, 'tgg-auto', 'TGG-Auto.ps1');
       // Async spawn keeps this process's Mission Control event loop responsive.
       const runPs = (args) => new Promise((resolve) => {
-        const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], {cwd: ROOT, windowsHide: true});
+        const child = spawn('powershell.exe', ['-NoProfile', '-File', script, ...args], {cwd: ROOT, windowsHide: true});
         let stdout = '';
         let stderr = '';
         child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });

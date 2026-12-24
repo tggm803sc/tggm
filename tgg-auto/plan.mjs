@@ -1,7 +1,7 @@
 /**
  * TGG Auto Suite 2027 - default Auto Next plan for the suite itself.
- * Dependencies show the Auto Next contract: a dependent task only runs after
- * every dependency is done, and a failed dependency blocks its dependents.
+ * Every task references a registered task definition id; no task carries an
+ * arbitrary program or argument list.
  */
 export const UNIT_TEST_FILES = [
   'tgg-auto/test/ownership.test.mjs',
@@ -11,35 +11,30 @@ export const UNIT_TEST_FILES = [
   'tgg-auto/test/github.test.mjs',
   'tgg-auto/test/connect.test.mjs',
   'tgg-auto/test/mission-control.test.mjs',
+  'tgg-auto/test/security.test.mjs',
+  'tgg-auto/test/resilience.test.mjs',
+  'tgg-auto/test/persistence.test.mjs',
 ];
 
 export const DEFAULT_TASKS = Object.freeze([
   {
     id: 'suite-unit',
-    title: 'TGG Auto unit tests',
-    description: 'Ownership, scheduler, vault, runner, GitHub, CONNECT and Mission Control tests.',
-    command: {program: 'node', args: ['--test', ...UNIT_TEST_FILES], cwd: '.'},
+    title: 'TGG Auto unit and security tests',
+    description: 'Ownership, scheduler, vault, runner, GitHub, CONNECT, Mission Control and security regression tests.',
+    definitionId: 'suite-unit',
+    params: {},
     dependsOn: [],
     priority: 100,
     maxAttempts: 1,
-    timeoutMs: 180000,
+    timeoutMs: 300000,
     source: 'seed',
   },
   {
     id: 'autopilot-v1',
     title: 'TGG AUTOPILOT V1 control tower tests',
     description: 'Reused Auto Next policy, benchmark gates, evidence filter and review bridge tests.',
-    command: {
-      program: 'node',
-      args: [
-        '--test',
-        'tgg-autopilot/v1/control-tower.test.mjs',
-        'tgg-autopilot/v1/test-failure-triage.test.mjs',
-        'tgg-autopilot/v1/draft-evidence-filter.test.mjs',
-        'tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs',
-      ],
-      cwd: '.',
-    },
+    definitionId: 'autopilot-v1',
+    params: {},
     dependsOn: [],
     priority: 90,
     maxAttempts: 1,
@@ -50,7 +45,8 @@ export const DEFAULT_TASKS = Object.freeze([
     id: 'evidence-verify',
     title: 'Verify Evidence Vault receipt chain',
     description: 'Recompute every receipt hash, chain link and evidence file hash.',
-    command: {program: 'node', args: ['tgg-auto/cli.mjs', 'verify'], cwd: '.'},
+    definitionId: 'evidence-verify',
+    params: {},
     dependsOn: ['suite-unit'],
     priority: 80,
     maxAttempts: 1,
@@ -61,7 +57,8 @@ export const DEFAULT_TASKS = Object.freeze([
     id: 'browser-smoke',
     title: 'Browser-based Mission Control and mobile terminal test',
     description: 'Playwright chromium at 390x844: dashboard render, mobile terminal command, run next, receipt verify.',
-    command: {program: 'node', args: ['tgg-auto/test/browser-smoke.mjs'], cwd: '.'},
+    definitionId: 'browser-smoke',
+    params: {},
     dependsOn: ['suite-unit'],
     priority: 70,
     maxAttempts: 1,
@@ -72,7 +69,8 @@ export const DEFAULT_TASKS = Object.freeze([
     id: 'auto-next-finalize',
     title: 'Auto Next final status report',
     description: 'Reports suite status after evidence verification and browser smoke complete.',
-    command: {program: 'node', args: ['tgg-auto/cli.mjs', 'report'], cwd: '.'},
+    definitionId: 'auto-next-finalize',
+    params: {},
     dependsOn: ['evidence-verify', 'browser-smoke'],
     priority: 60,
     maxAttempts: 1,

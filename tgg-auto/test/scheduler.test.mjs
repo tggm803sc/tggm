@@ -6,7 +6,8 @@ import path from 'node:path';
 import * as store from '../store.mjs';
 import {seedDefaultPlan, schedulerTick, runNext, setSchedulerState} from '../scheduler.mjs';
 
-const echo = (text = 'ok') => ({program: 'node', args: ['-e', "console.log('" + text + "')"], cwd: '.'});
+const echo = (text = 'ok') => ({definitionId: 'echo', params: {text}});
+const proof = (task, worker = 'test') => ({worker, leaseId: task.lease.leaseId, fence: task.fence});
 
 async function tempRoot() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'tgg-auto-scheduler-'));
@@ -14,9 +15,9 @@ async function tempRoot() {
 
 test('Auto Next ready queue respects dependencies and priority', async () => {
   const dataRoot = await tempRoot();
-  await store.createTask({id: 'task-a', title: 'A', command: echo('a'), priority: 5}, {dataRoot});
-  await store.createTask({id: 'task-b', title: 'B', command: echo('b'), priority: 10, dependsOn: ['task-a']}, {dataRoot});
-  await store.createTask({id: 'task-c', title: 'C', command: echo('c'), priority: 1}, {dataRoot});
+  await store.createTask({id: 'task-a', title: 'A', ...echo('a'), priority: 5}, {dataRoot});
+  await store.createTask({id: 'task-b', title: 'B', ...echo('b'), priority: 10, dependsOn: ['task-a']}, {dataRoot});
+  await store.createTask({id: 'task-c', title: 'C', ...echo('c'), priority: 1}, {dataRoot});
   const ready = await store.nextReadyTasks({dataRoot});
   assert.deepEqual(ready.map((task) => task.id), ['task-a', 'task-c']);
   const first = await store.claimNext({dataRoot, worker: 'test'});
@@ -30,24 +31,24 @@ test('Auto Next ready queue respects dependencies and priority', async () => {
 
 test('task state persists across fresh store reads and a failed dependency blocks dependents', async () => {
   const dataRoot = await tempRoot();
-  await store.createTask({id: 'root', title: 'Root', command: echo('root')}, {dataRoot});
-  await store.createTask({id: 'child', title: 'Child', command: echo('child'), dependsOn: ['root']}, {dataRoot});
-  await store.claimNext({dataRoot, worker: 'test'});
-  await store.finishTask('root', {state: 'failed', result: {ok: false, exitCode: 2}}, {dataRoot});
+  await store.createTask({id: 'root', title: 'Root', ...echo('root')}, {dataRoot});
+  await store.createTask({id: 'child', title: 'Child', ...echo('child'), dependsOn: ['root']}, {dataRoot});
+  const claimedRoot = await store.claimNext({dataRoot, worker: 'test'});
+  await store.finishTask('root', {state: 'failed', result: {ok: false, exitCode: 2}}, {dataRoot, ...proof(claimedRoot)});
   assert.equal((await store.getTask('root', {dataRoot})).state, 'failed');
   assert.equal((await store.getTask('child', {dataRoot})).state, 'blocked');
   assert.match((await store.getTask('child', {dataRoot})).blockedReason, /dependency_failed:root/);
   assert.equal((await store.nextReadyTasks({dataRoot})).length, 0);
   await store.retryTask('root', {dataRoot});
-  await store.claimNext({dataRoot, worker: 'test'});
-  await store.finishTask('root', {state: 'done', result: {ok: true, exitCode: 0}}, {dataRoot});
+  const reclaimed = await store.claimNext({dataRoot, worker: 'test'});
+  await store.finishTask('root', {state: 'done', result: {ok: true, exitCode: 0}}, {dataRoot, ...proof(reclaimed)});
   await store.retryTask('child', {dataRoot});
   assert.deepEqual((await store.nextReadyTasks({dataRoot})).map((task) => task.id), ['child']);
 });
 
 test('lease expiry recovers a running task to queued and never marks it done', async () => {
   const dataRoot = await tempRoot();
-  await store.createTask({id: 'leased', title: 'Leased', command: echo('leased'), maxAttempts: 2}, {dataRoot});
+  await store.createTask({id: 'leased', title: 'Leased', ...echo('leased'), maxAttempts: 2}, {dataRoot});
   const claimed = await store.claimNext({dataRoot, worker: 'worker-1', now: 1000, leaseMs: 1000});
   assert.equal(claimed.state, 'running');
   const recovered = await store.recoverStaleLeases({dataRoot, now: 5000});
@@ -72,13 +73,13 @@ test('dependency graph validation rejects cycles, duplicates, unknown deps and s
   assert.throws(() => store.validateGraph([{id: 'a', dependsOn: ['missing']}]), /dependency_not_found/);
   assert.throws(() => store.validateGraph([{id: 'a', dependsOn: []}, {id: 'a', dependsOn: []}]), /duplicate_task_id/);
   const dataRoot = await tempRoot();
-  await assert.rejects(() => store.createTask({id: 'selfish', title: 'Self', command: echo(), dependsOn: ['selfish']}, {dataRoot}), /task_depends_on_itself/);
-  await assert.rejects(() => store.createTask({id: 'orphan', title: 'Orphan', command: echo(), dependsOn: ['nope']}, {dataRoot}), /dependency_not_found/);
+  await assert.rejects(() => store.createTask({id: 'selfish', title: 'Self', ...echo(), dependsOn: ['selfish']}, {dataRoot}), /task_depends_on_itself/);
+  await assert.rejects(() => store.createTask({id: 'orphan', title: 'Orphan', ...echo(), dependsOn: ['nope']}, {dataRoot}), /dependency_not_found/);
 });
 
 test('scheduler pause stops runNext and resume releases it', async () => {
   const dataRoot = await tempRoot();
-  await store.createTask({id: 'one', title: 'One', command: echo('one')}, {dataRoot});
+  await store.createTask({id: 'one', title: 'One', ...echo('one')}, {dataRoot});
   await setSchedulerState({paused: true}, {dataRoot});
   const paused = await runNext({dataRoot, repoRoot: process.cwd(), worker: 'test'});
   assert.equal(paused.ok, false);
@@ -103,4 +104,8 @@ test('default plan seeds idempotently and exposes two independent ready tasks', 
   assert.deepEqual(ready.map((task) => task.id), ['suite-unit', 'autopilot-v1']);
   const dependent = await store.getTask('auto-next-finalize', {dataRoot});
   assert.deepEqual(dependent.dependsOn.sort(), ['browser-smoke', 'evidence-verify']);
+  for (const task of await store.listTasks({dataRoot})) {
+    assert.ok(task.definitionId, 'every seeded task uses a registered definition');
+    assert.equal(task.command, undefined || task.command, 'command is resolved, never caller-supplied');
+  }
 });

@@ -3,7 +3,7 @@
  * Terminal commands are a fixed allowlist. No arbitrary shell exists.
  */
 import * as store from './store.mjs';
-import {schedulerTick, runNext, runAuto, seedDefaultPlan, setSchedulerState, getSchedulerState} from './scheduler.mjs';
+import {schedulerTick, runNext, runAuto, seedDefaultPlan, setSchedulerState, getSchedulerState, emergencyStop} from './scheduler.mjs';
 import {listReceipts, verifyVault} from './vault.mjs';
 import {buildCapabilityRegister} from './capabilities.mjs';
 import {connectStatus} from './connect.mjs';
@@ -11,7 +11,7 @@ import {githubStatus, DEFAULT_REPO} from './github.mjs';
 
 export const TERMINAL_COMMANDS = Object.freeze([
   'help', 'status', 'tasks', 'next', 'auto', 'tick', 'evidence', 'verify',
-  'capabilities', 'connectors', 'connect', 'github', 'pause', 'resume', 'seed',
+  'capabilities', 'connectors', 'connect', 'github', 'pause', 'resume', 'seed', 'stop',
 ]);
 
 export async function buildStatus({dataRoot, repoRoot, branch, env = process.env, includeItems = true} = {}) {
@@ -73,7 +73,7 @@ export async function runTerminalCommand(line, ctx) {
   try {
     switch (command) {
       case 'help':
-        return {ok: true, output: 'TGG Mission Control terminal\nAllowed commands:\n  help\n  status\n  tasks\n  next\n  auto [max]\n  tick\n  evidence\n  verify\n  capabilities\n  connectors\n  connect\n  github\n  pause\n  resume\n  seed'};
+        return {ok: true, output: 'TGG Mission Control terminal\nAllowed commands:\n  help\n  status\n  tasks\n  next\n  auto [max]\n  tick\n  evidence\n  verify\n  capabilities\n  connectors\n  connect\n  github\n  pause\n  resume\n  seed\n  stop'};
       case 'status': {
         const s = await buildStatus({dataRoot, repoRoot, branch: ctx.branch, env, includeItems: false});
         return {ok: true, output: [
@@ -142,6 +142,10 @@ export async function runTerminalCommand(line, ctx) {
       case 'seed': {
         const result = await seedDefaultPlan({dataRoot});
         return {ok: true, output: 'created=' + (result.created.join(',') || 'none') + ' existing=' + (result.existing.join(',') || 'none')};
+      }
+      case 'stop': {
+        const result = await emergencyStop({dataRoot, actor: 'terminal', reason: 'emergency_stop'});
+        return {ok: true, output: 'emergency_stop cancelled=' + result.cancelled.length + ' terminated=' + result.terminated.filter((row) => row.terminated).length + ' scheduler=paused'};
       }
       default:
         return {ok: true, output: 'unknown_command'};

@@ -13,6 +13,10 @@ import {connectStatus, connectorStatus} from './connect.mjs';
 import {githubStatus, branchOwnershipReport, DEFAULT_REPO} from './github.mjs';
 import {buildStatus} from './terminal.mjs';
 import {loadOwnership} from './ownership.mjs';
+import {emergencyStop} from './scheduler.mjs';
+import {listTaskDefinitions} from './registry.mjs';
+import {migrateFromJson, databaseStatus} from './store.mjs';
+import {snapshotAutoDb, restoreAutoDbSnapshot} from './db.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
@@ -55,9 +59,30 @@ export async function main(argv = process.argv.slice(2)) {
 
   switch (command) {
     case 'help':
-      print({ok: true, service: 'tgg-auto', commands: ['seed', 'status', 'tasks', 'tick', 'next', 'auto', 'verify', 'evidence', 'capabilities', 'connectors', 'connect', 'github', 'branches', 'pause', 'resume', 'report', 'browser'], flags: ['--data <dir>', '--root <repo>', '--max <n>']});
+      print({ok: true, service: 'tgg-auto', commands: ['seed', 'status', 'tasks', 'tick', 'next', 'auto', 'verify', 'evidence', 'capabilities', 'connectors', 'connect', 'github', 'branches', 'pause', 'resume', 'stop', 'definitions', 'migrate', 'rollback', 'db', 'report', 'browser'], flags: ['--data <dir>', '--root <repo>', '--max <n>', '--backup <file>']});
       return 0;
-    case 'seed': print({ok: true, ...(await seedDefaultPlan({dataRoot}))}); return 0;
+    case 'seed': print({ok: true, ...(await seedDefaultPlan({dataRoot, repoRoot}))}); return 0;
+    case 'definitions': print({ok: true, definitions: listTaskDefinitions()}); return 0;
+    case 'db': print({ok: true, database: databaseStatus({dataRoot})}); return 0;
+    case 'migrate': {
+      const result = await migrateFromJson({dataRoot});
+      print(result);
+      return result.ok ? 0 : 1;
+    }
+    case 'rollback': {
+      if (!flags.backup) {
+        print({ok: false, error: 'backup_required'});
+        return 2;
+      }
+      const result = restoreAutoDbSnapshot(dataRoot, String(flags.backup));
+      print(result);
+      return 0;
+    }
+    case 'stop': {
+      const result = await emergencyStop({dataRoot, actor: 'cli', reason: 'emergency_stop'});
+      print(result);
+      return 0;
+    }
     case 'status': print(await buildStatus(ctx)); return 0;
     case 'tasks': {
       const tasks = await store.listTasks({dataRoot});

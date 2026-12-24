@@ -40,20 +40,22 @@ async function main() {
     await createTask({
       id: 'smoke-echo',
       title: 'Smoke echo task',
-      command: {program: 'node', args: ['-e', "console.log('smoke-ok')"], cwd: '.'},
+      definitionId: 'echo',
+      params: {text: 'smoke-ok'},
       priority: 100,
       maxAttempts: 1,
       timeoutMs: 30000,
-    }, {dataRoot});
+    }, {dataRoot, repoRoot: REPO_ROOT});
     await createTask({
       id: 'smoke-dependent',
       title: 'Auto Next dependent task',
-      command: {program: 'node', args: ['-e', "console.log('dependent-ok')"], cwd: '.'},
+      definitionId: 'echo',
+      params: {text: 'dependent-ok'},
       dependsOn: ['smoke-echo'],
       priority: 90,
       maxAttempts: 1,
       timeoutMs: 30000,
-    }, {dataRoot});
+    }, {dataRoot, repoRoot: REPO_ROOT});
     instance = await startMissionControl({dataRoot, token, port: 0, repoRoot: REPO_ROOT, env: isolatedEnv, branch: 'freebuff/tgg-auto-suite-2027'});
     const browser = await runBrowserSmoke({baseUrl: instance.url, token, headless: process.env.TGG_BROWSER_HEADLESS !== '0', interact: true, env: process.env});
     const afterBrowser = {

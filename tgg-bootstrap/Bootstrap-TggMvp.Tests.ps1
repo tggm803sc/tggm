@@ -1,7 +1,7 @@
 <#
 TGG MVP Bootstrap 2027 - installer tests.
 Windows PowerShell 5.1. ASCII only. No Pester dependency. Uses temp folders only.
-Run: powershell -NoProfile -ExecutionPolicy Bypass -File Bootstrap-TggMvp.Tests.ps1
+Run: powershell -NoProfile -File Bootstrap-TggMvp.Tests.ps1
 #>
 [CmdletBinding()]
 param()
@@ -18,7 +18,7 @@ function Check {
 
 function Invoke-TggScript {
   param([string]$File, [string[]]$Arguments = @())
-  $raw = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $File @Arguments 2>&1 | Out-String
+  $raw = & powershell.exe -NoProfile -File $File @Arguments 2>&1 | Out-String
   return @{ exit = $LASTEXITCODE; out = $raw }
 }
 

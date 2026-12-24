@@ -28,10 +28,11 @@ const maxPerCycle = Math.max(1, Math.min(25, Number(option('max', process.env.TG
 const worker = String(option('worker', 'tgg-auto-worker')).slice(0, 80);
 
 async function cycle() {
-  if (seed) await seedDefaultPlan({dataRoot});
+  if (seed) await seedDefaultPlan({dataRoot, repoRoot});
   const tick = await schedulerTick({dataRoot});
   if (tick.paused) return {at: new Date().toISOString(), paused: true, ran: [], stopReason: 'scheduler_paused', counts: tick.counts};
-  const result = await runAuto({dataRoot, repoRoot, maxTasks: maxPerCycle, stopOnFailure: true, worker});
+  const leaseMs = Number(option('lease', process.env.TGG_AUTO_LEASE_MS || '')) || undefined;
+  const result = await runAuto({dataRoot, repoRoot, maxTasks: maxPerCycle, stopOnFailure: true, worker, leaseMs});
   return {at: new Date().toISOString(), paused: false, ...result, counts: tick.counts};
 }
 

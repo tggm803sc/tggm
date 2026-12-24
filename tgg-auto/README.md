@@ -14,10 +14,13 @@ replace or duplicate them.
 | Requirement | Where | What it does |
 | --- | --- | --- |
 | TGG Mission Control | `tgg-auto/server.mjs`, `mission-control.mjs`, `ui.mjs` | Loopback HTTP service on `127.0.0.1:10080` with mobile-first dashboard, JSON API, OpenAPI and discovery manifest. |
-| Persistent task scheduler | `store.mjs`, `scheduler.mjs`, `worker.mjs` | Durable JSON tasks and runs (temp file -> fsync -> rename), leases with expiry, stale-lease recovery, retries, pause/resume, `worker.mjs --once` or loop. |
+| Persistent task scheduler | `store.mjs`, `db.mjs`, `scheduler.mjs`, `worker.mjs` | Transactional SQLite store (`<dataRoot>/auto-suite.sqlite`, WAL, `synchronous=FULL`). Atomic claims (`BEGIN IMMEDIATE`), renewable leases, fencing tokens, stale-lease recovery, retries, pause/resume, emergency stop, `worker.mjs --once` or loop. Legacy JSON task files migrate once in a single transaction and stay untouched. |
+| Registered approved task definitions | `task-registry.json`, `registry.mjs`, `command-policy.mjs` | Tasks store only a definition id and bounded parameters. Program and arguments always come from the registry. Raw `command` input is rejected (`arbitrary_command_forbidden`). PowerShell is allowed only as `-NoProfile -File <in-repo .ps1>`; execution-policy overrides are denied. |
+| Owned process-tree termination | `process-tree.mjs` | Every spawned task process is tracked with an ownership token. Timeout, cancellation or loss of ownership kills the whole tree (Windows `taskkill /PID <pid> /T /F`, POSIX process group). A finished or reused PID is never terminated. |
 | Auto Next dependency management | `store.mjs`, `plan.mjs`, `scheduler.mjs` | Dependency DAG with cycle detection. Ready queue reuses `planNext` from `tgg-autopilot/v1/policy.mjs`. A failed dependency blocks its dependents. |
 | Evidence Vault and receipt validation | `vault.mjs` | Append-only `tgg.auto.receipt.v1` hash chain. Each receipt hashes the payload, previous receipt hash and SHA-256 of every evidence file. `verifyVault` detects payload changes, missing or modified evidence, seq gaps and broken chain links. |
-| TGG Auto PowerShell dashboard | `TGG-Auto.ps1`, `TGG-Auto.cmd` | Windows PowerShell 5.1 compatible dashboard. Reads Mission Control (`status`, `tasks`, `evidence`, `capabilities`, `connectors`, `github`, `verify`, `run-next`, `-Json`). No installs, no admin rights, ASCII only. |
+| TGG Auto PowerShell dashboard | `TGG-Auto.ps1`, `TGG-Auto.cmd` | Windows PowerShell 5.1 compatible dashboard. Reads Mission Control (`status`, `tasks`, `evidence`, `capabilities`, `connectors`, `github`, `verify`, `run-next`, `definitions`, `stop`, `-Json`). No installs, no admin rights, ASCII only, no execution-policy bypass. |
+| TGG MVP installer | `tgg-bootstrap/Bootstrap-TggMvp.ps1` | Separate installer with Plan, Install, Verify, Repair and Rollback modes. No admin rights, no Windows service changes, no Recovery Engine database write, no execution-policy bypass. |
 | Mobile terminal interface | `/terminal`, `terminal.mjs` | Phone-first page at 390x844 with 44 px touch targets. Commands are a fixed allowlist (`status`, `tasks`, `next`, `verify`, `connectors`, `github`, ...). No shell exists. Token stays in page memory. |
 | GitHub integration | `github.mjs` | Read-only `gh` CLI calls: repo info, recent runs, branch list. No merge, push, create or edit call exists. |
 | Browser-based automated testing | `browser-test.mjs`, `test/browser-smoke.mjs` | Real headless Chromium via Playwright (local package, `TGG_PLAYWRIGHT_ROOT`, or global npm root). Drives dashboard and mobile terminal, checks overflow, console errors and receipts. Fails closed with `playwright_not_installed`. |
@@ -33,8 +36,8 @@ TGG_AUTO_TOKEN="$(openssl rand -hex 24)" node tgg-auto/server.mjs
 # or: npm run tgg:auto
 
 # PowerShell dashboard (second terminal)
-powershell -NoProfile -ExecutionPolicy Bypass -File tgg-auto/TGG-Auto.ps1 -Action status
-powershell -NoProfile -ExecutionPolicy Bypass -File tgg-auto/TGG-Auto.ps1 -Action tasks -Json
+powershell -NoProfile -File tgg-auto/TGG-Auto.ps1 -Action status
+powershell -NoProfile -File tgg-auto/TGG-Auto.ps1 -Action tasks -Json
 ```
 
 Open `http://127.0.0.1:10080/` for Mission Control and
@@ -57,18 +60,27 @@ node tgg-auto/cli.mjs verify
 node tgg-auto/cli.mjs capabilities
 node tgg-auto/cli.mjs connect
 node tgg-auto/cli.mjs github
+node tgg-auto/cli.mjs definitions  # list registered task definitions
+node tgg-auto/cli.mjs db          # SQLite schema version and task count
+node tgg-auto/cli.mjs migrate     # import legacy JSON tasks once
+node tgg-auto/cli.mjs rollback --backup <snapshot.sqlite>
+node tgg-auto/cli.mjs stop        # emergency stop: pause, cancel, kill owned trees
 node tgg-auto/worker.mjs --once   # one bounded scheduler cycle
 node tgg-auto/worker.mjs          # persistent loop until SIGINT
 ```
 
 Data lives in `TGG_AUTO_DATA` (default `~/.tgg/auto`):
-`tasks/`, `runs/`, `vault/receipts/`, `scheduler.json`, `events.jsonl`.
+`auto-suite.sqlite` (tasks, scheduler state, events, leases), `runs/`,
+`vault/receipts/`, `events.jsonl`, plus read-only legacy `tasks/*.json` if present.
+The Auto Suite owns exactly one database file. Any path whose name contains
+`recovery` or matches `TGG_RECOVERY_ENGINE_DB` is refused.
 
 ## API (selected)
 
 - `GET /health`, `GET /.well-known/tgg-auto.json`, `GET /openapi.json`
-- `GET /v1/status`, `GET /v1/tasks`, `GET /v1/tasks/:id`
+- `GET /v1/status`, `GET /v1/tasks`, `GET /v1/tasks/:id`, `GET /v1/task-definitions`
 - `POST /v1/tasks`, `POST /v1/tasks/:id/retry`, `POST /v1/tasks/:id/cancel` (bearer)
+- `POST /v1/emergency/stop` (bearer: pause scheduler, cancel queued and running tasks, terminate owned process trees)
 - `POST /v1/scheduler/tick|pause|resume`, `POST /v1/next`, `POST /v1/next/auto` (bearer)
 - `GET /v1/evidence`, `GET /v1/evidence/verify`
 - `GET /v1/capabilities`, `GET /v1/connectors`, `GET /v1/connect/status`
@@ -80,9 +92,19 @@ Data lives in `TGG_AUTO_DATA` (default `~/.tgg/auto`):
 
 - Server binds `127.0.0.1` by default (`TGG_AUTO_HOST` changes it; do not expose
   without HTTPS and a dedicated operator token).
-- Task programs come from a fixed allowlist (`node`, `git`, `gh`,
-  `powershell -File`). No shell. Git mutations, `gh` write calls, force flags
-  and destructive words are denied. `cwd` must stay inside the repository.
+- Tasks reference a registered definition (`task-registry.json`). Raw command
+  input is rejected. Resolved commands pass a defense-in-depth policy: `node`,
+  `git`, `gh`, `powershell -File`; no shell; no execution-policy override
+  (`-ExecutionPolicy`, `-EP`, `Bypass`, `Unrestricted` are denied); read-only
+  git/gh only; no force flags; `cwd` and `.ps1` files must stay inside the repository.
+- Claims are atomic in SQLite. Every claim, recovery, cancel, retry and
+  emergency stop increments a fencing token. `finishTask` and `renewLease`
+  require the current worker, lease id and fencing token, so a stale or
+  restarted worker cannot overwrite a reclaimed task.
+- Receipt appends take a cross-process lock so parallel workers cannot fork the
+  evidence chain. Every receipt records the real exit code; a passed receipt
+  must have exit code 0.
+- Evidence paths reject traversal and symbolic links anywhere under the data root.
 - Child processes never receive variables whose names contain `TOKEN`,
   `SECRET`, `PASSWORD`, `PRIVATE_KEY`, `API_KEY` or `CREDENTIAL`.
 - GitHub access is read-only through free `gh` CLI. The suite never merges,
@@ -94,7 +116,7 @@ Data lives in `TGG_AUTO_DATA` (default `~/.tgg/auto`):
 ## Verification
 
 ```bash
-npm run check:tgg-auto            # syntax + 7 unit test files (node --test)
+npm run check:tgg-auto            # syntax + 10 test files (node --test)
 npm run check:tgg-auto:browser    # real Playwright Chromium smoke at 390x844
 npm run check:tgg-auto:live       # isolated TGG Projects + Source + CONNECT + Mission Control + PowerShell
 npm run check:tgg-autopilot       # reused TGG AUTOPILOT V1 tests
@@ -102,7 +124,13 @@ npm run check:tgg-autopilot       # reused TGG AUTOPILOT V1 tests
 
 Recorded runs on the development machine (Windows, Node 24.22.0, PowerShell 5.1, Playwright Chromium):
 
-- `npm run check:tgg-auto`: exit 0, 30 tests passed, 0 failed.
+- `npm run check:tgg-auto`: exit 0, 50 tests passed, 0 failed. This includes the
+  18 new security, resilience and persistence regression tests: unauthorized
+execution, path traversal, symlink escapes, simultaneous worker claims, worker
+  crashes, stale leases, lease renewal, PID reuse, orphaned child processes,
+  emergency stop, SQLite migration and rollback, Recovery Engine database
+  isolation, Windows file-lock rename retry, API authorization and receipt
+  integrity.
 - `npm run check:tgg-autopilot`: exit 0, 40 tests passed, 0 failed.
 - `node tgg-auto/test/browser-smoke.mjs`: exit 0. 390x844 viewport, 7 flow
   checks true, 0 page errors, 0 console errors. Dashboard click ran the task,

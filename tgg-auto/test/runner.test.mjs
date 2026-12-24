@@ -27,13 +27,18 @@ test('command allowlist permits node and blocks shell, arbitrary exes and write 
   assert.throws(() => assertCommandAllowed({program: 'gh', args: ['api', '-X', 'POST', 'repos/a/b/merges']}, {repoRoot}), /command_denied/);
   assert.throws(() => assertCommandAllowed({program: 'powershell', args: ['-Command', 'Get-ChildItem']}, {repoRoot}), /command_denied/);
   assert.throws(() => assertCommandAllowed({program: 'powershell', args: ['-NoProfile', '-File', '../outside.ps1']}, {repoRoot}), /command_denied/);
+  assert.throws(() => assertCommandAllowed({program: 'powershell', args: ['-ExecutionPolicy', 'Bypass', '-File', 'tgg-auto/TGG-Auto.ps1']}, {repoRoot}), /command_denied/);
+  assert.throws(() => assertCommandAllowed({program: 'powershell', args: ['-NoProfile', '-EP', 'Unrestricted', '-File', 'tgg-auto/TGG-Auto.ps1']}, {repoRoot}), /command_denied/);
+  const allowedPs = assertCommandAllowed({program: 'powershell', args: ['-NoProfile', '-NonInteractive', '-File', 'tgg-auto/TGG-Auto.ps1']}, {repoRoot});
+  assert.equal(allowedPs.args[3], 'tgg-auto/TGG-Auto.ps1');
   assert.throws(() => assertCommandAllowed({program: 'node', args: ['--force', 'x']}, {repoRoot}), /command_denied:force_flag_forbidden/);
   assert.throws(() => assertCommandAllowed({program: 'node', args: ['-e', '1'], cwd: '../outside'}, {repoRoot}), /cwd_outside_repo/);
 });
 
 test('runTask records run output, receipt, task state and redacts secret environment', async () => {
   const dataRoot = await tempRoot();
-  await store.createTask({id: 'runner-ok', title: 'Runner OK', command: {program: 'node', args: ['-e', "console.log('hello-runner')"], cwd: '.'}, maxAttempts: 1}, {dataRoot});
+  await assert.rejects(() => store.createTask({id: 'runner-raw', title: 'Raw', command: {program: 'node', args: ['-e', '1'], cwd: '.'}}, {dataRoot}), /arbitrary_command_forbidden/);
+  await store.createTask({id: 'runner-ok', title: 'Runner OK', definitionId: 'echo', params: {text: 'hello-runner'}, maxAttempts: 1}, {dataRoot, repoRoot: process.cwd()});
   const claimed = await store.claimNext({dataRoot, worker: 'test'});
   const result = await runTask(claimed, {dataRoot, repoRoot: process.cwd(), worker: 'test', env: {...process.env, TGG_AUTO_TOKEN: 'topsecret-token-value', GITHUB_TOKEN: 'ghp_secret_value'}});
   assert.equal(result.ok, true);
@@ -57,8 +62,8 @@ test('runTask records run output, receipt, task state and redacts secret environ
 
 test('a failed task is recorded as failed and blocks its dependent', async () => {
   const dataRoot = await tempRoot();
-  await store.createTask({id: 'runner-fail', title: 'Runner fail', command: {program: 'node', args: ['-e', 'process.exit(3)'], cwd: '.'}, maxAttempts: 1}, {dataRoot});
-  await store.createTask({id: 'runner-child', title: 'Child', command: {program: 'node', args: ['-e', '1'], cwd: '.'}, dependsOn: ['runner-fail']}, {dataRoot});
+  await store.createTask({id: 'runner-fail', title: 'Runner fail', definitionId: 'exit-code', params: {code: '3'}, maxAttempts: 1}, {dataRoot, repoRoot: process.cwd()});
+  await store.createTask({id: 'runner-child', title: 'Child', definitionId: 'echo', params: {text: 'child'}, dependsOn: ['runner-fail']}, {dataRoot, repoRoot: process.cwd()});
   const claimed = await store.claimNext({dataRoot, worker: 'test'});
   const result = await runTask(claimed, {dataRoot, repoRoot: process.cwd(), worker: 'test'});
   assert.equal(result.ok, false);

@@ -9,7 +9,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import * as store from './store.mjs';
-import {schedulerTick, runNext, runAuto, seedDefaultPlan, setSchedulerState, getSchedulerState} from './scheduler.mjs';
+import {schedulerTick, runNext, runAuto, seedDefaultPlan, setSchedulerState, getSchedulerState, emergencyStop} from './scheduler.mjs';
+import {listTaskDefinitions} from './registry.mjs';
 import {listReceipts, verifyVault, appendReceipt, prepareEvidenceFile} from './vault.mjs';
 import {buildCapabilityRegister} from './capabilities.mjs';
 import {connectStatus, connectorStatus} from './connect.mjs';
@@ -146,12 +147,20 @@ export function createMissionControlServer(options = {}) {
       if (method === 'GET' && taskMatch && !taskMatch[2]) {
         return sendJson(res, 200, {ok: true, task: await store.getTask(taskMatch[1], {dataRoot})});
       }
+      if (method === 'GET' && pathname === '/v1/task-definitions') {
+        return sendJson(res, 200, {ok: true, definitions: listTaskDefinitions()});
+      }
       if (method === 'POST' && pathname === '/v1/tasks') {
         const auth = authorize(req);
         if (!auth.ok) return sendJson(res, auth.status, {ok: false, error: auth.error});
         const input = await readBody(req);
-        const task = await store.createTask(input, {dataRoot});
+        const task = await store.createTask(input, {dataRoot, repoRoot});
         return sendJson(res, 201, {ok: true, task});
+      }
+      if (method === 'POST' && pathname === '/v1/emergency/stop') {
+        const auth = authorize(req);
+        if (!auth.ok) return sendJson(res, auth.status, {ok: false, error: auth.error});
+        return sendJson(res, 200, await emergencyStop({dataRoot, actor: 'mission-control', reason: 'emergency_stop'}));
       }
       if (method === 'POST' && taskMatch && taskMatch[2] === 'retry') {
         const auth = authorize(req);
@@ -249,7 +258,7 @@ export function createMissionControlServer(options = {}) {
       const message = String(error?.message || error);
       if (message === 'invalid_json') return sendJson(res, 400, {ok: false, error: 'invalid_json'});
       if (message === 'request_body_too_large') return sendJson(res, 413, {ok: false, error: message});
-      const status = /_not_found$/.test(message) ? 404 : 400;
+      const status = /_not_found$/.test(message) || message === 'task_not_found' ? 404 : 400;
       return sendJson(res, status, {ok: false, error: message.slice(0, 300)});
     }
   }

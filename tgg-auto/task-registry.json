@@ -1,0 +1,158 @@
+{
+  "schema": "tgg.auto.task-registry.v1",
+  "owner": "TGG",
+  "service": "tgg-auto",
+  "note": "Registered, approved task definitions. Callers choose a definition id and bounded parameters only. Arbitrary programs and arbitrary argument lists are not accepted.",
+  "definitions": [
+    {
+      "id": "suite-unit",
+      "title": "TGG Auto unit and security tests",
+      "description": "Ownership, scheduler, vault, runner, GitHub, CONNECT, Mission Control and security regression tests.",
+      "category": "suite",
+      "program": "node",
+      "args": [
+        "--test",
+        "tgg-auto/test/ownership.test.mjs",
+        "tgg-auto/test/scheduler.test.mjs",
+        "tgg-auto/test/vault.test.mjs",
+        "tgg-auto/test/runner.test.mjs",
+        "tgg-auto/test/github.test.mjs",
+        "tgg-auto/test/connect.test.mjs",
+        "tgg-auto/test/mission-control.test.mjs",
+        "tgg-auto/test/security.test.mjs",
+        "tgg-auto/test/resilience.test.mjs",
+        "tgg-auto/test/persistence.test.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 300000,
+      "params": {}
+    },
+    {
+      "id": "autopilot-v1",
+      "title": "TGG AUTOPILOT V1 control tower tests",
+      "description": "Reused Auto Next policy, benchmark gates, evidence filter and review bridge tests.",
+      "category": "suite",
+      "program": "node",
+      "args": [
+        "--test",
+        "tgg-autopilot/v1/control-tower.test.mjs",
+        "tgg-autopilot/v1/test-failure-triage.test.mjs",
+        "tgg-autopilot/v1/draft-evidence-filter.test.mjs",
+        "tgg-autopilot/v1/draft-evidence-filter-review-bridge.test.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 120000,
+      "params": {}
+    },
+    {
+      "id": "security-suite",
+      "title": "TGG Auto security regression tests",
+      "description": "Unauthorized execution, path traversal, symlink escapes, simultaneous claims, crashes, stale leases, PID reuse, orphans, emergency stop, migration, rollback, API auth and receipt integrity.",
+      "category": "suite",
+      "program": "node",
+      "args": [
+        "--test",
+        "tgg-auto/test/security.test.mjs",
+        "tgg-auto/test/resilience.test.mjs",
+        "tgg-auto/test/persistence.test.mjs"
+      ],
+      "cwd": ".",
+      "timeoutMs": 240000,
+      "params": {}
+    },
+    {
+      "id": "evidence-verify",
+      "title": "Verify Evidence Vault receipt chain",
+      "description": "Recompute every receipt hash, chain link and evidence file hash.",
+      "category": "suite",
+      "program": "node",
+      "args": ["tgg-auto/cli.mjs", "verify"],
+      "cwd": ".",
+      "timeoutMs": 60000,
+      "params": {}
+    },
+    {
+      "id": "browser-smoke",
+      "title": "Browser-based Mission Control and mobile terminal test",
+      "description": "Playwright chromium at 390x844: dashboard render, mobile terminal command, run next, receipt verify.",
+      "category": "suite",
+      "program": "node",
+      "args": ["tgg-auto/test/browser-smoke.mjs"],
+      "cwd": ".",
+      "timeoutMs": 240000,
+      "params": {}
+    },
+    {
+      "id": "auto-next-finalize",
+      "title": "Auto Next final status report",
+      "description": "Reports suite status after evidence verification and browser smoke complete.",
+      "category": "suite",
+      "program": "node",
+      "args": ["tgg-auto/cli.mjs", "report"],
+      "cwd": ".",
+      "timeoutMs": 60000,
+      "params": {}
+    },
+    {
+      "id": "powershell-status",
+      "title": "TGG Auto PowerShell dashboard help",
+      "description": "Runs the dashboard help action through the authenticated Mission Control API pattern. No execution policy override is used.",
+      "category": "suite",
+      "program": "powershell",
+      "args": ["-NoProfile", "-NonInteractive", "-File", "tgg-auto/TGG-Auto.ps1"],
+      "cwd": ".",
+      "timeoutMs": 60000,
+      "params": {}
+    },
+    {
+      "id": "echo",
+      "title": "Echo bounded text",
+      "description": "Test-support definition: writes one bounded alphanumeric text parameter to stdout.",
+      "category": "test-support",
+      "program": "node",
+      "args": ["-e", "process.stdout.write(String(process.env.TGG_TASK_PARAM_TEXT || 'ok'))"],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "params": {
+        "text": {"pattern": "^[A-Za-z0-9 ._:-]{0,60}$", "default": "ok"}
+      }
+    },
+    {
+      "id": "exit-code",
+      "title": "Exit with a bounded code",
+      "description": "Test-support definition: exits with one of the registered exit codes.",
+      "category": "test-support",
+      "program": "node",
+      "args": ["-e", "process.exit(Number(process.env.TGG_TASK_PARAM_CODE || '1'))"],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "params": {
+        "code": {"enum": ["0", "1", "2", "3", "7"], "default": "1"}
+      }
+    },
+    {
+      "id": "sleep",
+      "title": "Sleep for bounded milliseconds",
+      "description": "Test-support definition: stays alive for a bounded number of milliseconds.",
+      "category": "test-support",
+      "program": "node",
+      "args": ["-e", "setTimeout(() => {}, Number(process.env.TGG_TASK_PARAM_MS || '200'))"],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "params": {
+        "ms": {"pattern": "^[0-9]{1,6}$", "default": "200"}
+      }
+    },
+    {
+      "id": "spawn-orphan",
+      "title": "Spawn a long-lived child process",
+      "description": "Test-support definition: spawns a child process, prints its PID and waits. Used to prove owned process-tree termination.",
+      "category": "test-support",
+      "program": "node",
+      "args": ["-e", "import('node:child_process').then(({spawn}) => { const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {stdio: 'ignore', windowsHide: true}); process.stdout.write('CHILD_PID=' + c.pid + '\\n'); setTimeout(() => {}, 60000); });"],
+      "cwd": ".",
+      "timeoutMs": 30000,
+      "params": {}
+    }
+  ]
+}

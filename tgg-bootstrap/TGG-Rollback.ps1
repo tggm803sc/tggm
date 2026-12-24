@@ -12,7 +12,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $bootstrap = Join-Path $PSScriptRoot 'Bootstrap-TggMvp.ps1'
-$argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bootstrap, '-Mode', 'Rollback')
+$argList = @('-NoProfile', '-File', $bootstrap, '-Mode', 'Rollback')
 if ($RepoRoot) { $argList += @('-RepoRoot', $RepoRoot) }
 if ($InstallRoot) { $argList += @('-InstallRoot', $InstallRoot) }
 if ($Json) { $argList += '-Json' }
