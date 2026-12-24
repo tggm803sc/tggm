@@ -1,0 +1,126 @@
+{
+  "format": "tgg.phase72.asset-repair.v1",
+  "asset_id": "meridian-horizon",
+  "run_id": "b75f1b76b0cc4a5daffca2e762d0a2c9",
+  "source_commit": "815ade86bd2d09410bfad70dec081d3f0f85b259",
+  "source_sha256": "ce22e90065ba8be36eb7ced8f3bdf3bea9ffdb90b5afb9ecf4b40e1e504107d3",
+  "blender_version": "4.3.2",
+  "original": {
+    "mesh_count": 182,
+    "triangles": 67642,
+    "bounds_m": {
+      "min": [
+        -1.1554200649261475,
+        -2.4995100498199463,
+        -0.031200004741549492
+      ],
+      "max": [
+        1.1554200649261475,
+        2.529599905014038,
+        1.5079998970031738
+      ]
+    },
+    "missing_uv_meshes": 15
+  },
+  "render_fbx_roundtrip_pass": true,
+  "source_images_preserved": 4,
+  "fbx_image_count": 0,
+  "source_materials": 36,
+  "missing_fbx_material_names": [],
+  "required_uv_missing": 0,
+  "lods": {
+    "lod1": {
+      "ratio": 0.5,
+      "triangles": 34106,
+      "mesh_count": 182,
+      "bounds_delta_from_original_m": 0.0,
+      "roundtrip_pass": true,
+      "required_uv_pass": true,
+      "mobile_budget_met": true,
+      "image_count": 4,
+      "material_count": 36
+    },
+    "lod2": {
+      "ratio": 0.25,
+      "triangles": 17345,
+      "mesh_count": 182,
+      "bounds_delta_from_original_m": 0.009311048313975334,
+      "roundtrip_pass": true,
+      "required_uv_pass": true,
+      "mobile_budget_met": true,
+      "image_count": 4,
+      "material_count": 36
+    }
+  },
+  "mobile_budget": 35000,
+  "collision_count": 3,
+  "collision_fbx_roundtrip_pass": true,
+  "collision_native_binding": "NOT_TESTED",
+  "status": "GEOMETRY_LODS_TEXTURE_SIDECAR_CANDIDATE",
+  "play_tested": false,
+  "blockers": [
+    "native_import_not_run",
+    "material_visual_parity_not_run",
+    "fbx_material_reconnection_required",
+    "native_collision_association_and_walkability_not_run",
+    "mobile_runtime_not_run",
+    "native_gameplay_not_run"
+  ],
+  "files": [
+    {
+      "path": "collision-specs.json",
+      "bytes": 1509,
+      "sha256": "4e8e7143fa1bfbcddb7a19d45f0a7f2acf0b33f309fa0397f2854bcbfdab5249"
+    },
+    {
+      "path": "material-sidecar.json",
+      "bytes": 20898,
+      "sha256": "36e9a1de8cdb986a1bae2e3c2a521810b9ee89e1e271d6c157fbfe007e0efb38"
+    },
+    {
+      "path": "meridian-horizon-collision-candidates.fbx",
+      "bytes": 17420,
+      "sha256": "acd9c942cda31790d5387acad07535def38f7e513c385c883d8fae256a6597eb"
+    },
+    {
+      "path": "meridian-horizon-lod1.glb",
+      "bytes": 3038916,
+      "sha256": "bc38941c9489cf728f5c99d6342f9a5aa6473359263c54df1ae39eab676df0db"
+    },
+    {
+      "path": "meridian-horizon-lod2.glb",
+      "bytes": 1641832,
+      "sha256": "128c76c3e731ebf731e986bca3e584f053141e24f0111b75834ccb1568d7514c"
+    },
+    {
+      "path": "meridian-horizon-material-candidate.fbx",
+      "bytes": 3841164,
+      "sha256": "f8e6d9057ea62d04bad4802618c0d178bbe54cef173c0402e9198721d03b3c5b"
+    },
+    {
+      "path": "meridian-horizon.glb",
+      "bytes": 5691268,
+      "sha256": "ce22e90065ba8be36eb7ced8f3bdf3bea9ffdb90b5afb9ecf4b40e1e504107d3"
+    },
+    {
+      "path": "textures/image-000.png",
+      "bytes": 12796,
+      "sha256": "deaa64f5bed1db75046ae6ea3962078aa462e591697e08887f70f1044802bdec"
+    },
+    {
+      "path": "textures/image-001.png",
+      "bytes": 1744,
+      "sha256": "19a1d3e6da0d91589cf91a976355cd6e99c728363c8bb3a65e78e86e28a0ff61"
+    },
+    {
+      "path": "textures/image-002.png",
+      "bytes": 1416,
+      "sha256": "aaf5f4f4b98713371ed80093e472fadc32f8751c374e1f5eb67ddce2dd20cea0"
+    },
+    {
+      "path": "textures/image-003.png",
+      "bytes": 8920,
+      "sha256": "6ae1e62e78b0c7085b4ff8539b9568ab05777a06a3b3d100ae9819027889ba56"
+    }
+  ]
+}

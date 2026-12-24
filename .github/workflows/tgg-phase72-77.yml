@@ -1,0 +1,38 @@
+name: TGG Phase 72-77 QA
+on:
+  push:
+    branches: [star/tgg-phase72-77-pipeline]
+  pull_request:
+    paths:
+      - 'scripts/blender/**'
+      - 'scripts/unreal/run_ue58_isolated_qa.ps1'
+      - 'scripts/star-ai/phase72-receipt-adapter*'
+      - 'assets/phase72-evidence/**'
+      - '.github/workflows/tgg-phase72-77.yml'
+permissions:
+  contents: read
+jobs:
+  phase-72-77-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/star-ai/phase72-receipt-adapter.test.mjs world/test/production-pipeline.test.js game/contracts/tgg-player-v1/tgg-player.v1.test.mjs
+      - run: python3 -m unittest discover -s scripts/blender -p 'test_*.py'
+      - run: python3 -m unittest discover -s tools/tgg-production -p 'test_*.py'
+      - run: python3 -m py_compile scripts/blender/repair_tgg_fbx_and_lods.py scripts/blender/phase72_assets.py
+      - name: Parse Windows PowerShell runner (no native execution)
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path (Get-Location) 'scripts/unreal/run_ue58_isolated_qa.ps1'),
+            [ref]$tokens, [ref]$errors)
+          if ($errors.Count -ne 0) { $errors | Format-List; exit 1 }
+          Write-Host 'PASS: PowerShell syntax only; Windows UE and runtime not run'
