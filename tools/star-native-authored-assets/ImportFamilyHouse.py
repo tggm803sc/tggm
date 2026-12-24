@@ -15,6 +15,18 @@ def require(condition, message):
     if not condition:
         raise RuntimeError(message)
 
+def get_scene_import_manager():
+    manager_class = getattr(unreal, "InterchangeManager", None)
+    getter = getattr(manager_class, "get_interchange_manager_scripted", None)
+    require(callable(getter),
+            "Installed Unreal Python does not expose InterchangeManager.get_interchange_manager_scripted")
+    manager = getter()
+    require(manager is not None, "Interchange manager is unavailable")
+    require(all(callable(getattr(manager, m, None)) for m in ("create_source_data", "import_scene", "is_interchange_active")),
+            "Installed Unreal version does not expose required scene import API")
+    require(not manager.is_interchange_active(), "Other import already in progress")
+    return manager
+
 def import_scene(manager, level_editor, editor_world, actors, library, root, name, source):
     destination = root + "/" + name
     map_name = destination + "/" + name + "_Preview"
@@ -72,13 +84,10 @@ def main():
     level_editor = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     editor_world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    manager = unreal.InterchangeManager.get_interchange_manager()
-    require(all(callable(getattr(manager, m, None)) for m in ("create_source_data", "import_scene", "is_interchange_active")),
-            "Installed Unreal version does not expose required scene import API")
-    require(not manager.is_interchange_active(), "Other import already in progress")
     receipt = {"schema": "tgg.native-import-receipt.v1", "run_id": run_id,
                "preflight": preflight, "content_root": root, "native_import": "IN_PROGRESS"}
     try:
+        manager = get_scene_import_manager()
         receipt["house"] = import_scene(manager, level_editor, editor_world, actors, library,
                                         root, "FamilyHouse", source / "chester-family-house.glb")
         receipt["car"] = import_scene(manager, level_editor, editor_world, actors, library,
