@@ -18,7 +18,7 @@ jobs:
       - name: Phase 72–77 and player contract tests
         run: node --test scripts/star-ai/phase72-receipt-adapter.test.mjs world/test/production-pipeline.test.js game/contracts/tgg-player-v1/tgg-player.v1.test.mjs
       - name: Native startup source tests (not Unreal execution)
-        run: node --test game/unreal/scripts/native-startup-safety.test.mjs
+        run: node --test game/unreal/scripts/native-startup-safety.test.mjs game/unreal/scripts/multiplayer-tick-api.test.mjs
       - name: Asset and importer preflight tests
         run: |
           python3 -m unittest discover -s scripts/blender -p 'test_*.py' -v

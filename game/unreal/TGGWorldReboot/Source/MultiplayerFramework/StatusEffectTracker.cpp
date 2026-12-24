@@ -4,8 +4,8 @@
 
 UStatusEffectTracker::UStatusEffectTracker()
 {
-    PrimaryActorTick.bCanEverTick=true;
-    PrimaryActorTick.bStartWithTickEnabled=false;
+    PrimaryComponentTick.bCanEverTick=true;
+    PrimaryComponentTick.bStartWithTickEnabled=false;
     SetIsReplicatedByDefault(true);
 }
 

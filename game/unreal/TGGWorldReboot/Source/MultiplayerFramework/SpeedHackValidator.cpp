@@ -2,7 +2,7 @@
 
 USpeedHackValidator::USpeedHackValidator()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryComponentTick.bCanEverTick = false;
 }
 
 bool USpeedHackValidator::ValidateServerMovementDelta(const FVector& ClientPosition)

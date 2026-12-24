@@ -2,7 +2,7 @@
 
 ULootTableSpawner::ULootTableSpawner()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryComponentTick.bCanEverTick = false;
 }
 
 void ULootTableSpawner::AuthoritativeRollLootDrop(TArray<FName>& OutDroppedItemIDs, TArray<int32>& OutQuantities)

@@ -3,8 +3,8 @@
 
 UTradeExchangeComponent::UTradeExchangeComponent()
 {
-    PrimaryActorTick.bCanEverTick = true;
-    PrimaryActorTick.TickInterval = 1.0f;
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.TickInterval = 1.0f;
     SetIsReplicatedByDefault(true);
 }
 

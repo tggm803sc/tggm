@@ -5,7 +5,7 @@
 
 UWeaponCombatComponent::UWeaponCombatComponent()
 {
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryComponentTick.bCanEverTick = false;
     SetIsReplicatedByDefault(true);
 }
 
