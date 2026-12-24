@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tgg:wrestling:v1",
+  "title": "TGG World Collide v1 runtime presets",
+  "type": "object",
+  "required": [
+    "schema",
+    "revision",
+    "units",
+    "archetypes",
+    "styles",
+    "territories",
+    "rulesets",
+    "integration"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tgg.wrestling.v1"
+    },
+    "revision": {
+      "const": 1
+    },
+    "units": {
+      "type": "object",
+      "required": [
+        "position",
+        "tickHz",
+        "meterMax"
+      ],
+      "properties": {
+        "position": {
+          "const": "millimeters"
+        },
+        "tickHz": {
+          "const": 60
+        },
+        "meterMax": {
+          "const": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "archetypes": {
+      "type": "object",
+      "required": [
+        "powerhouse",
+        "high-flyer",
+        "technician",
+        "brawler"
+      ],
+      "properties": {
+        "powerhouse": {
+          "$ref": "#/$defs/attributes"
+        },
+        "high-flyer": {
+          "$ref": "#/$defs/attributes"
+        },
+        "technician": {
+          "$ref": "#/$defs/attributes"
+        },
+        "brawler": {
+          "$ref": "#/$defs/attributes"
+        }
+      },
+      "additionalProperties": false
+    },
+    "styles": {
+      "type": "object",
+      "required": [
+        "grappling",
+        "timing",
+        "arcade",
+        "hardcore",
+        "tactical"
+      ],
+      "properties": {
+        "grappling": {
+          "$ref": "#/$defs/style"
+        },
+        "timing": {
+          "$ref": "#/$defs/style"
+        },
+        "arcade": {
+          "$ref": "#/$defs/style"
+        },
+        "hardcore": {
+          "$ref": "#/$defs/style"
+        },
+        "tactical": {
+          "$ref": "#/$defs/style"
+        }
+      },
+      "additionalProperties": false
+    },
+    "territories": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "style",
+          "ringShape"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "style": {
+            "enum": [
+              "grappling",
+              "timing",
+              "arcade",
+              "hardcore",
+              "tactical"
+            ]
+          },
+          "ringShape": {
+            "const": "4_sided"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "rulesets": {
+      "type": "object",
+      "required": [
+        "classic",
+        "submission",
+        "iron",
+        "gauntlet"
+      ],
+      "properties": {
+        "classic": {
+          "$ref": "#/$defs/rules"
+        },
+        "submission": {
+          "$ref": "#/$defs/rules"
+        },
+        "iron": {
+          "$ref": "#/$defs/rules"
+        },
+        "gauntlet": {
+          "$ref": "#/$defs/rules"
+        }
+      },
+      "additionalProperties": false
+    },
+    "integration": {
+      "type": "object",
+      "required": [
+        "lifeSchema",
+        "saveNamespace",
+        "nativePolicy"
+      ],
+      "properties": {
+        "lifeSchema": {
+          "const": "tgg.life.v1"
+        },
+        "saveNamespace": {
+          "const": "tgg-ring-2027-v1"
+        },
+        "nativePolicy": {
+          "const": "adapter-only-until-module-owner-release"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "attributes": {
+      "type": "object",
+      "required": [
+        "strike",
+        "grapple",
+        "aerial",
+        "submission",
+        "hardcore",
+        "stamina",
+        "charisma"
+      ],
+      "properties": {
+        "strike": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "grapple": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "aerial": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "submission": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "hardcore": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "stamina": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "charisma": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "style": {
+      "type": "object",
+      "required": [
+        "label",
+        "speed",
+        "damage",
+        "cost",
+        "cooldown",
+        "special",
+        "timingWindow",
+        "ringOut"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "speed": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "damage": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "cost": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "cooldown": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "special": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "timingWindow": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.5
+        },
+        "ringOut": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "required": [
+        "duration",
+        "winConditions",
+        "dqEnabled"
+      ],
+      "properties": {
+        "duration": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "winConditions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "pinfall",
+              "ko",
+              "submission",
+              "points",
+              "over_top_rope"
+            ]
+          }
+        },
+        "dqEnabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,43 @@
+name: TGG World Collide QA
+on:
+  push:
+    branches: [star/tgg-world-collide-20261224]
+  pull_request:
+    paths:
+      - 'world/games/tgg-world-collide/**'
+      - 'game/contracts/tgg-wrestling-v1/**'
+      - '.github/workflows/tgg-world-collide.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test game/contracts/tgg-wrestling-v1/contract.test.mjs
+      - run: |
+          g++ -std=c++17 -Wall -Wextra -pedantic game/contracts/tgg-wrestling-v1/native-kernel.test.cpp -o /tmp/tgg-native-kernel
+          /tmp/tgg-native-kernel
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --prefix world --ignore-scripts
+      - run: node --test world/games/tgg-world-collide/three-adapter.test.mjs
+      - run: npx --no-install playwright install --with-deps chromium
+        working-directory: world
+      - run: node world/games/tgg-world-collide/browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-world-collide-evidence
+          path: .proof/tgg-world-collide/
+          if-no-files-found: warn
