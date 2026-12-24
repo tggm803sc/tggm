@@ -1,0 +1,24 @@
+name: TGG Transform Bridge QA
+on:
+  push:
+    branches: [star/tgg-transform-bridge-v1-20261224]
+  pull_request:
+    paths:
+      - 'game/contracts/tgg-bridge-v1/**'
+      - 'world/scripts/lib/tgg-transform-bridge*'
+      - '.github/workflows/tgg-transform-bridge.yml'
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test world/scripts/lib/tgg-transform-bridge.test.mjs
+      - run: |
+          g++ -std=c++20 -fno-exceptions -O2 -Wall -Wextra -Werror -pedantic game/contracts/tgg-bridge-v1/tgg_transform_bridge_test.cpp -o /tmp/tgg-bridge-test
+          /tmp/tgg-bridge-test
