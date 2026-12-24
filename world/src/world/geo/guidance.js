@@ -13,6 +13,7 @@
  */
 
 import { TOWN_EXIT } from '../life/neighborhood.js';
+import { SC9_DECK } from '../game/corridor-markings.js';
 
 const RAD = Math.PI / 180;
 
@@ -29,9 +30,11 @@ export const SCENE_GATES = Object.freeze({
     inbound: null,
   }),
   'scene-corridor': Object.freeze({
-    outbound: Object.freeze({ axis: 'z', sense: 'gte', at: 908, scene: 'scene-apartments', label: '721 East Apartments' }),
+    outbound: Object.freeze({ axis: 'z', sense: 'gte', at: 908, crossMin: -3, crossMax: 35, scene: 'scene-apartments', label: '721 East Apartments' }),
+    // The north gate spans the built arrival forecourt. The south gate is
+    // constrained to the visible SC-9 deck, not the entire verge.
     // Southbound is the return trip: the same corridor, the other direction.
-    inbound: Object.freeze({ axis: 'z', sense: 'lte', at: 12, scene: 'scene-neighborhood', label: 'Chester' }),
+    inbound: Object.freeze({ axis: 'z', sense: 'lte', at: 12, crossMin: SC9_DECK.minX, crossMax: SC9_DECK.maxX, scene: 'scene-neighborhood', label: 'Chester' }),
   }),
 });
 
@@ -461,7 +464,7 @@ export function createGuidance({ sceneId = null, map = null, milestones = [], ar
   /** Gate crossing with hysteresis: the car has to be moving through it. */
   let gateLatched = false;
   function crossedGate(x, z) {
-    if (!gate || passedChesterRamp(x, z)) return null;
+    if (!gate || !Number.isFinite(x) || !Number.isFinite(z) || passedChesterRamp(x, z)) return null;
     const value = gate.axis === 'x' ? x : z;
     if (!Number.isFinite(value)) return null;
     // The side of the threshold is declared on the gate, never guessed from the
