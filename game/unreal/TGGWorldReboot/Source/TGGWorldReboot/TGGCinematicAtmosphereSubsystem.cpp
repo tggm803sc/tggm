@@ -1,4 +1,5 @@
 #include "TGGCinematicAtmosphereSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -12,8 +13,7 @@
 
 namespace
 {
-    const TCHAR* ReportPath =
-        TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config/TGG_VFIDELITY_CINEMATIC_RUNTIME.ini");
+    const TCHAR* ReportPath = TEXT("TGG_VFIDELITY_CINEMATIC_RUNTIME.ini");
 }
 
 void UTGGCinematicAtmosphereSubsystem::OnWorldBeginPlay(UWorld& InWorld)
@@ -42,9 +42,7 @@ void UTGGCinematicAtmosphereSubsystem::OnWorldBeginPlay(UWorld& InWorld)
                   : TEXT("SKIPPED_NOT_ENTRY_WORLD"),
         *InWorld.GetMapName(),
         bEntryMap ? TEXT("true") : TEXT("false"));
-    FFileHelper::SaveStringToFile(
-        Preflight, ReportPath,
-        FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    TGGNativeQA::WriteReceipt(Preflight, ReportPath);
     if (!bEntryMap) return;
 
     // Wait until mission volume, geometry, and material presentation are stable.
@@ -158,7 +156,5 @@ void UTGGCinematicAtmosphereSubsystem::ActivateCinematicPass()
         ExistingFog, ExistingPostVolumes,
         bCreatedFog ? TEXT("true") : TEXT("false"),
         bCreatedGrade ? TEXT("true") : TEXT("false"));
-    FFileHelper::SaveStringToFile(
-        Report, ReportPath,
-        FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+    TGGNativeQA::WriteReceipt(Report, ReportPath);
 }

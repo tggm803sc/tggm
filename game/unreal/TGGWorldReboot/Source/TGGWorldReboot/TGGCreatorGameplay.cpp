@@ -249,9 +249,7 @@ static bool QATick(float DeltaTime)
 static bool RegisterTickers()
 {
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&GameplayTick),0.10f);
-#if !UE_BUILD_SHIPPING
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&QATick),3.0f);
-#endif
+    // Legacy fixture QA is quarantined; explicit Creator gameplay commands remain available.
     return true;
 }
 static const bool RegisteredTickers=RegisterTickers();

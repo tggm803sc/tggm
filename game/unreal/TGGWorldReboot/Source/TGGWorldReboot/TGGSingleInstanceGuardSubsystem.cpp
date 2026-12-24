@@ -1,4 +1,5 @@
 #include "TGGSingleInstanceGuardSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
@@ -13,7 +14,7 @@ namespace
 {
     // Applies only to packaged games; never prevents Unreal Editor PIE sessions.
     static const TCHAR* GuardReceiptPath =
-        TEXT("C:/Users/mjaco/.tgg_master_final/betalab/candidates/R11_UNREAL_SOURCE_REPAIR/Config/TGG_SINGLE_INSTANCE_GUARD_RECEIPT.ini");
+        TEXT("TGG_SINGLE_INSTANCE_GUARD_RECEIPT.ini");
 
     void WriteGuardReceipt(const TCHAR* State, bool bExistingOwner, bool bExitRequested, uint32 Win32Error)
     {
@@ -36,10 +37,7 @@ namespace
             bExitRequested ? TEXT("true") : TEXT("false"),
             Win32Error);
 
-        FFileHelper::SaveStringToFile(
-            Receipt,
-            GuardReceiptPath,
-            FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+        TGGNativeQA::WriteReceipt(Receipt, GuardReceiptPath);
     }
 }
 

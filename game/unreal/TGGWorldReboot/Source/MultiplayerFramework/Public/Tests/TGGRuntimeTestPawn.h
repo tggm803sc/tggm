@@ -35,4 +35,22 @@ protected:
 
     UPROPERTY(VisibleAnywhere)
     UTGGRuntimeClientProbeComponent* RuntimeClientProbe;
+
+    UPROPERTY(VisibleAnywhere)
+    USpeedHackValidator* SpeedHackValidator;
+
+    UPROPERTY(VisibleAnywhere)
+    UTradeExchangeComponent* TradeExchangeComponent;
+
+    UPROPERTY(VisibleAnywhere)
+    ULootTableSpawner* LootTableSpawner;
+
+    UPROPERTY(VisibleAnywhere)
+    UStatusEffectTracker* StatusEffectTracker;
+
+    UPROPERTY(VisibleAnywhere)
+    UScoreboardTracker* ScoreboardTracker;
+
+    UPROPERTY(VisibleAnywhere)
+    UMatchmakingEloComponent* MatchmakingEloComponent;
 };
