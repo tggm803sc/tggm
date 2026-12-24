@@ -1,0 +1,236 @@
+{
+  "format": "tgg.phase72.asset-repair.v1",
+  "asset_id": "chester-family-house",
+  "run_id": "b75f1b76b0cc4a5daffca2e762d0a2c9",
+  "source_commit": "815ade86bd2d09410bfad70dec081d3f0f85b259",
+  "source_sha256": "beb38029a2398659ef21d2292765850efa635713f2c84d70a5e8917ce3912779",
+  "blender_version": "4.3.2",
+  "original": {
+    "mesh_count": 200,
+    "triangles": 53176,
+    "bounds_m": {
+      "min": [
+        -9.585000038146973,
+        -12.600000381469727,
+        -0.07999999821186066
+      ],
+      "max": [
+        15.145000457763672,
+        12.300000190734863,
+        5.840000152587891
+      ]
+    },
+    "missing_uv_meshes": 2
+  },
+  "render_fbx_roundtrip_pass": true,
+  "source_images_preserved": 26,
+  "fbx_image_count": 17,
+  "source_materials": 149,
+  "missing_fbx_material_names": [],
+  "required_uv_missing": 0,
+  "lods": {
+    "lod1": {
+      "ratio": 0.5,
+      "triangles": 26902,
+      "mesh_count": 200,
+      "bounds_delta_from_original_m": 9.5367431640625e-07,
+      "roundtrip_pass": true,
+      "required_uv_pass": true,
+      "mobile_budget_met": true,
+      "image_count": 26,
+      "material_count": 149
+    },
+    "lod2": {
+      "ratio": 0.25,
+      "triangles": 13763,
+      "mesh_count": 200,
+      "bounds_delta_from_original_m": 9.5367431640625e-07,
+      "roundtrip_pass": true,
+      "required_uv_pass": true,
+      "mobile_budget_met": true,
+      "image_count": 26,
+      "material_count": 149
+    }
+  },
+  "mobile_budget": 30000,
+  "collision_count": 30,
+  "collision_fbx_roundtrip_pass": true,
+  "collision_native_binding": "NOT_TESTED",
+  "status": "GEOMETRY_LODS_TEXTURE_SIDECAR_CANDIDATE",
+  "play_tested": false,
+  "blockers": [
+    "native_import_not_run",
+    "material_visual_parity_not_run",
+    "fbx_material_reconnection_required",
+    "native_collision_association_and_walkability_not_run",
+    "mobile_runtime_not_run",
+    "native_gameplay_not_run"
+  ],
+  "files": [
+    {
+      "path": "chester-family-house-collision-candidates.fbx",
+      "bytes": 87356,
+      "sha256": "ae187ff748cadb27948a71f285df5a21bc71dd3df3521d34d44740f6b54a6b93"
+    },
+    {
+      "path": "chester-family-house-lod1.glb",
+      "bytes": 3794544,
+      "sha256": "3513fb4f6ad5a0783905950dcc8b3ca0eee1a2669707dbc87b26cc246d429f91"
+    },
+    {
+      "path": "chester-family-house-lod2.glb",
+      "bytes": 2491988,
+      "sha256": "6e6d1d71ecc790db23a05a4ef5910d17f7df0d649703ff81b4b8212203631b74"
+    },
+    {
+      "path": "chester-family-house-material-candidate.fbx",
+      "bytes": 3078284,
+      "sha256": "7f824986ba88cd18d3665ee112255664c9aba0c047b171b433f20b06d7c287bb"
+    },
+    {
+      "path": "chester-family-house.glb",
+      "bytes": 6071816,
+      "sha256": "beb38029a2398659ef21d2292765850efa635713f2c84d70a5e8917ce3912779"
+    },
+    {
+      "path": "collision-specs.json",
+      "bytes": 9117,
+      "sha256": "3c8a7001113b4cddcb33c5e58d33bc1a17787a11b26b6e70741d669bc80ee3d5"
+    },
+    {
+      "path": "material-sidecar.json",
+      "bytes": 85864,
+      "sha256": "5f3648121a3b316749e346df238bd1eff7ac4acd5a3d2b297580e2b53a6e6662"
+    },
+    {
+      "path": "textures/image-000.png",
+      "bytes": 132316,
+      "sha256": "a9d665891c1312ea5561c600f65fb30999cef258d321429a4df036006f7d664e"
+    },
+    {
+      "path": "textures/image-001.png",
+      "bytes": 872,
+      "sha256": "708421c59c6b5a815404f8d08dcbdc9e24dad6e1ac0fe0c944495a451b4c4fd9"
+    },
+    {
+      "path": "textures/image-002.png",
+      "bytes": 101580,
+      "sha256": "ec28170057c5d8b868c510ce89f533136ea1029338f087c48312f198361f59a5"
+    },
+    {
+      "path": "textures/image-003.png",
+      "bytes": 984,
+      "sha256": "247bc1a99151d3a454eb5e3d2bfc0cb7e7b0e603595fd3554115cd8b71f72451"
+    },
+    {
+      "path": "textures/image-004.png",
+      "bytes": 115944,
+      "sha256": "6cd292ad8046c024e4466a78668c44c44e20d0723d716e741270750972ac020c"
+    },
+    {
+      "path": "textures/image-005.png",
+      "bytes": 960,
+      "sha256": "27f24d9ac2963e8054792b90b9fe8e2fcf9cef539f711d59d9bd310b824292f0"
+    },
+    {
+      "path": "textures/image-006.png",
+      "bytes": 1112,
+      "sha256": "b8ebfedd317a1780f2f5c8a532c37298fb19b93a5fac97050477396ccc7c0b39"
+    },
+    {
+      "path": "textures/image-007.png",
+      "bytes": 109816,
+      "sha256": "282bb9953608b6e4c1276d4eb83a7b9079fe195a2098bfb5063e864adfd24d21"
+    },
+    {
+      "path": "textures/image-008.png",
+      "bytes": 1264,
+      "sha256": "f4c0ad8f8a66685367acec4b4042b83ffdf1ff743f03dd7393d795401e5ee180"
+    },
+    {
+      "path": "textures/image-009.png",
+      "bytes": 1000,
+      "sha256": "f3c4573e9b0f2bee91f0cbb956064734f633f90c6bddc847ad861342341249f7"
+    },
+    {
+      "path": "textures/image-010.png",
+      "bytes": 936,
+      "sha256": "9d563efdd40cb536d376244bcf0779a1a59c70c42cf299f41c6e1b0137db4cfc"
+    },
+    {
+      "path": "textures/image-011.png",
+      "bytes": 28652,
+      "sha256": "612ab5fce58aecb648b24e29e94e040af16df54bf33a77e784abfee4ddbe525e"
+    },
+    {
+      "path": "textures/image-012.png",
+      "bytes": 868,
+      "sha256": "02581531e826df0e04659c25a0b6c2bbf1f19ef482bfb1bb38d72d05c20b4ec1"
+    },
+    {
+      "path": "textures/image-013.png",
+      "bytes": 21884,
+      "sha256": "d588716fe810dee4a022b5f29536d96a49d34a3f6097e45e94a025fe62d307ba"
+    },
+    {
+      "path": "textures/image-014.png",
+      "bytes": 22456,
+      "sha256": "d2dd9082368aef0c3b9df6b9e8b5f203e24e9876de14393cb9ff7e64e27a22cb"
+    },
+    {
+      "path": "textures/image-015.png",
+      "bytes": 22908,
+      "sha256": "e4bd6cc1c867f71d4c062707f018a0a50fddffb31bfbed32a25cbfbdb428672b"
+    },
+    {
+      "path": "textures/image-016.png",
+      "bytes": 20184,
+      "sha256": "11f9d29aebd2202718bec046d23cf0b784d56fd8471095fca395a1ffca47a1bd"
+    },
+    {
+      "path": "textures/image-017.png",
+      "bytes": 4896,
+      "sha256": "6375297173ab27788d5f76e954635cefb4877e9247e5e5443c75f9cec614c3d1"
+    },
+    {
+      "path": "textures/image-018.png",
+      "bytes": 6400,
+      "sha256": "824dc23cbf2062378bc59c994e12cb723fc7ff48de3669072ca9ead9857cb0f0"
+    },
+    {
+      "path": "textures/image-019.png",
+      "bytes": 20572,
+      "sha256": "f714a05b9dbe0b9559b1657a78eb266a68e8ef9baff22f583fb5ea1575d1a864"
+    },
+    {
+      "path": "textures/image-020.png",
+      "bytes": 34228,
+      "sha256": "162e368372c1673e132355d4b133af55cef2829d8df060b69492a116b809c85b"
+    },
+    {
+      "path": "textures/image-021.png",
+      "bytes": 12284,
+      "sha256": "719e8f564378b9dd3a8756db093ac599c414255811e483483d1963a462a58e56"
+    },
+    {
+      "path": "textures/image-022.png",
+      "bytes": 103600,
+      "sha256": "bed24b508dbae68986c8e87232f0e97302a6d7c06d80eefa5efefabf6aff9719"
+    },
+    {
+      "path": "textures/image-023.png",
+      "bytes": 9744,
+      "sha256": "2cd5499a84160c8434f7ec40b311deb7706247acb99ea118c56d9d50c2df9e52"
+    },
+    {
+      "path": "textures/image-024.png",
+      "bytes": 10092,
+      "sha256": "dc033f71c06c20b4c54ecc640ac81dc096d90fd65361783f3c13a5ae3e30bf24"
+    },
+    {
+      "path": "textures/image-025.png",
+      "bytes": 159272,
+      "sha256": "c7595b1a9ac020d42cfac26c4578796f27ee75fac289be9920f5eb71f77b354c"
+    }
+  ]
+}
