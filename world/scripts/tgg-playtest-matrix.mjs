@@ -10,7 +10,7 @@ import { SAVE_KEY, createCareerSave, writeSave } from '../src/world/save.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 import { writeSlice } from '../src/world/life/life-save.js';
 import { STOREFRONTS, UPTOWN_PENTHOUSE } from '../src/world/storefront-empire.js';
-import { readinessBudgets, matrixExitCode, SWIFTSHADER_ARGS } from './lib/playtest-execution.mjs';
+import { readinessBudgets, matrixExitCode, SWIFTSHADER_ARGS, capturePlaytestEvidence } from './lib/playtest-execution.mjs';
 import { PROFILES, availableChecks, frameStats, loopbackPage, overlap, scorecardMarkdown } from './lib/playtest-matrix.mjs';
 
 const { values: opt } = parseArgs({options:{
@@ -257,7 +257,7 @@ async function run(row,world,action,{shot=true}={}) {
   if (shot === true || (shot === 'failure' && (failure || errors.length>start))) {
     try {
       row.screenshot=row.profile+'-'+row.id+'.png';
-      await page.screenshot({path:join(out,row.screenshot),animations:'disabled',timeout:Math.min(timeout,20000)});
+      await capturePlaytestEvidence(page,join(out,row.screenshot),timeout);
     } catch (error) {
       row.screenshot=null;
       failure ||= 'Cannot capture evidence: '+String(error.message).slice(0,320);

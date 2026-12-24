@@ -8,7 +8,13 @@ export function readinessBudgets(timeout) {
   if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 180000) {
     throw new RangeError('Expected a timeout of 1000–180000 ms.');
   }
-  return { frames: Math.min(timeout, 60000), movement: Math.min(timeout, 45000) };
+  return { frames: Math.min(timeout, 60000), movement: Math.min(timeout, 45000), evidence: Math.min(timeout, 60000) };
+}
+
+// A CPU-rendered full-resolution screenshot may exceed the old 20 s cap.
+// Keep mandatory evidence and propagate capture errors to the check's gate.
+export function capturePlaytestEvidence(page, path, timeout) {
+  return page.screenshot({path, animations:'disabled', timeout:readinessBudgets(timeout).evidence});
 }
 
 // Only selected checks must complete; intentionally excluded smoke/profile
