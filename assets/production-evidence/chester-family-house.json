@@ -1,0 +1,428 @@
+{
+  "format": "tgg.studio.blender-candidate.v1",
+  "asset_id": "chester-family-house",
+  "run_id": "4e4e03cc174f44fb98da91ed997c55b2",
+  "source_commit": "815ade86bd2d09410bfad70dec081d3f0f85b259",
+  "source_sha256": "beb38029a2398659ef21d2292765850efa635713f2c84d70a5e8917ce3912779",
+  "blender_version": "4.3.2",
+  "files": [
+    {
+      "path": "chester-family-house.glb",
+      "bytes": 6071816,
+      "sha256": "beb38029a2398659ef21d2292765850efa635713f2c84d70a5e8917ce3912779"
+    },
+    {
+      "path": "chester-family-house.fbx",
+      "bytes": 2976412,
+      "sha256": "73516ff945f65299fea1ecc5b91747a62905488075eaf171b8ddbab2482b06d1"
+    }
+  ],
+  "original": {
+    "render_meshes": 200,
+    "triangles": 53176,
+    "materials": 149,
+    "missing_uv": [
+      "family-hall-console-plant",
+      "family-living-plant"
+    ],
+    "ucx_meshes": [],
+    "images": [
+      {
+        "name": "Image_0",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_1",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_10",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_11",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_12",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_13",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_14",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_15",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_16",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_17",
+        "size": [
+          128,
+          32
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_18",
+        "size": [
+          128,
+          64
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_19",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_2",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_21",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_22",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_23",
+        "size": [
+          128,
+          64
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_24",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_25",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_3",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_4",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_5",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_6",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_7",
+        "size": [
+          256,
+          256
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_8",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_9",
+        "size": [
+          48,
+          48
+        ],
+        "packed": true
+      }
+    ],
+    "bounds_m": {
+      "min": [
+        -9.585000038146973,
+        -12.600000381469727,
+        -0.07999999821186066
+      ],
+      "max": [
+        15.145000457763672,
+        12.300000190734863,
+        5.840000152587891
+      ]
+    }
+  },
+  "fbx_reimport": {
+    "render_meshes": 200,
+    "triangles": 53176,
+    "materials": 149,
+    "missing_uv": [
+      "family-hall-console-plant",
+      "family-living-plant"
+    ],
+    "ucx_meshes": [],
+    "images": [
+      {
+        "name": "Image_20",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.001",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.002",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.003",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.004",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.005",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.006",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.007",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.008",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.009",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.010",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.011",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.012",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.013",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.014",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.015",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_20.016",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      }
+    ],
+    "bounds_m": {
+      "min": [
+        -9.585000991821289,
+        -12.600001335144043,
+        -0.07999999821186066
+      ],
+      "max": [
+        15.145001411437988,
+        12.300002098083496,
+        5.840000152587891
+      ]
+    }
+  },
+  "bounds_max_delta_m": 1.9073486328125e-06,
+  "roundtrip_geometry_pass": true,
+  "blockers": [
+    "native_import_not_run",
+    "visual_material_parity_not_verified",
+    "browser_playtest_not_run",
+    "native_gameplay_not_run",
+    "mobile_triangle_budget_exceeded",
+    "missing_uv_review_required",
+    "fbx_image_count_mismatch",
+    "no_authored_ucx_collision"
+  ],
+  "status": "BLENDER_CANDIDATE",
+  "play_tested": false,
+  "log_sha256": "fff2557ef4e9539157572d1c4675846d323e0a2390e3ecd683cd4268bcc769f7",
+  "log_bytes": 12809
+}

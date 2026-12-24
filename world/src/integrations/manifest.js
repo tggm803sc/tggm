@@ -61,6 +61,7 @@ export const INTEGRATION_MANIFEST = Object.freeze({
     character: Object.freeze({ id: CHARACTER_FORMAT, version: CHARACTER_VERSION, mediaType: 'application/json' }),
     animation: Object.freeze({ id: ANIMATION_FORMAT, version: ANIMATION_VERSION, mediaType: 'application/json' }),
     film: Object.freeze({ id: FILM_FORMAT, version: FILM_VERSION, mediaType: 'application/json' }),
+    productionManifest: Object.freeze({ id: 'tgg.studio.production-manifest.v1', version: 1, mediaType: 'application/json' }),
     gameExport: Object.freeze({ id: GAME_EXPORT_FORMAT, version: GAME_EXPORT_VERSION, mediaType: 'application/json' }),
   }),
   bridge: Object.freeze({
@@ -131,6 +132,11 @@ export const INTEGRATION_MANIFEST = Object.freeze({
       exports: Object.freeze(['buildGameGLB', 'exportGameHTML']),
     }),
     Object.freeze({
+      id: 'production-pipeline',
+      module: './production-pipeline.js',
+      exports: Object.freeze(['listProductionTargets', 'validateProductionManifest', 'validateBlenderCandidate', 'evaluateProductionGate']),
+    }),
+    Object.freeze({
       id: 'bridge',
       module: './tgg.js',
       exports: Object.freeze([
@@ -162,3 +168,4 @@ export function integrationSummary() {
     bridgeVersion: INTEGRATION_MANIFEST.bridge.version,
   };
 }
+

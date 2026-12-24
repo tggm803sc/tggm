@@ -1,0 +1,141 @@
+{
+  "format": "tgg.studio.blender-candidate.v1",
+  "asset_id": "meridian-horizon",
+  "run_id": "4e4e03cc174f44fb98da91ed997c55b2",
+  "source_commit": "815ade86bd2d09410bfad70dec081d3f0f85b259",
+  "source_sha256": "ce22e90065ba8be36eb7ced8f3bdf3bea9ffdb90b5afb9ecf4b40e1e504107d3",
+  "blender_version": "4.3.2",
+  "files": [
+    {
+      "path": "meridian-horizon.glb",
+      "bytes": 5691268,
+      "sha256": "ce22e90065ba8be36eb7ced8f3bdf3bea9ffdb90b5afb9ecf4b40e1e504107d3"
+    },
+    {
+      "path": "meridian-horizon.fbx",
+      "bytes": 3837884,
+      "sha256": "9b41e142b658f15c03d61e49f12b72fb620a319bb6247a58c45dcf8db6b655f3"
+    }
+  ],
+  "original": {
+    "render_meshes": 182,
+    "triangles": 67642,
+    "materials": 36,
+    "missing_uv": [
+      "horizon-backlight-glass",
+      "horizon-fender-front-left",
+      "horizon-fender-front-right",
+      "horizon-fender-rear-left",
+      "horizon-fender-rear-right",
+      "horizon-sculpted-bonnet",
+      "horizon-sculpted-door-skin",
+      "horizon-sculpted-door-skin.001",
+      "horizon-sculpted-door-skin.002",
+      "horizon-sculpted-door-skin.003",
+      "horizon-side-glass-front-left",
+      "horizon-side-glass-front-right",
+      "horizon-side-glass-rear-left",
+      "horizon-side-glass-rear-right",
+      "horizon-windscreen-glass"
+    ],
+    "ucx_meshes": [],
+    "images": [
+      {
+        "name": "Image_0",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_1",
+        "size": [
+          320,
+          160
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_2",
+        "size": [
+          320,
+          128
+        ],
+        "packed": true
+      },
+      {
+        "name": "Image_3",
+        "size": [
+          128,
+          128
+        ],
+        "packed": true
+      }
+    ],
+    "bounds_m": {
+      "min": [
+        -1.1554200649261475,
+        -2.4995100498199463,
+        -0.031200004741549492
+      ],
+      "max": [
+        1.1554200649261475,
+        2.529599905014038,
+        1.5079998970031738
+      ]
+    }
+  },
+  "fbx_reimport": {
+    "render_meshes": 182,
+    "triangles": 67642,
+    "materials": 36,
+    "missing_uv": [
+      "horizon-backlight-glass",
+      "horizon-fender-front-left",
+      "horizon-fender-front-right",
+      "horizon-fender-rear-left",
+      "horizon-fender-rear-right",
+      "horizon-sculpted-bonnet",
+      "horizon-sculpted-door-skin",
+      "horizon-sculpted-door-skin.001",
+      "horizon-sculpted-door-skin.002",
+      "horizon-sculpted-door-skin.003",
+      "horizon-side-glass-front-left",
+      "horizon-side-glass-front-right",
+      "horizon-side-glass-rear-left",
+      "horizon-side-glass-rear-right",
+      "horizon-windscreen-glass"
+    ],
+    "ucx_meshes": [],
+    "images": [],
+    "bounds_m": {
+      "min": [
+        -1.155420184135437,
+        -2.4995102882385254,
+        -0.031200004741549492
+      ],
+      "max": [
+        1.1554198265075684,
+        2.529600143432617,
+        1.5080000162124634
+      ]
+    }
+  },
+  "bounds_max_delta_m": 2.384185791015625e-07,
+  "roundtrip_geometry_pass": true,
+  "blockers": [
+    "native_import_not_run",
+    "visual_material_parity_not_verified",
+    "browser_playtest_not_run",
+    "native_gameplay_not_run",
+    "mobile_triangle_budget_exceeded",
+    "missing_uv_review_required",
+    "fbx_image_count_mismatch",
+    "no_authored_ucx_collision"
+  ],
+  "status": "BLENDER_CANDIDATE",
+  "play_tested": false,
+  "log_sha256": "dde904bc06f644c5d212dcdc49aef38d1d3b7beb85466bfff014d8b6e35152f3",
+  "log_bytes": 11129
+}

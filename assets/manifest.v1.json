@@ -1,0 +1,48 @@
+{
+  "format": "tgg.studio.production-manifest.v1",
+  "handoff_format": "tgg.asset.handoff.v1",
+  "contracts": ["tgg.player.v1", "tgg.life.v1", "tgg.wrestling.v1", "tgg.bridge.v1"],
+  "tools": {
+    "modeling": "Blender",
+    "materials": "Blender Shader Nodes / Material Maker",
+    "runtime": "Unreal Engine 5.8 / Three.js",
+    "compositing": "Blender Compositor / DaVinci Resolve Free",
+    "orchestration": "Star AI / TGG Autopilot"
+  },
+  "assets": [
+    {
+      "asset_id": "chester-family-house", "label": "Family House", "tier": "environment", "contract_binding": "tgg.life.v1", "mode": "life_simulator",
+      "source": {"artifact_id": 17745820867, "commit": "815ade86bd2d09410bfad70dec081d3f0f85b259", "glb_path": "chester-family-house.glb", "sha256": "beb38029a2398659ef21d2292765850efa635713f2c84d70a5e8917ce3912779"},
+      "budget": {"pc_triangles": 100000, "mobile_triangles": 30000, "max_texture_dimension": 2048},
+      "visual_targets": ["warm practical lighting", "PBR interior surfaces", "door and roof collision", "rain occlusion"],
+      "status": "SOURCE_EXPORTED"
+    },
+    {
+      "asset_id": "meridian-horizon", "label": "Meridian Horizon", "tier": "hero", "contract_binding": "tgg.life.v1", "mode": "street_racing",
+      "source": {"artifact_id": 17745820867, "commit": "815ade86bd2d09410bfad70dec081d3f0f85b259", "glb_path": "meridian-horizon.glb", "sha256": "ce22e90065ba8be36eb7ced8f3bdf3bea9ffdb90b5afb9ecf4b40e1e504107d3"},
+      "budget": {"pc_triangles": 100000, "mobile_triangles": 35000, "max_texture_dimension": 2048},
+      "visual_targets": ["cockpit rig", "instrument emissive materials", "clearcoat", "vehicle collision"],
+      "status": "SOURCE_EXPORTED"
+    },
+    {
+      "asset_id": "chester-meridian", "label": "Chester & Meridian", "tier": "environment", "contract_binding": "tgg.life.v1", "mode": "living_city",
+      "source": null, "budget": {"pc_triangles": 150000, "mobile_triangles": 45000, "max_texture_dimension": 2048},
+      "visual_targets": ["street kit", "wet-road reflections", "streetlamp sockets", "foliage LODs"], "status": "TARGET_REGISTERED"
+    },
+    {
+      "asset_id": "studio-808", "label": "Studio 808", "tier": "environment", "contract_binding": "tgg.life.v1", "mode": "studio_808",
+      "source": null, "budget": {"pc_triangles": 100000, "mobile_triangles": 30000, "max_texture_dimension": 2048},
+      "visual_targets": ["acoustic panels", "console desk", "rack LEDs", "vocal booth glass"], "status": "TARGET_REGISTERED"
+    },
+    {
+      "asset_id": "world-collide", "label": "World Collide", "tier": "environment", "contract_binding": "tgg.wrestling.v1", "mode": "world_collide",
+      "source": null, "budget": {"pc_triangles": 150000, "mobile_triangles": 45000, "max_texture_dimension": 2048},
+      "visual_targets": ["arena truss", "spotlight beams", "ring apron", "instanced crowd"], "status": "TARGET_REGISTERED"
+    },
+    {
+      "asset_id": "tgg-hollywood", "label": "TGG Hollywood", "tier": "environment", "contract_binding": "tgg.life.v1", "mode": "hollywood",
+      "source": null, "budget": {"pc_triangles": 100000, "mobile_triangles": 30000, "max_texture_dimension": 2048},
+      "visual_targets": ["LED volume", "ceiling light panels", "camera dolly track", "cinematic camera frames"], "status": "TARGET_REGISTERED"
+    }
+  ]
+}
