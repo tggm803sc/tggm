@@ -44,7 +44,17 @@ export async function runBrowserSmoke({baseUrl, token = '', headless = true, int
     const consoleErrors = [];
     page.on('pageerror', (error) => pageErrors.push(String(error?.message || error)));
     page.on('console', (message) => { if (message.type() === 'error') consoleErrors.push(message.text()); });
-    const waitFor = (fn, arg = null) => page.waitForFunction(fn, arg, {timeout: timeoutMs});
+    // Poll from Node with page.evaluate instead of page.waitForFunction.
+    // waitForFunction injects an eval-based predicate, which the dashboard
+    // Content-Security-Policy (script-src 'self') blocks.
+    const waitFor = async (fn, arg = null, timeout = timeoutMs) => {
+      const deadline = Date.now() + timeout;
+      while (Date.now() < deadline) {
+        if (await page.evaluate(fn, arg)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      throw new Error('wait_timeout');
+    };
 
     await page.goto(baseUrl + '/', {waitUntil: 'domcontentloaded', timeout: timeoutMs});
     await waitFor(() => document.getElementById('connection-state')?.textContent === 'Online');
