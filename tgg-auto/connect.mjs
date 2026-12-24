@@ -1,17 +1,28 @@
 /**
- * TGG Auto Suite 2027 - TGG CONNECT integration and TGG service connectors.
- * TGG CONNECT remains the task ledger and relay. This module only reads it
- * with a bearer token and probes existing TGG service health endpoints.
+ * TGG Auto Suite 2027 - TGG CONNECT integration.
+ * TGG CONNECT is the single adapter registry and task ledger. This module only
+ * reads it with a bearer token. It does not duplicate CONNECT's task state or
+ * probe the same services again with separate health requests.
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export function resolveConnectToken(env = process.env) {
+  const direct = String(env.TGG_CONNECT_TOKEN || '').trim();
+  if (direct) return direct;
+  const platformData = env.TGG_PLATFORM_DATA || path.join(env.USERPROFILE || env.HOME || os.homedir(), '.tgg', 'platform');
+  try {
+    return fs.readFileSync(path.join(platformData, 'connect-token'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 export function connectConfig(env = process.env) {
   return {
     url: String(env.TGG_CONNECT_URL || 'http://127.0.0.1:10050').replace(/\/+$/, ''),
-    token: String(env.TGG_CONNECT_TOKEN || '').trim(),
-    sourceUrl: String(env.TGG_SOURCE_URL || 'http://127.0.0.1:10030').replace(/\/+$/, ''),
-    projectsUrl: String(env.TGG_PROJECTS_URL || 'http://127.0.0.1:10020').replace(/\/+$/, ''),
-    higgsfieldUrl: String(env.TGG_HIGGSFIELD_URL || 'http://127.0.0.1:10040').replace(/\/+$/, ''),
-    flowUrl: String(env.TGG_FLOW_URL || 'http://127.0.0.1:10060').replace(/\/+$/, ''),
-    coordinationUrl: String(env.TGG_COORDINATION_URL || 'http://127.0.0.1:10070').replace(/\/+$/, ''),
+    token: resolveConnectToken(env),
   };
 }
 
@@ -43,19 +54,28 @@ export async function connectStatus({env = process.env, fetchImpl = fetch, timeo
       status: adapter.status || 'external',
       connected: adapter.connected === true,
     }));
+    const starAdapter = adapters.find((adapter) => adapter.adapter_id === 'star-mobile') || null;
+    const starTasks = tasks.filter((task) => task.target_adapter === 'star-mobile' || task.adapter_id === 'star-mobile');
     return {
       ok: true,
       configured: true,
+      source: 'tgg-connect',
       url: cfg.url,
       adapterCount: adapters.length,
       adapters,
       activeAdapterIds: adapters.filter((a) => a.status === 'active').map((a) => a.adapter_id),
+      starAi: {
+        adapterPresent: Boolean(starAdapter),
+        adapterStatus: starAdapter ? starAdapter.status : 'absent',
+        taskCount: starTasks.length,
+        recentTaskIds: starTasks.slice(0, 10).map((task) => task.task_id),
+      },
       taskSummary: {
         listed: tasks.length,
         queued: tasks.filter((t) => t.status === 'queued').length,
         blocked: tasks.filter((t) => t.status === 'blocked').length,
         running: tasks.filter((t) => t.status === 'running').length,
-        completed: tasks.filter((t) => t.status === 'completed').length,
+        completed: tasks.filter((t) => t.status === 'completed' || t.status === 'succeeded').length,
         failed: tasks.filter((t) => t.status === 'failed').length,
       },
       recentTaskIds: tasks.slice(0, 10).map((t) => t.task_id),
@@ -65,23 +85,24 @@ export async function connectStatus({env = process.env, fetchImpl = fetch, timeo
   }
 }
 
-export async function probeConnectors({env = process.env, fetchImpl = fetch, timeoutMs = 700} = {}) {
-  const cfg = connectConfig(env);
-  const services = [
-    {id: 'tgg-source', url: cfg.sourceUrl + '/health'},
-    {id: 'tgg-projects', url: cfg.projectsUrl + '/health'},
-    {id: 'tgg-higgsfield', url: cfg.higgsfieldUrl + '/health'},
-    {id: 'tgg-connect', url: cfg.url + '/health'},
-    {id: 'tgg-flow', url: cfg.flowUrl + '/health'},
-    {id: 'tgg-coordination', url: cfg.coordinationUrl + '/health'},
-  ];
-  return Promise.all(services.map(async (service) => {
-    try {
-      const response = await fetchImpl(service.url, {signal: AbortSignal.timeout(timeoutMs)});
-      const data = await readJson(response);
-      return {id: service.id, url: service.url, online: response.ok && data.ok === true, status: response.ok ? (data.ok === true ? 'online' : 'unexpected') : 'http_' + response.status};
-    } catch {
-      return {id: service.id, url: service.url, online: false, status: 'offline'};
-    }
-  }));
+/**
+ * Connector view derived from the TGG CONNECT adapter registry.
+ * No separate service health sweep exists in this suite.
+ */
+export async function connectorStatus({env = process.env, fetchImpl = fetch, timeoutMs = 3000} = {}) {
+  const connect = await connectStatus({env, fetchImpl, timeoutMs});
+  if (!connect.ok) {
+    return {ok: false, configured: connect.configured, source: 'tgg-connect', error: connect.error, connectors: []};
+  }
+  return {
+    ok: true,
+    configured: true,
+    source: 'tgg-connect',
+    connectors: connect.adapters.map((adapter) => ({
+      id: adapter.adapter_id,
+      status: adapter.status,
+      online: adapter.status === 'active' || adapter.connected,
+      connected: adapter.connected,
+    })),
+  };
 }

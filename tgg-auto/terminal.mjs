@@ -6,7 +6,7 @@ import * as store from './store.mjs';
 import {schedulerTick, runNext, runAuto, seedDefaultPlan, setSchedulerState, getSchedulerState} from './scheduler.mjs';
 import {listReceipts, verifyVault} from './vault.mjs';
 import {buildCapabilityRegister} from './capabilities.mjs';
-import {connectStatus, probeConnectors} from './connect.mjs';
+import {connectStatus} from './connect.mjs';
 import {githubStatus, DEFAULT_REPO} from './github.mjs';
 
 export const TERMINAL_COMMANDS = Object.freeze([
@@ -20,7 +20,8 @@ export async function buildStatus({dataRoot, repoRoot, branch, env = process.env
   const scheduler = await getSchedulerState({dataRoot});
   const vault = await verifyVault({dataRoot});
   const capabilities = await buildCapabilityRegister({repoRoot});
-  const connectors = await probeConnectors({env});
+  const connect = await connectStatus({env});
+  const connectors = connect.ok ? connect.adapters.map((adapter) => ({id: adapter.adapter_id, status: adapter.status, online: adapter.status === 'active' || adapter.connected, connected: adapter.connected})) : [];
   return {
     ok: true,
     service: 'tgg-auto',
@@ -50,7 +51,8 @@ export async function buildStatus({dataRoot, repoRoot, branch, env = process.env
       suiteCapabilities: capabilities.suite.capabilities.length,
       frameworkMaterialized: capabilities.framework?.materializedCount ?? null,
       frameworkTarget: capabilities.framework?.targetModuleCount ?? null,
-      note: capabilities.architectureReference.note,
+      measured: capabilities.measured,
+      note: capabilities.note,
     },
     connectors,
     writesAllowed: false,
@@ -114,11 +116,12 @@ export async function runTerminalCommand(line, ctx) {
       }
       case 'capabilities': {
         const report = await buildCapabilityRegister({repoRoot});
-        return {ok: true, output: report.sources.map((s) => s.id + '=' + s.capabilityCount).join(' ') + '\nunique_service_capabilities=' + report.serviceCapabilities.uniqueCount + '\nframework_materialized=' + report.framework?.materializedCount + '/' + report.framework?.targetModuleCount + '\nnote=' + report.architectureReference.note};
+        return {ok: true, output: report.sources.map((s) => s.id + '=' + s.capabilityCount).join(' ') + '\nmeasured_entries=' + report.measured.capabilityEntries + ' unique_service_capabilities=' + report.measured.uniqueServiceCapabilities + '\nframework_materialized=' + report.framework?.materializedCount + '/' + report.framework?.targetModuleCount};
       }
       case 'connectors': {
-        const rows = await probeConnectors({env});
-        return {ok: true, output: rows.map((r) => r.id + ' ' + (r.online ? 'online' : 'offline') + ' ' + r.url).join('\n')};
+        const result = await connectStatus({env});
+        if (!result.ok) return {ok: false, output: 'TGG CONNECT: ' + result.error};
+        return {ok: true, output: result.adapters.map((r) => r.adapter_id + ' ' + r.status).join('\n')};
       }
       case 'connect': {
         const result = await connectStatus({env});

@@ -12,7 +12,7 @@ import * as store from './store.mjs';
 import {schedulerTick, runNext, runAuto, seedDefaultPlan, setSchedulerState, getSchedulerState} from './scheduler.mjs';
 import {listReceipts, verifyVault, appendReceipt, prepareEvidenceFile} from './vault.mjs';
 import {buildCapabilityRegister} from './capabilities.mjs';
-import {connectStatus, probeConnectors} from './connect.mjs';
+import {connectStatus, connectorStatus} from './connect.mjs';
 import {githubStatus, branchOwnershipReport, DEFAULT_REPO} from './github.mjs';
 import {buildStatus, runTerminalCommand} from './terminal.mjs';
 import {renderMissionControl, renderTerminal, APP_JS, TERMINAL_JS, STYLES_CSS} from './ui.mjs';
@@ -206,7 +206,7 @@ export function createMissionControlServer(options = {}) {
         return sendJson(res, 200, await buildCapabilityRegister({repoRoot}));
       }
       if (method === 'GET' && pathname === '/v1/connectors') {
-        return sendJson(res, 200, {ok: true, connectors: await probeConnectors({env})});
+        return sendJson(res, 200, await connectorStatus({env}));
       }
       if (method === 'GET' && pathname === '/v1/connect/status') {
         return sendJson(res, 200, await connectStatus({env}));

@@ -1,9 +1,7 @@
 /**
- * TGG Auto Suite 2027 - capability register.
+ * TGG Auto Suite 2027 - measured capability register.
  * Reads the real TGG service capability manifests and the framework module
- * manifest. No capability name is invented. The repository snapshot contains
- * no 76-entry capability registry, so the register reports measured counts and
- * lists unresolved framework slots as they are.
+ * manifest. No capability name is invented. Only measured counts are reported.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -76,6 +74,7 @@ export async function buildCapabilityRegister({repoRoot = process.env.TGG_AUTO_R
   }
   const suiteManifest = JSON.parse(await fs.readFile(path.join(root, 'tgg-auto', 'manifest.json'), 'utf8'));
   const serviceUnique = [...unique].sort();
+  const capabilityEntries = sources.reduce((sum, source) => sum + source.capabilityCount, 0);
   return {
     schema: 'tgg.auto.capability-register.v1',
     owner: 'TGG',
@@ -92,12 +91,15 @@ export async function buildCapabilityRegister({repoRoot = process.env.TGG_AUTO_R
       reusedAutopilotOperations: ALLOWED_OPERATIONS,
     },
     framework,
-    architectureReference: {
-      requestedCapabilityCount: 76,
-      exact76EntryRegistryFound: false,
-      measuredSourceCapabilityEntries: sources.reduce((sum, s) => sum + s.capabilityCount, 0),
-      measuredUniqueServiceCapabilities: serviceUnique.length,
-      note: 'No 76-entry capability registry exists in this repository snapshot. Counts are measured from real TGG service manifests, the framework module manifest and this suite manifest. Missing names are never invented.',
+    measured: {
+      sourceFilesRead: sources.length,
+      sourcesAvailable: sources.filter((s) => !s.error).length,
+      capabilityEntries,
+      uniqueServiceCapabilities: serviceUnique.length,
+      suiteCapabilities: suiteManifest.capabilities.length,
+      frameworkTargetModules: framework?.targetModuleCount ?? null,
+      frameworkMaterializedModules: framework?.materializedCount ?? null,
     },
+    note: 'Counts are measured from the real repository manifests. Names are never invented.',
   };
 }

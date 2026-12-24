@@ -9,7 +9,7 @@ import * as store from './store.mjs';
 import {seedDefaultPlan, schedulerTick, runNext, runAuto, setSchedulerState} from './scheduler.mjs';
 import {listReceipts, verifyVault} from './vault.mjs';
 import {buildCapabilityRegister} from './capabilities.mjs';
-import {connectStatus, probeConnectors} from './connect.mjs';
+import {connectStatus, connectorStatus} from './connect.mjs';
 import {githubStatus, branchOwnershipReport, DEFAULT_REPO} from './github.mjs';
 import {buildStatus} from './terminal.mjs';
 import {loadOwnership} from './ownership.mjs';
@@ -84,7 +84,11 @@ export async function main(argv = process.argv.slice(2)) {
     }
     case 'evidence': print({ok: true, receipts: (await listReceipts({dataRoot, limit: Number(flags.limit) || 100})).map(({receipt}) => receipt).filter(Boolean)}); return 0;
     case 'capabilities': print(await buildCapabilityRegister({repoRoot})); return 0;
-    case 'connectors': print({ok: true, connectors: await probeConnectors({env})}); return 0;
+    case 'connectors': {
+      const result = await connectorStatus({env});
+      print(result);
+      return result.ok ? 0 : 1;
+    }
     case 'connect': {
       const result = await connectStatus({env});
       print(result);
@@ -115,6 +119,7 @@ export async function main(argv = process.argv.slice(2)) {
         evidence: status.evidence,
         capabilities: status.capabilities,
         connectors: status.connectors.map((c) => ({id: c.id, online: c.online, status: c.status})),
+        connectSource: 'tgg-connect',
         productionMerge: 'NOT_ALLOWED',
       };
       print(report);

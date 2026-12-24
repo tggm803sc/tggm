@@ -144,8 +144,9 @@ async function main() {
 
     const status = await (await fetch(mission.url + '/v1/status')).json();
     const connectorMap = Object.fromEntries(status.connectors.map((row) => [row.id, row.online]));
-    check('connectors_online_for_running_services', connectorMap['tgg-source'] && connectorMap['tgg-projects'] && connectorMap['tgg-connect']);
-    check('connectors_offline_for_stopped_services', connectorMap['tgg-higgsfield'] === false && connectorMap['tgg-flow'] === false && connectorMap['tgg-coordination'] === false, connectorMap);
+    const connectors = await (await fetch(mission.url + '/v1/connectors')).json();
+    check('connectors_sourced_from_connect', connectors.ok === true && connectors.source === 'tgg-connect' && connectors.connectors.length === 7, {count: connectors.connectors?.length});
+    check('connectors_show_active_and_external_adapters', connectorMap['tgg-source'] === true && connectorMap['tgg-projects'] === true && connectorMap['tgg-relay'] === true && connectorMap['kilo'] === false && connectorMap['freebuff'] === false, connectorMap);
 
     const create = async (id, extra = {}) => {
       const response = await fetch(mission.url + '/v1/tasks', {

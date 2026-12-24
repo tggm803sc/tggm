@@ -10,12 +10,8 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace
 function isolatedEnv() {
   return {
     ...process.env,
-    TGG_SOURCE_URL: 'http://127.0.0.1:9',
-    TGG_PROJECTS_URL: 'http://127.0.0.1:9',
-    TGG_HIGGSFIELD_URL: 'http://127.0.0.1:9',
     TGG_CONNECT_URL: 'http://127.0.0.1:9',
-    TGG_FLOW_URL: 'http://127.0.0.1:9',
-    TGG_COORDINATION_URL: 'http://127.0.0.1:9',
+    TGG_PLATFORM_DATA: path.join(os.tmpdir(), 'tgg-auto-test-no-platform-token'),
     TGG_CONNECT_TOKEN: '',
   };
 }
@@ -62,8 +58,9 @@ test('mission control serves health, manifest, dashboard and terminal with stric
     const status = await json(instance.url + '/v1/status');
     assert.equal(status.body.ok, true);
     assert.equal(status.body.branch, 'freebuff/tgg-auto-suite-2027');
-    assert.equal(status.body.connectors.length, 6);
-    assert.ok(status.body.connectors.every((row) => row.online === false));
+    assert.equal(status.body.connectors.length, 0);
+    assert.ok(status.body.capabilities.measured.capabilityEntries > 0);
+    assert.equal(Object.hasOwn(status.body.capabilities, 'architectureReference'), false);
   } finally {
     await instance.close().catch(() => {});
     await fs.rm(dataRoot, {recursive: true, force: true}).catch(() => {});
@@ -142,7 +139,8 @@ test('full Mission Control flow: create task, run next, verify vault, terminal a
     assert.equal(resume.body.scheduler.paused, false);
     const capabilities = await json(instance.url + '/v1/capabilities');
     assert.equal(capabilities.body.schema, 'tgg.auto.capability-register.v1');
-    assert.equal(capabilities.body.architectureReference.exact76EntryRegistryFound, false);
+    assert.equal(Object.hasOwn(capabilities.body, 'architectureReference'), false);
+    assert.equal(capabilities.body.measured.uniqueServiceCapabilities, capabilities.body.serviceCapabilities.uniqueCount);
     assert.ok(capabilities.body.serviceCapabilities.uniqueCount > 0);
     assert.equal(capabilities.body.framework.targetModuleCount, 68);
     const connectStatus = await json(instance.url + '/v1/connect/status');

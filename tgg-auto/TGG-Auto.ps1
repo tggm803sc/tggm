@@ -63,10 +63,11 @@ function Show-Status {
   Write-Host ('Capabilities : sources=' + $s.capabilities.serviceSources + ' unique=' + $s.capabilities.uniqueServiceCapabilities + ' suite=' + $s.capabilities.suiteCapabilities + ' framework=' + $s.capabilities.frameworkMaterialized + '/' + $s.capabilities.frameworkTarget)
   $conn = @()
   foreach ($item in $s.connectors) {
-    $state = 'offline'
+    $state = $item.status
     if ($item.online) { $state = 'online' }
     $conn += ($item.id + '=' + $state)
   }
+  if ($conn.Count -eq 0) { $conn += 'none' }
   Write-Host ('Connectors   : ' + ($conn -join ' '))
   Write-Host ''
   Write-Host 'Tasks:'
@@ -124,18 +125,18 @@ function Show-Capabilities {
   Write-Host ('Unique service capabilities : ' + $caps.serviceCapabilities.uniqueCount)
   Write-Host ('Suite capabilities          : ' + $caps.suite.capabilities.Count)
   Write-Host ('Framework modules           : ' + $caps.framework.materializedCount + ' materialized of ' + $caps.framework.targetModuleCount + ' target')
-  Write-Host ('76-entry registry found     : ' + $caps.architectureReference.exact76EntryRegistryFound)
-  Write-Host ('Note                        : ' + $caps.architectureReference.note)
+  Write-Host ('Measured archive entries    : ' + $caps.measured.capabilityEntries + ' entries, ' + $caps.measured.uniqueServiceCapabilities + ' unique')
+  Write-Host ('Note                        : ' + $caps.note)
 }
 
 function Show-Connectors {
   $data = Invoke-Tgg -Path '/v1/connectors'
   if ($Json) { $data | ConvertTo-Json -Depth 8; return }
   Write-Title 'CONNECTORS'
+  Write-Host ('Source: ' + $data.source)
+  if (-not $data.ok) { Write-Host ('Unavailable: ' + $data.error); return }
   foreach ($item in $data.connectors) {
-    $state = 'OFFLINE'
-    if ($item.online) { $state = 'ONLINE' }
-    Write-Host ('  ' + $item.id.PadRight(18) + $state.PadRight(9) + $item.url)
+    Write-Host ('  ' + $item.id.PadRight(28) + $item.status)
   }
 }
 

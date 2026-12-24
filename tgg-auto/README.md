@@ -21,8 +21,8 @@ replace or duplicate them.
 | Mobile terminal interface | `/terminal`, `terminal.mjs` | Phone-first page at 390x844 with 44 px touch targets. Commands are a fixed allowlist (`status`, `tasks`, `next`, `verify`, `connectors`, `github`, ...). No shell exists. Token stays in page memory. |
 | GitHub integration | `github.mjs` | Read-only `gh` CLI calls: repo info, recent runs, branch list. No merge, push, create or edit call exists. |
 | Browser-based automated testing | `browser-test.mjs`, `test/browser-smoke.mjs` | Real headless Chromium via Playwright (local package, `TGG_PLAYWRIGHT_ROOT`, or global npm root). Drives dashboard and mobile terminal, checks overflow, console errors and receipts. Fails closed with `playwright_not_installed`. |
-| TGG CONNECT integration | `connect.mjs` | Reads TGG CONNECT adapters and task ledger with a bearer token (`GET /v1/adapters`, `GET /v1/tasks`). Probes existing TGG service `/health` endpoints. Fails closed when the token is absent. |
-| Capability integration | `capabilities.mjs` | Reads the real capability arrays of the existing TGG services and `tgg-projects/framework-module-manifest-v1.json` (68 target modules, 61 materialized). No name is invented. No 76-entry capability registry exists in this repository; the register reports measured counts and says so. |
+| TGG CONNECT integration | `connect.mjs` | Reads the TGG CONNECT adapter registry and task ledger with a bearer token (`GET /v1/adapters`, `GET /v1/tasks`). Connector status comes from the same CONNECT adapters; there is no duplicate service health sweep. Reports the `star-mobile` Star AI adapter. Fails closed when the token is absent. Token comes from `TGG_CONNECT_TOKEN` or the existing `connect-token` file. |
+| Capability integration | `capabilities.mjs` | Reads the real capability arrays of the existing TGG services and `tgg-projects/framework-module-manifest-v1.json`. Reports only measured counts: source files read, capability entries, unique service capabilities, suite capabilities and framework modules. No name or count is invented. |
 | Branch ownership | `ownership.mjs`, `branch-ownership.json` | Prefix ownership (`kilo/*` -> Kilo, `freebuff/*` -> FreeBuff, ...), protected branches (`main`, `release/*`, ...), read-only operations on foreign lanes, owner gates from AUTOPILOT V1. |
 
 ## Run
@@ -129,8 +129,8 @@ Not run or not claimed:
 - No GitHub push from inside the suite and no pull request merge.
 - No Unreal or native Windows compilation (owned by Kilo).
 - No hosted deployment, paid API or personal save modification.
-- The 76-entry capability registry does not exist in the repository; the
-  register reports measured counts instead of inventing entries.
+- Capability counts are measured from repository manifests only. No fixed
+  capability target count is claimed.
 
 Reused modules from `dot/tgg-autopilot-review-evidence`:
 `tgg-autopilot/README.md`, `v1/policy.mjs`, `v1/dashboard.mjs`,

@@ -46,9 +46,9 @@ async function refresh() {
       ' done=' + status.tasks.counts.done + ' failed=' + status.tasks.counts.failed + ' blocked=' + status.tasks.counts.blocked);
     setText('next-ready', status.tasks.nextReady.length ? status.tasks.nextReady.join(', ') : 'none');
     setText('vault', (verify.ok ? 'VERIFIED' : 'FAILED') + ' receipts=' + verify.count + ' head=' + String(verify.head || 'none'));
-    setText('capabilities', 'sources=' + status.capabilities.serviceSources + ' unique=' + status.capabilities.uniqueServiceCapabilities +
+    setText('capabilities', 'measured entries=' + status.capabilities.measured.capabilityEntries + ' unique=' + status.capabilities.uniqueServiceCapabilities +
       ' framework=' + status.capabilities.frameworkMaterialized + '/' + status.capabilities.frameworkTarget);
-    setText('connectors', status.connectors.map((c) => c.id + ':' + (c.online ? 'online' : 'offline')).join(' '));
+    setText('connectors', status.connectors.length ? status.connectors.map((c) => c.id + ':' + c.status).join(' ') : 'TGG CONNECT not configured');
     const list = $('tasks');
     list.textContent = '';
     const items = Array.isArray(tasks.tasks) ? tasks.tasks : [];
