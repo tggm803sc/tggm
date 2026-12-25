@@ -2,6 +2,7 @@ name: Chester City Hall exterior approach
 on:
   pull_request:
     paths:
+      - 'world/game-studio/**'
       - 'world/src/world/game/chester-opera-exterior-approach.js'
       - 'world/src/world/game/chester.js'
       - 'world/test/chester-opera-exterior-approach.test.js'
