@@ -197,8 +197,12 @@ void ATGGRebootCharacter::BeginPlay()
             return;
         }
         const FBoxSphereBounds Bounds = Human->GetBounds();
-        const float Height = 2.0f * Bounds.BoxExtent.Z;
-        const float Bottom = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+        const float RawHeight = 2.0f * Bounds.BoxExtent.Z;
+        // The hash-pinned GLB is authored in meters. UE 5.8 imported measured height as 1.80 units.
+        // Accept only measured human-size meters or centimeters; do not infer arbitrary scale.
+        const float VisualScale = RawHeight >= 1.4f && RawHeight <= 2.1f ? 100.0f : 1.0f;
+        const float Height = RawHeight * VisualScale;
+        const float Bottom = (Bounds.Origin.Z - Bounds.BoxExtent.Z) * VisualScale;
         if (Height < 140.0f || Height > 210.0f || FMath::Abs(Bottom) > 220.0f)
         {
             UE_LOG(LogTemp, Error, TEXT("TGG_HUMAN_QA: unexpected bounds height=%.2f bottom=%.2f"), Height, Bottom);
@@ -207,6 +211,7 @@ void ATGGRebootCharacter::BeginPlay()
         }
         USkeletalMeshComponent* HumanMesh = GetMesh();
         HumanMesh->SetSkeletalMeshAsset(Human);
+        HumanMesh->SetRelativeScale3D(FVector(VisualScale));
         HumanMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         HumanMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Bottom));
         HumanMesh->SetRelativeRotation(FRotator::ZeroRotator);
