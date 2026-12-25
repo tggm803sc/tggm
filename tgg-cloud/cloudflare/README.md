@@ -63,3 +63,9 @@ No Cloudflare API token, GitHub token, or application secret is stored in this r
 - Keep large game bundles on the existing TGG CONNECT resumable relay until a separate chunked R2 protocol is implemented; the Worker limit is intentionally conservative.
 
 The shelf does not submit reviews, install artifacts, or alter release pointers. A download URL is not an access grant. Check `X-TGG-SHA256` before downloading and verify the digest of the downloaded file locally. This worker's bounded upload size is independent of any local disk quota.
+
+## TGG SkyDrive (private preview)
+
+Once the existing owner-only Access relay is provisioned and verified, open `/v1/skydrive` on its own HTTPS hostname. The page and its JavaScript route both require the same verified Access JWT as the artifact API. Choose one file, read the private-storage notice, tick the consent checkbox, and explicitly upload. The browser hashes the file before posting; the relay checks the digest and size; the page checks the stored HEAD receipt. Download uses the same stable route and verifies actual received bytes before creating a save. The current shelf displays the first 50 records and labels truncation. It does not expose arbitrary filesystem paths, sync folders, remote commands, private saves, device access, or any extra AI permissions. No new storage provider, database, or token is introduced.
+
+The draft includes signed JWT/R2 fixture tests and mocked browser-DOM tests. A real browser and owner/device transfer must still be verified against an authorized private preview; publishing/distributing the interface alone does not grant access or confirm free-tier availability. Never enable unattended sync of private user data.
