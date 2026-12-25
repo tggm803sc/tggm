@@ -3,6 +3,7 @@ import { buildChesterCivicLandmarks,CHESTER_BURR_ROCK,markChesterCourthouse } fr
 import { buildChesterHeritageVenues } from './chester-heritage-venues.js';
 import { buildWalnutRailroad,WALNUT_CROSSING } from './chester-walnut-railroad.js';
 import { buildChesterWalkInShop } from './chester-shop-interiors.js';
+import { buildChesterShopFrontage } from './chester-shop-frontage.js';
 import { CHESTER_FUEL_BAY } from '../life/chester-fuel-bay.js';
 import { MAIN_CROSSING } from './street-right-of-way.js';
 /**
@@ -925,6 +926,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     if(shop){root.add(shop.door.group);walkIns.push(shop);}
     else store(root,colliders,row);
   });
+  const shopFrontage=buildChesterShopFrontage(root);
   // A shop's physical door and counter own the action now. The Market keeps its
   // existing checkout across both connected Chester frames.
   const anchors=NEIGHBORHOOD_ANCHORS.filter(anchor=>!['records','diner','hardware'].includes(anchor.id))
@@ -1123,7 +1125,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     chesterShops: walkIns.map(shop=>shop.site),
     weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof),...eastChester.rooms],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room),...eastChester.rooms],
-    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...shopFrontage, ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,
