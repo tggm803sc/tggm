@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const url=new URL(process.argv[2]);assert.equal(url.hostname,'127.0.0.1');
+const out=process.argv[3]||'/tmp/tgg-creator-proof';await mkdir(out,{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});const page=await context.newPage(),errors=[],external=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{const u=new URL(r.url());if(u.protocol.startsWith('http')&&u.hostname!=='127.0.0.1')external.push(u.hostname);});
+ await page.goto(url.href);await page.getByRole('button',{name:'Open TGG Creator Studio'}).waitFor();await page.evaluate(()=>localStorage.setItem('creator-ordinary-career-sentinel','unchanged'));
+ const before=await page.evaluate(()=>JSON.stringify(localStorage));
+ await page.getByRole('button',{name:'Open TGG Creator Studio'}).click();
+ const dlg=page.getByRole('dialog',{name:'TGG Creator Studio'}),status=dlg.getByLabel('Creator status'),canvas=dlg.locator('canvas');
+ await dlg.getByText(/EDIT · validated 0/).waitFor();assert.ok(Number(await canvas.getAttribute('data-draw-calls'))>50);
+ await dlg.getByRole('button',{name:'Use example props'}).click();await dlg.getByRole('button',{name:'Apply edits'}).click();await dlg.getByText(/EDIT · validated 2/).waitFor();assert.equal(await canvas.getAttribute('data-props'),'2');
+ await page.screenshot({path:out+'/01-edit.png'});
+ await dlg.getByRole('button',{name:'Play disposable scene'}).click();await page.keyboard.down('s');await page.waitForTimeout(450);await page.keyboard.up('s');assert.ok(JSON.parse(await dlg.getByLabel('Creator playtest receipt').innerText()).travelMetres>0.1);await dlg.getByRole('button',{name:'Stop & return to Edit'}).click();await dlg.getByText(/STOP · test progress discarded/).waitFor();
+ await dlg.getByRole('button',{name:'Play disposable scene'}).click();await dlg.getByRole('button',{name:'Guide QA route'}).click();await dlg.getByText(/TEST PASSED/).waitFor({timeout:15000});
+ const receipt=JSON.parse(await dlg.getByLabel('Creator playtest receipt').innerText());assert.equal(receipt.status,'passed');assert.equal(receipt.checkpointReached,true);assert.equal(receipt.overlaps,0);assert.equal(receipt.grounded,true);assert.ok(receipt.travelMetres>6);
+ assert.ok((await dlg.getByLabel('Creator publish checklist').innerText()).includes('HOLD · Public release'));
+ await page.screenshot({path:out+'/02-play-pass.png'});
+ const manifest=dlg.getByLabel('Creator project JSON');const project=JSON.parse(await manifest.inputValue());
+ await manifest.fill(JSON.stringify({...project,script:'alert(1)'}));await dlg.getByRole('button',{name:'Import validated JSON'}).click();await dlg.getByText(/Draft held/).waitFor();
+ await manifest.fill(JSON.stringify(project));await dlg.getByRole('button',{name:'Import validated JSON'}).click();await dlg.getByText(/EDIT · validated 2/).waitFor();
+ await dlg.getByRole('button',{name:'Save creator draft locally'}).click();await dlg.getByText(/Creator draft saved locally/).waitFor();
+ const dp=page.waitForEvent('download');await dlg.getByRole('button',{name:'Export project JSON'}).click();assert.deepEqual(JSON.parse(await readFile(await(await dp).path(),'utf8')),project);
+ await dlg.getByRole('button',{name:'New project'}).click();await dlg.getByText(/EDIT · validated 0/).waitFor();await dlg.getByRole('button',{name:'Open saved draft'}).click();await dlg.getByText(/EDIT · validated 2/).waitFor();
+ await dlg.getByRole('button',{name:'Close Creator Studio'}).click();await dlg.waitFor({state:'detached'});assert.equal(await page.evaluate(()=>{localStorage.removeItem('tgg.creator-studio.draft.v1');return JSON.stringify(localStorage);}),before);
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await writeFile(out+'/receipt.json',JSON.stringify(receipt,null,2));
+ console.log('PASS actual TGG Creator Studio edit / play / stop; two original props, guarded import, local separate draft save/open, export and review-only checklist; ordinary saves unchanged',JSON.stringify(receipt));
+}finally{await browser.close();}
