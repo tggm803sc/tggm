@@ -5,6 +5,7 @@ import { catalogFurniture, furnitureSlots, footprint, furnitureIsSolid, validate
 import { nearestFurnitureApproach, furniturePathClear, furnitureSeatApproaches } from '../game/furniture-seating.js';
 import { readStorefronts, storefrontUnit } from '../storefront-empire.js';
 import { dailyGross, readMusic } from '../releases.js';
+import { mogulChart, MOGUL_VENUES } from '../mogul-empire.js';
 import { readVenueState } from '../venues.js';
 import { STUDIO_BOOKING_VENUE } from '../studio-booking.js';
 
@@ -171,4 +172,17 @@ export function reviewSeatRoute({room,player,colliders,bounds,seatId,occupiedSea
   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])enqueue(current.x+dx,current.z+dz,current.g+step,current);
  }
  return fail('No collision-clear route within reviewed floor and search limit.');
+}
+
+/** Read existing fictional chart, fame and venue reputation thresholds. No
+ * unlock, attendance award or change to the tour/label scheduler occurs. */
+export function reviewLabelProgress(save){
+ const board=mogulChart(save);
+ return {ok:true,mode:LIVE_REVIEW,reputation:board.reputation,
+  studioFollowing:readVenueState(save,STUDIO_BOOKING_VENUE).following||0,
+  chart:board.chart.map(({id,title,artist,rank,score})=>({id,title,artist,rank,score})),
+  radioRotationCount:board.rotation.length,
+  venueReputationReview:MOGUL_VENUES.map(({id,name,repGate})=>({id,name,repGate,
+   reputationThresholdMet:board.reputation>=repGate,additionalBookingChecksRequired:true})),
+  cashDelta:0,unlockCommitted:false};
 }
