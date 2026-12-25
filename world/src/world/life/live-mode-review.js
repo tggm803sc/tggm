@@ -2,7 +2,7 @@
  * clock advancement, movement, local storage, network or alternate wallet. */
 import { normalizeNeeds } from './needs.js';
 import { catalogFurniture, furnitureSlots, footprint, furnitureIsSolid, validateRoom } from './furniture-room.js';
-import { nearestFurnitureApproach } from '../game/furniture-seating.js';
+import { nearestFurnitureApproach, furniturePathClear, furnitureSeatApproaches } from '../game/furniture-seating.js';
 import { readStorefronts, storefrontUnit } from '../storefront-empire.js';
 import { dailyGross, readMusic } from '../releases.js';
 import { readVenueState } from '../venues.js';
@@ -109,4 +109,66 @@ export function reviewLotPower({room,hoursPerWeek=14,centsPerKwh=16}={}) {
  return {ok:true,mode:LIVE_REVIEW,assumptions:{hoursPerWeek,centsPerKwh},items,
   estimatedKwh,estimatedUtilityCents:Math.round(estimatedKwh*centsPerKwh),
   unestimatedItems:items.filter(i=>i.watts===null).length,cashDelta:0};
+}
+
+/** A bounded grid route proposal for a chosen seat. Collision checks use the
+ * same capsule sweep as real on-foot movement. Bounds are caller-reviewed floor
+ * limits, not a guarantee of support terrain; no movement/arrival is executed. */
+export function reviewSeatRoute({room,player,colliders,bounds,seatId,occupiedSeatIds=[]}={}) {
+ if(!Array.isArray(colliders)||!colliders.length||!Array.isArray(occupiedSeatIds)||
+    ![player?.x,player?.z,player?.y,bounds?.minX,bounds?.maxX,bounds?.minZ,bounds?.maxZ].every(Number.isFinite))
+  return fail('Reviewed floor bounds, collision data and a stand position are required.');
+ const step=.25, cols=Math.floor((bounds.maxX-bounds.minX)/step)+1, rows=Math.floor((bounds.maxZ-bounds.minZ)/step)+1;
+ if(cols<1||rows<1||cols*rows>4096)return fail('Route grid exceeds the review limit.');
+ const inside=p=>p.x>=bounds.minX&&p.x<=bounds.maxX&&p.z>=bounds.minZ&&p.z<=bounds.maxZ;
+ if(!inside(player))return fail('Stand position outside reviewed bounds.');
+ const checked=validateRoom(room);
+ if(!checked.ok)return fail(checked.reason);
+ const seat=furnitureSlots(checked.room).find(s=>s.id===seatId);
+ if(!seat||occupiedSeatIds.includes(seatId)||Math.abs(seat.approachY-player.y)>.01)return fail('Choose an unoccupied same-floor seat.');
+ const obstacles=[...colliders,...checked.room.items.filter(furnitureIsSolid).map(footprint)];
+ const clear=(a,b)=>inside(a)&&inside(b)&&furniturePathClear(a,b,obstacles,{feetY:player.y});
+ if(!clear(player,player))return fail('Standing capsule blocked.');
+ const targets=furnitureSeatApproaches(seat).filter(at=>inside(at)&&
+  nearestFurnitureApproach([seat],{...at,y:player.y},obstacles,{radius:.001,occupiedSeatIds:new Set(occupiedSeatIds)})&&
+  clear(at,at));
+ if(!targets.length)return fail('No clear standing approach.');
+ const result=(path,at)=>({ok:true,mode:LIVE_REVIEW,seatId,status:'route-proposed',arrivalVerified:false,
+  groundSupportVerified:false,waypoints:path.map(p=>({x:p.x,y:player.y,z:p.z})),
+  approach:{x:at.x,y:player.y,z:at.z}});
+ for(const at of targets)if(clear(player,at))return result([player,at],at);
+ const point=(x,z)=>({x:bounds.minX+x*step,z:bounds.minZ+z*step});
+ const key=(x,z)=>x+','+z;
+ const open=[], best=new Map(), parent=new Map();
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+ const heuristic=p=>Math.min(...targets.map(at=>distance(at,p)));
+ const enqueue=(x,z,g,prior)=>{
+  if(x<0||z<0||x>=cols||z>=rows)return;
+  const k=key(x,z);
+  if(g>=(best.get(k)??Infinity))return;
+  const p=point(x,z);
+  if(!clear(prior.p,p))return;
+  best.set(k,g);parent.set(k,prior.k);
+  open.push({x,z,k,p,g,f:g+heuristic(p)});
+ };
+ const sx=Math.round((player.x-bounds.minX)/step),sz=Math.round((player.z-bounds.minZ)/step);
+ for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+  const x=sx+dx,z=sz+dz, p=point(x,z);
+  enqueue(x,z,distance(player,p),{k:null,p:player});
+ }
+ let expanded=0;
+ while(open.length&&expanded<4096){
+  open.sort((a,b)=>a.f-b.f||a.g-b.g||a.k.localeCompare(b.k));
+  const current=open.shift();
+  if(current.g!==best.get(current.k))continue;
+  expanded++;
+  const near=targets.find(at=>distance(current.p,at)<=step*1.5&&clear(current.p,at));
+  if(near){
+   const route=[near];
+   for(let k=current.k;k!==null;k=parent.get(k)){const [x,z]=k.split(',').map(Number);route.push(point(x,z));}
+   route.push(player);return result(route.reverse(),near);
+  }
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])enqueue(current.x+dx,current.z+dz,current.g+step,current);
+ }
+ return fail('No collision-clear route within reviewed floor and search limit.');
 }
