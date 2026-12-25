@@ -25,7 +25,7 @@ async function resume(page){
 async function fill(page,label){
  await page.waitForFunction(()=>{const c=document.querySelector('.w-game .w-canvas-host > canvas'),g=c?.closest('.w-game'),h=c?.parentElement;if(!c||!g||!h||!c.width||!c.height)return false;
  const a=c.getBoundingClientRect(),b=g.getBoundingClientRect(),d=h.getBoundingClientRect();
- return [a,b,d].every(r=>Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<3&&Math.abs(r.height-innerHeight)<3)&&Math.abs((c.width/c.height)-(a.width/a.height))<.03;});
+ return window.__TGG_WORLD__?.session?.debugRenderAudit()?.calls>0&&[a,b,d].every(r=>Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<3&&Math.abs(r.height-innerHeight)<3)&&Math.abs((c.width/c.height)-(a.width/a.height))<.03;});
  const data=await page.evaluate(()=>{const c=document.querySelector('.w-game .w-canvas-host > canvas'),r=c.getBoundingClientRect();return {css:[r.width,r.height],viewport:[innerWidth,innerHeight],buffer:[c.width,c.height],ratio:c.width/r.width,dpr:devicePixelRatio,inline:[c.style.width,c.style.height],documentFull:!!document.fullscreenElement,draws:window.__TGG_WORLD__.session.debugRenderAudit().calls};});
  assert.ok(data.draws>0);assert.ok(data.ratio>0&&data.ratio<=data.dpr+.02);assert.deepEqual(data.inline,['100%','100%']);assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  const jpg=await page.screenshot({type:'jpeg',quality:70});await writeFile(out+'/'+label+'.jpg',jpg);samples.push({label,...data,sha256:createHash('sha256').update(jpg).digest('hex')});return data;
@@ -35,11 +35,12 @@ const full=page=>page.evaluate(()=>!!document.fullscreenElement);
 try{
  const {ctx,page}=await newContext({viewport:{width:1280,height:800},deviceScaleFactor:1.25});
  await page.goto(url.href,{waitUntil:'domcontentloaded'});
- const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry,profile:window.__TGG_WORLD__.save.profile.id}));
+
  const fs=page.getByRole('button',{name:'FULL SCREEN',exact:true});await fs.waitFor();
  assert.equal(await page.evaluate(()=>document.fullscreenEnabled),true);assert.equal(await full(page),false);
  await fs.click();await page.waitForFunction(()=>!!document.fullscreenElement);assert.equal(await pref(page),'on');
  await resume(page);await fill(page,'01-desktop-fullscreen');
+ const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry,profile:window.__TGG_WORLD__.save.profile.id}));
  await page.reload({waitUntil:'domcontentloaded'});
  await page.getByRole('button',{name:'RESTORE FULL SCREEN',exact:true}).waitFor();
  assert.equal(await full(page),false);assert.equal(await pref(page),'on');
