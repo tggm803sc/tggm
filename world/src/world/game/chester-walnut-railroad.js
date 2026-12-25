@@ -39,7 +39,7 @@ export function walnutRailroadState(seconds){
   const to=direction===1?WALNUT_TERMINALS.east:WALNUT_TERMINALS.west;
   const trainX=from+(to-from)*eased;
   const leadX=stage==='freight'?trainX:null;
-  return {stage,down,blocked:down>=.53,secondsIntoCycle:t,leadX,trainX,direction,moving:stage==='freight',
+  return {stage,down,blocked:down>=.53,secondsIntoCycle:t,elapsedSeconds:elapsed,leadX,trainX,direction,moving:stage==='freight',
     lamp:hazardous?Math.floor((t-PHASES.warning)*2.4)%2:null,
     bell:hazardous?periodIndex*100+Math.floor((t-PHASES.warning)*2):null};
 }
@@ -227,5 +227,5 @@ export function buildWalnutRailroad({mobile=false}={}){
     return boxes;
   }
   sample(0);
-  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot,units:units.map(u=>({index:u.index,x:u.car.position.x,z:u.car.position.z,visible:u.car.visible,len:u.len,minX:u.car.position.x-u.len/2,maxX:u.car.position.x+u.len/2}))})};
+  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot,carXs:units.map(u=>u.position),units:units.map(u=>({index:u.index,x:u.car.position.x,z:u.car.position.z,visible:u.car.visible,len:u.len,minX:u.car.position.x-u.len/2,maxX:u.car.position.x+u.len/2}))})};
 }
