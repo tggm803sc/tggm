@@ -2,12 +2,14 @@
 #include "TGGNativeQAPolicy.h"
 #include "TGGInWorldOS.h"
 #include "Components/WidgetComponent.h"
+#include "Components/WidgetInteractionComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
 #include "UObject/Package.h"
 #include "EngineUtils.h"
 #include "Camera/CameraActor.h"
@@ -53,6 +55,8 @@ ATGGHouseMediaQA::ATGGHouseMediaQA()
     Capture=CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("Original TGG Broadcast Camera"));Capture->SetupAttachment(Root);
     Capture->SetAbsolute(true,true,true);Capture->bCaptureEveryFrame=false;Capture->bCaptureOnMovement=false;
     Capture->CaptureSource=SCS_FinalColorLDR;Capture->FOVAngle=72.f;
+    Pointer=CreateDefaultSubobject<UWidgetInteractionComponent>(TEXT("TGG InGame Monitor Pointer"));Pointer->SetupAttachment(Root);
+    Pointer->InteractionSource=EWidgetInteractionSource::Mouse;Pointer->bEnableHitTesting=false;Pointer->InteractionDistance=450.f;Pointer->TraceChannel=ECC_Visibility;Pointer->VirtualUserIndex=9;Pointer->PointerIndex=0;
     SetReplicates(false);
 }
 bool ATGGHouseMediaQA::Enabled(const UWorld* World)
@@ -88,6 +92,9 @@ bool ATGGHouseMediaQA::Initialize(APlayerController* PC)
     ConfigureSurface(Television,FVector(-600,633.8,120),FRotator(0,-90,0),FVector2D(800,440),120.f);
     ConfigureSurface(MonitorA,FVector(-448,-600.7,110.5),FRotator(0,90,0),FVector2D(640,346),46.7f);
     ConfigureSurface(MonitorB,FVector(-388,-600.7,110.5),FRotator(0,90,0),FVector2D(640,346),46.7f);
+    for(UWidgetComponent* M:{MonitorA.Get(),MonitorB.Get()}){
+        M->SetCollisionEnabled(ECollisionEnabled::QueryOnly);M->SetCollisionResponseToAllChannels(ECR_Ignore);M->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+    }
     Television->SetManuallyRedraw(true);
     MonitorA->SetRedrawTime(.25f);MonitorB->SetRedrawTime(.25f);
     MonitorState=MakeShared<TGGInWorldOS::FState>();
@@ -122,10 +129,10 @@ void ATGGHouseMediaQA::RefreshTV()
             SNew(SOverlay)
             +SOverlay::Slot()[SNew(SImage).Image(&CaptureBrush)]
             +SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Left)
-            [SNew(SBorder).Padding(10).BorderBackgroundColor(FLinearColor(.015f,.02f,.025f,.92f))
+            [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).Padding(10).BorderBackgroundColor(FLinearColor(.015f,.02f,.025f,1.f))
              [SNew(STextBlock).Text(FText::FromString(StationNames[Channel])).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),20)).ColorAndOpacity(FSlateColor(FLinearColor(1.f,.76f,.22f)))]]
             +SOverlay::Slot().VAlign(VAlign_Bottom)
-            [SNew(SBorder).Padding(8).BorderBackgroundColor(FLinearColor(.015f,.02f,.025f,.92f))
+            [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).Padding(8).BorderBackgroundColor(FLinearColor(.015f,.02f,.025f,1.f))
              [SNew(STextBlock).Text(FText::FromString(StationCaptions[Channel])).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"),13))]]);
     }
     Television->RequestRedraw();
@@ -156,7 +163,7 @@ int32 ATGGHouseMediaQA::NearestDevice(const FVector& P) const
 }
 void ATGGHouseMediaQA::ToggleNearest(const FVector& P)
 {
-    if(!bReady||bDemo)return;
+    if(!bReady||bDemo||bFocused)return;
     switch(NearestDevice(P)){case 1:SetTVPower(!bTVPower);break;case 2:MonitorState->Apply(TGGInWorldOS::ECommand::Power);break;default:break;}
 }
 void ATGGHouseMediaQA::NextNearest(const FVector& P,int32 D)
@@ -168,6 +175,85 @@ void ATGGHouseMediaQA::ActivateNearest(const FVector& P)
 {
     if(bReady&&!bDemo&&NearestDevice(P)==2)MonitorState->Apply(TGGInWorldOS::ECommand::Action);
 }
+
+void ATGGHouseMediaQA::ToggleMonitorFocus(const FVector& P)
+{
+    if(bFocused){ExitMonitorFocus();return;}
+    if(!bReady||bDemo||!OwnerController||NearestDevice(P)!=2)return;
+    SetDemoView(FVector(-388,-455,120),FVector(-388,-601,110.5f));
+    if(!DemoCamera)return;
+    bSavedCursor=OwnerController->bShowMouseCursor;
+    FInputModeGameAndUI Mode;Mode.SetHideCursorDuringCapture(false);Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+    OwnerController->SetInputMode(Mode);OwnerController->bShowMouseCursor=true;
+    Pointer->InteractionSource=EWidgetInteractionSource::Mouse;Pointer->bEnableHitTesting=true;bFocused=true;
+    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor::Yellow,TEXT("TGG Computer: click an app, type in Notes. F2/Escape returns to game."));
+}
+void ATGGHouseMediaQA::ExitMonitorFocus()
+{
+    PointerRelease();if(Pointer)Pointer->bEnableHitTesting=false;
+    if(OwnerController){
+        OwnerController->bShowMouseCursor=bSavedCursor;OwnerController->SetInputMode(FInputModeGameOnly());
+        if(OwnerController->GetPawn())OwnerController->SetViewTarget(OwnerController->GetPawn());
+    }
+    bFocused=false;
+}
+void ATGGHouseMediaQA::PointerPress()
+{
+    if(!bFocused||bPointerDown||!Pointer)return;
+    UWidgetComponent* Hover=Pointer->GetHoveredWidgetComponent();
+    if(Hover!=MonitorA&&Hover!=MonitorB)return;
+    Pointer->PressPointerKey(EKeys::LeftMouseButton);bPointerDown=true;
+}
+void ATGGHouseMediaQA::PointerRelease()
+{
+    if(bPointerDown&&Pointer)Pointer->ReleasePointerKey(EKeys::LeftMouseButton);
+    bPointerDown=false;
+}
+void ATGGHouseMediaQA::TypeKey(FKey Key)
+{
+    if(!bFocused||!MonitorState.IsValid())return;
+    if(Key==EKeys::BackSpace){MonitorState->Apply(TGGInWorldOS::ECommand::Erase);return;}
+    if(Key==EKeys::SpaceBar){MonitorState->AppendAscii(' ');return;}
+    const FString N=Key.GetFName().ToString();
+    if(N.Len()==1&&N[0]>='A'&&N[0]<='Z')
+    {
+        const bool Shift=OwnerController&&(OwnerController->IsInputKeyDown(EKeys::LeftShift)||OwnerController->IsInputKeyDown(EKeys::RightShift));
+        MonitorState->AppendAscii(char(Shift?N[0]:FChar::ToLower(N[0])));return;
+    }
+    const FKey Digits[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+    for(int32 I=0;I<10;++I)if(Key==Digits[I]){MonitorState->AppendAscii(char('0'+I));return;}
+    if(Key==EKeys::Period)MonitorState->AppendAscii('.');
+    else if(Key==EKeys::Comma)MonitorState->AppendAscii(',');
+    else if(Key==EKeys::Hyphen)MonitorState->AppendAscii('-');
+}
+void ATGGHouseMediaQA::PrepareVirtualNotesClick()
+{
+    // Engine-native synthetic pointer only. Transform known monitor pixel to world plane.
+    const FVector Local(0.f,320.f-150.f,173.f-155.f);
+    const FVector WorldHit=MonitorB->GetComponentTransform().TransformPosition(Local);
+    FVector2D Pixel;MonitorB->GetLocalHitLocation(WorldHit,Pixel);
+    UE_LOG(LogTemp,Display,TEXT("TGG_MEDIA_POINTER target pixel=%s"),*Pixel.ToString());
+    FHitResult Hit(this,MonitorB,WorldHit,MonitorB->GetForwardVector());
+    Hit.bBlockingHit=true;Hit.Location=WorldHit;Hit.ImpactPoint=WorldHit;Hit.Distance=100.f;
+    Hit.TraceStart=WorldHit+MonitorB->GetForwardVector()*100.f;Hit.TraceEnd=WorldHit;
+    Pointer->InteractionSource=EWidgetInteractionSource::Custom;Pointer->bEnableHitTesting=true;Pointer->SetCustomHitResult(Hit);
+}
+void ATGGHouseMediaQA::FinishVirtualNotesClick()
+{
+    const bool Hit=Pointer->GetHoveredWidgetComponent()==MonitorB&&Pointer->IsOverInteractableWidget();
+    if(Hit){Pointer->PressPointerKey(EKeys::LeftMouseButton);Pointer->ReleasePointerKey(EKeys::LeftMouseButton);}
+    bVirtualPointerClick=Hit&&MonitorState->GetScreenIndex()==2;
+    const auto Old=MonitorState->GetNote();
+    if(bVirtualPointerClick)Pointer->SendKeyChar(TEXT("!"));
+    bVirtualCharacter=bVirtualPointerClick&&MonitorState->GetNote()!=Old;
+    // Keep separate state proof even if virtual pointer or keyboard routing fails.
+    if(!bVirtualPointerClick)MonitorState->OpenApp(TGGInWorldOS::EApp::Notes);
+    if(!bVirtualCharacter)MonitorState->AppendAscii('!');
+    bMonitorNoteChanged=MonitorState->GetNote()!=Old&&MonitorState->GetScreenIndex()==2;
+    UE_LOG(LogTemp,Display,TEXT("TGG_MEDIA_POINTER hit=%d clicked=%d char=%d"),Hit,bVirtualPointerClick,bVirtualCharacter);
+    Pointer->SetCustomHitResult(FHitResult());Pointer->bEnableHitTesting=false;Pointer->InteractionSource=EWidgetInteractionSource::Mouse;
+}
+
 void ATGGHouseMediaQA::SetDemoView(const FVector& P,const FVector& Look)
 {
     if(!DemoCamera)DemoCamera=GetWorld()->SpawnActor<ACameraActor>();
@@ -196,11 +282,10 @@ void ATGGHouseMediaQA::DemoTick(float Delta)
         case 1:
             if(DemoWait<2.f)return;
             if(!Shot(TEXT("media-monitor-home.png")))return;
-            {
-                const auto Old=MonitorState->GetNote();
-                bMonitorNoteChanged=MonitorState->OpenApp(TGGInWorldOS::EApp::Notes)&&MonitorState->AppendAscii('!')&&MonitorState->GetNote()!=Old&&MonitorState->GetScreenIndex()==2;
-            }
-            DemoStage++;DemoWait=0;break;
+            PrepareVirtualNotesClick();DemoStage=9;DemoWait=0;break;
+        case 9:
+            if(DemoWait<.7f)return;
+            FinishVirtualNotesClick();DemoStage=2;DemoWait=0;break;
         case 2:
             if(DemoWait<2.f)return;
             if(!Shot(TEXT("media-monitor-app.png")))return;
@@ -238,7 +323,7 @@ void ATGGHouseMediaQA::DemoTick(float Delta)
                 for(const TCHAR* N:{TEXT("media-monitor-home.png"),TEXT("media-monitor-app.png"),TEXT("media-tv-01.png"),TEXT("media-tv-01-b.png"),TEXT("media-tv-02.png"),TEXT("media-tv-03.png"),TEXT("media-tv-off.png")})
                     Images &= IFileManager::Get().FileSize(*TGGNativeQA::ReceiptPath(N))>0;
                 const bool StateOK=bMonitorNoteChanged&&bMonitorPowerRoundtrip&&bWrapForward&&bWrapBackward&&bOffIgnoresTune&&Captures==OffCaptureCount;
-                const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.media-screen.qa.v1\",\"status\":\"%s\",\"imported_screen_meshes_verified\":true,\"channel_index\":%d,\"tv_off\":%s,\"capture_requests\":%d,\"seven_screenshots_saved\":%s,\"monitor_note_changed\":%s,\"monitor_power_roundtrip\":%s,\"channel_wrap_both_directions\":%s,\"off_channel_unchanged\":%s,\"off_capture_idle\":%s,\"visual_check_required\":true,\"external_media\":false,\"physical_controls_verified\":false}"),Images&&StateOK&&Channel==2&&!bTVPower&&Captures>6?TEXT("CANDIDATE"):TEXT("HOLD"),Channel,!bTVPower?TEXT("true"):TEXT("false"),Captures,Images?TEXT("true"):TEXT("false"),bMonitorNoteChanged?TEXT("true"):TEXT("false"),bMonitorPowerRoundtrip?TEXT("true"):TEXT("false"),bWrapForward&&bWrapBackward?TEXT("true"):TEXT("false"),bOffIgnoresTune?TEXT("true"):TEXT("false"),Captures==OffCaptureCount?TEXT("true"):TEXT("false"));
+                const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.media-screen.qa.v1\",\"status\":\"%s\",\"imported_screen_meshes_verified\":true,\"channel_index\":%d,\"tv_off\":%s,\"capture_requests\":%d,\"seven_screenshots_saved\":%s,\"monitor_note_changed\":%s,\"monitor_power_roundtrip\":%s,\"channel_wrap_both_directions\":%s,\"off_channel_unchanged\":%s,\"off_capture_idle\":%s,\"virtual_pointer_clicked_notes\":%s,\"virtual_character_routed\":%s,\"visual_check_required\":true,\"external_media\":false,\"physical_controls_verified\":false}"),Images&&StateOK&&Channel==2&&!bTVPower&&Captures>6?TEXT("CANDIDATE"):TEXT("HOLD"),Channel,!bTVPower?TEXT("true"):TEXT("false"),Captures,Images?TEXT("true"):TEXT("false"),bMonitorNoteChanged?TEXT("true"):TEXT("false"),bMonitorPowerRoundtrip?TEXT("true"):TEXT("false"),bWrapForward&&bWrapBackward?TEXT("true"):TEXT("false"),bOffIgnoresTune?TEXT("true"):TEXT("false"),Captures==OffCaptureCount?TEXT("true"):TEXT("false"),bVirtualPointerClick?TEXT("true"):TEXT("false"),bVirtualCharacter?TEXT("true"):TEXT("false"));
                 TGGNativeQA::WriteReceipt(Json,TEXT("house-media-qa.json"));
                 UE_LOG(LogTemp,Display,TEXT("TGG_HOUSE_MEDIA_QA %s"),*Json);
             }
@@ -259,6 +344,7 @@ void ATGGHouseMediaQA::Tick(float DeltaSeconds)
 }
 void ATGGHouseMediaQA::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if(bFocused)ExitMonitorFocus();
     if(OwnerController&&DemoCamera&&OwnerController->GetViewTarget()==DemoCamera&&OwnerController->GetPawn())OwnerController->SetViewTarget(OwnerController->GetPawn());
     if(DemoCamera)DemoCamera->Destroy();
     if(Capture)Capture->TextureTarget=nullptr;
