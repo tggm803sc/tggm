@@ -371,6 +371,48 @@ void ATGGRebootCharacter::BeginPlay()
         UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: MESH_BOUND height=%.2f bottom=%.2f materials=%d bones=%d WALK_READY"), Height, Bottom, HumanMesh->GetNumMaterials(), HumanMesh->GetNumBones());
     }
 
+    const bool bJordanReview=TGGNativeQA::IsHouseWalkEnabled()&&bTGGHouseRenderedQA
+        &&FParse::Param(FCommandLine::Get(),TEXT("TGGJordanAvatarQA"))
+        &&!FParse::Param(FCommandLine::Get(),TEXT("TGGHumanAvatarQA"))
+        &&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
+    if(bJordanReview)
+    {
+        const FString Folder=TEXT("/Game/TGGWorld/IsolatedImport/JordanReview_61a9133c926642b785e1b757b2717f79/Jordan-walk-review/SkeletalMeshes/");
+        UAnimSequence* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Jordan-walk-review_Anim.Jordan-walk-review_Anim")));
+        TArray<USkeletalMesh*> Parts;FBox Combined(ForceInit);
+        for(const TCHAR* Suffix:{TEXT("Game"),TEXT("short04_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")})
+        {
+            const FString Name=FString(TEXT("Jordan_Review_Body_"))+Suffix;
+            USkeletalMesh* Part=LoadObject<USkeletalMesh>(nullptr,*(Folder+Name+TEXT(".")+Name));
+            if(!Part||!Walk||Part->GetSkeleton()!=Walk->GetSkeleton()){UE_LOG(LogTemp,Error,TEXT("TGG_JORDAN_QA missing compatible part %s"),*Name);FPlatformMisc::RequestExit(false);return;}
+            Parts.Add(Part);const FBoxSphereBounds Bounds=Part->GetBounds();Combined+=FBox(Bounds.Origin-Bounds.BoxExtent,Bounds.Origin+Bounds.BoxExtent);
+        }
+        const float RawHeight=Combined.Max.Z-Combined.Min.Z;
+        const float Scale=RawHeight>=1.4f&&RawHeight<=2.1f?100.f:1.f;
+        const float Bottom=Combined.Min.Z*Scale;
+        if(!Combined.IsValid||RawHeight*Scale<140.f||RawHeight*Scale>210.f||FMath::Abs(Bottom)>30.f){UE_LOG(LogTemp,Error,TEXT("TGG_JORDAN_QA invalid height/bottom"));FPlatformMisc::RequestExit(false);return;}
+        auto* Human=GetMesh();
+        Human->SetSkeletalMeshAsset(Parts[0]);Human->SetRelativeScale3D(FVector(Scale));Human->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Human->SetRelativeLocation(FVector(0,0,-GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-Bottom));
+        Human->SetRelativeRotation(FRotator(0,-90,0));
+        FollowCamera->SetRelativeRotation(FRotator(-10,0,0));
+        Human->SetVisibility(true,true);Human->SetHiddenInGame(false,true);Human->SetOwnerNoSee(false);Human->SetOnlyOwnerSee(false);Human->SetRenderInMainPass(true);Human->SetCastShadow(true);
+        Human->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Human->bUseAttachParentBound=false;Human->bComponentUseFixedSkelBounds=true;Human->PlayAnimation(Walk,true);
+        if(auto* A=Human->GetSingleNodeInstance()){A->SetPosition(0,false);A->SetPlaying(false);}else{FPlatformMisc::RequestExit(false);return;}
+        for(int32 Index=1;Index<Parts.Num();++Index)
+        {
+            USkeletalMeshComponent* Child=NewObject<USkeletalMeshComponent>(this);
+            if(!Child){FPlatformMisc::RequestExit(false);return;}
+            AddInstanceComponent(Child);Child->SetupAttachment(Human);Child->SetSkeletalMeshAsset(Parts[Index]);Child->SetRelativeTransform(FTransform::Identity);
+            Child->SetCollisionEnabled(ECollisionEnabled::NoCollision);Child->SetVisibility(true,true);Child->SetHiddenInGame(false,true);Child->SetOwnerNoSee(false);Child->SetOnlyOwnerSee(false);Child->SetRenderInMainPass(true);
+            Child->SetLeaderPoseComponent(Human);Child->bUseAttachParentBound=false;Child->bComponentUseFixedSkelBounds=true;Child->RegisterComponent();
+        }
+        for(UStaticMeshComponent* Primitive:{BodyVisual.Get(),HeadVisual.Get(),LeftArmVisual.Get(),RightArmVisual.Get(),LeftLegVisual.Get(),RightLegVisual.Get(),HoodieShell.Get(),WaistBand.Get(),ChainAccent.Get(),ShoulderLayer.Get()})
+        {Primitive->SetVisibility(false,true);Primitive->SetHiddenInGame(true,true);}
+        UE_LOG(LogTemp,Display,TEXT("TGG_JORDAN_QA: height=%.2f bones=%d parts=%d capsule_half=%.2f"),RawHeight*Scale,Human->GetNumBones(),Parts.Num(),GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight());
+    }
+
     UMaterialInterface* BasicMaterial = LoadObject<UMaterialInterface>(
         nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
@@ -703,7 +745,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         else if(TGGMovementQAElapsed>12.0f) FPlatformMisc::RequestExit(false);
         return;
     }
-    if (bTGGHouseRenderedQA && FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA")))
+    if (bTGGHouseRenderedQA && (FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA")) || FParse::Param(FCommandLine::Get(), TEXT("TGGJordanAvatarQA"))))
     {
         if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
         {
