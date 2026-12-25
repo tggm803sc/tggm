@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const url=process.argv[2];if(!url)throw new Error('fixture URL required');
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:1600,height:1000},acceptDownloads:true});
+ const page=await context.newPage();const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('dialog[open]').waitFor();
+ const before=await page.evaluate(()=>window.qa.state().cash);
+ assert.ok(Number.isFinite(before));
+ await page.getByText('Architecture sketch & furnishing presets',{exact:true}).click();
+ await page.getByLabel('Architecture furnishing pocket').selectOption('living');
+ await page.getByRole('button',{name:'Sketch enclosing perimeter'}).click();
+ const report=page.getByLabel('Architecture sketch report');
+ assert.match(await report.innerText(),/1 enclosed rooms · 1 door\/arch traversal links/);
+ await page.getByRole('button',{name:'Set sketch as estimate reference'}).click();
+ assert.match(await report.innerText(),/hypothetical total \$0/);
+ await page.getByLabel('Review edge x').fill('2');await page.getByLabel('Review edge z').fill('1');await page.getByLabel('Review edge side').selectOption('E');
+ await page.getByRole('button',{name:'Add or replace review edge'}).click();const one=await report.innerText();
+ await page.getByLabel('Review edge x').fill('3');await page.getByLabel('Review edge side').selectOption('W');await page.getByRole('button',{name:'Add or replace review edge'}).click();
+ assert.equal(await report.innerText(),one);
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),0);
+ await page.getByLabel('Review edge x').fill('1000');await page.getByRole('button',{name:'Add or replace review edge'}).click();assert.match(await report.innerText(),/out-of-bounds/);
+ await page.getByLabel('Furnishing preset',{exact:true}).selectOption('retail');await page.getByLabel('Furnishing preset budget').fill('1');
+ await page.getByRole('button',{name:'Validate and stage furnishing preset'}).click();await page.getByText(/Preset additions exceed the available budget/).waitFor();
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),0);
+ await page.getByLabel('Furnishing preset budget').fill('4000');await page.getByRole('button',{name:'Validate and stage furnishing preset'}).click();
+ await page.getByText(/Preset validated: 3 additions/).waitFor();
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),3);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),0);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),3);
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
+ assert.deepEqual(errors,[]);console.log('PASS actual editor structural sketch, shared-edge deduplication, room/door report, invalid edge, preset budget refusal, atomic three-item stage/undo/redo and unchanged cash');
+}finally{await browser.close();}

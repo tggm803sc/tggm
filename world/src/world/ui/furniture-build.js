@@ -10,6 +10,7 @@ import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
 import { createCatalogSearch } from '../life/tgg-catalog-search.js';
+import { canonicalEdge, reviewArchitecture, perimeterPlan, ARCHITECTURE_PRESETS, reviewFurnishingPreset } from '../life/tgg-architecture-review.js';
 import { surfaceReviewGrid, planSurfaceReview, stageWholeUnitFinish } from '../life/tgg-surface-review.js';
 import { resolveCatalogAsset, createPreviewHydrator } from './tgg-catalog-asset-map.js';
 import { evaluateLotReview, exportLotReview, importLotReview } from '../life/tgg-lot-review.js';
@@ -564,6 +565,48 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  }),btn('Clear paint review',()=>{paintPoints=[];paintButtons.forEach(v=>v.cell.setAttribute('aria-pressed','false'));quotePaint();}),paintResult);
  if(!yard)finishPanel.append(paint);
 
+ const architecture=make('details');architecture.className='w-build-catalog-inspector';
+ architecture.append(make('summary','Architecture sketch & furnishing presets'),
+  make('p','Structural review only: draw shared edges and test enclosure & door links in an existing furnishing pocket. No walls, holes, collisions, or structural changes are committed.'));
+ const archZone=facetSelect('Architecture furnishing pocket','Choose pocket',roomStyles.buildZones(unit).map(z=>({id:z.id,label:z.label||z.id})));archZone.options[0].remove();
+ const archX=make('input');archX.type='number';archX.min='0';archX.value='0';archX.setAttribute('aria-label','Review edge x');
+ const archZ=make('input');archZ.type='number';archZ.min='0';archZ.value='0';archZ.setAttribute('aria-label','Review edge z');
+ const archSide=facetSelect('Review edge side','Side',['N','E','S','W'].map(id=>({id,label:id})));archSide.options[0].remove();
+ const archKind=facetSelect('Review edge type','Type',['wall','door','archway'].map(id=>({id,label:id})));archKind.options[0].remove();
+ const archText=make('textarea');archText.rows=5;archText.maxLength=120000;archText.setAttribute('aria-label','Architecture review edges JSON');
+ const archReport=make('p');archReport.setAttribute('aria-label','Architecture sketch report');
+ let referenceEdges=[],reviewEdges=[];
+ function showArch(){
+  const r=reviewArchitecture({unit,zoneId:archZone.value,before:referenceEdges,after:reviewEdges});
+  if(!r.ok){archReport.textContent=r.reason;return r;}
+  const q=r.report.quote;archReport.textContent=r.report.uniqueEdges+' unique edges · '+r.report.rooms.length+' enclosed rooms · '+r.report.traversalLinks.length+' door/arch traversal links · build '+money(q.buildCost)+' · demolition '+money(q.demolitionCost)+' · hypothetical total '+money(q.total)+' · no live charge';
+  return r;
+ }
+ function setArch(value){reviewEdges=value;archText.value=JSON.stringify(reviewEdges,null,2);showArch();}
+ function changeEdge(remove=false){
+  const g=surfaceReviewGrid(unit,archZone.value),candidate={x:Number(archX.value),z:Number(archZ.value),side:archSide.value,kind:archKind.value};
+  const edge=g&&canonicalEdge(g,candidate);if(!edge){archReport.textContent='Invalid or out-of-bounds wall edge.';return;}
+  const next=reviewEdges.filter(v=>canonicalEdge(g,v)?.key!==edge.key);if(!remove)next.push(candidate);setArch(next);
+ }
+ function validateArchText(){
+  try{const raw=JSON.parse(archText.value);const result=reviewArchitecture({unit,zoneId:archZone.value,before:referenceEdges,after:raw});
+  if(!result.ok){archReport.textContent=result.reason;return;}setArch(raw);}catch{archReport.textContent='Invalid architecture JSON.';}
+ }
+ archZone.addEventListener('change',()=>{referenceEdges=[];setArch([]);});
+ architecture.addEventListener('toggle',()=>{if(architecture.open)showArch();});
+ if(!yard)architecture.append(archZone,archX,archZ,archSide,archKind,
+  btn('Add or replace review edge',()=>changeEdge()),btn('Remove review edge',()=>changeEdge(true)),btn('Sketch enclosing perimeter',()=>setArch(perimeterPlan(unit,archZone.value))),
+  btn('Set sketch as estimate reference',()=>{referenceEdges=structuredClone(reviewEdges);showArch();}),btn('Clear sketch only',()=>setArch([])),
+  archText,btn('Validate structural review JSON',validateArchText),archReport);
+ const presetChoice=facetSelect('Furnishing preset','Select preset',ARCHITECTURE_PRESETS);presetChoice.options[0].remove();
+ const presetBudget=make('input');presetBudget.type='number';presetBudget.min='0';presetBudget.max='1000000';presetBudget.step='1';presetBudget.value='2000';presetBudget.setAttribute('aria-label','Furnishing preset budget');
+ const presetStatus=make('p');presetStatus.setAttribute('role','status');
+ architecture.append(make('p','Preview existing-model furnishing presets. No objects are removed, and if every addition cannot be placed safely the entire preset is refused.'),
+  presetChoice,presetBudget,btn('Validate and stage furnishing preset',()=>{
+   const result=reviewFurnishingPreset(save,draft,{options,id:presetChoice.value,budget:Number(presetBudget.value)});
+   if(!result.ok){presetStatus.textContent=result.reason;return;}
+   stage(result.room);presetStatus.textContent='Preset validated: '+result.added.length+' additions · '+money(result.quote.additionalCost)+' additional cost · Apply remains required.';
+  }),presetStatus);
  const tabs=['All',...TGG_CATALOG_SECTIONS];
  // Preserve named legacy controls for existing layouts and verified tests.
  for(const label of [...tabs,'Electronics & Studio 808','Walls & Floors']){
@@ -859,7 +902,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  });
  gridExpand.setAttribute('aria-pressed','false');
  floor.append(planHeading,planHint,coords,gridExpand,grid,snapControl,angle);
- shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,finishPanel,cameraBar,note,browse,
+ shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,architecture,finishPanel,cameraBar,note,browse,
   ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
   floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
   ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),
