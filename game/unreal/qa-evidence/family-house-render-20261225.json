@@ -1,0 +1,63 @@
+{
+  "schema": "tgg.house.render.verification.v1",
+  "source_revision": "ed0298a0e8b3df2a83beedc5e31780a7f79b929a",
+  "hosted_source_checks": {
+    "run_id": 51787249977,
+    "conclusion": "success"
+  },
+  "native_build_exit": 0,
+  "rendered_process_exit": 0,
+  "rendered_timeout": false,
+  "render_resolution": [
+    1280,
+    720
+  ],
+  "movement": {
+    "status": "PASS",
+    "start": [
+      -560,
+      -300,
+      93.15
+    ],
+    "end": [
+      213.997,
+      -300,
+      93.15
+    ],
+    "grounded_each_sampled_tick": true,
+    "duration_seconds": 2.002,
+    "physical_keyboard_verified": false
+  },
+  "camera": {
+    "bedroom": [
+      -882,
+      -277.295,
+      242.047
+    ],
+    "hallway": [
+      -566.003,
+      -245,
+      283.15
+    ],
+    "visual_review": "REPAIR_REQUIRED",
+    "issues": [
+      "Hallway runtime camera remains behind doorway and visually clips across ceiling/wall.",
+      "Bedroom door visual remains closed while movement passes through opening.",
+      "Default primitive QA pawn is not final character."
+    ]
+  },
+  "captures": {
+    "bedroom": {
+      "sha256": "1bbbb90b9d1905318dcbdf4430de8ba1c20cf3afd2dcdf7cd6115842e45a91d7",
+      "captured": true
+    },
+    "hallway": {
+      "sha256": "21a7a5d196f2666f380ff71af7dbedb6a375633a416856213b03bea1dac60c58",
+      "captured": true
+    }
+  },
+  "render_receipt_sha256": "ac95acfd05f8e9b9fc00106573aced3c93b8f402483f1b06d2c4982aa62ddab0",
+  "maps_unchanged": true,
+  "qa_save_entries": 0,
+  "normal_gameplay": "NOT_CERTIFIED"
+}
