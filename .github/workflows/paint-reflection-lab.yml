@@ -1,0 +1,53 @@
+name: TGG Motors paint reflection lab
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/src/paint-reflection-*'
+      - 'world/game-studio/src/build-desk.js'
+      - 'world/test/paint-reflection-lab.test.js'
+      - 'world/scripts/accept-paint-reflection-lab.mjs'
+      - '.github/workflows/paint-reflection-lab.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/paint-reflection-lab.test.js
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/paint-reflection-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/game-studio/index.html >/dev/null && break; sleep 1; done
+          node scripts/accept-paint-reflection-lab.mjs http://127.0.0.1:42864/game-studio/index.html /tmp/paint-reflection-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-motors-paint-reflection-evidence
+          path: /tmp/paint-reflection-proof
