@@ -13,7 +13,7 @@ import {buildApartments} from '../src/world/game/apartment-scene.js';
 import {blockedByCapsule,buildSurfaceIndex,groundAt} from '../src/world/game/foot-physics.js';
 import {availableFurnitureSeat} from '../src/world/game/furniture-seating.js';
 import {APARTMENT_BATH_FIXTURES,APARTMENT_TV,CHESTER_BATH_FIXTURES,CHESTER_BED_REST,
-  bathControlAt,createHomeDetailEffects,duvetMotion,homeTvFrame} from '../src/world/game/home-detail-effects.js';
+  bathControlAt,createHomeDetailEffects,duvetMotion,homeTvFrame,createHomeTvPadDial,HOME_TV_CHANNELS} from '../src/world/game/home-detail-effects.js';
 
 const dom=installDom();
 after(()=>dom.restore());
@@ -229,4 +229,51 @@ test('real shower and bed ACT restore their needs only after a completed physica
     assert.ok(readNeeds(save).energy>readNeeds(later()).energy);
     assert.deepEqual(save.world.entry,later().world.entry);
   }finally{session.destroy();}
+});
+
+test('TV channel dial wraps, holds selected program, redraws reduced motion and restores original material',()=>{
+  const h=createHomeDetailEffects({canvasFactory:()=>dom.createElement('canvas')});
+  const root=new THREE.Group(),panel=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial({color:'#20323c'}));
+  panel.name='tv';root.add(panel);
+  const original=panel.material.color.clone();
+  const prior=new THREE.Texture();panel.material.map=prior;
+  assert.equal(h.changeTvChannel('tv',1),false);
+  assert.equal(h.powerTv(root,'tv'),true);
+  assert.equal(h.snapshot().tv.title,HOME_TV_CHANNELS[0]);
+  assert.equal(h.changeTvChannel('other',1),false);
+  assert.equal(h.changeTvChannel('tv',-1),true);
+  assert.equal(h.snapshot().tv.channel,3);
+  const texture=panel.material.map;
+  for(let i=0;i<24;i++)h.update(.25,{x:0,z:0});
+  assert.equal(h.snapshot().tv.title,HOME_TV_CHANNELS[2]);
+  assert.equal(h.snapshot().tv.manual,true);
+  assert.ok(h.snapshot().tv.frame>50);
+  assert.equal(h.changeTvChannel('tv',1),true);
+  assert.equal(h.snapshot().tv.channel,1);
+  assert.equal(h.changeTvChannel('tv',1),true);
+  assert.equal(h.snapshot().tv.channel,2);
+  assert.equal(panel.material.map,texture);
+  assert.equal(h.powerTv(root,'tv'),false);
+  assert.equal(h.snapshot().tv,null);
+  assert.equal(panel.material.map,prior);
+  assert.ok(panel.material.color.equals(original));
+  assert.equal(h.powerTv(root,'tv',{reduced:true}),true);
+  assert.equal(h.changeTvChannel('tv',1),true);
+  for(let i=0;i<20;i++)h.update(.25,{x:0,z:0});
+  assert.equal(h.snapshot().tv.frame,0);
+  assert.equal(h.snapshot().tv.channel,2);
+  h.reset();assert.equal(panel.material.map,prior);
+});
+
+test('TV gamepad direction edges cannot repeat, cross an overlay or tune during simultaneous press',()=>{
+  const dial=createHomeTvPadDial(),on={accept:true};
+  assert.equal(dial(false,true,on),1);
+  assert.equal(dial(false,true,on),0);
+  assert.equal(dial(false,false,on),0);
+  assert.equal(dial(true,true,on),0);
+  assert.equal(dial(false,false,on),0);
+  assert.equal(dial(true,false),0);
+  assert.equal(dial(true,false,on),0);
+  assert.equal(dial(false,false,on),0);
+  assert.equal(dial(true,false,on),-1);
 });
