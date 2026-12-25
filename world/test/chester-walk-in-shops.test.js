@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildConnectedChester } from '../src/world/game/connected-chester.js';
 import { doorPanels } from '../src/world/game/door-collision.js';
-import { moveCapsule,blockedByCapsule } from '../src/world/game/foot-physics.js';
+import { CHESTER_SHOP_FRONTAGE } from '../src/world/game/chester-shop-frontage.js';
+import { moveCapsule,blockedByCapsule,groundAt,buildSurfaceIndex } from '../src/world/game/foot-physics.js';
 import { chesterShopInfo,chesterShopSite,insideChesterShop } from '../src/world/life/chester-walk-in-shops.js';
 import { doActivity } from '../src/world/life/city-activities.js';
 import { createCareerSave } from '../src/world/save.js';
@@ -62,4 +63,20 @@ test('local confirmation reuses actual shop hours, costs and needs, never a dist
   assert.equal(promptKind('Press E / X · Open Second Spin Records door'),'action');
   assert.equal(promptKind('Closed · Second Spin Records · 11:00–20:00'),'guide');
   assert.equal(promptKind('Walk through · Enter Second Spin Records'),'guide');
+});
+
+test('Main business frontage paves the real route between both shop doors without taking street space',()=>{
+ const f=CHESTER_SHOP_FRONTAGE;assert.ok(f.minZ>16.5);
+ for(const streetFrame of [true,false]){
+   const b=buildConnectedChester({streetFrame,settings:{mobile:true,dynamicLights:0}}),offset=streetFrame?0:17;
+   const surface=buildSurfaceIndex(b.grounds),z=f.walkZ+offset;
+   for(let x=-47.7;x<=-12.1;x+=.15){
+     const ground=groundAt(surface,x,z,{feetY:.3});
+     assert.equal(ground?.surface?.tag,'chester-shop-frontage',x+' pavement');
+     assert.equal(blockedByCapsule(b.colliders,x,z,ground.top),null,x+' clear walking capsule');
+   }
+   for(const site of b.chesterShops){
+     assert.ok(b.grounds.some(g=>g.tag==='chester-shop-frontage'&&g.minX<site.door.x&&g.maxX>site.door.x&&g.minZ<=site.door.z&&g.maxZ>=site.door.z));
+   }
+ }
 });

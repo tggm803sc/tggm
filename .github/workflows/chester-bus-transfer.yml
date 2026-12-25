@@ -4,6 +4,8 @@ on:
     paths:
       - 'world/src/world/game/chester-bus-*.js'
       - 'world/src/world/game/session.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/game/chester-shop-*.js'
       - 'world/test/chester-bus-service.test.js'
       - 'world/scripts/accept-chester-bus-transfer.mjs'
       - '.github/workflows/chester-bus-transfer.yml'
