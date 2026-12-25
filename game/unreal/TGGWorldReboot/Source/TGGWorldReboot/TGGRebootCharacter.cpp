@@ -407,8 +407,11 @@ void ATGGRebootCharacter::BeginPlay()
         &&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
     if(bJordanReview)
     {
-        const FString Folder=TEXT("/Game/TGGWorld/IsolatedImport/JordanReview_61a9133c926642b785e1b757b2717f79/Jordan-walk-review/SkeletalMeshes/");
-        UAnimSequence* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Jordan-walk-review_Anim.Jordan-walk-review_Anim")));
+        const bool bNewHair=FParse::Param(FCommandLine::Get(),TEXT("TGGJordanHairQA"));
+        const bool bHairHigh=bNewHair&&FParse::Param(FCommandLine::Get(),TEXT("TGGHairHigh"));
+        const FString Folder=bNewHair?(bHairHigh?TEXT("/Game/TGGWorld/IsolatedImport/JordanHairHigh_4f8fcf0961f24da7adcd0139e858fc19/Jordan-hair-review/SkeletalMeshes/"):TEXT("/Game/TGGWorld/IsolatedImport/JordanHairLow_cb869a1c36b74c01a6de31d59dfa22e3/Jordan-hair-low/SkeletalMeshes/")):TEXT("/Game/TGGWorld/IsolatedImport/JordanReview_61a9133c926642b785e1b757b2717f79/Jordan-walk-review/SkeletalMeshes/");
+        const TCHAR* AnimName=bNewHair?(bHairHigh?TEXT("Jordan-hair-review_Anim"):TEXT("Jordan-hair-low_Anim")):TEXT("Jordan-walk-review_Anim");
+        UAnimSequence* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+AnimName+TEXT(".")+AnimName));
         TArray<USkeletalMesh*> Parts;FBox Combined(ForceInit);
         for(const TCHAR* Suffix:{TEXT("Game"),TEXT("short04_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")})
         {
@@ -681,7 +684,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
                     bLoaded=SpawnMpfbHairTier(GetWorld(),bNia?TEXT("Nia"):TEXT("Jordan"),bHigh,FVector(-225,605,3),0.03f,bRear?35.f:180.f,true);
                     for(TActorIterator<APointLight> Light(GetWorld());Light;++Light){if(auto* C=Light->FindComponentByClass<UPointLightComponent>())C->SetVisibility(false);}
                     for(const FVector& Pos:{FVector(-315,465,195),FVector(-135,475,180),FVector(-225,680,208)})
-                    { if(APointLight* L=GetWorld()->SpawnActor<APointLight>(Pos,FRotator::ZeroRotator)){auto* C=L->FindComponentByClass<UPointLightComponent>();C->SetMobility(EComponentMobility::Movable);C->SetIntensity(550.f);C->SetAttenuationRadius(450.f);C->SetSourceRadius(35.f);C->SetCastShadows(false);C->SetLightColor(FLinearColor(.94f,.96f,1.f));}}
+                    { if(APointLight* L=GetWorld()->SpawnActor<APointLight>(Pos,FRotator::ZeroRotator)){auto* C=L->FindComponentByClass<UPointLightComponent>();C->SetMobility(EComponentMobility::Movable);C->SetIntensity(300.f);C->SetAttenuationRadius(450.f);C->SetSourceRadius(35.f);C->SetCastShadows(false);C->SetLightColor(FLinearColor(.94f,.96f,1.f));}}
                 }
                 else bLoaded=SpawnMpfbHairTier(GetWorld(),TEXT("Denise"),bHigh,FVector(-420,605,3),.05f,180.f,false)
                     &&SpawnMpfbHairTier(GetWorld(),TEXT("Ray"),bHigh,FVector(-290,605,3),.25f,180.f,false)
@@ -720,11 +723,12 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
                     if(!bCastLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_MPFB_CAST_QA load/scale/animation failed"));FPlatformMisc::RequestExit(false);return;}
                 }
             }
-            const FVector CamLocation=bPortrait?FVector(-225,505,bNia?143.f:157.f):FVector(-225,375,130);
-            const FVector Target=bPortrait?FVector(-225,605,bNia?143.f:157.f):FVector(-225,605,90);
+            const FVector CamLocation=bPortrait?FVector(-225,505,bNia?150.f:160.f):FVector(-225,375,130);
+            const FVector Target=bPortrait?FVector(-225,605,bNia?150.f:160.f):FVector(-225,605,90);
             ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(Target-CamLocation).Rotation());
             if(!ReviewCamera){FPlatformMisc::RequestExit(false);return;}
-            ReviewCamera->GetCameraComponent()->SetFieldOfView(bPortrait?40.f:(bGroup?100.f:80.f));
+            ReviewCamera->GetCameraComponent()->SetFieldOfView(bPortrait?52.f:(bGroup?100.f:80.f));
+            if(bPortrait){auto* Camera=ReviewCamera->GetCameraComponent();Camera->PostProcessSettings.bOverride_AutoExposureBias=true;Camera->PostProcessSettings.AutoExposureBias=-0.65f;Camera->PostProcessSettings.bOverride_BloomIntensity=true;Camera->PostProcessSettings.BloomIntensity=0.f;}
             PC->SetViewTarget(ReviewCamera);
             TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-fullbody.png"));
             TGGHouseEndShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-motion-b.png"));
