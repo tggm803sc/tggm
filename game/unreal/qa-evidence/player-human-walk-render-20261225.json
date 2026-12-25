@@ -1,0 +1,73 @@
+{
+  "schema": "tgg.native.human-render-evidence.v1",
+  "sourceCommit": "7b279d564ec59eb2b0178f6c9e3423eebcede71c",
+  "sourceAssetSha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f",
+  "normalizedAssetSha256": "b40713f6b3d337f8ed3e8753b3274bfad6020dc54c25b2713a90793ad635df0f",
+  "normalizedImportRun": "ea3f3c9a68e14f14b2339fe214fbb2fa",
+  "runtimeRun": "81B474A34FA85A7E7C2F7192FF387517",
+  "engine": "UE 5.8",
+  "buildExit": 0,
+  "runtimeExit": 0,
+  "heightCm": 180,
+  "bones": 54,
+  "normalizedComponentScale": 1,
+  "atDoorway": {
+    "animationPositionSeconds": 0.487,
+    "meshLocation": [
+      -349.305,
+      -300,
+      5.15
+    ],
+    "boundsOrigin": [
+      -345.402,
+      -304.651,
+      92.167
+    ],
+    "rootBoneLocation": [
+      -349.371,
+      -304.359,
+      98.193
+    ]
+  },
+  "walk": {
+    "mode": "simulated_character_movement_handler",
+    "status": "PASS",
+    "start": [
+      -560,
+      -300,
+      93.15
+    ],
+    "end": [
+      213.998,
+      -300,
+      93.15
+    ],
+    "distanceCm": 773.998,
+    "durationSeconds": 2.001,
+    "groundedEverySampledTick": true,
+    "physicalKeyboardVerified": false
+  },
+  "visual": {
+    "bedroom": true,
+    "doorway": true,
+    "hallway": true,
+    "actualRenderedHumanVisible": true,
+    "facingForward": true,
+    "identity": "QA candidate / not approved final character",
+    "runClipImportedNotTested": true,
+    "authoredIdleClipAvailable": false,
+    "lightingPolishPending": true
+  },
+  "screenshotsSha256": {
+    "bedroom": "B1DCABE98E03611F6E3B9DA0334998F62FBC2A36AAB5AD800E704922E36291AC",
+    "threshold": "60095A3101385C5058B7FF9EA8F697EB4ACD43970C1B2FE4650A411AFC5C29D6",
+    "hallway": "CFCE816F952DB0F6439A8AF7552CF875E9D91DC8D01EC7B57B1BDE462A60AD90"
+  },
+  "receiptSha256": {
+    "walk": "60F264BD03D13DAA5B1E1E2AEC58720587E94BC67C2A3D13B84C72DED7953622",
+    "render": "1F5AB6556C38A55A55F2F5CA31DFB779CEA3A3139ACA4ECF0392D96C336399F4"
+  },
+  "originalAndReviewMapsUnchanged": true,
+  "qaSaveCount": 0,
+  "productionPromotion": false
+}
