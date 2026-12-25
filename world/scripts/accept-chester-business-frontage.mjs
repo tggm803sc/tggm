@@ -53,7 +53,7 @@ try{
       if(performance.now()-began>75000)throw Error('Normal walk stuck near '+mark.id+' · '+x+'/'+z);
       const angle=Math.atan2(dx,dz)-yaw-orbitYaw,error=Math.atan2(Math.sin(angle),Math.cos(angle));
       axes[0]=Math.abs(error)>.09?Math.max(-.8,Math.min(.8,-error*1.55)):0;
-      axes[1]=Math.abs(error)<.42?-Math.min(1,Math.max(.50,range*.55)):0;
+      axes[1]=Math.abs(error)<.12?-Math.min(.8,Math.max(.35,range*.55)):0;
       await new Promise(requestAnimationFrame);
      }
     }
@@ -65,10 +65,13 @@ try{
  const audit=await page.evaluate(()=>window.__TGG_WORLD__.session.debugChesterWalkInShops());
  assert.deepEqual(audit.map(s=>s.id).sort(),['chester-counter','eastside-hardware']);
  const results=[];
+ let frontageX=start.x;
  for(const id of CHESTER_SHOP_FRONTAGE.shops){
    const site=chesterShopSite(id),door=site.door;
    const approach={id:id+'-approach',x:door.x,z:CHESTER_SHOP_FRONTAGE.walkZ};
-   await walk([approach]);
+   const direction=Math.sign(approach.x-frontageX),marks=[];
+   for(let x=frontageX+direction*3;direction!==0&&direction*(approach.x-x)>0;x+=direction*3)marks.push({id:'frontage-'+x,x,z:approach.z});
+   await walk([...marks,approach]);frontageX=approach.x;
    try { await page.waitForFunction(title=>document.querySelector('.w-prompt-label')?.textContent?.includes('Open '+title+' door'),site.title,{timeout:12000}); }
    catch(error){console.log('Door prompt diagnostic',JSON.stringify(await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),shops:window.__TGG_WORLD__.session.debugChesterWalkInShops(),prompt:document.querySelector('.w-prompt-label')?.textContent,clock:window.__TGG_WORLD__.save.world.hour,body:window.__TGG_WORLD__.session.debugBody()}))));throw error;}
    await page.evaluate(()=>Object.assign(window.__chesterRailPad.buttons[2],{pressed:true,value:1,touched:true}));
