@@ -8,6 +8,7 @@ import { applyActionOpening } from './action-opening.js';
 import { settleLiveCityEvent } from './live-city-events.js';
 import './game/live-city-event-overlay.css';
 import { isChesterWalkInOrder } from './life/chester-walk-in-shops.js';
+import { applyChesterErrand } from './life/chester-main-street-errand.js';
 import { doActivity } from './life/city-activities.js';
 import { commitChesterCareerStep } from './chester-career-route.js';
 import './game/chester-career-route.css';
@@ -291,7 +292,8 @@ const RUNTIME = {
   controller: null,
 };
 
-import { recordMayaTerms } from './maya-story.js';
+import { recordMayaTerms, MAYA_TAKE_MISSION_ID } from './maya-story.js';
+import { validFirstTakeProof } from './game/sequencer.js';
 import { CHAPTER_EIGHT_DECISIONS, recordChapterEightChoice } from './chapter-eight.js';
 import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
@@ -3094,6 +3096,17 @@ function startGame(missionId, options = {}) {
         if(!written?.ok)return {ok:false,save:before,reason:written?.message||'Practice was not saved. Try again.'};
         return {...result,save:RUNTIME.save};
       },
+      onChesterErrand: action => {
+        const before=RUNTIME.save;
+        const result=applyChesterErrand(before,action,RUNTIME.session?.chesterErrandContext?.());
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        let written;
+        try { written=persistSave(); }
+        finally { if(!written?.ok)RUNTIME.save=before; }
+        if(!written?.ok)return {ok:false,reason:written?.message||'The local errand was not saved; no payment applied.'};
+        return {...result,save:RUNTIME.save};
+      },
       onChesterShopOrder: (id,clock) => {
         const before=RUNTIME.save;
         if(!isChesterWalkInOrder(id))return {ok:false,reason:'That local order is not available.'};
@@ -3156,6 +3169,29 @@ function startGame(missionId, options = {}) {
           2.8,
         );
         return next;
+      },
+      onFirstTakeComplete: ({payload,run}) => {
+        const previous=RUNTIME.save,mission=missionById(MAYA_TAKE_MISSION_ID);
+        if(!validFirstTakeProof(payload)||RUNTIME.session?.debugState?.missionId!==MAYA_TAKE_MISSION_ID||
+           run?.missionId!==MAYA_TAKE_MISSION_ID||run.status!=='complete'||
+           !mission.objectives.every(step=>run.completed?.includes(step.id))||
+           !missionAvailable(previous,mission,MISSIONS).available)
+          return {ok:false,reason:'Finish the approved First Take at Studio 808.'};
+        const already=previous.progress.missionsCompleted.includes(MAYA_TAKE_MISSION_ID);
+        if(already)return {ok:true,already:true,save:previous};
+        const master=addRelease(previous,payload);
+        if(!master.ok)return {ok:false,reason:master.message||'Master could not be saved.'};
+        const applied=applyMissionResult(master.save,{missionId:MAYA_TAKE_MISSION_ID,
+          rewards:{...mission.rewards,unlocks:mission.unlocks||[]}});
+        if(!applied.ok)return {ok:false,reason:applied.message||'Mission could not be recorded.'};
+        const next=pushAlert(applied.save,{kind:'mission',title:mission.title+' complete',
+          body:'Paid $'+mission.rewards.cash+' · First Take master saved privately.',section:'missions'});
+        RUNTIME.save=syncMayaThread(recordStoryCompletion(next,MAYA_TAKE_MISSION_ID));
+        let written;
+        try{written=persistSave();}finally{if(!written?.ok)RUNTIME.save=previous;}
+        if(!written?.ok)return {ok:false,reason:written?.message||'First Take was not saved; no reward applied.'};
+        hud.setSave(RUNTIME.save);hud.refreshPhone();
+        return {ok:true,already:false,save:RUNTIME.save};
       },
       onRelease: (payload) => {
         // A replayed mission may reach the console again, but it must not bank
