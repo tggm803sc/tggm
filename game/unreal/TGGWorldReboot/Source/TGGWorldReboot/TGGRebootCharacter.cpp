@@ -836,6 +836,51 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
             }
         }
     }
+    // Visible opt-in demonstration: actual player movement handler, no desktop input injection.
+    const bool bDoorShowcase = bKeyboardReview && TGGHouseDoorQA::Enabled(*this)
+        && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorShowcaseQA"));
+    if(bDoorShowcase)
+    {
+        if(bTGGShowcaseFinished) return;
+        if(!bTGGShowcaseStarted)
+        {
+            bTGGShowcaseStarted=true;
+            TGGShowcaseStart=GetActorLocation();
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,3.f,FColor::Yellow,TEXT("TGG AI: Preparing the bedroom door"));
+        }
+        TGGShowcaseElapsed+=DeltaSeconds;
+        if(!bTGGShowcaseDoorOpened && TGGShowcaseElapsed>=3.f)
+        {
+            bTGGShowcaseDoorOpened=TGGHouseDoorQA::Toggle(*this);
+            if(!bTGGShowcaseDoorOpened){
+                TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.house.visible-showcase.v1\",\"status\":\"FAIL_DOOR_OPEN\",\"physical_keyboard_verified\":false}"),TEXT("door-showcase-qa.json"));
+                bTGGShowcaseFinished=true;
+                if(GEngine)GEngine->AddOnScreenDebugMessage(-1,15.f,FColor::Red,TEXT("TGG AI: Door check held safely"));
+                return;
+            }
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,2.f,FColor::Green,TEXT("TGG AI: Bedroom door opened"));
+        }
+        if(TGGShowcaseElapsed<4.5f)return;
+        bTGGShowcaseGrounded &= GetCharacterMovement()->IsMovingOnGround();
+        const FVector End=GetActorLocation();
+        const bool bReached=End.X>-155.f && FMath::Abs(End.Y-TGGShowcaseStart.Y)<25.f
+            && FMath::Abs(End.Z-TGGShowcaseStart.Z)<20.f&&GetCharacterMovement()->IsMovingOnGround();
+        if(bReached || TGGShowcaseElapsed>15.f)
+        {
+            GetCharacterMovement()->StopMovementImmediately();
+            const bool bPass=bReached&&bTGGShowcaseGrounded&&FVector::Dist2D(End,TGGShowcaseStart)>390.f;
+            const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.visible-showcase.v1\",\"status\":\"%s\",\"mode\":\"visible_simulated_character_movement_handler\",\"door_opened\":true,\"grounded\":%s,\"start\":[%.3f,%.3f,%.3f],\"end\":[%.3f,%.3f,%.3f],\"distance_cm\":%.3f,\"physical_keyboard_verified\":false}"),bPass?TEXT("PASS"):TEXT("FAIL"),bTGGShowcaseGrounded?TEXT("true"):TEXT("false"),TGGShowcaseStart.X,TGGShowcaseStart.Y,TGGShowcaseStart.Z,End.X,End.Y,End.Z,FVector::Dist2D(End,TGGShowcaseStart));
+            TGGNativeQA::WriteReceipt(Json,TEXT("door-showcase-qa.json"));
+            UE_LOG(LogTemp,Display,TEXT("TGG_VISIBLE_SHOWCASE %s"),*Json);
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,8.f,bPass?FColor::Green:FColor::Red,bPass?TEXT("TGG AI: Walkthrough complete"):TEXT("TGG AI: Walkthrough held safely"));
+            const FString Shot=TGGNativeQA::ReceiptPath(TEXT("door-showcase-hallway.png"));
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false);
+            bTGGShowcaseFinished=true;return;
+        }
+        MoveForward(0.55f);
+        return;
+    }
+
     if(bKeyboardReview && FParse::Param(FCommandLine::Get(),TEXT("TGGJordanKeyboardSmokeQA")))
     {
         TGGMovementQAElapsed+=DeltaSeconds;
