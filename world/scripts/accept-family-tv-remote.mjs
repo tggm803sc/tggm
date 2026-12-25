@@ -19,6 +19,7 @@ const touch=input==='touch',pad=input==='gamepad';
 const sentinel='isolated-tv-remote-qa-do-not-touch-regular-save';
 const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'TGG TV QA'}),backgroundId:'graft',careerId:'producer',now:10}).profile;
 let save=skipMovingDay(createCareerSave({profile:{...profile,cash:6500},now:20}).save,21).save;
+save={...save,world:{...save.world,hour:10,day:3}};
 save=withWorldPosition(save,{version:1,sceneId:'scene-family-home',mode:'foot',player:{x:FAMILY_TV.x,y:0,z:FAMILY_TV.z,heading:Math.PI},vehicle:null,seatId:null});
 const data=new Map();assert.ok(writeSave(save,{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}).ok);
 await mkdir(out,{recursive:true});
@@ -32,7 +33,9 @@ if(pad)await ctx.addInitScript(()=>{
 });
 const page=await ctx.newPage();page.setDefaultTimeout(110000);
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
-const channels=['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS'];
+const channels=['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS','TGG MOVIES','TGG NEWS','TGG SPORTS'];
+const foreignMedia=[];let tvNetworkWatch=false;
+page.on('request',request=>{if(tvNetworkWatch&&/^(https?):/.test(request.url())&&!request.url().startsWith(url.origin+'/')&&['media','xhr','fetch'].includes(request.resourceType()))foreignMedia.push(request.url());});
 const remote=page.getByRole('group',{name:'TGG TV channel remote'});
 const snap=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugHomeDetails().tv);
 const stage=point=>page.evaluate(([x,z])=>window.__TGG_WORLD__.session.debugTeleport(x,z,Math.PI),[point.x,point.z]);
@@ -62,7 +65,12 @@ async function waitChannel(number){
   await page.waitForFunction(number=>window.__TGG_WORLD__.session.debugHomeDetails().tv?.channel===number,number);
   await remote.getByText('CH '+number+' · '+channels[number-1],{exact:true}).waitFor();
 }
-function wrap(n,d){return ((n-1+d+3)%3)+1;}
+function wrap(n,d){return ((n-1+d+channels.length)%channels.length)+1;}
+async function tune(number){for(let i=0;i<channels.length;i++){const current=(await snap()).channel;if(current===number)return;await dial(1);await waitChannel(wrap(current,1));}throw Error('Unable to tune TV channel');}
+async function waitProgramChange(previous,predicate='revision'){
+  await page.waitForFunction(([old,key])=>{const p=window.__TGG_WORLD__.session.debugHomeDetails().tv?.program;return !!p&&JSON.stringify(p[key])!==JSON.stringify(old);},[previous,predicate],{timeout:70000});
+  return (await snap()).program;
+}
 try{
   assert.ok((await page.goto(url.href,{waitUntil:'load'}))?.ok());
   await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
@@ -73,13 +81,30 @@ try{
     session.skipCinematic?.();session.applyProfile('mobile-low');
   });
   const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry}));
-  await stage(FAMILY_TV);await act(/switch on the TV/i);
+  await stage(FAMILY_TV);tvNetworkWatch=true;await act(/switch on the TV/i);
   await remote.waitFor({state:'visible'});
+  assert.equal((await snap()).guide.length,6);
+  if(!pad){if(touch)await remote.locator('.w-tv-guide summary').tap();else await remote.locator('.w-tv-guide summary').click();
+    assert.equal(await remote.locator('.w-tv-guide-list li').count(),6);
+    assert.match(await remote.locator('.w-tv-guide-list').innerText(),/TGG NEWS/);
+    if(touch)await remote.locator('.w-tv-guide summary').tap();else await remote.locator('.w-tv-guide summary').click();}
   let n=(await snap()).channel;
   await dial(-1);n=wrap(n,-1);await waitChannel(n);
   assert.equal((await snap()).manual,true);
-  for(let i=0;i<3;i++){await dial(1);n=wrap(n,1);await waitChannel(n);}
-  for(let i=0;i<3;i++){await dial(-1);n=wrap(n,-1);await waitChannel(n);}
+  for(let i=0;i<channels.length;i++){await dial(1);n=wrap(n,1);await waitChannel(n);}
+  for(let i=0;i<channels.length;i++){await dial(-1);n=wrap(n,-1);await waitChannel(n);}
+  // Real simulation time (no debug clock jumps) advances all three new program formats.
+  await tune(4);let movie=(await snap()).program;assert.match(movie.source,/FICTIONAL/);
+  const movieLater=await waitProgramChange(movie.detail,'detail');assert.notEqual(movieLater.clock,movie.clock);
+  await tune(5);let news=(await snap()).program;assert.match(news.detail,/fictional community bulletin/);
+  const newsLater=await waitProgramChange(news.programId,'programId');assert.notEqual(newsLater.programId,news.programId);assert.notEqual(newsLater.clock,news.clock);
+  await tune(6);let sports=(await snap()).program;const beforePaint=(await snap()).paintCount;
+  assert.ok(Number.isInteger(sports.score.homeScore)&&Number.isInteger(sports.score.awayScore));assert.match(sports.detail,/simulated basketball/);
+  const sportsLater=await waitProgramChange(sports.score,'score');assert.notDeepEqual(sportsLater.score,sports.score);assert.notEqual(sportsLater.clock,sports.clock);
+  assert.ok((await snap()).paintCount>beforePaint);await remote.locator('.w-tv-channel-clock').getByText(/FICTIONAL/).count();
+  assert.match(await remote.locator('.w-tv-channel-clock').innerText(),/GAME .*FICTIONAL/);
+  assert.match(await remote.locator('.w-tv-channel-program').innerText(),/ : /);
+  n=6;
   const prior=(await snap()).frame;
   if(!pad){await page.waitForFunction(prior=>window.__TGG_WORLD__.session.debugHomeDetails().tv?.frame>prior,prior);assert.equal((await snap()).channel,n);}
   else assert.equal((await snap()).frame,0);
@@ -106,10 +131,10 @@ try{
   assert.deepEqual(await page.evaluate(()=>window.__TGG_WORLD__.save.world.life?.family),familyBefore);
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
   assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),before);
-  assert.deepEqual(errors,[]);
-  const receipt={input,actualBrowser:true,stagedApproach:true,realInputs:true,channelWrap:true,pinned:true,localAnimation:!pad,reducedStill:pad,rangeGate:true,powerCleanup:true,ordinarySaveUnchanged:true,dailyRewardSeen:input==='keyboard',renderDrawCalls:photo.calls};
+  assert.deepEqual(errors,[]);assert.deepEqual(foreignMedia,[]);
+  const receipt={input,actualBrowser:true,stagedApproach:true,realInputs:true,channelWrap:true,pinned:true,localAnimation:!pad,reducedStill:pad,rangeGate:true,powerCleanup:true,ordinarySaveUnchanged:true,dailyRewardSeen:input==='keyboard',renderDrawCalls:photo.calls,stations:channels,guide:true,movieLive:{from:movie.clock,to:movieLater.clock},newsLive:{from:news.programId,to:newsLater.programId},sportsLive:{from:sports.score,to:sportsLater.score},fictional:true,externalMediaRequests:foreignMedia.length};
   await writeFile(out+'/'+input+'-family-tv.json',JSON.stringify(receipt,null,2));
-  console.log('PASS TGG family TV remote',JSON.stringify(receipt));
+  console.log('PASS TGG live fictional programming',JSON.stringify(receipt));
 }catch(error){
   console.error(await page.evaluate(()=>({home:window.__TGG_WORLD__?.session?.debugHomeDetails?.(),prompt:document.querySelector('.w-prompt')?.textContent,remote:document.querySelector('.w-home-tv-remote')?.textContent,save:window.__TGG_WORLD__?.save?.world?.life?.family})).catch(()=>null));throw error;
 }finally{await browser.close();}

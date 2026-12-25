@@ -1,8 +1,10 @@
-name: TGG Family House TV remote
+name: TGG Family House live programming
 on:
   pull_request:
     paths:
       - 'world/src/world/game/home-detail-effects.js'
+      - 'world/src/world/game/home-tv-program.js'
+      - 'world/test/home-tv-program.test.js'
       - 'world/src/world/game/session.js'
       - 'world/src/world/game/hud.js'
       - 'world/src/world/ui/home-tv-remote.css'
@@ -29,7 +31,7 @@ jobs:
           cache: npm
           cache-dependency-path: world/package-lock.json
       - run: npm ci
-      - run: node --test test/home-detail-effects.test.js test/family-television.test.js
+      - run: node --test test/home-detail-effects.test.js test/family-television.test.js test/home-tv-program.test.js
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
