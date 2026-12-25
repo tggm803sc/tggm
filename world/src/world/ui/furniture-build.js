@@ -10,6 +10,7 @@ import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
 import { createCatalogSearch } from '../life/tgg-catalog-search.js';
+import { catalogMetadata, catalogRecord, previewCondition, inventoryRows, exportCatalogSheet, importCatalogSheet } from '../life/tgg-build-buy-meta.js';
 import { TGG_CATALOG_SECTIONS, TGG_STYLE_THEMES, TGG_SIGNATURE_VARIANTS } from '../life/tgg-procedural-catalog.js';
 const browseCache=new Map();
 const scopedCatalog=unit=>{
@@ -96,7 +97,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const roomName=storefront?.name || (yard?'Chester Family House · Yard':family?'Chester Family House · Living room':studio?'Studio 808':'Apartment 2B');
  const zones=roomStyles.buildZones?.(unit)||[{...zone,id:'default',label:roomName}];
  let activeZone=zones[0]||zone;
- const gridLimit=7;
+ let gridLimit=7;
 
  const options={colliders,unit,player};
  let draft={...original,format:PRO_ROOM_FORMAT}, serial=0, selected=null, showCandidate=false, provisionalId=null;
@@ -166,6 +167,21 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const category=make('select');category.setAttribute('aria-label','Furniture category');
  const theme=make('select');theme.setAttribute('aria-label','Furniture collection');
  const colorFilter=make('select');colorFilter.setAttribute('aria-label','Signature color');
+ const facetSelect=(name,placeholder,entries)=>{
+  const node=make('select');node.setAttribute('aria-label',name);
+  for(const [id,label] of [['',placeholder],...entries.map(f=>[f.id,f.label])]){
+   const o=make('option',label);o.value=id;node.append(o);
+  }
+  return node;
+ };
+ const roomFilter=facetSelect('Catalog room','All room uses',index.rooms);
+ const functionFilter=facetSelect('Catalog function','All functions',index.functions);
+ const buildTypeFilter=facetSelect('Catalog build type','All build types',index.buildTypes);
+ const packFilter=facetSelect('TGG catalog pack','All TGG packs',index.packs);
+ const tierFilter=facetSelect('Catalog price tier','All price tiers',index.tiers);
+ const primaryFilter=facetSelect('Catalog primary group','All primary groups',index.primaryGroups);
+ const rowPick=facetSelect('Expanded catalog rows','Catalog rows',[2,3,4,5].map(n=>({id:String(n),label:n+' rows'})));
+ rowPick.value='2';rowPick.options[0].remove();rowPick.hidden=true;
  for(const [value,label] of [['','All signature colors'],...TGG_SIGNATURE_VARIANTS.map(c=>[c.id,c.label])]){
   const o=make('option',label);o.value=value;colorFilter.append(o);
  }
@@ -205,7 +221,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   if(!r.width||!r.height)return null;
   const u=(event.clientX-r.left)/r.width,v=(event.clientY-r.top)/r.height;
   const {minX,maxX,minZ,maxZ}=gridWindow||gridBounds();
-  const cols=Math.min(gridLimit,Math.ceil((maxX-minX)*4)+1),rows=Math.min(gridLimit,Math.ceil((maxZ-minZ)*4)+1);
+  const cols=Math.min(gridLimit,Math.round((maxX-minX)*4)+1),rows=Math.min(gridLimit,Math.round((maxZ-minZ)*4)+1);
 
   if(!snap||event.altKey)return {
    x:Math.round((minX+u*(maxX-minX))*1000)/1000,
@@ -225,8 +241,10 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  }
  function renderCatalog(){
   const result=index.search({query:search.value,category:category.value,theme:theme.value,color:colorFilter.value,
+   room:roomFilter.value,functionId:functionFilter.value,buildType:buildTypeFilter.value,pack:packFilter.value,tier:tierFilter.value,primaryGroup:primaryFilter.value,
    group:activeGroup||'',page,pageSize:expanded?24:8});
   page=result.page;tiles.replaceChildren();
+  tiles.dataset.expanded=String(expanded);tiles.style.setProperty('--catalog-rows',rowPick.value||'2');
   catalogCount.textContent=result.total.toLocaleString('en-US')+' matching items · page '+(page+1)+' / '+result.pages;
   for(const item of result.items){
    const tile=make('div');tile.className='w-build-catalog-card';
@@ -239,7 +257,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
    thumb.loading='lazy';thumb.decoding='async';thumb.draggable=false;
    thumb.width=120;thumb.height=64;thumb.src=furnitureThumbnailUrl(item);
    choose.replaceChildren(thumb,caption,cost);
-   if(item.bonuses)choose.title='Comfort +'+item.bonuses.comfort+' · Hype +'+item.bonuses.hype+' · Studio +'+item.bonuses.studio;
+   const meta=catalogMetadata(item);
+   choose.title=meta.functions.map(f=>f.label).join(' / ')+' · '+meta.rooms.map(f=>f.label).join(' / ')+' · '+(item.bonuses?'Comfort +'+item.bonuses.comfort+' · Hype +'+item.bonuses.hype+' · Studio +'+item.bonuses.studio:'Inspect item details');
    choose.dataset.catalogId=item.id;
    let lastDraggedAt=-Infinity;
    const handle=btn('Drag to grid',event=>{
@@ -281,13 +300,100 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   if(searchFrame!==null)cancelAnimationFrame(searchFrame);
   searchFrame=requestAnimationFrame(()=>{searchFrame=null;renderCatalog();});
  }
- for(const input of [search,category,theme,colorFilter])input.addEventListener(input===search?'input':'change',queueCatalog);
+ for(const input of [search,category,theme,colorFilter,roomFilter,functionFilter,buildTypeFilter,packFilter,tierFilter,primaryFilter])input.addEventListener(input===search?'input':'change',queueCatalog);
 
- const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';page=0;renderCatalog();});
+ const expand=btn('Expand catalog',()=>{expanded=!expanded;expand.textContent=expanded?'Collapse catalog':'Expand catalog';rowPick.hidden=!expanded;page=0;renderCatalog();});
  const filters=make('div');filters.className='w-build-catalog-filters';
- filters.append(search,category,theme,colorFilter,expand,btn('Previous items',()=>{page--;renderCatalog();}),
+ rowPick.addEventListener('change',renderCatalog);
+ filters.append(search,category,theme,colorFilter,expand,rowPick,btn('Previous items',()=>{page--;renderCatalog();}),
   btn('Next items',()=>{page++;renderCatalog();}));
- catalogPanel.append(catalogHeading,tiles,filters,catalogCount,catalogHint);
+ const taxonomy=make('details');taxonomy.className='w-build-taxonomy';
+ taxonomy.append(make('summary','Rooms / Functions / Build / TGG packs'));
+ const taxonomyFilters=make('div');taxonomyFilters.className='w-build-catalog-filters';
+ taxonomyFilters.append(roomFilter,functionFilter,buildTypeFilter,packFilter,tierFilter,primaryFilter,btn('Reset taxonomy filters',()=>{
+  for(const input of [roomFilter,functionFilter,buildTypeFilter,packFilter,tierFilter,primaryFilter])input.value='';
+  queueCatalog();
+ }));
+ taxonomy.append(taxonomyFilters,make('p','Room uses are suggestions; actual placement still checks furnishing zones and collision. Packs curate real TGG catalog models.'));
+ catalogPanel.append(catalogHeading,tiles,filters,catalogCount,taxonomy,catalogHint);
+
+ const inspector=make('details');inspector.className='w-build-catalog-inspector';
+ inspector.append(make('summary','Item details & catalog inspector'));
+ const metadata=make('div');metadata.setAttribute('aria-label','Selected catalog metadata');
+ const appraisal=make('div');appraisal.setAttribute('aria-label','Condition appraisal preview');
+ const condition=make('input');condition.type='range';condition.min='0';condition.max='100';condition.step='5';condition.value='100';
+ condition.setAttribute('aria-label','Preview item condition percent');
+ const inspection=make('p');
+ const tradeSheet=make('textarea');tradeSheet.rows=4;tradeSheet.maxLength=240000;tradeSheet.placeholder='Paste a TGG catalog review JSON or CSV';tradeSheet.setAttribute('aria-label','Catalog review JSON or CSV');
+ tradeSheet.style.width='100%';
+ const tradeStatus=make('p');tradeStatus.setAttribute('role','status');
+ function currentCatalogRecord(id){
+  const def=index.get(id);if(!def)return null;
+  return catalogRecord(def,{slots:roomStyles.furnitureSeatModel(def)||[],swatches:furnitureSwatches(def.id)});
+ }
+ function showAppraisal(){
+  const def=index.get(select.value);if(!def){appraisal.replaceChildren();return;}
+  const estimate=previewCondition(def,Number(condition.value));
+  appraisal.textContent='Condition '+estimate.percent+'% · '+estimate.label+' · hypothetical value '+money(estimate.notionalValue??0)+
+    ' · actual existing resale '+money(estimate.actualResale??0)+'. Preview only; wear is not persisted or used for checkout.';
+ }
+ function showMetadata(){
+  if(!inspector.open)return;
+  const def=index.get(select.value);if(!def){metadata.replaceChildren(make('p','Select a catalog item to inspect.'));return;}
+  const meta=catalogMetadata(def);const record=currentCatalogRecord(def.id);
+  const f=meta.footprint,m=meta.ratings;
+  metadata.replaceChildren(
+   make('h3',def.label),
+   make('p','Identity · '+def.id+' · '+(def.shape||'Original model')+' · '+(record.identity.collection||'Base TGG')),
+   make('p','Rooms · '+meta.rooms.map(v=>v.label).join(' / ')),
+   make('p','Functions · '+meta.functions.map(v=>v.label).join(' / ')+' · Build · '+meta.buildType.label),
+   make('p','TGG packs · '+(meta.packs.map(v=>v.label).join(' / ')||'Core catalog')+' · '+meta.tier.label+' price tier · '+meta.primaryGroup.label),
+   make('p','Price '+money(meta.price??0)+' · Price delta $0 · Current resale '+money(meta.resale??0)+' · Fixed depreciation '+money(record.economy.depreciation??0)),
+   make('p','Footprint · '+f.width+' × '+f.depth+' m · Height '+f.height+' m · '+record.spatial.slots.length+' authored seat/rest slots'),
+   make('p',meta.placement+' · '+meta.clearance),
+   make('p','Finish options · '+record.spatial.swatches.length+' · use existing swatches below'),
+   make('p','Preview ratings /5 · Comfort '+m.comfort+' · Energy '+m.energy+' · Nourishment '+m.nourishment+' · Hygiene '+m.hygiene+' · Recreation '+m.recreation+' · Creativity '+m.creativity),
+   make('p','Preview skills · '+(meta.skills.join(' / ')||'None indicated')+' · No automatic XP or motive change.'),
+   make('p','Search tags · '+meta.tags.join(' · ')+' · Price tiers are browsing labels, not unlock permissions.')
+  );
+  showAppraisal();
+ }
+ condition.addEventListener('input',showAppraisal);
+ inspector.addEventListener('toggle',showMetadata);
+ function saveCatalogReview(format){
+  try{
+   const record=currentCatalogRecord(select.value);if(!record){tradeStatus.textContent='Select an existing catalog model.';return;}
+   const content=exportCatalogSheet([record],format);
+   tradeSheet.value=content; const url=URL.createObjectURL(new Blob([content],{type:format==='json'?'application/json':'text/csv'}));
+   const a=make('a');a.href=url;a.download='tgg-catalog-review.'+format;document.body.append(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+   tradeStatus.textContent='Exported selected model metadata; no purchase or blueprint changes.';
+  }catch(e){tradeStatus.textContent=e.message;}
+ }
+ function loadCatalogReview(){
+  const result=importCatalogSheet(tradeSheet.value,currentCatalogRecord);
+  if(!result.ok){tradeStatus.textContent=result.reason;return;}
+  const item=index.get(result.records[0].identity.id);
+  if(item)chooseCatalogItem(item);
+  tradeStatus.textContent='Validated '+result.records.length+' catalog record(s). First item previewed; nothing placed or purchased.';
+ }
+ inspection.textContent='Inspector reveals existing model metadata only. It does not unlock hidden items, bypass collision or grant free purchases. POS/signage or smart-TV software without verified models remain future work.';
+ inspector.append(metadata,condition,appraisal,inspection,tradeSheet,
+  btn('Export catalog JSON',()=>saveCatalogReview('json')),btn('Export catalog CSV',()=>saveCatalogReview('csv')),
+  btn('Load catalog review',loadCatalogReview),tradeStatus);
+
+ const inventory=make('details');inventory.className='w-build-inventory';
+ inventory.append(make('summary','Household Inventory (placed items)'),make('p','Review the current draft and saved household room placements. This is not a storage or transfer system.'));
+ const inventoryList=make('div');inventoryList.setAttribute('aria-label','Placed household items');inventory.append(inventoryList);
+ function showInventory(){
+  if(!inventory.open)return;
+  const labels={'2b':'Apartment 2B',[FAMILY_BUILD_UNIT]:'Chester Family House',[FAMILY_YARD_UNIT]:'Chester yard','808':'Studio 808'};
+  const household=[FAMILY_BUILD_UNIT,FAMILY_YARD_UNIT,'2b'];
+  const rooms=[{...draft,label:roomName,draft:true},...household.filter(u=>u!==unit).map(u=>({...readRoom(save,u),label:labels[u]}))];
+  const rows=inventoryRows(rooms,catalogFurniture);
+  inventoryList.replaceChildren(make('p',rows.length+' placed or staged item(s)'));
+  for(const row of rows)inventoryList.append(make('p',row.state+' · '+row.roomLabel+' · '+row.label+' · '+row.swatch+' · Existing resale '+money(row.resale??0)));
+ }
+ inventory.addEventListener('toggle',showInventory);
 
  function candidate(){
   let id=selected||provisionalId;
@@ -378,7 +484,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  });
  function gridBounds(){
   const fit=(lo,hi,n)=>{
-   const start=Math.max(lo,Math.min(hi-(gridLimit-1)/4,Math.round((n-.75)*4)/4));
+   const start=Math.max(lo,Math.min(hi-(gridLimit-1)/4,Math.round((n-(gridLimit-1)/8)*4)/4));
    return [start,Math.min(hi,start+(gridLimit-1)/4)];
   };
   const [minX,maxX]=fit(activeZone.minX,activeZone.maxX,x);
@@ -482,6 +588,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  function contains(box,gx,gz){return box&&gx>=box.minX&&gx<=box.maxX&&gz>=box.minZ&&gz<=box.maxZ;}
  function setGrid(){
   grid.replaceChildren();gridButtons.length=0;
+  grid.dataset.enlarged=String(gridLimit>7);
   gridWindow=gridBounds();
   const {minX,maxX,minZ,maxZ}=gridWindow;
   grid.style.gridTemplateColumns='repeat('+(Math.round((maxX-minX)*4)+1)+',1fr)';
@@ -491,7 +598,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
    const gx=minX+col/4,gz=minZ+row/4;
    const b=btn('·',()=>{x=gx;z=gz;showCandidate=true;render();});
    b.setAttribute('aria-label','Grid '+gx+', '+gz);
-   Object.assign(b.style,{margin:'0',minHeight:'32px',padding:'0',color:'#fff',border:'1px solid #718098'});
+   Object.assign(b.style,{margin:'0',minHeight:gridLimit>7?'23px':'32px',padding:'0',color:'#fff',border:'1px solid #718098'});
    gridButtons.push({b,x:gx,z:gz,base:footprints.some(box=>contains(box,gx,gz))?'#365f59':'#293647',color:'',marked:null});
    grid.append(b);
   }
@@ -534,7 +641,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
   snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
   undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
-  renderSwatches();
+  renderSwatches();showMetadata();showInventory();
   const p=showCandidate?proposed():null,item=p?.items.at(-1);
   const valid=p?validateRoom(p,options):null;
   presentHover(item,item?footprint(item):null,valid);
@@ -642,8 +749,14 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   if(collapsed)setCollapsed(false);
   catalogHeading.focus({preventScroll:true});catalogPanel.scrollIntoView({block:'start',inline:'nearest'});
  });
- floor.append(planHeading,planHint,coords,grid,snapControl,angle);
- shelf.append(groupBar,catalogPanel,finishes,checkout,finishPanel,cameraBar,note,browse,
+ const gridExpand=btn('Enlarge floor grid (up to 13×13)',()=>{
+  stopPointerWork();gridLimit=gridLimit===7?13:7;
+  gridExpand.textContent=gridLimit===13?'Standard floor grid (up to 7×7)':'Enlarge floor grid (up to 13×13)';
+  gridExpand.setAttribute('aria-pressed',String(gridLimit===13));render();
+ });
+ gridExpand.setAttribute('aria-pressed','false');
+ floor.append(planHeading,planHint,coords,gridExpand,grid,snapControl,angle);
+ shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,finishPanel,cameraBar,note,browse,
   ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
   floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
   ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),

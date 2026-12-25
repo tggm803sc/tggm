@@ -1,0 +1,36 @@
+name: TGG Build Buy Catalog Contracts
+on:
+  push:
+    branches: ['dot/tgg-build-buy-catalog-taxonomy-20261225']
+    paths: ['world/**','.github/workflows/tgg-build-buy-taxonomy.yml']
+  pull_request:
+    paths: ['world/src/world/life/tgg-build-buy-meta.js','world/src/world/life/tgg-catalog-search.js','world/src/world/ui/furniture-build.js','world/test/tgg-build-buy-meta.test.js','.github/workflows/tgg-build-buy-taxonomy.yml']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Catalog contracts
+        run: node --test test/tgg-build-buy-meta.test.js test/tgg-catalog-search.test.js
+      - name: Generate and compare deterministic bulk export
+        run: |
+          node scripts/generate-build-buy-catalog.mjs /tmp/tgg-catalog-a
+          node scripts/generate-build-buy-catalog.mjs /tmp/tgg-catalog-b
+          cmp /tmp/tgg-catalog-a/receipt.json /tmp/tgg-catalog-b/receipt.json
+      - name: Actual editor browser smoke
+        run: |
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 43982 >/tmp/tgg-build-buy-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html >/dev/null && break; sleep 1; done
+          TGG_CHROME="$(command -v google-chrome)" node scripts/accept-build-buy-taxonomy.mjs http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html

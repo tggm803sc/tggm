@@ -1,3 +1,4 @@
+import { catalogMetadata } from './tgg-build-buy-meta.js';
 /**
  * Small read-only metadata index for Build / Buy. Model construction belongs
  * to the caller after selection. Pagination returns only the current cards.
@@ -159,6 +160,7 @@ export function createCatalogSearch(items){
   if(instances.has(items))return instances.get(items);
   const byId=new Map(),rows=[],postings=new Map();
   const categories=facetIndex(),groups=facetIndex(),themes=facetIndex(),colors=facetIndex(colorKey);
+  const rooms=facetIndex(),functions=facetIndex(),buildTypes=facetIndex(),packs=facetIndex(),tiers=facetIndex(),primaryGroups=facetIndex();
   for(const item of items){
     if(!item||typeof item.id!=='string'||!item.id.trim()||byId.has(item.id))continue;
     const i=rows.length, label=item.label??item.name??item.id;
@@ -171,10 +173,14 @@ export function createCatalogSearch(items){
     groups.create(i,group?[group]:empty,category?[category.id]:empty);
     themes.create(i,theme.facets,theme.aliases);
     colors.create(i,color.facets,color.aliases);
+    const meta=catalogMetadata(item);
+    rooms.create(i,meta.rooms);functions.create(i,meta.functions);buildTypes.create(i,[meta.buildType]);packs.create(i,meta.packs);tiers.create(i,[meta.tier]);primaryGroups.create(i,[meta.primaryGroup]);
     const key=new Set([...idWords,...titleWords]);
     for(const field of [item.name,item.archetypeLabel,item.shape,item.finish,item.placement,item.dockCategory,item.category,
       ...theme.facets.flatMap(v=>[v.id,v.label]),...theme.aliases,...color.facets.flatMap(v=>[v.id,v.label]),
-      ...list(item.tags),...list(item.searchTags),...list(item.aliases)])
+      ...list(item.tags),...list(item.searchTags),...list(item.aliases),
+      ...meta.rooms.flatMap(v=>[v.id,v.label]),...meta.functions.flatMap(v=>[v.id,v.label]),meta.buildType.id,meta.buildType.label,
+      ...meta.packs.flatMap(v=>[v.id,v.label]),meta.tier.id,meta.primaryGroup.id,meta.primaryGroup.label,...meta.tags])
       for(const token of words(field))key.add(token);
     for(const token of key)pushWord(postings,token,i);
   }
@@ -191,14 +197,14 @@ export function createCatalogSearch(items){
       return union(arrays);
     });
   }
-  function search({query='',category='',theme='',color='',group='',page=0,pageSize=8}={}){
+  function search({query='',category='',theme='',color='',group='',room='',functionId='',buildType='',pack='',tier='',primaryGroup='',page=0,pageSize=8}={}){
     const limit=pageSize===24?24:8;
     const original=typeof query==='string'?query.slice(0,MAX_QUERY_LENGTH):'';
-    const present=[phrase(category),phrase(theme),colorKey(color),phrase(group)];
+    const present=[phrase(category),phrase(theme),colorKey(color),phrase(group),phrase(room),phrase(functionId),phrase(buildType),phrase(pack),phrase(tier),phrase(primaryGroup)];
     const keywords=[...new Set(words(original))].slice(0,MAX_QUERY_TOKENS);
     const q=keywords.join(' '),exactId=byId.get(original.trim());
     const matches=memo(resultCache,JSON.stringify([q,present]),()=>{
-      const filters=[categories,themes,colors,groups];
+      const filters=[categories,themes,colors,groups,rooms,functions,buildTypes,packs,tiers,primaryGroups];
       const lists=present.flatMap((v,i)=>v?[filters[i].get(v)]:[]).concat(keywords.map(tokenPostings));
       if(!lists.length)return all;
       lists.sort((a,b)=>a.length-b.length);
@@ -225,6 +231,7 @@ export function createCatalogSearch(items){
   const index=Object.freeze({
     search,get:id=>byId.get(id)||null,
     categories:categories.display(),themes:themes.display(),colors:colors.display(),
+    rooms:rooms.display(),functions:functions.display(),buildTypes:buildTypes.display(),packs:packs.display(),tiers:tiers.display(),primaryGroups:primaryGroups.display(),
   });
   instances.set(items,index);
   return index;
