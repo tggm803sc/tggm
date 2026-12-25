@@ -1,0 +1,23 @@
+name: TGG Maps Chester Review
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/src/tgg-maps-*.js'
+      - 'world/public/geo/chester-rail-census-2026.json'
+      - 'world/test/tgg-maps-chester-review.test.js'
+      - 'world/scripts/accept-tgg-maps-review.mjs'
+      - '.github/workflows/tgg-maps-chester-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --prefix world
+      - run: node --test world/test/tgg-maps-chester-review.test.js
+      - run: node world/scripts/accept-tgg-maps-review.mjs
