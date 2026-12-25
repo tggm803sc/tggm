@@ -1,0 +1,47 @@
+name: Chester bus to passenger rail transfer
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-bus-*.js'
+      - 'world/src/world/game/session.js'
+      - 'world/test/chester-bus-service.test.js'
+      - 'world/scripts/accept-chester-bus-transfer.mjs'
+      - '.github/workflows/chester-bus-transfer.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-bus-service.test.js test/chester-connected-world.test.js test/chester-lane-clearance.test.js
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build -- --outDir /tmp/chester-transfer-preview
+      - run: |
+          npx vite preview --outDir /tmp/chester-transfer-preview --host 127.0.0.1 --port 42864 > /tmp/chester-transfer-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-chester-bus-transfer.mjs http://127.0.0.1:42864/world.html /tmp/chester-transfer-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-bus-transfer-evidence
+          path: /tmp/chester-transfer-proof

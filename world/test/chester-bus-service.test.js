@@ -11,24 +11,24 @@ function runUntil(bus, predicate, inputs = {}) {
   }
   assert.fail('bus did not reach expected state');
 }
-test('Chester service travels on the main road with five sidewalks and supports shifted house frame',()=>{
-  const offset=17, service=makeChesterBusService(offset);
-  const [main]=STREETS;
-  for (let i=0;i<5;i++) {
-    const stop=CHESTER_BUS_STOPS[i];
-    const at=chesterBusPose(i,0,offset);
-    assert.equal(at.z,stop.z+offset);
-    assert.equal(at.x,stop.x);
-    assert.ok(SIDEWALKS.some(side=>side.along==='main'&&Math.abs(side.z-stop.curb.z)<side.width/2));
-    const next=CHESTER_BUS_STOPS[(i+1)%5];
+test('six-stop Chester loop stays on existing road pavement through Saluda and Pine Avenue',()=>{
+  const offset=17,service=makeChesterBusService(offset);
+  const roads=[...STREETS,{from:{x:-170,z:12},to:{x:-170,z:94},width:7.2},
+    {from:{x:-170,z:94},to:{x:-99,z:94},width:7.2}];
+  const paved=(x,z)=>roads.some(({from:a,to:b,width})=>{
+    const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)));
+    return Math.hypot(x-a.x-t*dx,z-a.z-t*dz)<=width/2+.015;
+  });
+  for(let i=0;i<CHESTER_BUS_STOPS.length;i++){
+    const stop=CHESTER_BUS_STOPS[i],at=chesterBusPose(i,0,offset);
+    assert.equal(at.x,stop.x);assert.equal(at.z,stop.z+offset);
+    const next=CHESTER_BUS_STOPS[(i+1)%CHESTER_BUS_STOPS.length];
     runUntil(service,view=>{
-      const box=chesterBusBody(view);
-      // Wheel tracks sit on asphalt along the whole loop.
-      assert.ok(Math.abs(view.z-offset-main.from.z) < main.width/2);
-      assert.ok(box.maxX<=main.to.x && box.minX>=main.from.x);
-      assert.ok(box.maxX<FAMILY_DRIVEWAY.x-FAMILY_DRIVEWAY.width/2,
-        'even the moving turn must leave the family approach outside the local loop');
-      return view.atStop && view.stop.id===next.id;
+      const {x,z,heading}=view;
+      for(const u of (i===2||i===3?[-3.1,0,3.1]:[0]))for(const v of (i===2||i===3?[-1.1,0,1.1]:[0]))
+        assert.ok(paved(x+u*Math.sin(heading)+v*Math.cos(heading),z-offset+u*Math.cos(heading)-v*Math.sin(heading)),JSON.stringify(view));
+      assert.ok(chesterBusBody(view).maxX<FAMILY_DRIVEWAY.x-FAMILY_DRIVEWAY.width/2);
+      return view.atStop&&view.stop.id===next.id;
     });
   }
 });
@@ -80,14 +80,15 @@ test('board fare is deterministic and cannot overdraft; no free driver pay at th
   assert.equal(settleChesterBus(save,{role:'driver',legs:0}).amount,0);
 });
 
-test('all five exact boarding and exit points clear the built sidewalks and shop glass',async()=>{
+test('all six exact boarding and exit points clear the built sidewalks and shop glass',async()=>{
   const { buildConnectedChester } = await import('../src/world/game/connected-chester.js');
   const { buildSurfaceIndex, groundAt, blockedByCapsule } = await import('../src/world/game/foot-physics.js');
   const scene=buildConnectedChester({streetFrame:true,settings:{mobile:true,quality:'low',dynamicLights:0}});
   const surfaces=buildSurfaceIndex(scene.grounds);
   for (const { id,curb:{x,z} } of CHESTER_BUS_STOPS) {
     const ground=groundAt(surfaces,x,z,{feetY:.5});
-    assert.equal(ground?.surface?.tag,'street-sidewalk',id);
+    assert.ok(ground, id);
+    assert.ok(id==='springsteen-transfer' ? /sidewalk|footway/.test(ground.surface.tag) : ground.surface.tag==='street-sidewalk', id+': '+ground.surface.tag);
     assert.equal(blockedByCapsule(scene.colliders,x,z,ground.top),null,id);
   }
 });
