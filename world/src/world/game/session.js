@@ -28,6 +28,7 @@ import { buildChesterActionScene } from './action-opening-scene.js';
 import { createLiveCityDirector, liveCityEventSite } from '../live-city-events.js';
 import { createLiveEventBeacon, createLiveEventOverlay } from './live-city-event-overlay.js';
 import { chesterShopInfo, chesterShopSite, insideChesterShop } from '../life/chester-walk-in-shops.js';
+import {shopCameraSite,constrainShopCamera,guardShopCamera} from './chester-storefront-camera.js';
 import { chesterErrandChoices } from '../life/chester-main-street-errand.js';
 import { chesterCareerView, createChesterCareerRoutePlayer } from '../chester-career-route.js';
 import { makeChesterRoutePanel, makeChesterRouteVisual } from './chester-career-route-visual.js';
@@ -10501,11 +10502,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // all, rise over the obstruction and look down rather than clip through.
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
+    const shopCamera=shopCameraSite(sceneInfo?.chesterShops,{x:player.x,y:player.y||0,z:player.z});
+    const cameraSolids=[...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
+    if(shopCamera){
+      const local=constrainShopCamera(shopCamera,targetPoint,desired);
+      targetPoint.set(local.target.x,local.target.y,local.target.z);
+      desired.set(local.desired.x,local.desired.y,local.desired.z);
+    }
     const solvedRig = resolveFootCamera({
       target: targetPoint,
       desired,
       heading,
-      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+      colliders: cameraSolids,
       shoulder: footShoulder,
       side: footCameraSide,
     });
@@ -10551,10 +10559,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking
     // at the instant the desired camera tier changes.
+    // Storefront roof, awning and sign are upper camera-only geometry, not
+    // foot barriers. Check the final eased lens each frame, not only its goal.
+    const shopGuard=shopCamera?guardShopCamera({
+      site:shopCamera,target:targetPoint,interpolated:cameraPosition,solved,heading,solids:cameraSolids,
+    }):null;
+    if(shopGuard){
+      cameraPosition.set(shopGuard.position.x,shopGuard.position.y,shopGuard.position.z);
+      cameraTarget.set(shopGuard.aim.x,shopGuard.aim.y,shopGuard.aim.z);
+      cameraCollision={...cameraCollision,shopGuard:{site:shopCamera.id,corrected:shopGuard.corrected,
+        reason:shopGuard.reason,occlusion:shopGuard.occlusion,eye:shopGuard.hideBody}};
+    }
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (nearChesterPorch) footBodyHidden=false;
+    if (shopGuard) footBodyHidden=shopGuard.hideBody;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
