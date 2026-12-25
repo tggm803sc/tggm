@@ -1,0 +1,148 @@
+{
+  "schema": "tgg.native.kitchen-tour-plan.v1",
+  "status": "FOOTPRINT_CANDIDATE",
+  "layout_sha256": "60618f410b03df47b798049a5b6c5c6386427bf4a3b0ebcad21cb3cbd5b5bd4b",
+  "rooms": [
+    "hall",
+    "kitchen",
+    "living"
+  ],
+  "proposed_open_panel": {
+    "tag": "planned-open-kitchen-door",
+    "id": "door",
+    "minX": 3,
+    "maxX": 4.16,
+    "minZ": 0.9925,
+    "maxZ": 1.0475
+  },
+  "segments": [
+    {
+      "from_cm": [
+        -160,
+        180
+      ],
+      "to_cm": [
+        -160,
+        160
+      ],
+      "sampled_min_clearance_cm": 134.629,
+      "conservative_min_clearance_cm": 132.129,
+      "nearest": "wall 9",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        -160,
+        160
+      ],
+      "to_cm": [
+        170,
+        160
+      ],
+      "sampled_min_clearance_cm": 129.711,
+      "conservative_min_clearance_cm": 127.211,
+      "nearest": "wall 15",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        170,
+        160
+      ],
+      "to_cm": [
+        430,
+        160
+      ],
+      "sampled_min_clearance_cm": 55.25,
+      "conservative_min_clearance_cm": 52.75,
+      "nearest": "planned-open-kitchen-door door",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        430,
+        160
+      ],
+      "to_cm": [
+        430,
+        300
+      ],
+      "sampled_min_clearance_cm": 56.996,
+      "conservative_min_clearance_cm": 54.496,
+      "nearest": "planned-open-kitchen-door door",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        430,
+        300
+      ],
+      "to_cm": [
+        430,
+        550
+      ],
+      "sampled_min_clearance_cm": 79,
+      "conservative_min_clearance_cm": 76.5,
+      "nearest": "home-dining-chair-0 60",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        430,
+        550
+      ],
+      "to_cm": [
+        120,
+        550
+      ],
+      "sampled_min_clearance_cm": 80.8,
+      "conservative_min_clearance_cm": 78.3,
+      "nearest": "living-potted-plant 55",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        120,
+        550
+      ],
+      "to_cm": [
+        -160,
+        550
+      ],
+      "sampled_min_clearance_cm": 126.091,
+      "conservative_min_clearance_cm": 123.591,
+      "nearest": "living-potted-plant 55",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    },
+    {
+      "from_cm": [
+        -160,
+        550
+      ],
+      "to_cm": [
+        -160,
+        180
+      ],
+      "sampled_min_clearance_cm": 80.5,
+      "conservative_min_clearance_cm": 78,
+      "nearest": "coat-rack 46",
+      "inside_authored_floor_footprint": true,
+      "candidate_pass": true
+    }
+  ],
+  "native_engine_verified": false,
+  "requires": [
+    "new isolated copy of current tour map",
+    "verify and rotate kitchen leaf to yaw 0",
+    "make matching movable or fixed BlockAll collision proxy; verify actual actor bounds",
+    "add missing kitchen furniture collision proxies or avoid all authored footprints",
+    "actual floor and capsule sweeps and visible repeated play"
+  ]
+}
