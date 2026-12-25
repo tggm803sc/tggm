@@ -2,24 +2,26 @@
  * alterations, save-schema changes, money transfers or structural commits.
  * Grid is bounded by an existing furnishing pocket, not an authored wall map.
  */
+import {catalogMetadata} from './tgg-build-buy-meta.js';
 import {surfaceReviewGrid} from './tgg-surface-review.js';
 import {catalogFurniture,availableInBuildUnit,buildZones,validateRoom,changeRoom,MAX_ROOM_ITEMS} from './furniture-room.js';
-const kindCost=Object.freeze({wall:12,door:35,archway:24}),demolition=5;
+const kindCost=Object.freeze({wall:12,door:35,archway:24,window:28}),demolition=5;
 const fail=reason=>({ok:false,reason});
 const sideList=['N','E','S','W'];
 export function canonicalEdge(grid,edge){
  if(!edge||!Number.isInteger(edge.x)||!Number.isInteger(edge.z)||edge.x<0||edge.x>=grid.cols||edge.z<0||edge.z>=grid.rows||!sideList.includes(edge.side)||!Object.hasOwn(kindCost,edge.kind))return null;
  const {x,z,side,kind}=edge;
+ const opening=kind==='door'||kind==='window';if('open' in edge&&(!opening||typeof edge.open!=='boolean'))return null;
  const axis=side==='N'||side==='S'?'H':'V';
  const ex=x+(side==='E'?1:0),ez=z+(side==='S'?1:0);
- return {key:axis+':'+ex+':'+ez,axis,x:ex,z:ez,kind};
+ return {key:axis+':'+ex+':'+ez,axis,x:ex,z:ez,kind,...(opening?{open:edge.open??kind==='door'}:{})};
 }
 function normalize(grid,list){
  if(!Array.isArray(list)||list.length>4096)return fail('Plan exceeds edge review limit.');
  const map=new Map();
  for(const entry of list){
   const edge=canonicalEdge(grid,entry);if(!edge)return fail('Invalid or out-of-bounds wall edge.');
-  if(map.has(edge.key)&&map.get(edge.key).kind!==edge.kind)return fail('Conflicting styles on a shared edge.');
+  if(map.has(edge.key)&&(map.get(edge.key).kind!==edge.kind||map.get(edge.key).open!==edge.open))return fail('Conflicting styles on a shared edge.');
   map.set(edge.key,edge);
  }
  return {ok:true,map};
@@ -53,11 +55,12 @@ export function reviewArchitecture({unit,zoneId,before=[],after=[]}={}){
  }
  const links=[];
  const label=(x,z)=>{const id=ids.get(key(x,z));return id===undefined||components[id].exterior?'outside':'room-'+id;};
- for(const e of next.map.values())if(e.kind!=='wall'){
+ for(const e of next.map.values())if(e.kind==='archway'||e.kind==='door'&&e.open){
   const a=e.axis==='H'?label(e.x,e.z-1):label(e.x-1,e.z),b=label(e.x,e.z);
   if(a!==b)links.push({edge:e.key,kind:e.kind,from:a,to:b});
  }
  return {ok:true,report:{previewOnly:true,grid,uniqueEdges:next.map.size,edges:[...next.map.values()].sort((a,b)=>a.key.localeCompare(b.key,'en-US')),rooms:components.filter(c=>!c.exterior).map(c=>({id:'room-'+c.id,tiles:c.tiles})),
+  cells:Array.from({length:grid.rows},(_,z)=>Array.from({length:grid.cols},(_,x)=>label(x,z))),
   traversalLinks:links.sort((a,b)=>a.edge.localeCompare(b.edge,'en-US')),quote:{additions,removals,buildCost,demolitionCost:removals*demolition,total:buildCost+removals*demolition,liveCashEffect:0},
   note:'Structural sketch and hypothetical prices only. Blueprint v2 does not support structural edits.'}};
 }
@@ -102,4 +105,26 @@ export function reviewFurnishingPreset(save,raw,{options,id,budget}={}){
  }
  const actual=changeRoom(save,room,options);if(!actual.ok)return fail(actual.reason);
  return {ok:true,room:actual.room,added,quote:{additionalCost:actual.cost-current.cost,layoutCost:actual.cost,afterApply:save.profile.cash-actual.cost},note:'Validated existing furniture additions only. No deletion; Apply remains required.'};
+}
+
+/** Existing room appraisal qualities projected onto sketch-enclosed cells.
+ * No world room IDs, actual thermal simulation, or collision are inferred.
+ */
+export function reviewArchitectureRadar({unit,zoneId,after,room,options}={}){
+ if(!options||options.unit!==unit)return fail('Wrong furnishing area.');
+ const result=reviewArchitecture({unit,zoneId,after});if(!result.ok)return result;
+ const valid=validateRoom(room,options);if(!valid.ok)return fail(valid.reason);
+ const zone=buildZones(unit).find(z=>z.id===zoneId),r=result.report;
+ const buckets=new Map(r.rooms.map(row=>[row.id,{id:row.id,items:[],score:0,ratings:{},weights:new Map()}]));
+ for(const item of [...valid.room.items].sort((a,b)=>a.id.localeCompare(b.id,'en-US'))){
+  const x=Math.floor((item.x-zone.minX)*4),z=Math.floor((item.z-zone.minZ)*4),label=r.cells[z]?.[x],bucket=buckets.get(label);
+  if(!bucket)continue;
+  const def=catalogFurniture(item.catalogId),meta=catalogMetadata(def),key=def.archetypeId||def.shape||def.id;
+  const n=bucket.weights.get(key)||0,weight=2**(-n);bucket.weights.set(key,n+1);bucket.items.push(item.id);
+  for(const [k,v] of Object.entries(meta.ratings))bucket.ratings[k]=(bucket.ratings[k]||0)+v*weight;
+ }
+ const heat=[...buckets.values()].map(b=>{const ratings=Object.fromEntries(Object.entries(b.ratings).map(([k,v])=>[k,Math.min(100,Math.round(v*4))]));
+  return {id:b.id,items:b.items,ratings,score:Math.round(Object.values(ratings).reduce((a,v)=>a+v,0)/6)};
+ });
+ return {ok:true,report:{...r,heat,previewOnly:true,scope:'Projected review grid and existing furnishing ratings only; no actual thermal or collision state.'}};
 }
