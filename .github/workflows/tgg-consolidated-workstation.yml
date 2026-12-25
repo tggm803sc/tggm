@@ -2,6 +2,7 @@ name: TGG Consolidated Workstation Contracts
 on:
   pull_request:
     paths:
+      - 'world/src/world/game/chester.js'
       - 'world/game-studio/**'
       - 'world/src/world/ui/furniture-build.js'
       - 'world/src/world/ui/tgg-unified-review.js'

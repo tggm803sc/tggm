@@ -2,6 +2,8 @@ name: TGG Motors paint reflection lab
 on:
   pull_request:
     paths:
+      - 'world/src/world/game/chester.js'
+      - 'world/game-studio/**'
       - 'world/game-studio/src/paint-reflection-*'
       - 'world/game-studio/src/build-desk.js'
       - 'world/test/paint-reflection-lab.test.js'
