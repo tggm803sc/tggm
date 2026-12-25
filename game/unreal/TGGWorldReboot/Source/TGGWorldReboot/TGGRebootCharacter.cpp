@@ -371,7 +371,8 @@ void ATGGRebootCharacter::BeginPlay()
         UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: MESH_BOUND height=%.2f bottom=%.2f materials=%d bones=%d WALK_READY"), Height, Bottom, HumanMesh->GetNumMaterials(), HumanMesh->GetNumBones());
     }
 
-    const bool bJordanReview=TGGNativeQA::IsHouseWalkEnabled()&&bTGGHouseRenderedQA
+    const bool bJordanKeyboard= TGGNativeQA::IsHouseWalkEnabled()&&!bTGGMovementQAEnabled&&FParse::Param(FCommandLine::Get(),TEXT("TGGJordanKeyboardQA"));
+    const bool bJordanReview=TGGNativeQA::IsHouseWalkEnabled()&&(bTGGHouseRenderedQA||bJordanKeyboard)
         &&FParse::Param(FCommandLine::Get(),TEXT("TGGJordanAvatarQA"))
         &&!FParse::Param(FCommandLine::Get(),TEXT("TGGHumanAvatarQA"))
         &&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
@@ -745,7 +746,8 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         else if(TGGMovementQAElapsed>12.0f) FPlatformMisc::RequestExit(false);
         return;
     }
-    if (bTGGHouseRenderedQA && (FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA")) || FParse::Param(FCommandLine::Get(), TEXT("TGGJordanAvatarQA"))))
+    const bool bKeyboardReview=TGGNativeQA::IsHouseWalkEnabled()&&!bTGGMovementQAEnabled&&FParse::Param(FCommandLine::Get(),TEXT("TGGJordanKeyboardQA"))&&FParse::Param(FCommandLine::Get(),TEXT("TGGJordanAvatarQA"))&&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
+    if (bKeyboardReview || (bTGGHouseRenderedQA && (FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA")) || FParse::Param(FCommandLine::Get(), TEXT("TGGJordanAvatarQA")))))
     {
         if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
         {
@@ -765,6 +767,19 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
                 }
             }
         }
+    }
+    if(bKeyboardReview && FParse::Param(FCommandLine::Get(),TEXT("TGGJordanKeyboardSmokeQA")))
+    {
+        TGGMovementQAElapsed+=DeltaSeconds;
+        if(!bTGGHouseStartShotRequested&&TGGMovementQAElapsed>=4.f)
+        { bTGGHouseStartShotRequested=true;TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("jordan-keyboard-startup.png"));FScreenshotRequest::RequestScreenshot(TGGHouseStartShot,false,false); }
+        if(bTGGHouseStartShotRequested&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0&&!FScreenshotRequest::IsScreenshotRequested())
+        {
+            TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.jordan.keyboard-startup.v1\",\"startup_rendered\":true,\"simulated_movement_enabled\":false,\"physical_keyboard_verified\":false}"),TEXT("jordan-keyboard-startup.json"));
+            FPlatformMisc::RequestExit(false);
+        }
+        else if(TGGMovementQAElapsed>12.f)FPlatformMisc::RequestExit(false);
+        return;
     }
     if (!bTGGMovementQAEnabled) return;
     if (bTGGMovementQAFinished)
