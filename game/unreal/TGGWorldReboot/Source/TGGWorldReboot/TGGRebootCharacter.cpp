@@ -31,6 +31,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -41,7 +42,12 @@ namespace
 {
 bool SpawnDenisePrototype(UWorld* World, const FVector& Position)
 {
-    const FString Folder=TEXT("/Game/TGGWorld/IsolatedImport/DeniseReview_3d9cc626d6844feaaf1b0ee4f7b93a0d/Denise-review/SkeletalMeshes/");
+    const bool bMotion=FParse::Param(FCommandLine::Get(),TEXT("TGGDeniseMotionQA"));
+    const FString Folder=bMotion
+        ? TEXT("/Game/TGGWorld/IsolatedImport/DeniseReview_0284bed90b9e4eb88172de12d12f3a3c/Denise-walk-review/SkeletalMeshes/")
+        : TEXT("/Game/TGGWorld/IsolatedImport/DeniseReview_3d9cc626d6844feaaf1b0ee4f7b93a0d/Denise-review/SkeletalMeshes/");
+    UAnimSequence* Walk=bMotion?LoadObject<UAnimSequence>(nullptr,*(Folder+TEXT("Denise-walk-review_Anim.Denise-walk-review_Anim"))):nullptr;
+    if(bMotion&&!Walk)return false;
     TArray<USkeletalMesh*> Parts;
     FBox Combined(ForceInit);
     for (const TCHAR* Suffix : {TEXT("Game"),TEXT("bob01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes01_Game")})
@@ -65,8 +71,9 @@ bool SpawnDenisePrototype(UWorld* World, const FVector& Position)
         C->SetSkeletalMeshAsset(Part); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         C->SetRelativeScale3D(FVector(Scale)); C->SetOwnerNoSee(false); C->SetOnlyOwnerSee(false);
         C->SetVisibility(true,true); C->SetHiddenInGame(false,true);
+        if(Walk){if(Walk->GetSkeleton()!=Part->GetSkeleton())return false;C->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;C->PlayAnimation(Walk,true);}
     }
-    UE_LOG(LogTemp,Display,TEXT("TGG_DENISE_QA: meshes=%d height=%.2f scale=%.2f"),Parts.Num(),Height*Scale,Scale);
+    UE_LOG(LogTemp,Display,TEXT("TGG_DENISE_QA: meshes=%d height=%.2f scale=%.2f walk_length=%.3f"),Parts.Num(),Height*Scale,Scale,Walk?Walk->GetPlayLength():0.f);
     return true;
 }
 
@@ -561,6 +568,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
             ReviewCamera->GetCameraComponent()->SetFieldOfView(80.f);
             PC->SetViewTarget(ReviewCamera);
             TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-fullbody.png"));
+            TGGHouseEndShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-motion-b.png"));
             bTGGMovementQAStarted=true;TGGMovementQAElapsed=0.f;
         }
         if(!bTGGHouseStartShotRequested&&TGGMovementQAElapsed>=4.f)
@@ -568,9 +576,15 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
             bTGGHouseStartShotRequested=true;
             FScreenshotRequest::RequestScreenshot(TGGHouseStartShot,false,false);
         }
-        if(bTGGHouseStartShotRequested&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0&&!FScreenshotRequest::IsScreenshotRequested())
+        const bool bMotion=FParse::Param(FCommandLine::Get(),TEXT("TGGDeniseMotionQA"));
+        if(bMotion&&bTGGHouseStartShotRequested&&!bTGGHouseEndShotRequested&&TGGMovementQAElapsed>=4.35f&&!FScreenshotRequest::IsScreenshotRequested()&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0)
         {
-            TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.native.denise-preview.v1\",\"capture_saved\":true,\"animation_verified\":false}"),TEXT("denise-preview-qa.json"));
+            for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It){auto* C=It->GetSkeletalMeshComponent(); if(C&&C->GetSkeletalMeshAsset()&&C->GetSkeletalMeshAsset()->GetName()==TEXT("Denise_Review_Body_Game")) {if(auto* A=C->GetSingleNodeInstance())UE_LOG(LogTemp,Display,TEXT("TGG_DENISE_QA: actual_anim_time=%.3f bone=%s"),A->GetCurrentTime(),*C->GetBoneLocation(C->GetBoneName(7)).ToString());}}
+            bTGGHouseEndShotRequested=true;FScreenshotRequest::RequestScreenshot(TGGHouseEndShot,false,false);
+        }
+        if(bTGGHouseStartShotRequested&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0&&!FScreenshotRequest::IsScreenshotRequested()&&(!bMotion||(bTGGHouseEndShotRequested&&IFileManager::Get().FileSize(*TGGHouseEndShot)>0)))
+        {
+            TGGNativeQA::WriteReceipt(bMotion?TEXT("{\"schema\":\"tgg.native.denise-motion-preview.v1\",\"capture_saved\":true,\"two_motion_frames\":true,\"gameplay_verified\":false}"):TEXT("{\"schema\":\"tgg.native.denise-preview.v1\",\"capture_saved\":true,\"animation_verified\":false}"),TEXT("denise-preview-qa.json"));
             FPlatformMisc::RequestExit(false);
         }
         else if(TGGMovementQAElapsed>15.f)FPlatformMisc::RequestExit(false);
