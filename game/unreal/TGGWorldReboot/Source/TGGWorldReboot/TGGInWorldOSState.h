@@ -2,7 +2,6 @@
 // Pure state for the fictional TGG in-world operating system. No OS, network or file calls.
 #include <array>
 #include <string>
-#include <cstdio>
 
 namespace TGGInWorldOS
 {
@@ -29,9 +28,11 @@ public:
     }
     std::string GetClock() const
     {
-        char Text[6] = {};
-        std::snprintf(Text, sizeof(Text), "%02d:%02d", ClockMinutes / 60, ClockMinutes % 60);
-        return Text;
+        const int H = ClockMinutes / 60, M = ClockMinutes % 60;
+        const char Text[6] = {
+            static_cast<char>('0' + H / 10), static_cast<char>('0' + H % 10), ':',
+            static_cast<char>('0' + M / 10), static_cast<char>('0' + M % 10), '\0'};
+        return std::string(Text);
     }
 
     // Launch an app only while powered; selection and active app intentionally share an index.
