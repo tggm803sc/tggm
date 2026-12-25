@@ -7,9 +7,9 @@ ROOT=Path(r"D:\TGG\NativeQA\isolated_qa\native-door-interaction-20261225").resol
 PROJECT=ROOT/"TGGWorldReboot"
 PREFIX="/Game/TGGWorld/IsolatedImport/QA_ad9001c19f7a4ea8b06acfafc2b68f1c"
 SOURCE=PREFIX+"/CollisionReview_65bef25347bd4f5186249df036be5ee4/FamilyHouse_CollisionReview"
-TARGET=PREFIX+"/CollisionReview_f64ab97f058b45cf815224de33d8247c/FamilyHouse_CollisionReview"
+TARGET=PREFIX+"/CollisionReview_b5114074a1d04b418bed2526abe109fd/FamilyHouse_CollisionReview"
 SOURCE_SHA="ebe0c10d64f6d3681d4cd6d6bc403ba203bb7b2a61248eda1dfaa01c1788ed56"
-REPORT=ROOT/"door-preparation-v2.json"
+REPORT=ROOT/"door-preparation-v3.json"
 def require(condition,message):
     if not condition: raise RuntimeError(message)
 def path(package): return PROJECT/"Content"/(package.removeprefix("/Game/")+".umap")
@@ -55,7 +55,7 @@ try:
     receipt["hinge_children"]=[x.get_actor_label() for x in kids]
     require(len(kids)==1 and leaf in kids and leaf.get_attach_parent_actor()==hinge and not proxy.get_attach_parent_actor(),"Unexpected hinge children or collider parent")
     for actor in (hinge, leaf, proxy):
-        root=actor.get_root_component()
+        root=actor.get_editor_property('root_component')
         require(root is not None,"Missing root")
         root.set_mobility(unreal.ComponentMobility.MOVABLE)
     comp=proxy.get_component_by_class(unreal.StaticMeshComponent)
