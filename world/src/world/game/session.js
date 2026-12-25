@@ -13695,7 +13695,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const carX=Math.abs(Math.sin(vanState.heading))*carLength+Math.abs(Math.cos(vanState.heading))*carWidth;
     const carZ=Math.abs(Math.cos(vanState.heading))*carLength+Math.abs(Math.sin(vanState.heading))*carWidth;
     const taxi=cabinTrafficBox();
-    const boxes=[...trafficBoxes,...highwayBoxes,...(taxi?[taxi]:[])];
+    const railroadBoxes=localBus.id==='chester-local' ? sceneInfo?.walnutRailroad?.obstacleBoxes?.()||[] : [];
+    const boxes=[...trafficBoxes,...highwayBoxes,...railroadBoxes,...(taxi?[taxi]:[])];
     if (vanMesh) boxes.push({minX:vanState.x-carX,maxX:vanState.x+carX,minZ:vanState.z-carZ,maxZ:vanState.z+carZ});
     const pedestrians=sceneInfo?.sidewalkLife?.crossingTraffic?.()?.pedestrians||[];
     for (const foot of [...pedestrians,...(!before.role&&mode==='foot'?[player]:[])]) {
@@ -13731,8 +13732,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const ground = groundAt(footSurfaces,state.curb.x,state.curb.z,{feetY:.5});
       if (ground && !blockedByCapsule([...solidColliders(),...boxes],state.curb.x,state.curb.z,ground.top)) {
         const receipt = localBus.leave();
-        const heading = localBus.id==='chester-local' ? (state.curb.z>state.z?0:Math.PI)
-          : Math.atan2(state.curb.x-state.x,state.curb.z-state.z);
+        const heading = Math.atan2(state.curb.x-state.x,state.curb.z-state.z);
         player = { ...player, x: state.curb.x, y:ground.top, z: state.curb.z, heading, speed:0 };
         footYaw=heading; orbitYaw=0;
         footState={ x:player.x, y:player.y, z:player.z, vy:0, grounded:true };
