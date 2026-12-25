@@ -41,7 +41,7 @@ namespace
 {
 bool SpawnNativeCastCandidate(UWorld* World, const TCHAR* Candidate, const TCHAR* PartPrefix, const FVector& Position)
 {
-    const FString Folder = FString::Printf(TEXT("/Game/TGGWorld/IsolatedImport/CastReview_ad79401ded934a9c8d25a2a7731fdcce/%s/%s/SkeletalMeshes/"), Candidate, Candidate);
+    const FString Folder = FString::Printf(TEXT("/Game/TGGWorld/IsolatedImport/CastReview_fb71d4372dc24923a4b32bcbd50b3168/%s/%s/SkeletalMeshes/"), Candidate, Candidate);
     TArray<USkeletalMesh*> Parts;
     FBox Combined(ForceInit);
     for (const TCHAR* Suffix : {TEXT("Body"), TEXT("Feet"), TEXT("Head"), TEXT("Legs")})
@@ -55,8 +55,10 @@ bool SpawnNativeCastCandidate(UWorld* World, const TCHAR* Candidate, const TCHAR
         Combined += FBox(B.Origin-B.BoxExtent, B.Origin+B.BoxExtent);
     }
     const FString CandidateName(Candidate);
-    const FString IdleName = CandidateName==TEXT("denise-household-decoded") ? TEXT("denise-hou_decodedIdle") :
-        CandidateName==TEXT("city-suit-candidate-decoded") ? TEXT("city-su_odedIdle") : CandidateName+TEXT("Idle");
+    const FString IdleName = CandidateName==TEXT("denise-household-polished") ? TEXT("denise-ho_lishedIdle") :
+        CandidateName==TEXT("city-suit-candidate-polished") ? TEXT("city-s_hedIdle") :
+        CandidateName==TEXT("ray-household-polished") ? TEXT("ray-househol_-polishedIdle") :
+        CandidateName==TEXT("nia-household-polished") ? TEXT("nia-househol_-polishedIdle") : TEXT("");
     UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, *(Folder+IdleName+TEXT(".")+IdleName));
     if (!Idle || !Combined.IsValid) { UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: %s missing idle or invalid bounds"),Candidate); return false; }
     const float RawHeight = Combined.Max.Z-Combined.Min.Z;
@@ -527,10 +529,10 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
                 return;
             }
             const bool bLoaded =
-                SpawnNativeCastCandidate(GetWorld(), TEXT("denise-household-decoded"), TEXT("Suit"), FVector(-420,605,3))
-                && SpawnNativeCastCandidate(GetWorld(), TEXT("ray-household-decoded"), TEXT("Casual"), FVector(-290,605,3))
-                && SpawnNativeCastCandidate(GetWorld(), TEXT("nia-household-decoded"), TEXT("Punk"), FVector(-160,605,3))
-                && SpawnNativeCastCandidate(GetWorld(), TEXT("city-suit-candidate-decoded"), TEXT("Suit"), FVector(-30,605,3));
+                SpawnNativeCastCandidate(GetWorld(), TEXT("denise-household-polished"), TEXT("Suit"), FVector(-420,605,3))
+                && SpawnNativeCastCandidate(GetWorld(), TEXT("ray-household-polished"), TEXT("Casual"), FVector(-290,605,3))
+                && SpawnNativeCastCandidate(GetWorld(), TEXT("nia-household-polished"), TEXT("Punk"), FVector(-160,605,3))
+                && SpawnNativeCastCandidate(GetWorld(), TEXT("city-suit-candidate-polished"), TEXT("Suit"), FVector(-30,605,3));
             if (!bLoaded)
             {
                 UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: candidate load/scale/skeleton failed"));
