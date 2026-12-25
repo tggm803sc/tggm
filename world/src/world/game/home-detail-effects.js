@@ -39,13 +39,24 @@ export function duvetMotion(amount,standing,reduced=false){
 }
 
 // Each shot is drawn locally; no remote movie, media account, or borrowed music.
-export function homeTvFrame(frame){
-  const t=Math.max(0,frame)/12,shot=Math.floor(t/4)%3,age=t%4;
-  return {shot,age,beat:Math.abs(Math.sin(t*Math.PI*1.91)), title:['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS'][shot]};
+export const HOME_TV_CHANNELS=Object.freeze(['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS']);
+export function homeTvFrame(frame,channel=null){
+  const t=Math.max(0,frame)/12,shot=Number.isInteger(channel)&&channel>=0&&channel<HOME_TV_CHANNELS.length?channel:Math.floor(t/4)%HOME_TV_CHANNELS.length,age=t%4;
+  return {shot,age,beat:Math.abs(Math.sin(t*Math.PI*1.91)),title:HOME_TV_CHANNELS[shot]};
 }
 
-function paintTv(ctx,w,h,frame){
-  const {shot,age,beat,title}=homeTvFrame(frame);
+/** One edge per held direction; simultaneous directions cancel. Sampling is independent of UI acceptance. */
+export function createHomeTvPadDial(){
+  let left=false,right=false;
+  return (nextLeft,nextRight,{accept=false}={})=>{
+    const step=nextLeft&&!left&&!nextRight?-1:nextRight&&!right&&!nextLeft?1:0;
+    left=Boolean(nextLeft);right=Boolean(nextRight);
+    return accept?step:0;
+  };
+}
+
+function paintTv(ctx,w,h,frame,channel=null){
+  const {shot,age,beat,title}=homeTvFrame(frame,channel);
   const grad=ctx.createLinearGradient(0,0,w,h);
   grad.addColorStop(0,['#111d3e','#691744','#113d3c'][shot]);
   grad.addColorStop(1,['#622a4d','#17142a','#270f2d'][shot]);
@@ -76,7 +87,7 @@ function paintTv(ctx,w,h,frame){
   ctx.globalAlpha=1;ctx.fillStyle='#080916';
   ctx.fillRect(0,h*.79,w,h*.21);
   ctx.fillStyle='#ffe4ba';ctx.font=`700 ${Math.round(w*.075)}px sans-serif`;ctx.fillText(title,8,h*.94);
-  ctx.fillStyle='#fcac9c';ctx.font=`600 ${Math.round(w*.052)}px sans-serif`;ctx.fillText('• TGG TV',8,h*.15);
+  ctx.fillStyle='#fcac9c';ctx.font=`600 ${Math.round(w*.052)}px sans-serif`;ctx.fillText('• TGG TV · CH '+(shot+1),8,h*.15);
 }
 
 const cylinder=new THREE.Object3D();
@@ -148,10 +159,19 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     texture.colorSpace=THREE.SRGBColorSpace;
     texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;
     tv={name,material,texture,previousMap:material.map,previousColor:material.color.clone(),previousToneMapped:material.toneMapped,canvas,ctx,
-      seconds:0,frame:0,reduced};
-    paintTv(ctx,canvas.width,canvas.height,0);
+      seconds:0,frame:0,reduced,channel:null};
+    paintTv(ctx,canvas.width,canvas.height,0,tv.channel);
     material.map=texture;material.color.copy(tempColor.set('#ffffff'));material.toneMapped=false;
     material.needsUpdate=true;
+    return true;
+  }
+  function changeTvChannel(name,direction){
+    if(!tv||tv.name!==name||![-1,1].includes(direction))return false;
+    const current=homeTvFrame(tv.frame,tv.channel).shot;
+    tv.channel=(current+direction+HOME_TV_CHANNELS.length)%HOME_TV_CHANNELS.length;
+    tv.frame=0;tv.seconds=0;
+    paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,0,tv.channel);
+    tv.texture.needsUpdate=true;
     return true;
   }
   function stopWater(){if(water){water.fx.dispose();water=null;}}
@@ -191,7 +211,7 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     if(tv&&!blocked&&!tv.reduced){
       tv.seconds+=dt;
       const frame=Math.floor(tv.seconds*12);
-      if(frame!==tv.frame){tv.frame=frame;paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame);tv.texture.needsUpdate=true;}
+      if(frame!==tv.frame){tv.frame=frame;paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame,tv.channel);tv.texture.needsUpdate=true;}
     }
     if(water){
       const gap=Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset);
@@ -206,8 +226,13 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     return null;
   }
   function reset(){stopTv();stopWater();restoreDuvet();}
-  return {powerTv,powerWater,fitDuvet,restoreDuvet,reset,update,
-    snapshot:()=>({tv:tv&&{name:tv.name,frame:tv.frame,shot:homeTvFrame(tv.frame).shot},
+  function tvState(){
+    if(!tv)return null;
+    const channel=homeTvFrame(tv.frame,tv.channel);
+    return {name:tv.name,frame:tv.frame,shot:channel.shot,channel:channel.shot+1,title:channel.title,manual:tv.channel!==null};
+  }
+  return {powerTv,changeTvChannel,tvState,powerWater,fitDuvet,restoreDuvet,reset,update,
+    snapshot:()=>({tv:tvState(),
       water:water&&{id:water.point.id,drops:water.fx.drops,steam:water.fx.steamCount,elapsed:water.elapsed},
       duvet:duvet&&{id:duvet.bedId,tuck:duvet.tuck,z:duvet.mesh.position.z}})};
 }
