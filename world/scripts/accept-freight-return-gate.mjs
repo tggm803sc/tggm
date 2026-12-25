@@ -173,13 +173,15 @@ try{
  assert.equal(JSON.stringify(resumed.save.world.garage),garageAtStart);
  const open=await tracking(page);const mayaRow=await open.locked().innerText();
  assert.match(mayaRow,/Next story mission|In progress/i);
- if(/In progress/i.test(mayaRow))assert.equal(resumed.state.missionId,MAYA_INTRO_MISSION_ID);
+ if(/In progress/i.test(mayaRow)){
+  assert.equal(resumed.state.missionId,MAYA_INTRO_MISSION_ID);assert.equal(resumed.pose.scene,'scene-studio');
+ }
  assert.equal(resumed.save.progress.missionsCompleted.includes(MAYA_INTRO_MISSION_ID),false);
  assert.equal(Boolean(resumed.save.world.story.flags['maya-terms-artist']||resumed.save.world.story.flags['maya-terms-producer']),false);
- console.log('MAYA AFTER CONTINUE '+JSON.stringify({row:mayaRow,missionId:resumed.state.missionId,cash:resumed.save.profile.cash}));
+ console.log('MAYA AFTER CONTINUE '+JSON.stringify({row:mayaRow,missionId:resumed.state.missionId,scene:resumed.pose.scene,cash:resumed.save.profile.cash}));
  await page.screenshot({path:out+'/maya-unlocked-after-reload.jpg',type:'jpeg',quality:65});
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
  assert.deepEqual(f.errors,[]);assert.deepEqual(f.external,[]);
- const receipt={actualBrowser:true,normalSyntheticXbox:true,initialPreFreightFixtureOnly:true,actualFiveLegs:true,earlyStudioBayBlocked:true,mayaBeforeFreightLocked:true,cargoVanSame:true,personalGarageUnchanged:true,ordinarySaveUntouched:true,walletBefore:wallet,walletAfter:resumed.save.profile.cash,freightComplete:true,mayaUnlockedAfterReload:true,mayaTrackerAfterReload:mayaRow,mayaMissionAfterReload:resumed.state.missionId,mayaNotCompletedYet:true,rows};
+ const receipt={actualBrowser:true,normalSyntheticXbox:true,initialPreFreightFixtureOnly:true,actualFiveLegs:true,earlyStudioBayBlocked:true,mayaBeforeFreightLocked:true,cargoVanSame:true,personalGarageUnchanged:true,ordinarySaveUntouched:true,walletBefore:wallet,walletAfter:resumed.save.profile.cash,freightComplete:true,mayaUnlockedAfterReload:true,mayaTrackerAfterReload:mayaRow,mayaMissionAfterReload:resumed.state.missionId,mayaSceneAfterReload:resumed.pose.scene,mayaNotCompletedYet:true,rows};
  await writeFile(out+'/freight-five-leg-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS freight five legs '+JSON.stringify(receipt));
 }finally{await browser.close();}
