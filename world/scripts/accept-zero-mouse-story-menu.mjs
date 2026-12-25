@@ -56,7 +56,8 @@ try{
    if(info.to===info.from){trail.push({copy,actualFocus:info.focus,method:'normal D-pad edges'});return;}
    const down=info.from<0?0:(info.to-info.from+info.n)%info.n,up=info.from<0?1:(info.from-info.to+info.n)%info.n;
    const index=down<=up?13:12;
-   const focused=await page.evaluate(index=>new Promise((resolve,reject)=>{
+   let focused;
+   try{focused=await page.evaluate(index=>new Promise((resolve,reject)=>{
     const button=window.__menuProofPad.buttons[index];let timer;
     const previous=document.activeElement;
     const release=()=>Object.assign(button,{pressed:false,value:0,touched:false});
@@ -65,7 +66,7 @@ try{
     document.addEventListener('focusin',next,true);
     timer=setTimeout(()=>{cleanup();reject(Error('Normal D-pad edge did not move focus'));},15000);
     Object.assign(button,{pressed:true,value:1,touched:true});
-   }),index);
+   }),index);}catch(error){console.log('FOCUS STALL '+JSON.stringify({copy,scope,info,direction:index===13?'down':'up',trail:trail.slice(-12),actual:await page.evaluate(()=>({focus:document.activeElement?.outerHTML?.slice(0,700),phone:document.querySelector('.w-phone:not([hidden])')?.innerText?.slice(0,1400)}))}));await page.screenshot({path:out+'/focus-stall.jpg',type:'jpeg',quality:65});throw error;}
    trail.push({direction:index===13?'down':'up',focus:focused});await neutral();
   }
   throw Error('Target not reached: '+copy);
