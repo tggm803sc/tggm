@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildChesterPassengerPlaza } from './chester-passenger-plaza.js';
 
 // A compressed train service in the fictional TGG map, not a real itinerary.
 export const RAIL_STOPS = Object.freeze([
@@ -165,13 +166,16 @@ function stationLabel(parent,name,doc) {
   mesh.position.set(-4.3,2.85,-4.1);
   parent.add(mesh);
 }
-function platform(parent, parts, name, doc) {
+function platform(parent, parts, name, doc, {chester=false}={}) {
   const {box}=parts;
   // Low step-up lip, clear straight access opposite the rail edge.
-  box(parent,'#8f9390',-3.6,.06,0,4.1,.16,15.4);
+  // The old Chester north apron and front of the track extended under the
+  // historic freight shed. The passenger stop stays in place; this specific
+  // platform has a short clear north end and west approach only.
+  box(parent,'#8f9390',-3.6,.06,chester?.5:0,4.1,.16,chester?14.4:15.4);
   box(parent,'#a2a8a2',-6.5,.014,0,1.7,.06,3.8);
-  box(parent,'#a2a8a2',-3.6,.014,-9.3,2.6,.06,3.2);
-  box(parent,'#d4af42',-1.69,.145,0,.26,.023,15);
+  if(!chester)box(parent,'#a2a8a2',-3.6,.014,-9.3,2.6,.06,3.2);
+  box(parent,'#d4af42',-1.69,.145,chester?.5:0,.26,.023,chester?14:15);
   box(parent,'#333c42',-4.5,2.38,-4.4,2.45,.15,4.55);
   for(const z of [-6.4,-2.4]) box(parent,'#495d62',-5.4,1.28,z,.12,2.45,.12);
   box(parent,'#384f50',-4.8,.52,-4.2,.58,.1,1.65);
@@ -192,13 +196,18 @@ export function mountRailPlatforms(info, scene, { offsetZ=0, low=false, doc }={}
     group.name='passenger-platform-'+stop.id;
     group.position.set(stop.x,0,stop.z);
     info.root.add(group);
-    localTracks(group,parts,18);
-    platform(group,parts,stop.name,doc);
+    const chester=stop.id==='chester';
+    localTracks(group,parts,chester?14:18);
+    platform(group,parts,stop.name,doc,{chester});
+    if(chester){
+      const plaza=buildChesterPassengerPlaza({offsetZ,low});
+      info.root.add(plaza.root);info.grounds.push(...plaza.grounds);info.colliders.push(...plaza.colliders);
+    }
     const coach=train(group,parts,{low,city:stop.id==='south-end'||stop.id==='uptown'});
     coach.setDoors(1);
-    info.grounds.push({minX:stop.x-5.65,maxX:stop.x-1.55,minZ:stop.z-7.7,maxZ:stop.z+7.7,top:.14,y:.14,tag:'passenger-platform:'+stop.id});
+    info.grounds.push({minX:stop.x-5.65,maxX:stop.x-1.55,minZ:stop.z-(chester?6.7:7.7),maxZ:stop.z+7.7,top:.14,y:.14,tag:'passenger-platform:'+stop.id});
     info.grounds.push({minX:stop.x-7.35,maxX:stop.x-5.65,minZ:stop.z-1.9,maxZ:stop.z+1.9,top:.044,y:.044,tag:'passenger-approach:'+stop.id});
-    info.grounds.push({minX:stop.x-4.9,maxX:stop.x-2.3,minZ:stop.z-10.9,maxZ:stop.z-7.7,top:.044,y:.044,tag:'passenger-approach:'+stop.id});
+    if(!chester)info.grounds.push({minX:stop.x-4.9,maxX:stop.x-2.3,minZ:stop.z-10.9,maxZ:stop.z-7.7,top:.044,y:.044,tag:'passenger-approach:'+stop.id});
     // Player must board from the marked platform; the standing coach is solid.
     info.colliders.push({minX:stop.x-1.5,maxX:stop.x+1.5,minZ:stop.z-6.9,maxZ:stop.z+6.9,maxY:3.1,tag:'passenger-train:'+stop.id});
   }

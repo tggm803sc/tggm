@@ -6,6 +6,10 @@ on:
       - 'world/scripts/accept-game-studio-workstation.mjs'
       - 'world/scripts/qa-chester-progress-server.mjs'
       - 'world/vite.config.js'
+      - 'world/src/world/game/family-home.js'
+      - 'world/src/world/game/family-house-furnishing-details.js'
+      - 'world/src/world/game/chester-passenger-plaza.js'
+      - 'world/src/world/game/passenger-rail.js'
       - 'tools/tgg-studio-2027/**'
       - '.github/workflows/tgg-game-studio-workstation.yml'
 permissions:
@@ -24,7 +28,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Existing Game Studio, unified review and status contracts
-        run: node --test game-studio/test/*.mjs test/tgg-unified-review.test.js test/tgg-scene-package.test.js test/tgg-live-mode-review.test.js test/tgg-vertical-review.test.js test/tgg-maps-chester-review.test.js
+        run: node --test game-studio/test/*.mjs test/tgg-unified-review.test.js test/tgg-scene-package.test.js test/tgg-live-mode-review.test.js test/tgg-vertical-review.test.js test/tgg-maps-chester-review.test.js test/family-house-furnishing-details.test.js test/chester-passenger-plaza.test.js test/chester-connected-world.test.js
       - name: Windows launcher source parse only
         run: pwsh -NoProfile -NonInteractive -Command '$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "../tools/tgg-studio-2027/launch_studio_2027.ps1"),[ref]$t,[ref]$e)|Out-Null;if($e.Count){$e|Out-String|Write-Error;exit 1}'
       - name: Existing packaged game studio
