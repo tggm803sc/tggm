@@ -1,10 +1,10 @@
 name: TGG Chester storefront art comparison
 on:
   push:
-    branches: ['dot/chester-storefront-art-polish-20261225']
+    branches: ['dot/chester-storefront-art-polish-20261225','dot/tgg-chester-art-errand-integration-20261225']
     paths: ['world/**','.github/workflows/tgg-chester-storefront-art.yml']
   pull_request:
-    paths: ['world/src/world/game/chester-shop-interiors.js','world/src/world/game/chester-storefront-art.js','world/test/chester-storefront-art.test.js']
+    paths: ['world/src/world/game/chester-shop-interiors.js','world/src/world/game/chester-storefront-art.js','world/test/chester-storefront-art.test.js','world/src/world/life/chester-main-street-errand.js','world/src/world/game/session.js','world/src/world/main.js']
 permissions:
   contents: read
 jobs:
@@ -77,7 +77,7 @@ jobs:
             assert(r.triangles<=previous.triangles+Math.max(6000,previous.triangles*.1),'frame triangles increase exceeds bounded software tolerance');
             return {id:r.id,stage:r.stage,before:previous,after:r,deltaCalls:r.calls-previous.calls,deltaTriangles:r.triangles-previous.triangles};
           });
-          const report={schema:'tgg.chester-storefront-art-review.v1',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
+          const report={schema:'tgg.chester-storefront-art-review.v1',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,baselineScope:'Pinned original storefront source only; all other combined game modules identical in both renders',softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
           console.log('STOREFRONT ART RECEIPT '+JSON.stringify(report));
           await writeFile(where+'/comparison.json',JSON.stringify(report,null,2));
           JS
