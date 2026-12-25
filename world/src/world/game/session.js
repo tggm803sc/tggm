@@ -798,6 +798,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ? activeVehicleId(save)
     : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
+  // An authored airport fleet vehicle is not the player's selected garage car.
+  let freightLoan=false;
   let vanState = createVehicleState();
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
@@ -1813,6 +1815,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(null);
     }
     clearScene({ keepWalkingRig });
+    if(freightLoan){
+      activeVehicleType=isVehicleType(activeVehicleId(save))?activeVehicleId(save):VEHICLE_TYPES.FAMILY_SEDAN;
+      freightLoan=false;
+    }
+    freightLoan=!freeRoam&&sceneId==='scene-airport'&&missionId===FREIGHT_MISSION_ID;
+    if(freightLoan)activeVehicleType=VEHICLE_TYPES.CARGO_VAN;
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -1865,7 +1873,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeStored = freeRoam && Boolean(readValet(save).stored[activeVehicleId(save)]);
     const ownCar = freeRoam && !activeStored && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
     const restored = freeRoam && checkpoint?.sceneId === sceneId && safeWorldCheckpoint(checkpoint) ? checkpoint : null;
-    if (restored) {
+    if(freightLoan){
+      spawnVan(sceneInfo.vanSpawn,VEHICLE_TYPES.CARGO_VAN);
+    } else if (restored) {
       spawn = restored.player;
       if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
     } else if (vehicleSpawn && !activeStored) spawnVan(vehicleSpawn, activeVehicleType);
@@ -2724,7 +2734,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Only a garage entry for this exact vehicle may repaint it: the van's
     // paint must never be applied to the sedan just because the van is active
     // in an older save.
-    const vehicle = vehicles.find((entry) => entry.id === config.id);
+    const vehicle = freightLoan?null:vehicles.find((entry) => entry.id === config.id);
     const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
     applyVehicleRim(vanMesh,vehicle?.rim);
@@ -5042,6 +5052,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function worldPosition() {
     if(cabinLocked())return cabinRide.initial||undefined;
     if (!sceneInfo || destroyed) return undefined;
+    if(freightLoan)return null; // never save a temporary fleet vehicle as personal ownership
     if(expressRuntime)return expressRuntime.ride.checkpoint;
     if(passengerRail)return passengerRail.checkpoint;
     if(sceneInfo.chesterArchitectureInterior)return chesterArchitectureReturn||undefined;
@@ -9275,8 +9286,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
-    const activeVehicle = garage.find((entry) => entry.id === activeVehicleType)
-      || garage.find((entry) => entry.id === activeVehicleId(save));
+    const activeVehicle = freightLoan?null:(garage.find((entry) => entry.id === activeVehicleType)
+      || garage.find((entry) => entry.id === activeVehicleId(save)));
     const fuel = activeVehicle ? Number(activeVehicle.fuel) : config.garageDefaults.fuel;
     const condition = activeVehicle ? Number(activeVehicle.condition) : config.garageDefaults.condition;
     const dry = fuel <= 0;
@@ -9391,7 +9402,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       collisionCooldown = 1.4;
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
-      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
+      const updated = freightLoan?null:callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -9549,7 +9560,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (vanDistance >= 20) {
       const meters = vanDistance;
       vanDistance = 0;
-      const updated = callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
+      const updated = freightLoan?null:callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -10738,18 +10749,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = currentStep(run)?.objectiveId;
     if (!step) return;
 
+    if(!freightLoan||!vanMesh||activeVehicleType!==VEHICLE_TYPES.CARGO_VAN){
+      setPrompt('The dedicated cargo van is not ready. Restart the freight run at curb three.');
+      return;
+    }
+    const driving=mode==='vehicle'&&playerSeatId==='driver'&&playerSeated&&!seatEntry&&!seatExit;
     if (step === 'cf-collect-van') {
-      if (mode === 'vehicle') {
+      if (driving) {
         dispatch({ type: 'enter-vehicle' });
+        hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
         return;
       }
-      if (vanState && distance(player, vanState) <= 4.4) {
+      if(seatEntry||seatExit)return;
+      if (mode==='foot'&&vanState && distance(player, vanState) <= 4.4) {
         setPrompt('Press E to take the cargo van');
         if (interactPressed) {
           enterVehicle();
           cameraDistance = 5.8;
-          dispatch({ type: 'enter-vehicle' });
-          hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
         }
       } else {
         setPrompt('The cargo van is parked at curb three');
@@ -10757,6 +10773,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
+    // A parked borrowed van or a passenger cannot settle a driving leg.
+    if(!driving){
+      if(mode==='foot'&&!seatEntry&&!seatExit&&distance(player,vanState)<=4.4){
+        setPrompt('Press E to get back in the cargo van');
+        if(interactPressed)enterVehicle();
+      }else setPrompt('Return to the cargo van to continue freight.');
+      holdProgress=0;
+      return;
+    }
     // Every remaining leg is driven: keep the body with the van.
     if (mode === 'vehicle' && distance(player, vanState) > 3) {
       player.x = vanState.x;
@@ -10815,6 +10840,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const arrived = withinRadius(vanState, target, target.radius);
       setPrompt(arrived ? null : `Return the van to curb three · ${Math.round(distance(vanState, target))} m`);
       if (!arrived) return;
+      if(Math.abs(vanState.speed)>2.5){setPrompt('Stop the cargo van at curb three');return;}
       dispatch({ type: 'route-complete' });
       audio.blip(760, 0.12, 'triangle', 0.12);
       hud.showTutorial('Manifest signed. The master goes to the Studio 808 loading bay, across the bridge past the river.', 8);
@@ -14590,7 +14616,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (inPlace && !currentMissionId && sceneForMission(missionId) === currentSceneId) {
-      // The same physical scene, clock, car and player survive mission entry.
+      // The same physical scene, clock and player survive mission entry.
+      // Freight alone borrows the dedicated authored fleet van at curb three;
+      // the selected personal garage vehicle is not changed or charged.
+      if(missionId===FREIGHT_MISSION_ID&&currentSceneId==='scene-airport'){
+        if(mode!=='foot'||!sceneInfo?.vanSpawn)return {blocked:true,reason:'Meet Tariq on foot at curb three.'};
+        if(vanMesh)disposeVehicle(engine,vanMesh);
+        vanMesh=null;freightLoan=true;vanDistance=0;
+        spawnVan(sceneInfo.vanSpawn,VEHICLE_TYPES.CARGO_VAN);
+      }
       mission = missionById(missionId);
       currentMissionId = missionId;
       run = createMissionRun({ missionId, now: Date.now() }).run;

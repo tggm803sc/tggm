@@ -58,10 +58,10 @@ jobs:
           }
           render fixed
           if [ "$TGG_PROFILE" = mobile-low ]; then
-            git fetch --depth=1 origin 9548cff8273d51251206675f061c1c2bbcdcc2f9
+            git fetch --depth=1 origin 317928780a5005cd7571c7d3d4aeb4e7e27e892e
             cp src/world/game/session.js /tmp/shop-camera-guard-session.js
             trap 'cp /tmp/shop-camera-guard-session.js src/world/game/session.js' EXIT
-            git show 9548cff8273d51251206675f061c1c2bbcdcc2f9:world/src/world/game/session.js > src/world/game/session.js
+            git show 317928780a5005cd7571c7d3d4aeb4e7e27e892e:world/src/world/game/session.js > src/world/game/session.js
             render base
             node --input-type=module <<'JS'
             import assert from 'node:assert/strict';
