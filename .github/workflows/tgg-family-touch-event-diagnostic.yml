@@ -1,0 +1,37 @@
+name: TGG Family TV Touch Event Diagnostic
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-family-tv-remote-diagnostic.mjs'
+      - '.github/workflows/tgg-family-touch-event-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  touch-trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-tv-trace.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/accept-family-tv-remote-diagnostic.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/tgg-tv" touch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-family-touch-trace
+          path: ${{ runner.temp }}/tgg-tv
+          retention-days: 7
