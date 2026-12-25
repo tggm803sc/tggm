@@ -1,4 +1,5 @@
 import { safeFilename, verifyAccessAssertion } from "./security.mjs";
+import { skyDriveResponse } from "./skydrive.mjs";
 
 const DEFAULT_UPLOAD_BYTES = 25 * 1024 * 1024;
 const HARD_UPLOAD_BYTES = 48 * 1024 * 1024;
@@ -45,6 +46,8 @@ function json(data, status = 200, headers = {}) {
 function corsHeaders(request, env) {
   const origin = request.headers.get("origin");
   const allowed = String(env.ALLOWED_ORIGIN ?? "").trim();
+  // Same-origin SkyDrive requests do not require a cross-origin grant.
+  if (origin && origin === new URL(request.url).origin && origin !== allowed) return {};
   if (origin && allowed && origin !== allowed) return null;
   if (origin && !allowed) return null;
   return origin ? {
@@ -174,6 +177,7 @@ export default {
       return json({ ok: false, error: "access_denied" }, 401, cors);
     }
 
+    if (["/v1/skydrive", "/v1/skydrive.js"].includes(url.pathname) && request.method === "GET") return skyDriveResponse(url.pathname);
     if (url.pathname === "/v1/identity" && request.method === "GET") {
       return json({ ok: true, identity: { email: actor.email, subject: actor.subject } }, 200, cors);
     }
