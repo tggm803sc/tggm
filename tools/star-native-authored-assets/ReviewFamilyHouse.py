@@ -33,6 +33,14 @@ def light_plan(floors, ceiling_bottom):
                        "lumens": 1800 if name in ("living", "garage", "kitchen") else 1100})
     return result
 
+def save_area_empty(p):
+    if not p.exists():
+        return not p.is_symlink()
+    st = p.lstat()
+    # An empty ordinary directory can be created during editor shutdown. Never read or remove saves.
+    return p.is_dir() and not p.is_symlink() and not (getattr(st, 'st_file_attributes', 0) & 0x400) and not any(p.iterdir())
+
+
 def sha(p):
     with p.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -50,7 +58,7 @@ def main():
     require(project.name == "TGGWorldReboot" and "worktrees" in [p.lower() for p in project.parts],
             "Dedicated native QA worktree required")
     saved = project / "Saved"
-    require(not (saved / "SaveGames").exists(), "Existing save directory refused")
+    require(save_area_empty(saved / "SaveGames"), "Nonempty or redirected save directory refused")
     source_receipt = json.loads((saved / "TGGQA" / run / "native-import-receipt.json").read_text(encoding="utf-8-sig"))
     root = "/Game/TGGWorld/IsolatedImport/QA_" + run
     source = root + "/FamilyHouse/FamilyHouse_Preview"
@@ -117,7 +125,7 @@ def main():
         raise
     finally:
         evidence["source_map_sha256_after"] = sha(map_file(source))
-        if evidence["source_map_sha256_after"] != before or (saved / "SaveGames").exists():
+        if evidence["source_map_sha256_after"] != before or not save_area_empty(saved / "SaveGames"):
             evidence["status"] = "HOLD_SOURCE_OR_SAVE_CHANGED"
         (receipt_dir / "visual-review-receipt.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     require(evidence["status"] == "LIT_REVIEW_SAVED", "Review safety check failed")
