@@ -8,6 +8,7 @@ import { applyActionOpening } from './action-opening.js';
 import { settleLiveCityEvent } from './live-city-events.js';
 import './game/live-city-event-overlay.css';
 import { isChesterWalkInOrder } from './life/chester-walk-in-shops.js';
+import { applyChesterErrand } from './life/chester-main-street-errand.js';
 import { doActivity } from './life/city-activities.js';
 import { commitChesterCareerStep } from './chester-career-route.js';
 import './game/chester-career-route.css';
@@ -3092,6 +3093,17 @@ function startGame(missionId, options = {}) {
         try { written=persistSave(); }
         finally { if(!written?.ok)RUNTIME.save=before; }
         if(!written?.ok)return {ok:false,save:before,reason:written?.message||'Practice was not saved. Try again.'};
+        return {...result,save:RUNTIME.save};
+      },
+      onChesterErrand: action => {
+        const before=RUNTIME.save;
+        const result=applyChesterErrand(before,action,RUNTIME.session?.chesterErrandContext?.());
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        let written;
+        try { written=persistSave(); }
+        finally { if(!written?.ok)RUNTIME.save=before; }
+        if(!written?.ok)return {ok:false,reason:written?.message||'The local errand was not saved; no payment applied.'};
         return {...result,save:RUNTIME.save};
       },
       onChesterShopOrder: (id,clock) => {

@@ -1,0 +1,43 @@
+name: Chester Walnut running clock continuity
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-walnut-railroad.js'
+      - 'world/src/world/game/session.js'
+      - 'world/scripts/accept-chester-heritage.mjs'
+      - '.github/workflows/tgg-chester-walnut-clock-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  heritage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Actual running game clock across Family House and street frames
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42867 --strictPort >/tmp/tgg-walnut-clock-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:42867/world.html -o /dev/null
+          node scripts/accept-chester-heritage.mjs http://127.0.0.1:42867/world.html "$RUNNER_TEMP/tgg-walnut-clock"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-walnut-clock-continuity
+          path: ${{ runner.temp }}/tgg-walnut-clock
+          retention-days: 7
+          if-no-files-found: warn
