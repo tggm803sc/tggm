@@ -1,0 +1,119 @@
+{
+  "schema": "tgg.academy.v1",
+  "name": "TGG AI Game Studio Academy 2027",
+  "promise": "Learn by improving the existing game, not by building a disposable replacement.",
+  "weeks": [
+    {
+      "week": 1,
+      "theme": "Studio direction",
+      "labs": [
+        [
+          "01",
+          "Agent contracts",
+          "Separate development workers from in-game NPCs; assign allowed actions, evidence and limits."
+        ],
+        [
+          "02",
+          "Game design brief",
+          "Read the Story Bible; specify one playable goal and a measurable acceptance test."
+        ]
+      ]
+    },
+    {
+      "week": 2,
+      "theme": "Crew coordination",
+      "labs": [
+        [
+          "03",
+          "Design review",
+          "Challenge the brief with different player needs; retain the canon and revise scope."
+        ],
+        [
+          "04",
+          "Virtual studio",
+          "Give director, writer, level architect, QA and reviewer distinct contracts; use TGG FLOW for eventual dispatch."
+        ]
+      ]
+    },
+    {
+      "week": 3,
+      "theme": "Grounded content",
+      "labs": [
+        [
+          "05",
+          "Lore retrieval",
+          "Retrieve mission facts from the canonical JSON; propose quest, dialogue and scene metadata."
+        ],
+        [
+          "06",
+          "Engine handoff",
+          "Validate structured artifacts and export an owner-review packet; native import requires separate evidence."
+        ]
+      ]
+    },
+    {
+      "week": 4,
+      "theme": "Living world",
+      "labs": [
+        [
+          "07",
+          "NPC decisions",
+          "Compare competing utility goals, use bounded memory and demonstrate expiry."
+        ],
+        [
+          "08",
+          "Level layout",
+          "Generate a constrained layout, then prove reachability and reject blocked paths."
+        ]
+      ]
+    },
+    {
+      "week": 5,
+      "theme": "Creative direction",
+      "labs": [
+        [
+          "09",
+          "Visual consistency",
+          "Use original TGG assets, license and provenance checks, realism and accessibility criteria."
+        ],
+        [
+          "10",
+          "Adaptive story",
+          "Keep mission state ordered; prevent Maya unlock before the cargo return."
+        ]
+      ]
+    },
+    {
+      "week": 6,
+      "theme": "Verification",
+      "labs": [
+        [
+          "11",
+          "Adversarial QA",
+          "Test forbidden gate sequences and collision/path failures with reproducible cases."
+        ],
+        [
+          "12",
+          "Production handoff",
+          "Create exact source and evidence receipts; separate local model, hosted checks and physical tests."
+        ]
+      ]
+    },
+    {
+      "week": 7,
+      "theme": "Delivery",
+      "labs": [
+        [
+          "13",
+          "Optimization sprint",
+          "Profile a disposable game run; fix measured problems without weakening gates."
+        ],
+        [
+          "14",
+          "Capstone review",
+          "Demonstrate the actual playable feature, confirm runtime and input evidence, and request owner release approval."
+        ]
+      ]
+    }
+  ]
+}

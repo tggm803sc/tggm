@@ -1,0 +1,20 @@
+name: TGG Academy Contracts
+on:
+  pull_request:
+    paths:
+      - 'tgg-autopilot/academy/**'
+      - 'game/world/story-canon-v1.json'
+      - '.github/workflows/tgg-academy-contracts.yml'
+permissions:
+  contents: read
+jobs:
+  academy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tgg-autopilot/academy/crew.test.mjs
+      - run: node tgg-autopilot/academy/crew.mjs
