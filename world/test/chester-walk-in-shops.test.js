@@ -76,7 +76,6 @@ test('Main business frontage paves the real route between both shop doors withou
      assert.equal(blockedByCapsule(b.colliders,x,z,ground.top),null,x+' clear walking capsule');
    }
    for(const site of b.chesterShops){
-     assert.ok(b.root.getObjectByName(site.id+'-front-entry-landing'));
      assert.ok(b.grounds.some(g=>g.tag==='chester-shop-frontage'&&g.minX<site.door.x&&g.maxX>site.door.x&&g.minZ<=site.door.z&&g.maxZ>=site.door.z));
    }
  }

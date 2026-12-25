@@ -437,7 +437,10 @@ function streetDressing(root,colliders=null) {
     ...[-154,-117,-97,-71,-34,-20,17,39,69,97,118,157].map(x=>[x,northEdge-.80,1]),
     // The School Road pickup sweeps through (94, 17) on its west turn;
     // leave that corner free even though the pole sat outside straight lanes.
-    ...[-150,-119,-94,-72,-40,-18,22,49,72,91.2,120,151].map(x=>[x,southEdge+.80,-1]),
+    ...[-150,-119,-94,-72,22,49,72,91.2,120,151].map(x=>[x,southEdge+.80,-1]),
+    // Keep the existing posts, but move them to the two real breaks in the
+    // business frontage so the actual walk never clips the narrow sidewalk.
+    [-34.8,19.1,-1],[-10.6,18.9,-1],
   ];
   for (const [x, z, dir] of lamps) {
     posts.push({ x, y: 2.35, z, w: 0.14, h: 4.7, d: 0.14 });
@@ -455,7 +458,7 @@ function streetDressing(root,colliders=null) {
   // Same furniture pass in the home reveal and live town. Keep the red
   // hydrant out of the gate and side walkway, on the east curbside verge.
   const eastVerge = FAMILY_DRIVEWAY.x + FAMILY_DRIVEWAY.width / 2 + 1.85;
-  for (const [x, z] of [[eastVerge, northEdge - 0.45], [-22, southEdge + 0.8]]) {
+  for (const [x, z] of [[eastVerge, northEdge - 0.45], [-30.5,18.95]]) {
     hydrants.push({ x, y: 0.34, z, w: 0.26, h: 0.62, d: 0.26 });
     hydrants.push({ x, y: 0.68, z, w: 0.34, h: 0.1, d: 0.34 });
     hydrants.push({ x: x + 0.2, y: 0.48, z, w: 0.14, h: 0.16, d: 0.16 });
