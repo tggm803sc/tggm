@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TGG Build/Buy disposable fixture</title><link rel="stylesheet" href="../src/world/ui/game-shell-2027.css">
+<body style="background:#111;color:#eee"><main style="padding:2rem">Disposable Build/Buy QA (editor only)</main><script type="module">
+import {openFurnitureBuild} from '../src/world/ui/furniture-build.js';
+import {createCareerSave} from '../src/world/save.js';
+import {readRoom,changeRoom,FAMILY_BUILD_UNIT} from '../src/world/life/furniture-room.js';
+let save=createCareerSave({profile:{id:'taxonomy-smoke',name:'Catalog QA',careerId:'producer',cash:4000}}).save;
+let draft,preview;const colliders=[],unit=FAMILY_BUILD_UNIT;
+window.qa={state:()=>({cash:save.profile.cash,room:readRoom(save,unit),draft,preview})};
+openFurnitureBuild({save,colliders,unit,onApply:r=>{const result=changeRoom(save,r,{unit,colliders});if(result.ok)save=result.save;return result;},onLayout:r=>{draft=r},onPreview:r=>{preview=r}});
+</script></body></html>
