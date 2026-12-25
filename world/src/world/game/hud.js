@@ -639,6 +639,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let dialogueIndex = 0;
   let dialogueResolve = null;
   let dialogueChoice = null;
+  let dialogueReceipt=false;
   let dialogueBranch = null;
   let checkoutFocus = null;
 
@@ -950,6 +951,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function openDialogue(resolve) {
     dialogueResolve = resolve;
     dialogueChoice = null;
+    dialogueReceipt=false;
     state.dialogueOpen = true;
     root.classList.add('in-conversation');
     dialogueOverlay.hidden = false;
@@ -982,6 +984,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
           dialogueChoices.innerHTML = '';
           dialogueLine.textContent = option.response;
           setDialogueFooter('Finish ▸');
+          if(dialogueOverlay.hasAttribute('data-pad-choice'))dialogueNext.focus({preventScroll:true});
         },
       },
       h('strong', { text: option.label }),
@@ -990,13 +993,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   /** Blocking conversation with optional branch. Resolves to the chosen id. */
-  function playDialogue({ lines = [], branch = null, speakerFor = (id) => id } = {}) {
+  function playDialogue({ lines = [], branch = null, speakerFor = (id) => id, controllerChoice = false, completionReceipt = false } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = lines.map((line) => ({ ...line, speaker: speakerFor(line.speakerId) || 'Player' }));
       dialogueIndex = 0;
       dialogueBranch = branch || null;
       openDialogue(resolve);
-      if (!lines.length) return finishDialogue();
+      dialogueReceipt=completionReceipt===true;
+      if(controllerChoice){
+        dialogueOverlay.setAttribute('data-pad-choice','');
+        dialogueOverlay.setAttribute('aria-modal','true');
+      }
+      if (!lines.length) return finishDialogue(!dialogueReceipt);
       renderDialogueLine();
     });
   }
@@ -1025,6 +1033,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
         dialogueChoices.appendChild(choiceButton(option));
       });
     }
+    if(dialogueOverlay.hasAttribute('data-pad-choice')){
+      const next=dialogueNext.hidden?dialogueChoices.querySelector('button'):dialogueNext;
+      next?.focus({preventScroll:true});
+    }
   }
 
   function advanceDialogue() {
@@ -1037,7 +1049,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     else renderDialogueLine();
   }
 
-  function finishDialogue() {
+  function finishDialogue(confirmed = true) {
     dialoguePresentation?.(null);
     dialogueBox.classList.remove('w-dialogue--cinematic');
     state.dialogueOpen = false;
@@ -1061,10 +1073,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueQueue = [];
     const resolve = dialogueResolve;
     const choice = dialogueChoice;
+    const result=dialogueReceipt?(confirmed?{confirmed:true,choice}:null):choice;
+    dialogueReceipt=false;
     dialogueResolve = null;
     dialogueChoice = null;
     dialogueBranch = null;
-    resolve?.(choice);
+    resolve?.(result);
   }
 
   /**
@@ -1074,7 +1088,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function cancelDialogue() {
     if (!state.dialogueOpen) return;
     dialogueChoice = null;
-    finishDialogue();
+    finishDialogue(false);
   }
 
   /**
@@ -1200,7 +1214,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null, localObjective = null } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -1348,7 +1362,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       ctx.textAlign = 'left';
       ctx.fillText(mission, 8, 13);
     }
-    if (scene) miniLabel.textContent = scene.toUpperCase();
+    if (localObjective || scene) {
+      const caption=(localObjective||scene).toUpperCase();
+      if(miniLabel.textContent!==caption)miniLabel.textContent=caption;
+      miniLabel.title=localObjective||'';
+    }
     if (!reducedMotion) {
       // subtle pulse while running, skipped for reduced motion
       ctx.strokeStyle = 'rgba(124,246,201,0.15)';
