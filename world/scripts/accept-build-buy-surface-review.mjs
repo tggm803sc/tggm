@@ -17,7 +17,7 @@ try{
  await page.getByLabel('Surface review finish').selectOption('oak');
  const first=page.getByRole('button',{name:'Paint estimate cell 0,0',exact:true});await first.click();await first.click();
  const estimate=page.getByLabel('Surface cost estimate');assert.match(await estimate.innerText(),/1 selected · 1 changed · hypothetical cost \$4/);
- await first.click({modifiers:['Shift']});assert.ok(Number((await estimate.innerText()).match(/^(\\d+) selected/)[1])>1);
+ await first.click({modifiers:['Shift']});assert.ok(Number.parseInt(await estimate.innerText(),10)>1);
  assert.equal(await page.evaluate(()=>window.qa.state().draft.finishes),undefined);
  await page.getByLabel('Floor finish',{exact:true}).selectOption('oak');
  assert.equal(await page.evaluate(()=>window.qa.state().draft.finishes.floor),'oak');
