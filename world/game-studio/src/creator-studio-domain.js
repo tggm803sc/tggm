@@ -48,7 +48,8 @@ export function compileCreatorScene(project,home,canonicalPlan){
  const path=plan.baseline;
  const result=simulateArtRoute(path,colliders,home.grounds);
  if(!result.ok)return fail('Proposed scene blocks the protected route: '+result.reason);
- const checkpoint=path[Math.floor(path.length/2)];
+ const sample=result.samples[Math.floor(result.samples.length/2)];
+ const checkpoint={x:sample.x,z:sample.z};
  if(!checkpoint||dist(checkpoint,WALK_START)<.5||dist(checkpoint,WALK_GOAL)<.5)return fail('Stable creator checkpoint unavailable.');
  return {ok:true,project:p,key:JSON.stringify(p),items,cost,path,checkpoint,goal:WALK_GOAL,start:WALK_START,routeMetres:result.travelMetres,world:{colliders,surfaces:buildSurfaceIndex(home.grounds),floorY:0}};
 }
