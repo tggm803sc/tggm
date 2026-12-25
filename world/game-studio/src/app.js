@@ -5,11 +5,13 @@ import {
 } from './domain.js';
 import { mountBuildDesk } from './build-desk.js';
 import { mountWorldWorkstation } from './world-workstation.js';
+import {mountTerrainMaterialLab} from './terrain-material-lab.js';
 import { mountTGGMapsDesk } from './tgg-maps-desk.js';
 
 mountBuildDesk();
 mountTGGMapsDesk();
 mountWorldWorkstation();
+mountTerrainMaterialLab();
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-game-production-supervisor-v1';

@@ -1,0 +1,42 @@
+name: TGG Game Studio Terrain Material Lab
+on:
+  push:
+    branches: ['dot/tgg-game-studio-terrain-material-lab-20261225']
+    paths: ['world/**','.github/workflows/tgg-terrain-material-lab.yml']
+  pull_request:
+    paths: ['world/game-studio/src/terrain-*.js','world/game-studio/src/app.js','world/game-studio/test/terrain-lab.test.mjs','.github/workflows/tgg-terrain-material-lab.yml']
+permissions:
+  contents: read
+jobs:
+  terrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Terrain domain and existing studio contracts
+        run: node --test game-studio/test/*.mjs
+      - name: Build existing Game Studio
+        run: npm run build
+      - name: Actual Game Studio terrain WebGL browser proof
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-terrain-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/game-studio/index.html -o /dev/null
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-game-studio-terrain-lab.mjs http://127.0.0.1:4173/game-studio/index.html /tmp/tgg-terrain-lab-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-terrain-lab-browser-frame
+          path: /tmp/tgg-terrain-lab-proof
+          retention-days: 7
+          if-no-files-found: warn

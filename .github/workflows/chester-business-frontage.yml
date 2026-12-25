@@ -2,6 +2,7 @@ name: Chester Main Street business frontage
 on:
   pull_request:
     paths:
+      - 'world/game-studio/**'
       - 'world/src/world/game/chester-shop-*.js'
       - 'world/src/world/game/chester.js'
       - 'world/test/chester-walk-in-shops.test.js'

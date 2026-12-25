@@ -96,7 +96,7 @@ export function nearestPreviewTile(room,item,colliders){
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player}){
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player,mountDisposablePromptReview,onDisposablePromptPreview}){
  const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
  const {catalogue,index}=scopedCatalog(unit);
  const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
@@ -664,6 +664,16 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
    if(!result.ok){presetStatus.textContent=result.reason;return;}
    stage(result.room);presetStatus.textContent='Preset validated: '+result.added.length+' additions · '+money(result.quote.additionalCost)+' additional cost · Apply remains required.';
   }),presetStatus);
+ // Opt-in only for the disposable Game Studio host. The live game does not
+ // supply this factory; it cannot expose the prompt staging surface there.
+ const promptReview=typeof mountDisposablePromptReview==='function'&&unit===FAMILY_BUILD_UNIT?mountDisposablePromptReview({
+  getContext:()=>{const quote=changeRoom(save,draft,options);return {room:draft,colliders,availableCash:quote.ok?save.profile.cash-quote.cost:0,valid:quote.ok,reason:quote.reason};},
+  previewRoom:(room,zoneId)=>onDisposablePromptPreview?.(room,zoneId),
+  stageRoom:(candidate,expectedDraft)=>{if(JSON.stringify(draft)!==expectedDraft)return {ok:false,reason:'Editor draft changed; compile again.'};
+   const checked=validateRoom(candidate,options);if(!checked.ok)return checked;
+   const quote=changeRoom(save,checked.room,options);if(!quote.ok)return quote;
+   stage(checked.room);return {ok:true};}
+ }):null;
  const unifiedReview=mountUnifiedReview(()=>({room:draft,options,save,needs,zoneId:archZone.value,edges:floorSketches.get('ground')||[],propertyId:storefrontIdFromUnit(unit)}));
  const tabs=['All',...TGG_CATALOG_SECTIONS];
  // Preserve named legacy controls for existing layouts and verified tests.
@@ -845,7 +855,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
   snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
   undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
-  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();if(architecture.open&&!yard)showArch();unifiedReview.refresh();
+  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();if(architecture.open&&!yard)showArch();unifiedReview.refresh();promptReview?.refresh();
   const p=showCandidate?proposed():null,item=p?.items.at(-1);
   const valid=p?validateRoom(p,options):null;
   presentHover(item,item?footprint(item):null,valid);
@@ -960,7 +970,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  });
  gridExpand.setAttribute('aria-pressed','false');
  floor.append(planHeading,planHint,coords,gridExpand,grid,snapControl,angle);
- shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,architecture,unifiedReview.panel,finishPanel,cameraBar,note,browse,
+ shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,...(promptReview?[promptReview.panel]:[]),architecture,unifiedReview.panel,finishPanel,cameraBar,note,browse,
   ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
   floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
   ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),
@@ -981,7 +991,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
- dialog.addEventListener('close',()=>{disposed=true;unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ dialog.addEventListener('close',()=>{disposed=true;promptReview?.dispose();unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.

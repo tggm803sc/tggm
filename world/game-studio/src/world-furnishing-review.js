@@ -6,8 +6,9 @@ import {createCareerSave} from '../../src/world/save.js';
 import {buildFamilyHome} from '../../src/world/game/family-home.js';
 import {makeFurnitureVisual,createApartmentFurnitureGhost} from '../../src/world/game/apartment-furniture.js';
 import {finishBuildRoom} from '../../src/world/game/tgg-room-surfaces.js';
-import {FAMILY_BUILD_UNIT,buildZone,changeRoom} from '../../src/world/life/furniture-room.js';
+import {FAMILY_BUILD_UNIT,buildZone,buildZones,changeRoom} from '../../src/world/life/furniture-room.js';
 import {openFurnitureBuild} from '../../src/world/ui/furniture-build.js';
+import {mountPromptToWorldDesk} from './prompt-to-world-desk.js';
 
 const unit=FAMILY_BUILD_UNIT;
 export async function openDisposableFurnishingReview(onClosed=()=>{}){
@@ -19,7 +20,7 @@ export async function openDisposableFurnishingReview(onClosed=()=>{}){
  renderer.domElement.className='tgg-studio-review-canvas';
  renderer.domElement.setAttribute('aria-label','Original Family House 3D furnishing preview');
  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.1,150);
- let frame=0,disposed=false,dialog,home,draftGroup,ghost,ghostKey='',draftKey='';
+ let frame=0,disposed=false,dialog,home,draftGroup,promptGroup,ghost,banner,ghostKey='',draftKey='',currentDraft=null,promptActive=false;
  const zone=buildZone(unit),view={x:-5.5,z:5.1,angle:Math.PI/4,zoom:1,mode:'overhead'};
  const sizes={w:0,h:0};
  function render(){
@@ -31,6 +32,7 @@ export async function openDisposableFurnishingReview(onClosed=()=>{}){
   camera.lookAt(view.x,.5,view.z);camera.updateMatrixWorld(true);
   renderer.render(scene,camera);
   canvas.dataset.drawCalls=String(renderer.info.render.calls);
+  canvas.dataset.promptRendered=promptActive&&promptGroup.children.length&&renderer.info.render.calls>0?'true':'false';
  }
  function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(render);}
  function disposeNode(root){
@@ -52,17 +54,34 @@ export async function openDisposableFurnishingReview(onClosed=()=>{}){
   scene.add(home.root,new THREE.HemisphereLight(0xe9f4ff,0x817058,2.2));
   const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(4,12,7);scene.add(sun);
   draftGroup=new THREE.Group();draftGroup.name='studio-disposable-draft';home.root.add(draftGroup);
+  promptGroup=new THREE.Group();promptGroup.name='studio-unapplied-prompt-preview';home.root.add(promptGroup);
   function syncDraft(layout){
-   const key=JSON.stringify(layout);if(key===draftKey)return;draftKey=key;
+   const key=JSON.stringify(layout);if(key===draftKey)return;draftKey=key;currentDraft=layout;
    for(const n of [...draftGroup.children]){n.removeFromParent();disposeNode(n);}
    for(const item of layout.items){const model=makeFurnitureVisual(item,unit);if(model)draftGroup.add(model);}
-   finishBuildRoom(home,layout.finishes);schedule();
+   renderer.domElement.dataset.draftItems=String(layout.items.length);
+   if(!promptActive)finishBuildRoom(home,layout.finishes);schedule();
   }
   function syncGhost(preview){
    const key=JSON.stringify(preview?.item??null)+String(preview?.valid);
    if(key===ghostKey)return;ghostKey=key;
    if(ghost){ghost.removeFromParent();disposeNode(ghost);ghost=null;}
-   if(preview?.item){ghost=createApartmentFurnitureGhost(preview.item,preview.valid,unit);if(ghost)home.root.add(ghost);}
+   if(preview?.item){ghost=createApartmentFurnitureGhost(preview.item,preview.valid,unit);if(ghost){ghost.visible=!promptActive;home.root.add(ghost);}}
+   schedule();
+  }
+  function showPromptPreview(layout,zoneId){
+   if(disposed)return;
+   for(const n of [...promptGroup.children]){n.removeFromParent();disposeNode(n);}
+   promptActive=!!layout;draftGroup.visible=!promptActive;if(ghost)ghost.visible=!promptActive;
+   if(layout){
+    for(const item of layout.items){const model=makeFurnitureVisual(item,unit);if(model)promptGroup.add(model);}
+    const pocket=buildZones(unit).find(z=>z.id===zoneId);
+    if(pocket)changeCamera({x:(pocket.minX+pocket.maxX)/2,z:(pocket.minZ+pocket.maxZ)/2});
+   }
+   renderer.domElement.dataset.promptPreviewItems=String(layout?.items.length??0);
+   renderer.domElement.dataset.promptPreview=promptActive?'unapplied':'none';
+   finishBuildRoom(home,(layout||currentDraft)?.finishes);
+   if(banner)banner.textContent=promptActive?'GAME STUDIO · UNAPPLIED PROMPT PREVIEW · explicit Apply to editor draft required':'GAME STUDIO · DISPOSABLE 3D REVIEW · no career or project changes';
    schedule();
   }
   function changeCamera(action){
@@ -87,6 +106,7 @@ export async function openDisposableFurnishingReview(onClosed=()=>{}){
    const t=-origin.y/direction.y;return {x:origin.x+t*direction.x,z:origin.z+t*direction.z};
   }
   openFurnitureBuild({save,unit,colliders:home.colliders,projectBuildFloor,onLayout:syncDraft,onPreview:syncGhost,onCamera:changeCamera,
+   mountDisposablePromptReview:mountPromptToWorldDesk,onDisposablePromptPreview:showPromptPreview,
    onApply:layout=>{
     const result=changeRoom(save,layout,{unit,colliders:home.colliders});
     if(result.ok)save=result.save;return result; // memory only; discarded on close
@@ -97,8 +117,9 @@ export async function openDisposableFurnishingReview(onClosed=()=>{}){
   dialog.setAttribute('aria-label','Disposable Family House Build and Buy review');
   const surface=dialog.querySelector('.w-build-preview-surface');
   surface.append(renderer.domElement);
-  const banner=document.createElement('p');banner.className='tgg-studio-review-banner';
+  banner=document.createElement('p');banner.className='tgg-studio-review-banner';
   banner.textContent='GAME STUDIO · DISPOSABLE 3D REVIEW · no career or project changes';
+  renderer.domElement.dataset.promptPreview='none';renderer.domElement.dataset.promptPreviewItems='0';
   surface.append(banner);
   const returnBtn=dialog.querySelector('.w-build-mode-return');returnBtn.textContent='Return to Game Studio (B)';
   const apply=dialog.querySelector('[aria-label="Apply layout"]');apply.setAttribute('aria-label','Apply disposable review');apply.title='Use disposable funds in memory only; close discards this review.';
