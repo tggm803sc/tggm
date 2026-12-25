@@ -130,6 +130,94 @@ export const MATERIAL_PRESETS = Object.freeze([
     opacity: 1,
     note: 'Emissive tube colour; the only preset that glows by default.',
   }),
+  Object.freeze({
+    id: 'chester-red-brick',
+    label: 'Chester Red Brick',
+    baseColor: '#8b473b',
+    roughness: 0.86,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Fired clay masonry. A colour and finish, not a brick texture.',
+  }),
+  Object.freeze({
+    id: 'chester-cream-siding',
+    label: 'Chester Cream Siding',
+    baseColor: '#d4c8ae',
+    roughness: 0.74,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Painted siding; variations keep a restrained warm exterior palette.',
+  }),
+  Object.freeze({
+    id: 'chester-dry-asphalt',
+    label: 'Chester Dry Asphalt',
+    baseColor: '#3c3d41',
+    roughness: 0.93,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Mineral road surface; opaque and nonmetallic.',
+  }),
+  Object.freeze({
+    id: 'chester-wet-asphalt',
+    label: 'Chester Wet Asphalt',
+    baseColor: '#252b31',
+    roughness: 0.23,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Dark, smooth wet road finish; actual reflections depend on scene lighting.',
+  }),
+  Object.freeze({
+    id: 'chester-oak-floor',
+    label: 'Chester Oak Floor',
+    baseColor: '#99724c',
+    roughness: 0.45,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Finished wood tone for floors, furniture and trim. No grain map implied.',
+  }),
+  Object.freeze({
+    id: 'chester-rail-steel',
+    label: 'Chester Rail Steel',
+    baseColor: '#7c8388',
+    roughness: 0.35,
+    metalness: 1,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Exposed steel; use a separate surface for rust or paint.',
+  }),
+  Object.freeze({
+    id: 'chester-booth-felt',
+    label: 'Chester Booth Felt',
+    baseColor: '#30343b',
+    roughness: 0.96,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 1,
+    note: 'Matte acoustic surface for rehearsal and recording spaces.',
+  }),
+  Object.freeze({
+    id: 'chester-storefront-glass',
+    label: 'Chester Storefront Glass',
+    baseColor: '#a4bdc9',
+    roughness: 0.12,
+    metalness: 0,
+    emissive: '#000000',
+    emissiveIntensity: 0,
+    opacity: 0.38,
+    note: 'Subtle glazing tint; transparent preview without claiming optical realism.',
+  }),
 ]);
 
 export const MATERIAL_PRESET_IDS = Object.freeze(MATERIAL_PRESETS.map((entry) => entry.id));
@@ -138,6 +226,53 @@ export const MATERIAL_PRESET_IDS = Object.freeze(MATERIAL_PRESETS.map((entry) =>
 export function materialFromPreset(id) {
   const preset = MATERIAL_PRESETS.find((entry) => entry.id === id) || MATERIAL_PRESETS[0];
   return normaliseMaterial(preset);
+}
+
+const ARCHITECTURAL_VARIANT_LIMITS = Object.freeze({
+  'chester-red-brick': Object.freeze({ colour: 14, roughness: 0.055 }),
+  'chester-cream-siding': Object.freeze({ colour: 10, roughness: 0.045 }),
+  'chester-dry-asphalt': Object.freeze({ colour: 8, roughness: 0.035 }),
+  'chester-wet-asphalt': Object.freeze({ colour: 7, roughness: 0.045 }),
+  'chester-oak-floor': Object.freeze({ colour: 14, roughness: 0.05 }),
+  'chester-rail-steel': Object.freeze({ colour: 10, roughness: 0.045 }),
+  'chester-booth-felt': Object.freeze({ colour: 8, roughness: 0.025 }),
+  'chester-storefront-glass': Object.freeze({ colour: 7, roughness: 0.02 }),
+});
+
+export const ARCHITECTURAL_MATERIAL_PRESET_IDS = Object.freeze(Object.keys(ARCHITECTURAL_VARIANT_LIMITS));
+export const MAX_ARCHITECTURAL_MATERIAL_SEED = 9999;
+
+/**
+ * Create a bounded, repeatable architectural finish using only existing PBR
+ * descriptor fields. No texture pixels, network, asset versions or saves are
+ * created here. Unknown presets and bad seeds are rejected rather than silently
+ * choosing a different surface. The resulting slot values are what persist;
+ * the seed is an authoring convenience, not a new serialization requirement.
+ */
+export function materialVariantFromPreset(id, seed) {
+  if (typeof id !== 'string' || !Object.hasOwn(ARCHITECTURAL_VARIANT_LIMITS, id) ||
+      !Number.isInteger(seed) || seed < 1 || seed > MAX_ARCHITECTURAL_MATERIAL_SEED) return null;
+  const base = materialFromPreset(id);
+  const limits = ARCHITECTURAL_VARIANT_LIMITS[id];
+  let state = seed >>> 0;
+  for (const character of id) state = Math.imul(state ^ character.charCodeAt(0), 16777619) >>> 0;
+  const signed = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296 * 2 - 1;
+  };
+  // A shared brightness variation keeps the hue coherent; a small per-channel
+  // shift adds variety without turning brick green or metallic steel into paint.
+  const brightness = signed() * limits.colour * 0.75;
+  const channels = base.baseColor.slice(1).match(/.{2}/g).map(channel => {
+    const delta = brightness + signed() * limits.colour * 0.25;
+    return Math.round(clamp(parseInt(channel, 16) + delta, 0, 255)).toString(16).padStart(2, '0');
+  });
+  return normaliseMaterial({
+    ...base,
+    label: `${base.label} · ${seed}`,
+    baseColor: '#' + channels.join(''),
+    roughness: Math.round(clamp(base.roughness + signed() * limits.roughness, 0, 1) * 1000) / 1000,
+  });
 }
 
 /**
