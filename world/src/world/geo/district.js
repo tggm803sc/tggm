@@ -19,6 +19,7 @@ import { buildFootprintStream } from './footprint-stream.js';
 import { buildWater } from './water.js';
 import { buildResidential } from './residential.js';
 import { buildInterstate } from './interstate.js';
+import { buildCensusRailBackdrop, loadCensusRailBackdrop } from './chester-census-rail-backdrop.js';
 
 const DEFAULT_QUALITY_BY_PROFILE = {
   'pc-high': 'high',
@@ -46,6 +47,7 @@ export async function buildRealPlace(slug, {
   heightAt = null,
   base = '',
   dataset = null,
+  railDataset = null,
   name = 'geo-fabric',
   buildingResidency = null,
   onBuildingsAdded = null,
@@ -165,6 +167,21 @@ export async function buildRealPlace(slug, {
     colliders.push(...interstate.colliders);
     parts.push({ name: 'interstate', stats: interstate.stats });
     disposers.push(() => interstate.dispose());
+  }
+
+  // A separate public-domain context layer. Optional source failure must
+  // not block the established OSM town or any authored gameplay routes.
+  if(slug==='chester'&&wanted.censusRail===true&&terrain&&(railDataset||!dataset)){
+    try {
+      const railData=railDataset||await loadCensusRailBackdrop({base});
+      const rail=buildCensusRailBackdrop(railData,{transform,radius,heightAt:sample,
+        protectedZones:[...clearings,...(layers.flattenWorld||[]),...colliders]});
+      root.add(rail.group);
+      parts.push({name:'census-rail-context',stats:rail.stats});
+      disposers.push(()=>rail.dispose());
+    } catch(error) {
+      parts.push({name:'census-rail-context',stats:{draws:0,triangles:0,visualOnly:true,unavailable:true}});
+    }
   }
 
   const totals = parts.reduce((acc, part) => ({
