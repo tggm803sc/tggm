@@ -136,6 +136,8 @@ test('physical forward clearance creates a gap behind a real stopped car and res
 
 /** Before the fix: e.g. at 60 Hz the bus stopped at x=-99.47 and a
  * committed Pine sedan around x=-104.68 was blocked by chester-local-bus,
+ * and actual protected browser ride #1229 timed out at x=-98.65951377,z=14.7
+ * after 240 s with West Main→Springsteen passenger request pending,
  * both stopped indefinitely. At slower ticks the return leg could similarly
  * trap the Pine spawn. Exercise the actual bidirectional coupled solvers;
  * the native sidewalk crossing clock is modelled with its real phase/dwell. */
@@ -145,7 +147,7 @@ for(const [dt,prelude] of [[1/60,0],[1/30,0],[.05,0],[.1,0],[.05,9]]){
     for(let t=0;t<prelude;t+=dt)advanceChesterTraffic(actors,dt);
     const zebra={phase:'curb',pause:5.5,z:MAIN_CROSSING.nearZ,dir:1,request:false};
     const stops=[],visits=new Set(),seenMoving=new Set(),heldSamples=[];
-    let maxStuck=0,stuck=0,lastStop=null,trips=0,maximumOverlap=0,turns=0;
+    let maxStuck=0,stuck=0,lastStop=null,trips=0,maximumOverlap=0,turns=0,pinePasses=0;
     for(let t=0;t<310;t+=dt){
       const before=bus.read(),visibleBoxes=actors.filter(activeAmbient).map(a=>chesterTrafficBody(a));
       const boxes=visibleBoxes.slice();
@@ -162,6 +164,7 @@ for(const [dt,prelude] of [[1/60,0],[1/30,0],[.05,0],[.1,0],[.05,9]]){
       }
       if(!next.atStop&&Math.hypot(before.x-next.x,before.z-next.z)<.00001){stuck+=dt;maxStuck=Math.max(stuck,maxStuck);}else stuck=0;
       if(next.trafficHold)heldSamples.push(next.trafficHold.seconds);
+      if(next.stop.id==='west-main'&&next.x<=-98.65951377&&before.x>-98.65951377&&next.speed>0.5)pinePasses++;
       zebra.pause=Math.max(0,zebra.pause-dt);
       if(zebra.phase==='curb'){
         zebra.request=zebra.pause<=0;
@@ -186,12 +189,12 @@ for(const [dt,prelude] of [[1/60,0],[1/30,0],[.05,0],[.1,0],[.05,9]]){
     }
     const expected=CHESTER_BUS_STOPS.map(s=>s.id);
     assert.deepEqual(stops.slice(0,12),[...expected,...expected]);
-    assert.equal(visits.size,6);assert.ok(trips>=2);
+    assert.equal(visits.size,6);assert.ok(trips>=2);assert.ok(pinePasses>=2,'passes actual observed stopped coordinate in motion');
     assert.ok(seenMoving.size>=6,'ambient traffic remained truly moving');
     assert.ok(turns>10,'Pine turn physically completed');
     assert.ok(maxStuck<12&&maximumOverlap<.001);
     console.log('TGG_CHESTER_FLOW '+JSON.stringify({dt,prelude,stopVisits:stops.length,passengerTrips:trips,
       maxOffStopStationarySeconds:Number(maxStuck.toFixed(3)),maxOverlapM2:maximumOverlap,
-      movingAmbientIds:[...seenMoving],turnSamples:turns,holdSamples:heldSamples.length}));
+      movingAmbientIds:[...seenMoving],turnSamples:turns,pineObservedCoordinatePasses:pinePasses,holdSamples:heldSamples.length}));
   });
 }
