@@ -98,7 +98,7 @@ try{
  const approach=await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose());
  assert.equal(approach.scene,'scene-district');assert.ok(Math.hypot(approach.player.x-door.x,approach.player.z-(door.z+1.4))<.5);
  await page.screenshot({path:out+'/controller-entrance-prompt.jpg',type:'jpeg',quality:70});
- await press(2,id=>window.__TGG_WORLD__.session.debugState.missionId===id,MAYA_INTRO_MISSION_ID);
+ await press(2,id=>{try{const s=window.__TGG_WORLD__?.session;return s?.debugState?.missionId===id&&s.debugPose().scene==='scene-studio';}catch{return false;}},MAYA_INTRO_MISSION_ID,95000);
  const result=await page.evaluate(()=>({save:structuredClone(window.__TGG_WORLD__.save),state:window.__TGG_WORLD__.session.debugState,pose:window.__TGG_WORLD__.session.debugPose()}));
  assert.equal(result.pose.scene,'scene-studio');assert.equal(result.state.missionId,MAYA_INTRO_MISSION_ID);
  assert.equal(result.save.profile.cash,before.profile.cash);assert.deepEqual(result.save.progress.missionsCompleted,before.progress.missionsCompleted);
