@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-25",
+  "candidate": "Denise",
+  "final_identity": false,
+  "source": "Official MPFB 2.0.18 / MakeHuman CC0 core",
+  "prototype": {
+    "blender": "5.2.3 LTS",
+    "height_m": 1.6064177663065493,
+    "bones": 52,
+    "clothed_mesh_parts": 7,
+    "editable_blend_saved": true,
+    "studio_render_fullbody": true,
+    "studio_render_face": true,
+    "glb_bytes": 23401772,
+    "glb_sha256": "19055ccd2cc33f7fa3e5574e6b297c38a2df3d0c2c047ecd86b7cad6118ae94d"
+  },
+  "native": {
+    "run_id": "dcabcbef69334e119d96a55a8c249f1b",
+    "engine": "UE 5.8",
+    "exit_code": 0,
+    "interchange_import": true,
+    "skeletal_meshes": 7,
+    "skeletons": 1,
+    "textures": 9,
+    "materials": 7,
+    "physics_assets": 7,
+    "map_hashes_unchanged": true,
+    "qa_save_entries": 0,
+    "native_render_verified": false,
+    "animation_retarget_verified": false
+  },
+  "remaining": [
+    "native visual check in Family House",
+    "test retargeted idle and walk",
+    "fix hairstyle and clothing intersections",
+    "review final identity"
+  ],
+  "original_assets_uploaded": false,
+  "merged": false
+}
