@@ -77,11 +77,11 @@ try{
   session.skipCinematic?.();session.applyProfile('mobile-low');
   session.debugTeleport(x,z,Math.PI);
  },[sofa.approachX,sofa.approachZ]);
- const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry,position:window.__TGG_WORLD__.session.worldPosition().player}));
+ const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry,position:window.__TGG_WORLD__.session.debugPose().player}));
  await act(/sit on the sofa/i,'seat');const seated=await snap();
  assert.equal(seated.seat.seat,FAMILY_TV_REMOTE_SEAT);assert.equal(seated.remote.held,false);
  assert.ok(Math.hypot(seated.seat.body[0]-sofa.x,seated.seat.body[2]-sofa.z)<.30);
- const seatedCapsule=await page.evaluate(()=>window.__TGG_WORLD__.session.worldPosition().player);
+ const seatedCapsule=await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose().player);
  assert.ok(Math.hypot(seatedCapsule.x-before.position.x,seatedCapsule.z-before.position.z)<.01,'seating does not teleport walking capsule');
  watching=true;await act(/grab the TV remote/i,'grip');const grip=await snap();
  assert.ok(grip.remote.gripGap<.01&&grip.remote.hand.length===3&&grip.remote.remote.length===3);

@@ -1,23 +1,29 @@
 /** Family sofa remote: original authored prop and reversible hand presentation.
  * Gameplay remains with the existing TV/seat controllers. No inventory or save writes. */
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AUTHORED_GROUPS, boneFor, solveTwoBoneReach } from './driving-animation.js';
 export const FAMILY_TV_REMOTE='family-tv-remote';
 export const FAMILY_TV_REMOTE_SEAT='home-sofa-right';
 export const isFamilyTvRemoteSeat=seat=>seat?.id===FAMILY_TV_REMOTE_SEAT;
 export function buildFamilyTvRemote(){
- const node=new Group();node.name=FAMILY_TV_REMOTE;
- const body=new MeshStandardMaterial({color:'#15181d',roughness:.72});
- const keys=new MeshStandardMaterial({color:'#c5c4bb',roughness:.72});
- const red=new MeshStandardMaterial({color:'#be4a45',roughness:.5});
- const add=(name,w,h,d,material,x,y,z)=>{const m=new Mesh(new BoxGeometry(w,h,d),material);m.name=name;m.position.set(x,y,z);node.add(m);};
- add('family-tv-remote-body',.053,.022,.151,body,0,0,0);
- add('family-tv-remote-power',.018,.005,.018,red,0,.013,.051);
- for(const z of [-.043,-.018,.008])add('family-tv-remote-key',.030,.004,.013,keys,0,.013,z);
+ const pieces=[];
+ const add=(w,h,d,color,x,y,z)=>{
+  const shape=new BoxGeometry(w,h,d);shape.translate(x,y,z);
+  const rgb=new Color(color),colors=[];
+  for(let i=0;i<shape.attributes.position.count;i++)colors.push(rgb.r,rgb.g,rgb.b);
+  shape.setAttribute('color',new Float32BufferAttribute(colors,3));pieces.push(shape);
+ };
+ add(.053,.022,.151,'#15181d',0,0,0);
+ add(.018,.005,.018,'#be4a45',0,.013,.051);
+ for(const z of [-.043,-.018,.008])add(.030,.004,.013,'#c5c4bb',0,.013,z);
+ const geometry=mergeGeometries(pieces,false);pieces.forEach(g=>g.dispose());
+ const node=new Mesh(geometry,new MeshStandardMaterial({vertexColors:true,roughness:.72}));node.name=FAMILY_TV_REMOTE;
  // Right arm of the authored sectional, just above its upholstery.
  node.position.set(-4.77,.715,4.83);
  return node;
 }
+
 function armRig(actor,figure){
  const rig=actor?.userData?.rig;
  if(figure){

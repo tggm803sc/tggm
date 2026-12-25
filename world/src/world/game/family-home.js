@@ -524,8 +524,6 @@ function living(root, colliders, withLight) {
     roundedProp(root, 'sofa-arm', [0.24, 0.49, 0.87], 0.06, fabric, [x, 0.44, 4.6]);
     for (const z of [4.25, 4.95]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, z]));
   }
-  // Original physical remote rests on the right arm; the seated presentation moves this same prop.
-  root.add(buildFamilyTvRemote());
   // Key difference from widening toward the coffee table: both original seat
   // approaches still clear the walking capsule. The chaise extends to the
   // wall side of the sofa, not into either seat approach.
@@ -1504,6 +1502,9 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     mergeNamed: true,
     keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
   });
+  // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
+  // after the fixed-house batch pass so the actual prop can move independently.
+  root.add(buildFamilyTvRemote());
 
   root.traverse(mesh=>{
     if(!mesh.isMesh)return;

@@ -15,7 +15,7 @@ function scene(){
 }
 test('authored original sofa-remote prop attaches to real reachable palm and restores position/pose on stand',()=>{
  const f=scene(),remote=createSeatedTvRemote(),rest=f.prop.position.clone(),arm=f.upper.quaternion.clone(),actor=f.actor.position.clone();
- assert.equal(f.prop.name,FAMILY_TV_REMOTE);
+ assert.equal(f.prop.name,FAMILY_TV_REMOTE);assert.equal(f.prop.isMesh,true);assert.equal(f.prop.children.length,0);
  assert.equal(remote.begin({...f,seat:HOME_FURNITURE_SEATS[0]}),false);
  assert.equal(remote.begin({...f,seat}),true);assert.equal(remote.snapshot().phase,'reaching');
  for(let i=0;i<50;i++)remote.update(1/60,f.actor);
