@@ -1,0 +1,25 @@
+name: TGG Scene Package Review
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/studio/tgg-scene-package.js'
+      - 'world/test/tgg-scene-package.test.js'
+      - 'scripts/unreal/tgg_scene_package_preflight.py'
+      - '.github/workflows/tgg-scene-package-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Detached scene and review-preflight contracts
+        run: node --test test/tgg-scene-package.test.js test/tgg-surface-review.test.js test/tgg-lot-review.test.js
