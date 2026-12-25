@@ -8,6 +8,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
 class SWidget;
+class ATGGHouseMediaQA;
 
 UCLASS()
 class TGGWORLDREBOOT_API ATGGRebootCharacter : public ACharacter
@@ -74,6 +75,12 @@ private:
     void QuitToDesktop();
     void InteractWithQADoor();
     bool bTGGDoorAuditRan = false;
+    TWeakObjectPtr<ATGGHouseMediaQA> TGGMediaQA;
+    bool bTGGMediaAttempted=false;
+    void MediaPower();
+    void MediaNext();
+    void MediaPrevious();
+    void MediaAction();
     void TickHouseTour(float DeltaSeconds);
     bool ValidateTourRoute(const TArray<FVector>& Points) const;
     void HoldTour(const TCHAR* Reason);
