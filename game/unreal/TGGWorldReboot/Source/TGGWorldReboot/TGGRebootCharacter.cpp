@@ -188,8 +188,8 @@ void ATGGRebootCharacter::BeginPlay()
         && GetWorld() && TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
     if (bHumanReview)
     {
-        USkeletalMesh* Human = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/TGGWorld/IsolatedImport/AvatarReview_c6d284afc2604c02952194495f632f17/casual-man-rigged/SkeletalMeshes/casual-man-rigged.casual-man-rigged"));
-        UAnimSequence* Walk = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/TGGWorld/IsolatedImport/AvatarReview_c6d284afc2604c02952194495f632f17/casual-man-rigged/SkeletalMeshes/casual-man-riggedwalk.casual-man-riggedwalk"));
+        USkeletalMesh* Human = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/TGGWorld/IsolatedImport/AvatarReview_ea3f3c9a68e14f14b2339fe214fbb2fa/casual-man-normalized/SkeletalMeshes/casual-man-normalized.casual-man-normalized"));
+        UAnimSequence* Walk = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/TGGWorld/IsolatedImport/AvatarReview_ea3f3c9a68e14f14b2339fe214fbb2fa/casual-man-normalized/SkeletalMeshes/casual-man-normalizedwalk.casual-man-normalizedwalk"));
         if (!Human || !Walk || Human->GetSkeleton() != Walk->GetSkeleton())
         {
             UE_LOG(LogTemp, Error, TEXT("TGG_HUMAN_QA: missing compatible skeletal assets"));
