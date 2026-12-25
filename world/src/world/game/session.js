@@ -799,6 +799,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let vanMesh = null;
   // An authored airport fleet vehicle is not the player's selected garage car.
   let freightLoan=false;
+  // The Credit keeps its uncommitted side local until the authored review and confirmed credit.
+  let producerSide=null;
   let vanState = createVehicleState();
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
@@ -1814,6 +1816,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(null);
     }
     clearScene({ keepWalkingRig });
+    producerSide=null;chapterBriefed.delete('m8-cut-the-side');
     if(freightLoan){
       activeVehicleType=isVehicleType(activeVehicleId(save))?activeVehicleId(save):VEHICLE_TYPES.FAMILY_SEDAN;
       freightLoan=false;
@@ -8348,14 +8351,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
-  function finishMission(rewards, firstTakeReceipt = null) {
+  function finishMission(rewards, settledReceipt = null) {
     // Capture this before the callback records the clear: a replay is still a
     // completion, but the rewards were paid the first time round.
-    const alreadyPaid = firstTakeReceipt ? firstTakeReceipt.already : Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
+    const alreadyPaid = settledReceipt ? settledReceipt.already : Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
     completed = true;
     hud.setPrompt(null);
     audio.success();
-    const updated = firstTakeReceipt ? firstTakeReceipt.save : callbacks.onMissionComplete?.({
+    const updated = settledReceipt ? settledReceipt.save : callbacks.onMissionComplete?.({
       missionId: currentMissionId,
       rewards,
       run,
@@ -8390,6 +8393,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function resumeCompletedMission() {
     if (!completed) return;
     completed = false;
+    producerSide=null;
     run = null;
     currentMissionId = null;
     mission = FREE_ROAM_MISSION;
@@ -13112,8 +13116,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      const choice = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName });
+      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION;
+      const answer = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName,
+        controllerChoice:credit,completionReceipt:credit });
       if (!stillLive(activeRun, activeScene)) return;
+      if(credit&&!answer?.confirmed){hud.showToast('Review or credit not confirmed · talk again when ready.',3);return;}
+      const choice=credit?answer.choice:answer;
+      if(credit){
+        if(!producerSide||!validFirstTakeProof(producerSide)){hud.showToast('Finish the current side at the desk before review.',3);return;}
+        if(step==='m8-sign-the-line'){
+          if(!script.branch?.options?.some(option=>option.id===choice))return;
+          const chosen=dispatchMissionEvent(run,{type:'choose',choiceId:choice,elapsed:missionElapsed,at:Date.now()});
+          if(!chosen.ok)return;
+          const result=dispatchMissionEvent(chosen.run,{type:'dialogue-complete',elapsed:missionElapsed,at:Date.now()});
+          if(!result.ok||!result.complete)return;
+          const receipt=callbacks.onProducerCreditComplete?.({payload:producerSide,run:result.run,choiceId:choice});
+          if(!receipt?.ok){hud.showToast(receipt?.reason||'Credit could not be saved. Try again.',4);return;}
+          run=result.run;hud.setMission(mission,run);placeRings();producerSide=null;
+          finishMission(result.rewards,receipt);
+          return;
+        }
+      }
       if (script.branch) {
         if (!choice) return;
         dispatch({ type: 'choose', choiceId: choice });
@@ -13176,8 +13199,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName });
+      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION;
+      const answer=await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName,
+        controllerChoice:credit,completionReceipt:credit });
       if (!stillLive(activeRun, activeScene)) return;
+      if(credit&&!answer?.confirmed){hud.showToast('Brief not confirmed · hear Maya before opening the console.',3);return;}
       chapterBriefed.add(step);
       openSequencer();
     } finally {
@@ -13211,6 +13237,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     const firstTake=currentMissionId===MAYA_TAKE_MISSION_ID&&!live&&!venue;
+    const creditSide=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION&&currentStep(run)?.objectiveId==='m8-cut-the-side'&&!live&&!venue;
     const previous = save.releases?.[save.releases.length - 1];
     // The console belongs to the room you are standing in, not to Studio 808 or
     // to whichever name happens to be the default. In the street scene the room
@@ -13236,12 +13263,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       defaultTitle: room ? `${roomName} — ${live ? 'Live Set' : 'Take 1'}` : live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
       reviewLabel: live ? 'Play to the room' : `Play it for ${hostName}`,
       reviewer: hostName,
-      firstTake,
+      firstTake:firstTake||creditSide,
       saveLabel: live ? 'Close the set' : room ? 'Save the set' : 'Save session',
       onSave: (payload) => {
         // The set belongs to the room and mission it was opened in. A restart
         // or a door swap must not bank a release or a beat into the new one.
         if (!stillLive(activeRun, activeScene)) return {ok:false,reason:'Return to the active studio session.'};
+        if(creditSide){
+          if(!validFirstTakeProof(payload)||currentMissionId!==CHAPTER_EIGHT_PRODUCER_MISSION||
+             mode!=='foot'||distance(player,sceneInfo.console)>sceneInfo.console.radius)
+            return {ok:false,reason:'Complete and review the current side at the console.'};
+          const result=dispatch({type:'loop-built'});
+          if(!result.ok)return {ok:false,reason:result.reason};
+          producerSide=structuredClone(payload);
+          sequencerOpen=false;
+          hud.showToast('Side ready privately · hear the review and confirm the credit before saving the master.',4);
+          return {ok:true};
+        }
         if(firstTake){
           if(!validFirstTakeProof(payload)||currentMissionId!==MAYA_TAKE_MISSION_ID||
              mode!=='foot'||distance(player,sceneInfo.console)>sceneInfo.console.radius)
@@ -14605,6 +14643,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         vanMesh=null;freightLoan=true;vanDistance=0;
         spawnVan(sceneInfo.vanSpawn,VEHICLE_TYPES.CARGO_VAN);
       }
+      producerSide=null;chapterBriefed.delete('m8-cut-the-side');
       mission = missionById(missionId);
       currentMissionId = missionId;
       run = createMissionRun({ missionId, now: Date.now() }).run;
