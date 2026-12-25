@@ -72,7 +72,7 @@ try{
  }
  await page.goto(url.href,{waitUntil:'domcontentloaded'});
  await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().waitFor();
- await target('^Continue(?:\\s|$)',null);
+ await target('^Continue',null);
  await press(0,()=>!!window.__TGG_WORLD__?.session?.debugPose?.());
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-district');
  const before=await page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
