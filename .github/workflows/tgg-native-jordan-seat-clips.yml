@@ -1,0 +1,30 @@
+name: TGG Native Jordan Seat Clip Review Contracts
+on:
+  push:
+    branches: ['dot/native-jordan-seat-clips-review-20261225']
+    paths: ['game/unreal/scripts/split_jordan_seat_clips.py','game/unreal/scripts/test_split_jordan_seat_clips.py','game/unreal/qa/jordan-seat-clips-review.json','docs/TGG-NATIVE-JORDAN-SEAT-CLIPS-20261225.md','.github/workflows/tgg-native-jordan-seat-clips.yml']
+  pull_request:
+    paths: ['game/unreal/scripts/split_jordan_seat_clips.py','game/unreal/scripts/test_split_jordan_seat_clips.py','game/unreal/qa/jordan-seat-clips-review.json','docs/TGG-NATIVE-JORDAN-SEAT-CLIPS-20261225.md','.github/workflows/tgg-native-jordan-seat-clips.yml']
+permissions:
+  contents: read
+jobs:
+  source-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Static Python and observed local reimport receipt validation
+        run: |
+          python -m py_compile game/unreal/scripts/split_jordan_seat_clips.py
+          python -m unittest discover -s game/unreal/scripts -p 'test_split_jordan_seat_clips.py' -v
+          python - <<'PY'
+          import sys,json
+          sys.path.insert(0,'game/unreal/scripts')
+          from split_jordan_seat_clips import validate_receipt
+          r=validate_receipt(json.load(open('game/unreal/qa/jordan-seat-clips-review.json')))
+          print('Verified observed Blender reimport receipt only:',[(c['clip'],c['frame_count'],c['bones'],c['parts']) for c in r['clips']])
+          print('Unreal, seat collision, remote binding, material fidelity remain unverified.')
+          PY

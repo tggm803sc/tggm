@@ -1,0 +1,370 @@
+{
+  "schema": "tgg.native-seat-clips.review.v1",
+  "source_sha256": "b5526eb15f1e44e1d5be431ad66a4a5994fb34ffd6db26320f799ba157aebcef",
+  "clips": [
+    {
+      "clip": "TGG_Jordan_SitEntry",
+      "source_frames": [
+        1,
+        36
+      ],
+      "frame_count": 36,
+      "sha256": "fcb40fdd9c48ee5006fd4463d9c3b06d3d1572fbac799ea640c9baa43fc6bded",
+      "file": "TGG_Jordan_SitEntry.glb",
+      "reimport_action": "Animation.001",
+      "reimport_range": [
+        1,
+        36
+      ],
+      "bones": 52,
+      "parts": 7,
+      "checks": [
+        {
+          "frame": 1,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.9733
+          ],
+          "LeftFoot": [
+            0.1651,
+            0.0063,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1651,
+            0.0063,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2777,
+            -0.2747,
+            1.0027
+          ]
+        },
+        {
+          "frame": 18,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.8989
+          ],
+          "LeftFoot": [
+            0.1842,
+            -0.2175,
+            0.0699
+          ],
+          "RightFoot": [
+            -0.1842,
+            -0.2175,
+            0.0699
+          ],
+          "RightHand": [
+            -0.2639,
+            -0.2891,
+            0.9271
+          ]
+        },
+        {
+          "frame": 36,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        }
+      ],
+      "reimport_pass": true
+    },
+    {
+      "clip": "TGG_Jordan_SeatedHold",
+      "source_frames": [
+        36,
+        55
+      ],
+      "frame_count": 20,
+      "sha256": "1b0ff7bf850f7b3687c8b3281b526c0d34de729674b17afc3033d43ec7fa0e7d",
+      "file": "TGG_Jordan_SeatedHold.glb",
+      "reimport_action": "Animation.002",
+      "reimport_range": [
+        1,
+        20
+      ],
+      "bones": 52,
+      "parts": 7,
+      "checks": [
+        {
+          "frame": 1,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        },
+        {
+          "frame": 10,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        },
+        {
+          "frame": 20,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        }
+      ],
+      "reimport_pass": true
+    },
+    {
+      "clip": "TGG_Jordan_RemoteGesture",
+      "source_frames": [
+        55,
+        100
+      ],
+      "frame_count": 46,
+      "sha256": "05a37d8fdcc490e6c4aba24921868e629b4f39ccde276bff387f7942e917ad45",
+      "file": "TGG_Jordan_RemoteGesture.glb",
+      "reimport_action": "Animation.003",
+      "reimport_range": [
+        1,
+        46
+      ],
+      "bones": 52,
+      "parts": 7,
+      "checks": [
+        {
+          "frame": 1,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        },
+        {
+          "frame": 24,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.236,
+            -0.3394,
+            0.8753
+          ]
+        },
+        {
+          "frame": 46,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        }
+      ],
+      "reimport_pass": true
+    },
+    {
+      "clip": "TGG_Jordan_Stand",
+      "source_frames": [
+        100,
+        150
+      ],
+      "frame_count": 51,
+      "sha256": "b13debc8820ebd510e51c61a6e12530e47b3e6023e87eb22c6b5593e33b46a7c",
+      "file": "TGG_Jordan_Stand.glb",
+      "reimport_action": "Animation.004",
+      "reimport_range": [
+        1,
+        51
+      ],
+      "bones": 52,
+      "parts": 7,
+      "checks": [
+        {
+          "frame": 1,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.6192
+          ],
+          "LeftFoot": [
+            0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1658,
+            -0.3863,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2417,
+            -0.3108,
+            0.6486
+          ]
+        },
+        {
+          "frame": 26,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.8344
+          ],
+          "LeftFoot": [
+            0.1859,
+            -0.2871,
+            0.0671
+          ],
+          "RightFoot": [
+            -0.1859,
+            -0.2871,
+            0.0671
+          ],
+          "RightHand": [
+            -0.2595,
+            -0.2934,
+            0.8626
+          ]
+        },
+        {
+          "frame": 51,
+          "Hips": [
+            -0.0016,
+            -0.0105,
+            0.9733
+          ],
+          "LeftFoot": [
+            0.1651,
+            0.0063,
+            0.0714
+          ],
+          "RightFoot": [
+            -0.1651,
+            0.0063,
+            0.0714
+          ],
+          "RightHand": [
+            -0.2777,
+            -0.2747,
+            1.0027
+          ]
+        }
+      ],
+      "reimport_pass": true
+    }
+  ],
+  "native_unreal_verified": false,
+  "remote_prop_bound": false,
+  "hold_loop_requires_runtime": true,
+  "physical_seating_verified": false,
+  "material_texture_fidelity_verified": false,
+  "observed_texture_warning": "WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.",
+  "binding_note": "Observed Blender import names Animation.001–Animation.004 are not Unreal asset names. Map explicit files to clips. Native sequence import, skeleton binding, seat collision, remote socket, runtime looping/transitions and texture fidelity remain unverified.",
+  "evidence_origin": "Observed local isolated The-Studio Blender export and independent reimport, source-only receipt fixture. Portable splitter has the same clip mapping and validation contract; output SHA may differ across Blender/exporter versions."
+}
