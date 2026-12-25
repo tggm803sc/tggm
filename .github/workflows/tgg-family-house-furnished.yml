@@ -4,7 +4,7 @@ on:
     branches: ['dot/tgg-family-house-furnished-20261225']
     paths: ['world/**','.github/workflows/tgg-family-house-furnished.yml']
   pull_request:
-    paths: ['world/src/world/game/family-house-furnishing-details.js','world/src/world/game/family-home.js','world/src/world/game/session.js','world/test/family-house-furnishing-details.test.js','.github/workflows/tgg-family-house-furnished.yml']
+    paths: ['world/src/world/game/family-house-furnishing-details.js','world/src/world/game/family-home.js','world/src/world/game/session.js','world/src/world/game/chester.js','world/src/world/game/chester-shop-*.js','world/test/family-house-furnishing-details.test.js','.github/workflows/tgg-family-house-furnished.yml']
 permissions:
   contents: read
 jobs:

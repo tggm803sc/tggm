@@ -53,6 +53,11 @@ export function buildChesterWalkInShop(root,colliders,row,{settings={},plaque}={
     plaque?.(root,row.id,row.label,{x:row.x,y:2.91,z:front-.24,w:Math.min(row.w-.5,7.3),h:.58,
       rotation:Math.PI,bg:records?'#38263d':'#483923'});
   }
+  // A small existing-store sign beside each real leaf carries the authored hours.
+  if(!records){
+    const hours=row.open.map(h=>String(h).padStart(2,'0')+':00').join('–');
+    plaque?.(root,row.id+'-entry-hours',hours,{x:site.door.x+1.17,y:1.68,z:front-.14,w:.67,h:.21,rotation:Math.PI,bg:'#342c25'});
+  }
   const door=buildPassageDoor({id:site.doorId,x:left,z:front,width:opening,height:2.47,
     open:0,solidLeaf:true,hingeSide:1,swing:Math.PI/2,color:records?'#695177':hardware?'#73633c':'#9c6b48'});
   root.add(door.group);

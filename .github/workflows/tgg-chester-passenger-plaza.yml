@@ -6,6 +6,8 @@ on:
       - 'world/src/world/game/passenger-rail.js'
       - 'world/src/world/game/chester-bus-*.js'
       - 'world/src/world/game/session.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/game/chester-shop-*.js'
       - 'world/test/chester-passenger-plaza.test.js'
       - 'world/scripts/accept-chester-passenger-plaza.mjs'
       - '.github/workflows/tgg-chester-passenger-plaza.yml'
