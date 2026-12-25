@@ -151,8 +151,16 @@ try {
   assert.equal(continued.profile.cash,wallet+250);
   assert.equal(startMission(continued,MAYA_TAKE_MISSION_ID).ok,true);
   const beforeTake=await read(),takeCash=beforeTake.profile.cash,takeReleases=beforeTake.releases.length;
-  await showTracker();
-  await tracker.getByRole('button',{name:'Track next story · First Take',exact:true}).click();
+  await page.keyboard.press('p');
+  const secondPhone=page.getByRole('dialog',{name:'Phone',exact:true});await secondPhone.waitFor();
+  console.log('First Take phone '+(await secondPhone.innerText()).slice(0,2000));
+  if(!await tracker.isVisible()){
+    await secondPhone.getByRole('button',{name:/^Missions(?:, [0-9]+ waiting)?$/}).last().click();
+  }
+  await tracker.waitFor();
+  const nextTake=tracker.getByRole('button',{name:'Track next story · First Take',exact:true});
+  if(!await nextTake.isVisible())await tracker.locator('summary').click();
+  await nextTake.click();
   // Actual mission router either enters in place or points at the real door
   // from the restored checkpoint. No debug movement, scene start or bypass.
   if(await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose().scene!=='scene-studio')){
