@@ -41,3 +41,17 @@ test('real movement handler rather than teleport; crossing and grounding require
   assert.match(tick,/family-house-walk-qa.json/);
   assert.match(tick,/RequestExit\(false\)/);
 });
+
+test('rendered captures are explicit, settled, bounded, and use only the per-run QA directory',()=>{
+  const c=read('TGGRebootCharacter.cpp');
+  assert.match(c,/bTGGHouseRenderedQA = bTGGMovementQAEnabled && TGGNativeQA::IsHouseWalkEnabled\(\)[\s\S]*?TEXT\("TGGRenderedWalkQA"\)/);
+  assert.match(c,/ReceiptPath\(TEXT\("bedroom-render.png"\)\)/);
+  assert.match(c,/ReceiptPath\(TEXT\("hallway-render.png"\)\)/);
+  assert.match(c,/TGGMovementQAElapsed < 4.0f/);
+  assert.match(c,/TGGMovementQAElapsed >= 12.0f/);
+  assert.match(c,/TGGHouseCaptureWait >= 7.0f/);
+  assert.match(c,/bTGGHouseGroundedThroughout &= GetCharacterMovement\(\)->IsMovingOnGround\(\)/);
+  assert.match(c,/FScreenshotRequest::RequestScreenshot\(TGGHouseStartShot, false, false\)/);
+  assert.match(c,/FScreenshotRequest::RequestScreenshot\(TGGHouseEndShot, false, false\)/);
+  assert.match(c,/family-house-render-qa.json/);
+});
