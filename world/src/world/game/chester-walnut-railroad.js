@@ -5,12 +5,19 @@ import { readableSignMaterial } from './meshes.js';
 // Tracks do not extend to the parallel Pine Avenue (x=-99).
 export const WALNUT_CROSSING = Object.freeze({
   id:'walnut-street-railroad', x:-170, z:33, west:-235, east:-105,
-  roadWidth:7.2, gauge:1.435, gateOffset:5.9, crossingY:.083, period:80,
+  roadWidth:7.2, gauge:1.435, gateOffset:5.9, crossingY:.096, period:80,
 });
 const C=WALNUT_CROSSING;
 const PHASES=Object.freeze({ warning:21, lowering:25, freight:28, raising:51, open:54 });
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const phase=(v,n)=>((v%n)+n)%n;
+// The local freight switches back and forth on the same finite authored spur.
+// Keep the entire high-detail consist, including couplers, inside both ends.
+const UNIT_GAP=10.6,MAX_UNITS=4,ENGINE_LENGTH=10.2,CAR_LENGTH=9.2,END_MARGIN=1.2;
+export const WALNUT_TERMINALS=Object.freeze({
+  west:C.west+(MAX_UNITS-1)*UNIT_GAP+CAR_LENGTH/2+END_MARGIN,
+  east:C.east-ENGINE_LENGTH/2-END_MARGIN,
+});
 
 /** A pure game-clock sample; lights alternate, with no use of wall-clock time. */
 export function walnutRailroadState(seconds){
@@ -23,10 +30,16 @@ export function walnutRailroadState(seconds){
   const lowering=stage==='lowering'?clamp((t-PHASES.lowering)/(PHASES.freight-PHASES.lowering),0,1):0;
   const raising=stage==='raising'?clamp((PHASES.open-t)/(PHASES.open-PHASES.raising),0,1):0;
   const down=stage==='freight'?1:lowering||raising;
-  // Freight clears before the gates begin raising. Alternation is independent
-  // of mesh visibility, so returning to the crossing keeps the right phase.
-  const leadX=stage==='freight'?C.west-8+(t-PHASES.freight)*8.05:null;
-  return {stage,down,blocked:down>=.53,secondsIntoCycle:t,leadX,
+  // Continuous position through open/warning/raising and across cycle boundaries.
+  // The consist parks on the track instead of popping off the render at an edge.
+  const direction=periodIndex%2===0?1:-1;
+  const p=clamp((t-PHASES.freight)/(PHASES.raising-PHASES.freight),0,1);
+  const eased=p*p*(3-2*p);
+  const from=direction===1?WALNUT_TERMINALS.west:WALNUT_TERMINALS.east;
+  const to=direction===1?WALNUT_TERMINALS.east:WALNUT_TERMINALS.west;
+  const trainX=from+(to-from)*eased;
+  const leadX=stage==='freight'?trainX:null;
+  return {stage,down,blocked:down>=.53,secondsIntoCycle:t,leadX,trainX,direction,moving:stage==='freight',
     lamp:hazardous?Math.floor((t-PHASES.warning)*2.4)%2:null,
     bell:hazardous?periodIndex*100+Math.floor((t-PHASES.warning)*2):null};
 }
@@ -57,6 +70,7 @@ function signed(group,name,copy,x,y,z,w,h,yaw,bg='#21262b'){
 export function buildWalnutRailroad({mobile=false}={}){
   const root=new THREE.Group();root.name=C.id;
   const metal=standard('#697174',.46,.56), dark=standard('#343637',.72,.23);
+  const railSteel=standard('#b4bfc3',.38,.42),flange=standard('#25282b',.83,.06);
   const wood=standard('#514839',.96,.04), ballast=standard('#777264',.97,.04);
   const concrete=standard('#929387',.92,.05), white=standard('#f8eed7',.68,.02);
   const red=standard('#c62627',.62,.04), brass=standard('#cc9c53',.73,.2);
@@ -68,12 +82,16 @@ export function buildWalnutRailroad({mobile=false}={}){
   ];
   const length=C.east-C.west;
   const mid=(C.west+C.east)/2;
-  // Railheads remain slightly above the paved crossing (no new ground/collision).
-  // The road gauge area uses flush paving panels instead of exposed sleepers.
-  batch(root,'walnut-ballast-bed',[[mid,.012,C.z,length,.046,3.2]],ballast);
+  // Two ballast approaches end outside the road. A real crossing deck spans
+  // its full asphalt width; dark flange recesses make both steel rails legible
+  // under diffuse/mobile lighting without elevating a physical blocker.
+  const edge=C.roadWidth/2+.55;
+  const approaches=[[C.west,C.x-edge],[C.x+edge,C.east]];
+  batch(root,'walnut-ballast-bed',approaches.map(([a,b])=>[(a+b)/2,.012,C.z,b-a,.046,3.2]),ballast);
   batch(root,'walnut-recessed-crossing-panels',[
-    [C.x,C.crossingY-.021,C.z,C.roadWidth+1.1,.038,2.35],
+    [C.x,C.crossingY-.019,C.z,C.roadWidth+1.1,.038,2.35],
   ],concrete);
+  batch(root,'walnut-crossing-flangeways',[-1,1].map(side=>[C.x,C.crossingY+.001,C.z+side*C.gauge/2,C.roadWidth+1.10,.004,.205]),flange);
   const ties=[];
   for(let x=C.west+.35;x<C.east;x+=mobile?.77:.58){
     if(Math.abs(x-C.x)<C.roadWidth/2+.45)continue;
@@ -81,9 +99,16 @@ export function buildWalnutRailroad({mobile=false}={}){
   }
   batch(root,'walnut-wood-sleepers',ties,wood);
   batch(root,'walnut-double-steel-rails',[-1,1].flatMap(s=>[
-    [mid,.068,C.z+s*C.gauge/2,length,.065,.086],
-    [mid,.101,C.z+s*C.gauge/2,length,.029,.063],
-  ]),metal);
+    [mid,.064,C.z+s*C.gauge/2,length,.060,.098],
+    [mid,.094,C.z+s*C.gauge/2,length,.016,.091],
+  ]),railSteel);
+  // The in-road wearing surface is physically flush and continuous with the
+  // full-length railheads. No permanent collision is added at the crossing.
+  batch(root,'walnut-crossing-steel-inlays',[-1,1].map(side=>[C.x,.103,C.z+side*C.gauge/2,C.roadWidth+1.10,.005,.092]),railSteel);
+  // Visible buffer stops identify the finite local switching spur honestly.
+  batch(root,'walnut-freight-terminal-buffers',[C.west+.26,C.east-.26].flatMap(x=>[
+    [x,.47,C.z,.31,.83,2.2],[x,.36,C.z-.64,.69,.61,.22],[x,.36,C.z+.64,.69,.61,.22],
+  ]),dark);
   const colliders=[], gates=[], lights=[];
   const barrierBoxes=[];
   for(const side of [-1,1]){
@@ -123,13 +148,13 @@ export function buildWalnutRailroad({mobile=false}={}){
   }
   const units=[];
   const paint=['#3c675f','#926145','#447289','#aa8751'];
-  const unitCount=mobile?3:4;
+  const unitCount=mobile?3:MAX_UNITS;
   for(let i=0;i<unitCount;i++){
     const engine=i===0;
     const car=new THREE.Group();car.name=engine?'walnut-freight-locomotive':'walnut-freight-car-'+i;
     root.add(car);car.visible=false;
     const skin=standard(paint[i],.67,.32);
-    const len=engine?10.2:9.2;
+    const len=engine?ENGINE_LENGTH:CAR_LENGTH;
     const struts=[[-3.4,.39,-.9],[-2.3,.39,-.9],[2.3,.39,-.9],[3.4,.39,-.9]];
     const wheels=struts.flatMap(([x,y,z])=>[[x,y,z,1,1,1],[x,y,-z,1,1,1]]);
     batch(car,'walnut-freight-wheels',wheels,trainDark,wheelGeo);
@@ -171,10 +196,8 @@ export function buildWalnutRailroad({mobile=false}={}){
       mesh.material.color.set(lit?'#e53626':'#5a100f');
     });
     for(const u of units){
-      const x=snapshot.leadX===null?null:snapshot.leadX-u.index*10.6;
-      u.position=x!==null&&x-u.len/2>C.west&&x+u.len/2<C.east?x:null;
-      u.car.visible=u.position!==null;
-      if(u.position!==null)u.car.position.set(u.position,.08,C.z);
+      const x=snapshot.trainX-u.index*UNIT_GAP;
+      u.position=x;u.car.visible=true;u.car.position.set(x,.08,C.z);
     }
     if(snapshot.bell!==null&&snapshot.bell!==heardBell){
       heardBell=snapshot.bell;
@@ -204,5 +227,5 @@ export function buildWalnutRailroad({mobile=false}={}){
     return boxes;
   }
   sample(0);
-  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot})};
+  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot,units:units.map(u=>({index:u.index,x:u.car.position.x,z:u.car.position.z,visible:u.car.visible,len:u.len,minX:u.car.position.x-u.len/2,maxX:u.car.position.x+u.len/2}))})};
 }
