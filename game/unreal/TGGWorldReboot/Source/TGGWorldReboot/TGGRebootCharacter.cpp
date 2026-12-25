@@ -49,21 +49,22 @@ bool SpawnNativeCastCandidate(UWorld* World, const TCHAR* Candidate, const TCHAR
         const FString Name = FString::Printf(TEXT("%s_%s"), PartPrefix, Suffix);
         const FString Path = Folder + Name + TEXT(".") + Name;
         USkeletalMesh* Part = LoadObject<USkeletalMesh>(nullptr, *Path);
-        if (!Part) return false;
+        if (!Part) { UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: missing mesh %s"),*Path); return false; }
         Parts.Add(Part);
         const FBoxSphereBounds B = Part->GetBounds();
         Combined += FBox(B.Origin-B.BoxExtent, B.Origin+B.BoxExtent);
     }
     const FString IdleName = FString(Candidate)+TEXT("Idle");
     UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, *(Folder+IdleName+TEXT(".")+IdleName));
-    if (!Idle || !Combined.IsValid) return false;
+    if (!Idle || !Combined.IsValid) { UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: %s missing idle or invalid bounds"),Candidate); return false; }
     const float RawHeight = Combined.Max.Z-Combined.Min.Z;
     const float Scale = RawHeight>=1.4f && RawHeight<=2.1f ? 100.0f : 1.0f;
     const float Height = RawHeight*Scale;
+    UE_LOG(LogTemp,Display,TEXT("TGG_CAST_QA: %s rawHeight=%.3f min=%s max=%s scale=%.2f"),Candidate,RawHeight,*Combined.Min.ToString(),*Combined.Max.ToString(),Scale);
     if (Height<140.f || Height>210.f || FMath::Abs(Combined.Min.Z*Scale)>30.f) return false;
     for (USkeletalMesh* Part : Parts)
     {
-        if (Part->GetSkeleton()!=Idle->GetSkeleton()) return false;
+        if (Part->GetSkeleton()!=Idle->GetSkeleton()) { UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: %s skeleton mismatch on %s"),Candidate,*Part->GetName()); return false; }
         ASkeletalMeshActor* Actor = World->SpawnActor<ASkeletalMeshActor>(Position-FVector(0,0,Combined.Min.Z*Scale), FRotator(0,180,0));
         if (!Actor) return false;
         USkeletalMeshComponent* Component = Actor->GetSkeletalMeshComponent();
