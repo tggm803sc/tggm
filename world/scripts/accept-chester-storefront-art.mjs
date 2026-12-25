@@ -66,12 +66,17 @@ try{
  assert.deepEqual(audit.map(s=>s.id).sort(),['chester-counter','eastside-hardware']);
  const results=[],renders=[];
  async function picture(id,stage){
+  const old=await page.evaluate(stage=>{
+   const s=window.__TGG_WORLD__.session,p=s.debugPose().player;
+   const prior={yaw:p.orbitYaw};s.debugSetCamera({yaw:-p.yaw,pitch:.10,distance:stage==='exterior'?5.4:3.2});return prior;
+  },stage);
   await page.waitForTimeout(350);
   const audit=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit());
   assert(audit.calls>0&&audit.triangles>0);
   const png=await page.screenshot({type:'png'}),sha=createHash('sha256').update(png).digest('hex');
   await writeFile(out+'/'+id+'-'+stage+'.png',png);
   renders.push({id,stage,sha256:sha,calls:audit.calls,triangles:audit.triangles,textures:audit.textures,meshes:audit.meshes});
+  await page.evaluate(old=>window.__TGG_WORLD__.session.debugSetCamera({...old,pitch:.2,distance:5.4}),old);
  }
  let frontageX=start.x;
  for(const id of CHESTER_SHOP_FRONTAGE.shops){
