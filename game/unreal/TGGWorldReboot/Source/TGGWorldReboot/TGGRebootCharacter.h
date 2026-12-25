@@ -72,6 +72,8 @@ private:
     void HidePauseOverlay();
     TSharedPtr<SWidget> PauseOverlayWidget;
     void QuitToDesktop();
+    void InteractWithQADoor();
+    bool bTGGDoorAuditRan = false;
 
     // Only active with the -TGGMovementQA command line flag.
     bool bTGGMovementQAEnabled = false;
