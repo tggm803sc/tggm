@@ -1,8 +1,8 @@
 import unreal,os,hashlib,json,uuid
 from pathlib import Path
 root=Path(os.environ["TGG_MPFb_QA_ROOT"]).resolve()
-src=root/"denise-prototype-v1"/"Denise-review.glb"
-expected="19055ccd2cc33f7fa3e5574e6b297c38a2df3d0c2c047ecd86b7cad6118ae94d"
+src=root/"denise-prototype-v5"/"Denise-review.glb"
+expected="a3dc1a3eb41f00e5b0441bd400fc8c247c8a06fe8cb6981a7eef99d348f370b4"
 assert hashlib.sha256(src.read_bytes()).hexdigest()==expected
 run=os.environ["TGG_DENISE_RUN"];assert len(run)==32 and all(c in "0123456789abcdef" for c in run)
 dest="/Game/TGGWorld/IsolatedImport/DeniseReview_"+run
