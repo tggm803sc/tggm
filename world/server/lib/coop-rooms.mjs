@@ -24,12 +24,14 @@ export function sanitizeCoopPose(v) {
     speed: Math.abs(v.speed), onFoot: v.onFoot === true };
 }
 
-export function createCoopRooms({ now = Date.now } = {}) {
+/** Optional trusted in-process review authority. Never passed by HTTP middleware. */
+export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {}) {
   const rooms = new Map();
   let clients = 0;
   function remove(room, member) {
     const leaving = room.members.get(member);
     if (!leaving) return;
+    reviewAuthority?.onRemove?.(room,leaving.id);
     room.members.delete(member);
     clients--;
     for (const p of room.members.values()) {
@@ -113,6 +115,12 @@ export function createCoopRooms({ now = Date.now } = {}) {
     }
     const player = room && code(body?.member) && room.members.get(body.member);
     if (!player) return fail(404,'Room not found or expired.');
+    // No review operation is present in COOP_ROUTE. Only an explicit in-process
+    // test/review host can install an authority; default game/network stays unchanged.
+    if (/^review-(start|view|grant|edit|close|export)$/.test(operation)) {
+      if (!reviewAuthority?.dispatch) return fail(404,'Unknown room operation.');
+      return reviewAuthority.dispatch(operation,body,{room,player});
+    }
     if (operation === 'leave') {
       remove(room,body.member);
       return ok({});
@@ -121,7 +129,7 @@ export function createCoopRooms({ now = Date.now } = {}) {
       const peer = [...room.members.values()].find(p => p !== player && p.id === body.peer);
       const set = body.mode === 'mute' ? player.mute : body.mode === 'block' ? player.block : null;
       if (!peer || !set || typeof body.enabled !== 'boolean') return fail(400,'Choose a room participant and moderation tool.');
-      if (body.enabled) set.add(peer.id);
+      if (body.enabled) {set.add(peer.id);if(body.mode==='block')reviewAuthority?.onBlock?.(room,player.id,peer.id);}
       else set.delete(peer.id);
       return ok({});
     }
