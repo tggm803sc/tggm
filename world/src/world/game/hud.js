@@ -187,25 +187,39 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const subtitles = h('div', { class: 'w-subtitles hidden', 'aria-live': 'polite' }, subtitleSpeaker, subtitleLine);
   const toast = h('div', { class: 'w-toast hidden', 'aria-live': 'polite' });
   const tutorial = h('div', { class: 'w-tutorial hidden' });
-  let homeTvDial=null;
+  let homeTvDial=null,homeTvPowerAction=null,homeTvStandAction=null,homeTvSpeechAction=null;
   const homeTvTitle=h('strong',{class:'w-tv-channel-title','aria-live':'polite'});
   const homeTvHint=h('small',{class:'w-tv-channel-hint'});
   const homeTvProgram=h('small',{class:'w-tv-channel-program'});
   const homeTvClock=h('small',{class:'w-tv-channel-clock'});
+  const homeTvCaption=h('small',{class:'w-tv-channel-caption'});
+  const homeTvVoiceStatus=h('small',{class:'w-tv-channel-voice',role:'status'});
   const homeTvGuideList=h('ol',{class:'w-tv-guide-list'});
   const homeTvGuide=h('details',{class:'w-tv-guide'},h('summary',{text:'Program guide'}),homeTvGuideList);
-  let homeTvGuideKey='';
+  const homeTvPower=h('button',{type:'button','aria-label':'TV remote power',text:'Power',onclick:()=>homeTvPowerAction?.()});
+  const homeTvStand=h('button',{type:'button','aria-label':'Put remote down and stand',text:'Stand',onclick:()=>homeTvStandAction?.()});
+  const homeTvSpeak=h('button',{type:'button','aria-label':'Speak TV caption with local voice',text:'Speak',onclick:()=>{
+    const result=homeTvSpeechAction?.();if(result)homeTvVoiceStatus.textContent=result.status;
+  }});
+  const homeTvPrevious=h('button',{type:'button','aria-label':'Previous TV channel',text:'‹ CH−',onclick:()=>homeTvDial?.(-1)});
+  const homeTvNext=h('button',{type:'button','aria-label':'Next TV channel',text:'CH+ ›',onclick:()=>homeTvDial?.(1)});
+  let homeTvGuideKey='',homeTvVoiceKey='';
   const homeTvRemote=h('div',{class:'w-home-tv-remote',role:'group','aria-label':'TGG TV channel remote',hidden:true},
-    h('button',{type:'button','aria-label':'Previous TV channel',text:'‹ CH−',onclick:()=>homeTvDial?.(-1)}),
-    h('div',{class:'w-tv-channel-status'},homeTvTitle,homeTvProgram,homeTvClock,homeTvHint,homeTvGuide),
-    h('button',{type:'button','aria-label':'Next TV channel',text:'CH+ ›',onclick:()=>homeTvDial?.(1)}));
+    homeTvPrevious,h('div',{class:'w-tv-channel-status'},homeTvTitle,homeTvProgram,homeTvClock,homeTvCaption,homeTvHint,
+      h('div',{class:'w-tv-remote-actions'},homeTvPower,homeTvStand,homeTvSpeak),homeTvVoiceStatus,homeTvGuide),homeTvNext);
   const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, homeTvRemote, subtitles, toast);
-  function setHomeTvRemote(channel=null,onDial=null,{controller=false}={}){
+  function setHomeTvRemote(channel=null,onDial=null,{controller=false,onPower,onStand,onSpeak}={}){
     homeTvDial=channel?onDial:null;
+    homeTvPowerAction=channel?.seated?onPower:null;homeTvStandAction=channel?.seated?onStand:null;
+    homeTvSpeechAction=channel?.powered?onSpeak:null;
     homeTvRemote.hidden=!channel;
-    if(!channel){homeTvGuide.open=false;return;}
-    const title='CH '+channel.channel+' · '+channel.title;
-    const hint=(controller?'D-pad ← / →':touch?'Select CH− / CH+':'[ / ] to tune')+(channel.manual?' · tuned':' · rotating');
+    if(!channel){homeTvGuide.open=false;homeTvVoiceStatus.textContent='';homeTvVoiceKey='';return;}
+    const powered=channel.powered!==false;
+    homeTvPrevious.disabled=homeTvNext.disabled=!powered;
+    homeTvPower.hidden=homeTvStand.hidden=!channel.seated;
+    homeTvSpeak.hidden=!powered;homeTvGuide.hidden=!powered;
+    const title=powered?'CH '+channel.channel+' · '+channel.title:'TV OFF · remote held';
+    const hint=powered?((controller?'D-pad ← / →':touch?'Select CH− / CH+':'[ / ] to tune')+(channel.manual?' · tuned':' · rotating')):'Power on from the sofa';
     if(homeTvTitle.textContent!==title)homeTvTitle.textContent=title;
     if(homeTvHint.textContent!==hint)homeTvHint.textContent=hint;
     const p=channel.program;
@@ -213,6 +227,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     const clock=p?'GAME '+p.clock+' · FICTIONAL · Next: '+p.next:'';
     if(homeTvProgram.textContent!==program)homeTvProgram.textContent=program;
     if(homeTvClock.textContent!==clock)homeTvClock.textContent=clock;
+    const caption=p?.dialogue?'Caption: '+p.dialogue:'';
+    if(homeTvCaption.textContent!==caption)homeTvCaption.textContent=caption;
+    const voiceKey=String(channel.channel);
+    if(homeTvVoiceKey!==voiceKey){homeTvVoiceKey=voiceKey;homeTvVoiceStatus.textContent='';}
+    const powerText=powered?'Power off':'Power on';
+    if(homeTvPower.textContent!==powerText)homeTvPower.textContent=powerText;
     const guide=Array.isArray(channel.guide)?channel.guide:[];
     const guideKey=guide.map(item=>item.title+'|'+item.program).join('\n');
     if(homeTvGuideKey!==guideKey){homeTvGuideKey=guideKey;homeTvGuideList.replaceChildren(...guide.map(item=>h('li',{text:'CH '+item.channel+' · '+item.title+' — '+item.program})));}

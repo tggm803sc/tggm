@@ -5,6 +5,9 @@ on:
       - 'world/src/world/ui/furniture-build.js'
       - 'world/src/world/ui/tgg-unified-review.js'
       - 'world/scripts/accept-build-buy-unified-level-review.mjs'
+      - 'world/src/world/game/seated-tv-remote.js'
+      - 'world/src/world/game/tv-caption-voice.js'
+      - 'world/test/seated-tv-remote.test.js'
       - '.github/workflows/tgg-consolidated-workstation.yml'
 permissions:
   contents: read
@@ -22,7 +25,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Combined modules across the workstation
-        run: node --test test/tgg-unified-review.test.js test/tgg-live-mode-review.test.js test/tgg-scene-package.test.js test/tgg-vertical-review.test.js test/tgg-architecture-radar.test.js test/tgg-architecture-review.test.js test/tgg-surface-review.test.js test/tgg-lot-review.test.js test/tgg-build-buy-meta.test.js test/tgg-catalog-search.test.js test/chester-build-buy-motion.test.js test/world-furniture-preview.test.js test/world-build-buy-pro.test.js test/coop-build-review.test.js test/home-detail-effects.test.js test/home-tv-program.test.js test/tgg-studio-procedural-beat.test.js
+        run: node --test test/tgg-unified-review.test.js test/tgg-live-mode-review.test.js test/tgg-scene-package.test.js test/tgg-vertical-review.test.js test/tgg-architecture-radar.test.js test/tgg-architecture-review.test.js test/tgg-surface-review.test.js test/tgg-lot-review.test.js test/tgg-build-buy-meta.test.js test/tgg-catalog-search.test.js test/chester-build-buy-motion.test.js test/world-furniture-preview.test.js test/world-build-buy-pro.test.js test/coop-build-review.test.js test/home-detail-effects.test.js test/home-tv-program.test.js test/tgg-studio-procedural-beat.test.js test/seated-tv-remote.test.js test/family-television.test.js
       - name: Eight existing editor browser smokes
         run: |
           ./node_modules/.bin/vite --host 127.0.0.1 --port 43982 >/tmp/tgg-workstation-vite.log 2>&1 &
