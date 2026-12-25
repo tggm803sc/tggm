@@ -4,7 +4,7 @@ on:
     branches: ['dot/tgg-game-studio-terrain-material-lab-20261225']
     paths: ['world/**','.github/workflows/tgg-terrain-material-lab.yml']
   pull_request:
-    paths: ['world/game-studio/src/terrain-*.js','world/game-studio/src/app.js','world/game-studio/test/terrain-lab.test.mjs','.github/workflows/tgg-terrain-material-lab.yml']
+    paths: ['world/game-studio/**','world/game-studio/src/terrain-*.js','world/game-studio/src/app.js','world/game-studio/test/terrain-lab.test.mjs','.github/workflows/tgg-terrain-material-lab.yml']
 permissions:
   contents: read
 jobs:

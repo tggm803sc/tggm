@@ -1,3 +1,4 @@
+import { mountPaintReflectionLab } from './paint-reflection-lab.js';
 import { makeBuildBrief, readDraftBuild } from './build-brief.mjs';
 
 const messages = {
@@ -48,6 +49,7 @@ export function mountBuildDesk(root = document) {
       <div class="actions" id="director-build-links"></div>
     </form>`;
   workspaces.after(desk);
+  mountPaintReflectionLab(root,desk);
   const $ = selector => desk.querySelector(selector);
   const brief = $('#director-brief-form');
   brief.addEventListener('submit', event => {

@@ -2,6 +2,7 @@ name: TGG Physics Navigation Lab
 on:
   pull_request:
     paths:
+      - 'world/game-studio/**'
       - 'world/game-studio/src/physics-navigation-*'
       - 'world/game-studio/test/physics-navigation-*'
       - 'world/game-studio/index.html'
