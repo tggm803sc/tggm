@@ -14,7 +14,7 @@
 
 namespace
 {
-    const TCHAR* Map = TEXT("/Game/TGGWorld/IsolatedImport/QA_ad9001c19f7a4ea8b06acfafc2b68f1c/CollisionReview_f64ab97f058b45cf815224de33d8247c/FamilyHouse_CollisionReview");
+    const TCHAR* Map = TEXT("/Game/TGGWorld/IsolatedImport/QA_ad9001c19f7a4ea8b06acfafc2b68f1c/CollisionReview_b5114074a1d04b418bed2526abe109fd/FamilyHouse_CollisionReview");
     const FName HingeTag(TEXT("TGG_QA_BedroomDoor_Hinge"));
     const FName ColliderTag(TEXT("TGG_QA_BedroomDoor_Collider"));
     const FName LeafTag(TEXT("TGG_QA_BedroomDoor_Leaf"));
