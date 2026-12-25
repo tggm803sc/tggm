@@ -129,6 +129,8 @@ import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReac
 import { availableBuiltObjectUse, builtObjectActionLabel, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
 import { createLivePickup } from './live-pickup.js';
+import { createSeatedTvRemote,isFamilyTvRemoteSeat } from './seated-tv-remote.js';
+import { createTvCaptionVoice } from './tv-caption-voice.js';
 import { createFamilyMealVisual, isChesterDiningChair, mealPresentationDelta } from './live-family-meal.js';
 import { createLiveKitchenProps } from './live-kitchen-props.js';
 import { createLiveKitchenReach } from './live-kitchen-reach.js';
@@ -658,6 +660,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let streetballActiveSeconds = 0;
   const livePickup = createLivePickup();
   const familyMeal = createFamilyMealVisual();
+  const seatedTvRemote=createSeatedTvRemote();
+  const tvCaptionVoice=createTvCaptionVoice();
   const kitchenReach = createLiveKitchenReach();
   let kitchenRun=null,kitchenProps=null,kitchenRoom=null,kitchenSeat=null,kitchenPath=null,kitchenLastProps=null;
   let kitchenPaintedMeal=false,kitchenSettle=null,kitchenTravelSeconds=0;
@@ -1112,6 +1116,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(darkDaysDrive?.status==='running')darkDaysDrive=null;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
+    seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
@@ -4618,6 +4623,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       kitchenPath=null;
       kitchenTravelSeconds=0;
       if(kitchenRun.phase==='to-sink'&&furnitureSeat){
+        seatedTvRemote.release();tvCaptionVoice.stop();
         furnitureSeat=requestFurnitureStand(furnitureSeat);
         if(playerFigure)playerFigure.setRole('idle',{fade:SEAT_DURATION});
       }
@@ -4640,20 +4646,37 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function homeTvProgramClock(){return {day:cityDay,hour:cityHour,rain:weather?.rain};}
+  function seatedTvReady(){return furnitureSeat?.phase==='seated'&&isFamilyTvRemoteSeat(furnitureSeat.seat)&&seatedTvRemote.held&&onChesterLot();}
   function homeTvRemoteState(){
-    const tv=homeDetails.tvState();
-    if(!tv||destroyed||mode!=='foot'||photoMode||hud.paused||hud.phoneOpen||hud.dialogueOpen||
+    const tv=homeDetails.tvState(),seated=seatedTvReady();
+    if((!tv&&!seated)||destroyed||mode!=='foot'||photoMode||hud.paused||hud.phoneOpen||hud.dialogueOpen||
        liveDialogue||cinematicPlayer?.active||cultureOpen()||radioDialog||furnitureBuild||streetballPanel||wardrobePanel||
        sparring||crewMeetPanel||nextAlbumsOverlay||darkDaysOverlay||sequencerOpen||studioConsoleOpen||recordingOpen||stadiumDirector||
        rolloutDirector?.isOpen()||act2Director?.isOpen()||completed||hud.state.completeOpen||document.hidden||isMenuSurfaceOpen())return null;
-    if(tv.name===CHESTER_TV_SCREEN&&onChesterLot()&&Math.abs(player.y||0)<1.1&&canWatchFamilyTv({...player,z:familyLocalZ(player.z)}))return tv;
-    if(tv.name===APARTMENT_TV.name&&currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&footState.grounded&&distance(player,APARTMENT_TV)<=APARTMENT_TV.radius)return tv;
+    if(furnitureSeat&&!seated)return null;
+    if(seated&&(!tv||tv.name===CHESTER_TV_SCREEN))return tv?{...tv,powered:true,seated:true}:{name:CHESTER_TV_SCREEN,channel:0,title:'TV OFF',powered:false,seated:true};
+    if(tv?.name===CHESTER_TV_SCREEN&&onChesterLot()&&Math.abs(player.y||0)<1.1&&canWatchFamilyTv({...player,z:familyLocalZ(player.z)}))return {...tv,powered:true,seated:false};
+    if(tv?.name===APARTMENT_TV.name&&currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&footState.grounded&&distance(player,APARTMENT_TV)<=APARTMENT_TV.radius)return {...tv,powered:true,seated:false};
     return null;
   }
+  function refreshTvRemote(channel=homeTvRemoteState()){
+    hud.setHomeTvRemote?.(channel,tuneHomeTv,{controller:!!liveController,onPower:powerSeatedTv,onStand:standFromTvRemote,onSpeak:speakTvCaption});
+  }
+  function speakTvCaption(){const channel=homeTvRemoteState();return channel?.powered?tvCaptionVoice.speak(channel.program?.dialogue):{ok:false,status:'Switch on the TV first'};}
+  function toggleFamilyTelevision(){
+    const screen=sceneInfo?.root?.getObjectByName(CHESTER_TV_SCREEN);if(!screen?.material?.color)return false;
+    familyTvManual=true;familyTv=familyTv?null:{remaining:FAMILY_TV.watchSeconds,done:false};
+    homeDetails.powerTv(sceneInfo.root,CHESTER_TV_SCREEN,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion(),programClock:homeTvProgramClock()});
+    if(!homeDetails.tvState())screen.material.color.set(familyTv?'#6383ac':'#20323c');
+    if(familyTv)hud.showToast('Chester Community TV · stay in the living room to watch',3);else tvCaptionVoice.stop();
+    refreshTvRemote();return true;
+  }
+  function powerSeatedTv(){if(!seatedTvReady()||!homeTvRemoteState())return false;seatedTvRemote.press();return toggleFamilyTelevision();}
+  function standFromTvRemote(){if(!seatedTvReady()||!homeTvRemoteState())return false;seatedTvRemote.release();tvCaptionVoice.stop();furnitureSeat=requestFurnitureStand(furnitureSeat);if(playerFigure)playerFigure.setRole('idle',{fade:SEAT_DURATION});refreshTvRemote(null);return true;}
   function tuneHomeTv(direction){
     const channel=homeTvRemoteState();
-    if(!channel||!homeDetails.changeTvChannel(channel.name,direction))return false;
-    hud.setHomeTvRemote?.(homeDetails.tvState(),tuneHomeTv,{controller:!!liveController});
+    if(!channel?.powered||!homeDetails.changeTvChannel(channel.name,direction))return false;
+    tvCaptionVoice.stop();if(channel.seated)seatedTvRemote.press();refreshTvRemote();
     return true;
   }
   function homeObjectives(delta) {
@@ -4786,12 +4809,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt(familyTv ? 'Press E to switch off the TV' : 'Press E to switch on the TV');
         if (interactPressed) {
           interactPressed = false;
-          familyTvManual = true;
-          familyTv = familyTv ? null : { remaining: FAMILY_TV.watchSeconds, done: false };
-          homeDetails.powerTv(sceneInfo.root,CHESTER_TV_SCREEN,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion(),programClock:homeTvProgramClock()});
-          if(!homeDetails.snapshot().tv)screen.material.color.set(familyTv?'#6383ac':'#20323c');
-          if (familyTv) hud.showToast('Chester Community TV · stay in the living room to watch', 3);
-          hud.setHomeTvRemote?.(homeTvRemoteState(),tuneHomeTv,{controller:!!liveController});
+          toggleFamilyTelevision();
         }
         return;
       }
@@ -4802,7 +4820,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(interactPressed){
         interactPressed=false;
         homeDetails.powerTv(sceneInfo.root,APARTMENT_TV.name,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion(),programClock:homeTvProgramClock()});
-        hud.setHomeTvRemote?.(homeTvRemoteState(),tuneHomeTv,{controller:!!liveController});
+        if(!homeDetails.tvState())tvCaptionVoice.stop();refreshTvRemote();
       }
       return;
     }
@@ -8743,6 +8761,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function clearFurnitureSeat() {
+    seatedTvRemote.release();tvCaptionVoice.stop();
     familyMeal.stop();
     familySupper=null;
     pendingFamilyMeal=false;
@@ -8806,6 +8825,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(setting)return {kind:'apartment-meal',label:'Eat '+held.name,itemId:held.id,...setting};
       }
     }
+    if(onChesterLot()&&isFamilyTvRemoteSeat(seat)){
+      if(seatedTvRemote.held)return {kind:'tv-remote-power',label:familyTv?'Switch off the TV':'Switch on the TV'};
+      if(seatedTvRemote.active)return {kind:'tv-remote-wait',label:'Wait for the remote'};
+      return {kind:'tv-remote-grab',label:'Grab the TV remote'};
+    }
     if(elapsed>=seatedChoices.after){
       const unit=decorateHomeUnit(true);
       if(!unit)return null;
@@ -8837,6 +8861,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function performSeatedAction(choice){
+    if(choice.kind==='tv-remote-grab'){
+      if(!seatedTvRemote.begin({root:sceneInfo?.root,actor:playerMesh,figure:playerFigure?.model,seat:furnitureSeat?.seat,reduced:reduceItemMotion()}))hud.showToast('Remote reach unavailable; stand and use the TV switch.',3);
+      return;
+    }
+    if(choice.kind==='tv-remote-wait')return;
+    if(choice.kind==='tv-remote-power'){powerSeatedTv();return;}
     if(choice.kind==='crew-chester'){
       applyCrewAction('chesterDone',{id:choice.id},{gap:choice.gap,onFoot:mode==='foot',
         diningSeat:furnitureSeat?.phase==='seated',seatId:furnitureSeat?.seat.id});
@@ -8909,7 +8939,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!furnitureSeat) return false;
     if (furnitureRig?.mesh !== playerMesh) { clearFurnitureSeat(); return false; }
     const moving=Math.hypot(input.x,input.y)>.20;
-    familyMeal.restorePose();
+    familyMeal.restorePose();seatedTvRemote.restorePose();
     if(moving){familyMeal.stop();familySupper=null;pendingFamilyMeal=false;pendingRestaurantMeal=null;}
     if(furnitureSeat.phase!=='standing-up'&&(moving||interactPressed&&!familyMeal.active)){
       const choice=interactPressed&&!moving?nextSeatedAction():null;
@@ -8994,6 +9024,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       playerMesh.position.y = pose.pelvisY-standingHipY;
       updateStudioFace(playerMesh,{time:elapsed,expression:playerAvatar?.faceExpression,talking:false});
     }
+    if(next.phase==='seated'&&isFamilyTvRemoteSeat(next.seat)&&seatedTvRemote.active){
+      seatedTvRemote.update(mealDelta,playerMesh);
+      if(seatedTvRemote.snapshot().phase==='unreachable')hud.showToast('Remote is out of reach; stand and use the TV switch.',3);
+    }else if(seatedTvRemote.active)seatedTvRemote.release();
     familyMeal.update(mealDelta,playerMesh,reduceItemMotion());
     if(familySupper?.stage==='eating'&&!familyMeal.active){
       if(familyMeal.snapshot()?.finished)finishSeatedFamilySupper('table');
@@ -13805,7 +13839,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const tvRemote=padBlocked?null:homeTvRemoteState();
     const tvDirection=sampleHomeTvPad(!!connectedPad?.buttons?.[PAD.LEFT]?.pressed,!!connectedPad?.buttons?.[PAD.RIGHT]?.pressed,{accept:!!tvRemote});
     if(tvDirection)tuneHomeTv(tvDirection);
-    hud.setHomeTvRemote?.(tvRemote?homeDetails.tvState():null,tuneHomeTv,{controller:!!liveController});
+    if(!tvRemote)tvCaptionVoice.stop();
+    refreshTvRemote(tvRemote?homeTvRemoteState():null);
     gamepadXActFrame = sampleWorldX(connectedPad,{ accept:!padBlocked&&(mode==='foot'||Boolean(chesterRaceStartCandidate())), consumed:actUsedByMenu });
     hud.setChesterFootLayout?.(mode==='foot'&&onChesterLot());
     const cabinBack=Boolean(connectedPad?.buttons?.[PAD.B]?.pressed);
@@ -14523,6 +14558,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
+    seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
     closeCrewMeet();
     radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
@@ -15438,6 +15474,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         props:kitchenProps?.snapshot?.()??kitchenLastProps,settled:kitchenSettle,chairSlide:furnitureRig?.cookingChair?.slide||0};
     },
     debugHomeDetails:()=>homeDetails.snapshot(),
+    debugSeatedTvRemote:()=>seatedTvRemote.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
     debugLocalBus:()=>localBus?.read()||null,
     debugSouthboundStandby:()=>Boolean(southboundStandby),
