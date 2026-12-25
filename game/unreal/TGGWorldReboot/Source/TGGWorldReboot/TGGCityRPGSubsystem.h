@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "TGGNativeQAPolicy.h"
 #include "TGGCityRPGSubsystem.generated.h"
 
 class UStaticMesh;
@@ -41,6 +42,10 @@ class TGGWORLDREBOOT_API UTGGCityRPGSubsystem : public UTickableWorldSubsystem
 {
     GENERATED_BODY()
 public:
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override
+    {
+        return !TGGNativeQA::IsHouseWalkEnabled() && Super::ShouldCreateSubsystem(Outer);
+    }
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
     virtual void Tick(float DeltaSeconds) override;
     virtual TStatId GetStatId() const override;

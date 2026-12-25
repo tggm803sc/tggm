@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "TimerManager.h"
+#include "TGGNativeQAPolicy.h"
 #include "TGGV020PlacementSubsystem.generated.h"
 
 UCLASS()
@@ -11,6 +12,10 @@ class TGGWORLDREBOOT_API UTGGV020PlacementSubsystem : public UWorldSubsystem
     GENERATED_BODY()
 
 public:
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override
+    {
+        return !TGGNativeQA::IsHouseWalkEnabled() && Super::ShouldCreateSubsystem(Outer);
+    }
     virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
 private:

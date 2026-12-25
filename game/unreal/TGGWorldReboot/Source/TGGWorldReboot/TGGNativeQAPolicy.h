@@ -23,6 +23,35 @@ namespace TGGNativeQA
 #endif
     }
 
+    // Dedicated disposable Family House walk QA. Never enabled in a shipping build.
+    inline bool IsHouseWalkRequested(const TCHAR* CommandLine)
+    {
+        return IsRequested(CommandLine) && FParse::Param(CommandLine, TEXT("TGGHouseWalkQA"));
+    }
+    inline bool IsHouseWalkEnabled()
+    {
+        return IsEnabled() && IsHouseWalkRequested(FCommandLine::Get());
+    }
+    inline bool IsHouseWalkMap(const FString& Package)
+    {
+        TArray<FString> Parts;
+        Package.ParseIntoArray(Parts, TEXT("/"), true);
+        if (Parts.Num() != 6 || !Package.StartsWith(TEXT("/Game/TGGWorld/IsolatedImport/"), ESearchCase::CaseSensitive)
+            || Parts[5] != TEXT("FamilyHouse_CollisionReview")) return false;
+        auto IsRun = [](const FString& Part, const TCHAR* Prefix)
+        {
+            const int32 Count = FCString::Strlen(Prefix);
+            if (!Part.StartsWith(Prefix, ESearchCase::CaseSensitive) || Part.Len() != Count + 32) return false;
+            for (int32 I = Count; I < Part.Len(); ++I)
+            {
+                const TCHAR C = Part[I];
+                if (!((C >= TEXT('0') && C <= TEXT('9')) || (C >= TEXT('a') && C <= TEXT('f')))) return false;
+            }
+            return true;
+        };
+        return IsRun(Parts[3], TEXT("QA_")) && IsRun(Parts[4], TEXT("CollisionReview_"));
+    }
+
     inline const FString& RunId()
     {
         static const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);

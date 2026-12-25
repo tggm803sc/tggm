@@ -22,6 +22,8 @@
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Engine/World.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -380,6 +382,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         if (TGGMovementQAElapsed >= 8.0f)
         {
             WriteMovementQAReceipt(TEXT("BLOCKED_NO_CONTROLLER"), 0.0f);
+            if (TGGNativeQA::IsHouseWalkEnabled()) FPlatformMisc::RequestExit(false);
         }
         return;
     }
@@ -405,6 +408,26 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
     }
 
     const float MovedCentimeters = FVector::Dist2D(GetActorLocation(), TGGMovementQAStart);
+    if (TGGNativeQA::IsHouseWalkEnabled())
+    {
+        const FVector End = GetActorLocation();
+        const bool bCorrectMap = GetWorld() && TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
+        const bool bSpawn = FMath::Abs(TGGMovementQAStart.X + 560.0) < 30.0
+            && FMath::Abs(TGGMovementQAStart.Y + 300.0) < 30.0;
+        const bool bCrossed = End.X > -170.0 && FMath::Abs(End.Y - TGGMovementQAStart.Y) < 25.0
+            && FMath::Abs(End.Z - TGGMovementQAStart.Z) < 20.0
+            && GetCharacterMovement()->IsMovingOnGround();
+        const bool bPass = bCorrectMap && bSpawn && bCrossed;
+        const FString Json = FString::Printf(
+            TEXT("{\"schema\":\"tgg.house.walk.qa.v1\",\"status\":\"%s\",\"mode\":\"simulated_character_movement_handler\",\"physical_keyboard_verified\":false,\"start\":[%.3f,%.3f,%.3f],\"end\":[%.3f,%.3f,%.3f],\"grounded\":%s,\"duration_seconds\":%.3f}"),
+            bPass ? TEXT("PASS") : TEXT("FAIL"), TGGMovementQAStart.X, TGGMovementQAStart.Y, TGGMovementQAStart.Z,
+            End.X, End.Y, End.Z, GetCharacterMovement()->IsMovingOnGround() ? TEXT("true") : TEXT("false"), TGGMovementQAMoveSeconds);
+        const bool bSaved = TGGNativeQA::WriteReceipt(Json, TEXT("family-house-walk-qa.json"));
+        bTGGMovementQAFinished = true;
+        UE_LOG(LogTemp, Display, TEXT("TGG_HOUSE_QA: %s receipt=%d"), bPass ? TEXT("PASS") : TEXT("FAIL"), bSaved ? 1 : 0);
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
     WriteMovementQAReceipt(MovedCentimeters >= 35.0f ? TEXT("PASS") : TEXT("FAIL_NO_DISPLACEMENT"),
                            MovedCentimeters);
 }

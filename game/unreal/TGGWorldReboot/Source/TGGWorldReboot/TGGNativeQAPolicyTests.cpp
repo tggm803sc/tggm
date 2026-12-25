@@ -15,6 +15,11 @@ bool FTGGNativeQAOptInTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Ordinary startup"), TGGNativeQA::IsRequested(TEXT("")));
     TestFalse(TEXT("Movement flag alone is insufficient"), TGGNativeQA::IsRequested(TEXT("-TGGMovementQA")));
     TestTrue(TEXT("Explicit native QA flag"), TGGNativeQA::IsRequested(TEXT("-TGGNativeQA -TGGMovementQA")));
+    TestFalse(TEXT("House flag alone cannot arm"), TGGNativeQA::IsHouseWalkRequested(TEXT("-TGGHouseWalkQA")));
+    TestTrue(TEXT("Both explicit QA flags"), TGGNativeQA::IsHouseWalkRequested(TEXT("-TGGNativeQA -TGGHouseWalkQA")));
+    TestFalse(TEXT("No legacy map"), TGGNativeQA::IsHouseWalkMap(TEXT("/Game/TGG/City")));
+    TestFalse(TEXT("No arbitrary map"), TGGNativeQA::IsHouseWalkMap(TEXT("/Game/TGGWorld/IsolatedImport/QA_bad/CollisionReview_bad/FamilyHouse_CollisionReview")));
+    TestTrue(TEXT("Disposable house map only"), TGGNativeQA::IsHouseWalkMap(TEXT("/Game/TGGWorld/IsolatedImport/QA_0123456789abcdef0123456789abcdef/CollisionReview_abcdef0123456789abcdef0123456789/FamilyHouse_CollisionReview")));
     return true;
 }
 

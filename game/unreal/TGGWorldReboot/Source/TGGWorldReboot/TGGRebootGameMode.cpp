@@ -24,6 +24,7 @@
 #include "Engine/TextRenderActor.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -42,7 +43,7 @@ ATGGRebootGameMode::ATGGRebootGameMode()
     PrimaryActorTick.bCanEverTick = true;
 
     DefaultPawnClass = ATGGRebootCharacter::StaticClass();
-    HUDClass = ATGGRebootHUD::StaticClass();
+    HUDClass = TGGNativeQA::IsHouseWalkEnabled() ? AHUD::StaticClass() : ATGGRebootHUD::StaticClass();
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (CubeFinder.Succeeded())
@@ -60,6 +61,19 @@ ATGGRebootGameMode::ATGGRebootGameMode()
 void ATGGRebootGameMode::BeginPlay()
 {
     Super::BeginPlay();
+
+    // Preserve the authored PlayerStart and never invoke the legacy city/career startup.
+    if (TGGNativeQA::IsHouseWalkEnabled())
+    {
+        if (!GetWorld() || !TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName()))
+        {
+            UE_LOG(LogTemp, Error, TEXT("TGG_HOUSE_QA: wrong map; exiting without legacy startup"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        UE_LOG(LogTemp, Display, TEXT("TGG_HOUSE_QA: isolated house only; legacy startup skipped"));
+        return;
+    }
 
     if (GEngine)
     {
@@ -117,6 +131,7 @@ void ATGGRebootGameMode::BeginPlay()
 void ATGGRebootGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (TGGNativeQA::IsHouseWalkEnabled()) return;
     UpdateMission();
     if (TGGNativeQA::IsEnabled())
     {
