@@ -81,6 +81,12 @@ private:
     void MediaNext();
     void MediaPrevious();
     void MediaAction();
+    bool MediaFocusActive() const;
+    void MediaFocus();
+    void MediaPointerDown();
+    void MediaPointerUp();
+    void MediaTextKey(FKey Key);
+    void MediaGuardedJump();
     void TickHouseTour(float DeltaSeconds);
     bool ValidateTourRoute(const TArray<FVector>& Points) const;
     void HoldTour(const TCHAR* Reason);
