@@ -17,6 +17,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -156,6 +157,13 @@ void ATGGRebootCharacter::BeginPlay()
     if (bTGGMovementQAEnabled)
     {
         UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: ARMED (SIMULATED, NOT PHYSICAL KEYBOARD)"));
+    }
+    bTGGHouseRenderedQA = bTGGMovementQAEnabled && TGGNativeQA::IsHouseWalkEnabled()
+        && FParse::Param(FCommandLine::Get(), TEXT("TGGRenderedWalkQA"));
+    if (bTGGHouseRenderedQA)
+    {
+        TGGHouseStartShot = TGGNativeQA::ReceiptPath(TEXT("bedroom-render.png"));
+        TGGHouseEndShot = TGGNativeQA::ReceiptPath(TEXT("hallway-render.png"));
     }
 
     UMaterialInterface* BasicMaterial = LoadObject<UMaterialInterface>(
@@ -371,8 +379,33 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!bTGGMovementQAEnabled || bTGGMovementQAFinished)
+    if (!bTGGMovementQAEnabled) return;
+    if (bTGGMovementQAFinished)
     {
+        if (!bTGGHouseRenderedQA) return;
+        TGGHouseCaptureWait += DeltaSeconds;
+        // Let the real follow camera settle before capturing the hallway.
+        if (!bTGGHouseEndShotRequested && TGGHouseCaptureWait >= 0.75f)
+        {
+            bTGGHouseEndShotRequested = true;
+            TGGHouseEndCamera = FollowCamera->GetComponentLocation();
+            FScreenshotRequest::RequestScreenshot(TGGHouseEndShot, false, false);
+        }
+        const bool bCaptured = IFileManager::Get().FileSize(*TGGHouseEndShot) > 0
+            && !FScreenshotRequest::IsScreenshotRequested();
+        if (bCaptured || TGGHouseCaptureWait >= 7.0f)
+        {
+            const FString Json = FString::Printf(
+                TEXT("{\"schema\":\"tgg.house.render.qa.v1\",\"bedroom_captured\":%s,\"hallway_captured\":%s,\"grounded_each_sampled_tick\":%s,\"start_camera\":[%.3f,%.3f,%.3f],\"end_camera\":[%.3f,%.3f,%.3f],\"physical_keyboard_verified\":false}"),
+                IFileManager::Get().FileSize(*TGGHouseStartShot) > 0 ? TEXT("true") : TEXT("false"),
+                bCaptured ? TEXT("true") : TEXT("false"),
+                bTGGHouseGroundedThroughout ? TEXT("true") : TEXT("false"),
+                TGGHouseStartCamera.X,TGGHouseStartCamera.Y,TGGHouseStartCamera.Z,
+                TGGHouseEndCamera.X,TGGHouseEndCamera.Y,TGGHouseEndCamera.Z);
+            TGGNativeQA::WriteReceipt(Json, TEXT("family-house-render-qa.json"));
+            bTGGHouseRenderedQA = false;
+            FPlatformMisc::RequestExit(false);
+        }
         return;
     }
 
@@ -388,8 +421,29 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
     }
     if (!bTGGMovementQAStarted)
     {
-        // Wait for controller possession and scene initialization.
-        if (TGGMovementQAElapsed < 1.0f)
+        // Rendered QA gives the exposure and the follow camera time to settle before capture.
+        if (bTGGHouseRenderedQA)
+        {
+            if (TGGMovementQAElapsed < 4.0f) return;
+            if (!bTGGHouseStartShotRequested)
+            {
+                bTGGHouseStartShotRequested = true;
+                TGGHouseStartCamera = FollowCamera->GetComponentLocation();
+                FScreenshotRequest::RequestScreenshot(TGGHouseStartShot, false, false);
+                return;
+            }
+            if (IFileManager::Get().FileSize(*TGGHouseStartShot) <= 0 || FScreenshotRequest::IsScreenshotRequested())
+            {
+                if (TGGMovementQAElapsed >= 12.0f)
+                {
+                    WriteMovementQAReceipt(TEXT("BLOCKED_RENDER_CAPTURE"), 0.0f);
+                    bTGGHouseRenderedQA = false;
+                    FPlatformMisc::RequestExit(false);
+                }
+                return;
+            }
+        }
+        else if (TGGMovementQAElapsed < 1.0f)
         {
             return;
         }
@@ -398,6 +452,9 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         TGGMovementQAMoveSeconds = 0.0f;
         UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: START"));
     }
+
+    if (bTGGHouseRenderedQA)
+        bTGGHouseGroundedThroughout &= GetCharacterMovement()->IsMovingOnGround();
 
     if (TGGMovementQAMoveSeconds < 2.0f)
     {
@@ -425,7 +482,12 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         const bool bSaved = TGGNativeQA::WriteReceipt(Json, TEXT("family-house-walk-qa.json"));
         bTGGMovementQAFinished = true;
         UE_LOG(LogTemp, Display, TEXT("TGG_HOUSE_QA: %s receipt=%d"), bPass ? TEXT("PASS") : TEXT("FAIL"), bSaved ? 1 : 0);
-        FPlatformMisc::RequestExit(false);
+        if (bTGGHouseRenderedQA)
+        {
+            GetCharacterMovement()->StopMovementImmediately();
+            TGGHouseCaptureWait = 0.0f;
+        }
+        else FPlatformMisc::RequestExit(false);
         return;
     }
     WriteMovementQAReceipt(MovedCentimeters >= 35.0f ? TEXT("PASS") : TEXT("FAIL_NO_DISPLACEMENT"),
