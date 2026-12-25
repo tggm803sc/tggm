@@ -1200,7 +1200,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     completeOverlay.hidden = true;
   }
 
-  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null } = {}) {
+  function drawMinimap({ map, player, van, mission, scene, heading = 0, markers = [], objective = null, route = null, localObjective = null } = {}) {
     if (!map) return;
     const canvas = miniCanvas;
     const ctx = canvas.getContext('2d');
@@ -1348,7 +1348,11 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       ctx.textAlign = 'left';
       ctx.fillText(mission, 8, 13);
     }
-    if (scene) miniLabel.textContent = scene.toUpperCase();
+    if (localObjective || scene) {
+      const caption=(localObjective||scene).toUpperCase();
+      if(miniLabel.textContent!==caption)miniLabel.textContent=caption;
+      miniLabel.title=localObjective||'';
+    }
     if (!reducedMotion) {
       // subtle pulse while running, skipped for reduced motion
       ctx.strokeStyle = 'rgba(124,246,201,0.15)';

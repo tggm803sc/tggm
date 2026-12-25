@@ -9,9 +9,9 @@ import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-confi
 import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
 import {chesterShopSite,insideChesterShop} from '../src/world/life/chester-walk-in-shops.js';
-import {CHESTER_ERRAND,readChesterErrand} from '../src/world/life/chester-main-street-errand.js';
+import {CHESTER_ERRAND,readChesterErrand,applyChesterErrand} from '../src/world/life/chester-main-street-errand.js';
 import {CHESTER_SHOP_FRONTAGE} from '../src/world/game/chester-shop-frontage.js';
-const [entry,out]=process.argv.slice(2),url=new URL(entry);
+const [entry,out,scenario]=process.argv.slice(2),url=new URL(entry),closedReturn=scenario==='closed-return';
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
 await mkdir(out,{recursive:true});
 const counter=chesterShopSite(CHESTER_ERRAND.origin),hardware=chesterShopSite(CHESTER_ERRAND.pickup);
@@ -23,7 +23,14 @@ const profileResult=createPlayerProfile({avatar:defaultAvatarConfig({name:'Erran
 assert.ok(profileResult.profile,JSON.stringify(profileResult));const {profile}=profileResult;
 const created=createCareerSave({profile:{...profile,cash:500},now:20});assert.ok(created.save);
 const later=skipMovingDay(created.save,21);assert.ok(later.save);
-let save={...later.save,settings:{...later.save.settings,sound:false,reducedMotion:true},world:{...later.save.world,hour:8,day:3}};
+let save={...later.save,settings:{...later.save.settings,sound:false,reducedMotion:true},world:{...later.save.world,hour:closedReturn?15:8,day:3}};
+if(closedReturn){
+ const ctx=siteId=>({free:true,onChesterLot:true,mode:'foot',inside:true,nearService:true,sceneId:'scene-neighborhood',day:3,hour:12,siteId});
+ const accepted=applyChesterErrand(save,'errand-accept',ctx(CHESTER_ERRAND.origin));
+ assert.ok(accepted.ok);
+ const collected=applyChesterErrand(accepted.save,'errand-pickup',ctx(CHESTER_ERRAND.pickup));
+ assert.ok(collected.ok);save=collected.save;
+}
 save=withWorldPosition(save,{version:1,sceneId:'scene-neighborhood',mode:'foot',player:{x:start.x,z:start.z,y:start.y,heading:0},vehicle:null,seatId:null});
 const memory=new Map(),sentinel='ordinary-save-do-not-touch-main-street-errand';
 assert.ok(writeSave(save,{getItem:key=>memory.get(key),setItem:(key,value)=>memory.set(key,value)}).ok);
@@ -76,7 +83,10 @@ try{
   },marks);
   travelled.push(...rows);return rows;
  }
- const waitPrompt=copy=>page.waitForFunction(copy=>document.querySelector('.w-prompt-label')?.textContent?.includes(copy),copy,{timeout:15000});
+ const waitPrompt=async(copy,timeout=15000)=>{
+  try{await page.waitForFunction(copy=>document.querySelector('.w-prompt-label')?.textContent?.includes(copy),copy,{timeout});}
+  catch(error){console.log('PROMPT FAILURE '+copy+' '+JSON.stringify(await page.evaluate(()=>({prompt:document.querySelector('.w-prompt-label')?.textContent,saveClock:{day:window.__TGG_WORLD__?.save?.world?.day,hour:window.__TGG_WORLD__?.save?.world?.hour},position:window.__TGG_WORLD__?.session?.debugPose().player,dialogue:document.querySelector('.w-dialogue:not([hidden])')?.innerText}))));throw error;}
+ };
  const prompt=page.locator('.w-prompt:not(.hidden)');
  const openDoor=async site=>{
   await waitPrompt('Open '+site.title+' door');
@@ -104,6 +114,58 @@ try{
  const pickup='Collect the delivery parcel · no charge';
  const deliver='Hand over the parcel · receive $24 game cash';
  const drop='Drop local errand · no reward';
+ if(closedReturn){
+  // The normal menu poll must see the opener released before focus/selection.
+  const scoped=page.locator('.w-dialogue[data-pad-choice]:not([hidden])');
+  async function padUntil(index,predicate,arg){
+   await page.evaluate(index=>Object.assign(window.__errandPad.buttons[index],{pressed:true,value:1,touched:true}),index);
+   try{await page.waitForFunction(predicate,arg,{timeout:15000});}
+   finally{await page.evaluate(index=>Object.assign(window.__errandPad.buttons[index],{pressed:false,value:0,touched:false}),index);}
+  }
+  async function padOpen(){
+   await padUntil(2,()=>!!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])'));
+   await page.locator('.w-dialogue[data-pad-ready]:not([hidden])').waitFor();
+  }
+  async function padFocus(copy,index=13){
+   if((await page.evaluate(()=>document.activeElement?.textContent||'')).includes(copy))return;
+   await padUntil(index,copy=>document.activeElement?.textContent?.includes(copy),copy);
+  }
+  async function padConfirm(copy){
+   assert.match(await page.evaluate(()=>document.activeElement?.textContent||''),new RegExp(copy));
+   await padUntil(0,()=>!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])'));
+  }
+  await expectPhase('collected');await waitPrompt('Wait at The Chester Counter');
+  assert.match(await page.locator('.w-minimap-label').innerText(),/DELIVER PARCEL.*OPENS TOMORROW 06:00/i);
+  await padOpen();await padFocus('Not now');await padConfirm('Not now');
+  const declined=await expectPhase('collected');assert.equal(declined.save.profile.cash,wallet);assert.equal(declined.save.world.day,3);
+  await waitPrompt('Wait at The Chester Counter');await padOpen();
+  await padUntil(1,()=>!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])'));
+  await waitPrompt('Wait at The Chester Counter');await padOpen();await padConfirm('Wait until opening');
+  await waitPrompt('Waiting for The Chester Counter');
+  // Normal movement cancels the first wait, without paying the errand.
+  await page.evaluate(()=>{window.__errandPad.axes[0]=.5;});
+  await waitPrompt('Wait at The Chester Counter');
+  await page.evaluate(()=>{window.__errandPad.axes[0]=0;});
+  const cancelled=await expectPhase('collected');assert.equal(cancelled.save.profile.cash,wallet);
+  assert.ok(cancelled.save.world.day>=declined.save.world.day&&cancelled.save.world.hour>=declined.save.world.hour);
+  await page.screenshot({path:out+'/closed-objective.jpg',type:'jpeg',quality:65});
+  await padOpen();await padConfirm('Wait until opening');
+  await waitPrompt('Open The Chester Counter door',120000);
+  const opening=await snapshot();
+  assert.equal(opening.save.world.day,4);assert.ok(opening.save.world.hour>=6&&opening.save.world.hour<7);
+  assert.equal(opening.save.profile.cash,wallet);assert.ok(Math.hypot(opening.position.x-start.x,opening.position.z-start.z)<.35);
+  await enter(counter);await padOpen();await padFocus(deliver);await padConfirm('Hand over the parcel');
+  const paid=await expectPhase('complete');assert.equal(paid.save.profile.cash,wallet+CHESTER_ERRAND.reward);
+  await page.screenshot({path:out+'/opening-delivery.jpg',type:'jpeg',quality:65});
+  await page.reload({waitUntil:'domcontentloaded'});await resume();
+  const final=await expectPhase('complete');assert.equal(final.save.profile.cash,wallet+CHESTER_ERRAND.reward);
+  await openCounter(counter);assert.equal(await page.getByRole('button',{name:deliver,exact:true}).count(),0);await choose('Cancel · pay nothing');
+  assert.deepEqual(final.save.world.entry,before.save.world.entry);
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+  const receipt={actualBrowser:true,normalWaitChoice:true,zeroMouseWaitChoices:true,zeroMouseHandoff:true,controllerBackDeclines:true,movementCancels:true,closedDay:3,openingDay:opening.save.world.day,openingHour:opening.save.world.hour,openingCash:opening.save.profile.cash,endingCash:final.save.profile.cash,reward:CHESTER_ERRAND.reward,walkedService:travelled,ordinarySaveUntouched:true,storyUnchanged:true,duplicateUnavailable:true};
+  await writeFile(out+'/closed-return-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS closed errand opening wait '+JSON.stringify(receipt));
+ }else{
  await enter(counter);
  await openCounter(counter);await choose('Cancel · pay nothing');
  assert.equal(readChesterErrand((await snapshot()).save).phase,'available');
@@ -136,4 +198,5 @@ try{
   storyUnchanged:true,regularSaveUntouched:true,externalRequests:0,pageErrors:0,screenshotSha256:createHash('sha256').update(jpg).digest('hex')};
  await writeFile(out+'/main-street-errand-receipt.json',JSON.stringify(receipt,null,2));
  console.log('PASS playable Chester Main Street supply delivery '+JSON.stringify(receipt));
+ }
 }finally{await browser.close();}
