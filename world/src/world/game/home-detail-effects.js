@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {HOME_TV_CHANNELS,tvProgramAt,tvGuide} from './home-tv-program.js';
+export {HOME_TV_CHANNELS} from './home-tv-program.js';
 
 const fixtures=rows=>Object.freeze(rows.map(row=>Object.freeze(row)));
 export const CHESTER_BATH_FIXTURES=fixtures([
@@ -39,44 +41,82 @@ export function duvetMotion(amount,standing,reduced=false){
 }
 
 // Each shot is drawn locally; no remote movie, media account, or borrowed music.
-export function homeTvFrame(frame){
-  const t=Math.max(0,frame)/12,shot=Math.floor(t/4)%3,age=t%4;
-  return {shot,age,beat:Math.abs(Math.sin(t*Math.PI*1.91)), title:['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS'][shot]};
+export function homeTvFrame(frame,channel=null,programClock={}){
+  const t=Math.max(0,frame)/12,shot=Number.isInteger(channel)&&channel>=0&&channel<HOME_TV_CHANNELS.length?channel:Math.floor(t/4)%HOME_TV_CHANNELS.length,age=t%4;
+  return {shot,age,beat:Math.abs(Math.sin(t*Math.PI*1.91)),title:HOME_TV_CHANNELS[shot],program:tvProgramAt(shot,programClock)};
 }
 
-function paintTv(ctx,w,h,frame){
-  const {shot,age,beat,title}=homeTvFrame(frame);
+/** One edge per held direction; simultaneous directions cancel. Sampling is independent of UI acceptance. */
+export function createHomeTvPadDial(){
+  let left=false,right=false;
+  return (nextLeft,nextRight,{accept=false}={})=>{
+    const step=nextLeft&&!left&&!nextRight?-1:nextRight&&!right&&!nextLeft?1:0;
+    left=Boolean(nextLeft);right=Boolean(nextRight);
+    return accept?step:0;
+  };
+}
+
+function paintTv(ctx,w,h,frame,channel=null,programClock={}){
+  const {shot,age,beat,title,program}=homeTvFrame(frame,channel,programClock);
   const grad=ctx.createLinearGradient(0,0,w,h);
-  grad.addColorStop(0,['#111d3e','#691744','#113d3c'][shot]);
-  grad.addColorStop(1,['#622a4d','#17142a','#270f2d'][shot]);
+  grad.addColorStop(0,['#111d3e','#691744','#113d3c','#281927','#17334b','#12432e'][shot]);
+  grad.addColorStop(1,['#622a4d','#17142a','#270f2d','#b45c42','#101925','#142133'][shot]);
   ctx.fillStyle=grad;ctx.fillRect(0,0,w,h);
   ctx.fillStyle='#e8ae5c';ctx.globalAlpha=.32;
   if(shot===0){
-    const x=w*.74,y=h*.55,r=17+beat*3;
+    const x=w*.74,y=h*.48,r=w*.065*(.9+beat*.2);
     for(let ring=1;ring<=4;ring++){
       ctx.beginPath();ctx.ellipse(x,y,r*ring*.42,r*ring*.42,0,0,Math.PI*2);ctx.strokeStyle='#ffd499';ctx.stroke();
     }
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(age*5)*r*1.7,y+Math.sin(age*5)*r*1.7);ctx.stroke();
+    for(let i=0;i<10;i++){const bar=(.04+.20*Math.abs(Math.sin(i+age*3)))*h;ctx.fillRect(w*.06+i*w*.03,h*.59-bar,w*.018,bar);}
   } else if(shot===1){
     for(let i=0;i<7;i++){
-      const tx= w*(i+2)/10;
-      ctx.beginPath();ctx.moveTo(tx,0);
-      ctx.lineTo(tx-24+12*Math.sin(age*2+i),h*.82);
-      ctx.lineTo(tx+38+12*Math.sin(age*2+i),h*.82);
-      ctx.fill();
+      const tx=w*(i+2)/10;ctx.beginPath();ctx.moveTo(tx,0);
+      ctx.lineTo(tx-w*.10+w*.05*Math.sin(age*2+i),h*.73);
+      ctx.lineTo(tx+w*.15+w*.05*Math.sin(age*2+i),h*.73);ctx.fill();
     }
     ctx.globalAlpha=.93;ctx.fillStyle='#151627';
-    for(let i=0;i<24;i++){const x=i*w/23,y=h*(.83+.08*Math.sin(i*2.14+age*3));ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();ctx.fillRect(x-4,y,8,h*.2);}
-  }else{
+    for(let i=0;i<24;i++){const x=i*w/23,y=h*(.63+.06*Math.sin(i*2.14+age*3));ctx.beginPath();ctx.arc(x,y,w*.015,0,Math.PI*2);ctx.fill();ctx.fillRect(x-w*.015,y,w*.03,h*.2);}
+  }else if(shot===2){
     for(let i=0;i<30;i++){
-      const bar=4+(10+beat*10)*Math.abs(Math.sin(i*1.73+age*3));
-      ctx.fillRect(13+i*(w-24)/30,h*.60-bar*.5,3,bar);
+      const bar=(.04+.17*beat)*h*Math.abs(Math.sin(i*1.73+age*3));
+      ctx.fillRect(w*.05+i*w*.03,h*.46-bar*.5,w*.013,bar);
     }
+  }else if(shot===3){
+    // Original animated movie poster scene: moving road lines, skyline and sun.
+    ctx.globalAlpha=1;ctx.fillStyle='#f1ba79';ctx.beginPath();
+    ctx.arc(w*(.68+.05*Math.sin(age)),h*.31,h*.15,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#382335';
+    for(let i=0;i<8;i++){const tall=(.08+.13*Math.abs(Math.sin(i*1.7+program.gameMinute*.05)))*h;ctx.fillRect(i*w*.14,h*.45-tall,w*.12,tall);}
+    ctx.beginPath();ctx.moveTo(w*.4,h*.43);ctx.lineTo(w*.60,h*.43);ctx.lineTo(w*.93,h*.75);ctx.lineTo(w*.07,h*.75);ctx.closePath();ctx.fillStyle='#1a1c28';ctx.fill();
+    ctx.fillStyle='#e8be77';
+    for(let i=0;i<4;i++){const p=(i/4+age*.32)%1;ctx.fillRect(w*.50-p*w*.025,h*.44+p*h*.30,w*.01+p*w*.04,h*.012+p*h*.024);}
+    ctx.fillStyle='#0e1926';ctx.fillRect(w*.18+Math.sin(age)*w*.025,h*.56,w*.18,h*.10);
+  }else if(shot===4){
+    // Fictional local newsroom graphics; no external headline feed.
+    ctx.globalAlpha=1;ctx.fillStyle='#28557a';ctx.fillRect(w*.04,h*.20,w*.92,h*.45);
+    for(let i=0;i<7;i++){ctx.fillStyle=i%2?'#36698a':'#234a67';ctx.fillRect(w*(.06+i*.13),h*.22,w*.11,h*.30);}
+    ctx.fillStyle='#d2a67a';ctx.beginPath();ctx.arc(w*.72,h*.33,h*.075,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#151e33';ctx.fillRect(w*.62,h*.41,w*.20,h*.15);
+    ctx.fillStyle='#e9bd6e';ctx.fillRect(w*.10,h*.55,w*.80,h*.07);
+    ctx.fillStyle='#b6def1';ctx.font='700 '+Math.round(w*.055)+'px sans-serif';ctx.fillText('LOCAL BULLETIN',w*.08,h*.31,w*.43);
+  }else{
+    // Toy fictional basketball broadcast with court, moving markers and game-clock score.
+    ctx.globalAlpha=1;ctx.fillStyle='#c18855';ctx.fillRect(w*.08,h*.20,w*.84,h*.45);
+    ctx.strokeStyle='#f6dfc0';ctx.strokeRect(w*.11,h*.23,w*.78,h*.39);
+    ctx.beginPath();ctx.moveTo(w*.5,h*.23);ctx.lineTo(w*.5,h*.62);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(w*.5,h*.42,w*.10,h*.10,0,0,Math.PI*2);ctx.stroke();
+    for(let i=0;i<6;i++){ctx.fillStyle=i<3?'#215c95':'#902f43';ctx.beginPath();ctx.arc(w*(.2+i*.12+.025*Math.sin(age*2+i)),h*(.35+.16*Math.abs(Math.sin(i+age))),h*.026,0,Math.PI*2);ctx.fill();}
+    const {homeScore,awayScore,quarter}=program.score;
+    ctx.fillStyle='#0a1420';ctx.fillRect(w*.27,h*.24,w*.46,h*.14);
+    ctx.fillStyle='#fcf1d5';ctx.font='700 '+Math.round(w*.065)+'px sans-serif';ctx.fillText(homeScore+' : '+awayScore+'  Q'+quarter,w*.31,h*.34,w*.39);
   }
-  ctx.globalAlpha=1;ctx.fillStyle='#080916';
-  ctx.fillRect(0,h*.79,w,h*.21);
-  ctx.fillStyle='#ffe4ba';ctx.font=`700 ${Math.round(w*.075)}px sans-serif`;ctx.fillText(title,8,h*.94);
-  ctx.fillStyle='#fcac9c';ctx.font=`600 ${Math.round(w*.052)}px sans-serif`;ctx.fillText('• TGG TV',8,h*.15);
+  ctx.globalAlpha=1;ctx.fillStyle='#080916';ctx.fillRect(0,h*.70,w,h*.30);
+  ctx.fillStyle='#ffe4ba';ctx.font='700 '+Math.round(w*.067)+'px sans-serif';ctx.fillText(title,w*.03,h*.96,w*.69);
+  ctx.font='600 '+Math.round(w*.045)+'px sans-serif';ctx.fillText(program.program,w*.03,h*.81,w*.94);
+  ctx.fillStyle='#fcac9c';ctx.font='600 '+Math.round(w*.042)+'px sans-serif';ctx.fillText('CH '+(shot+1)+' · FICTIONAL',w*.03,h*.14,w*.70);
+  ctx.fillText(program.clock,w*.77,h*.96,w*.20);
 }
 
 const cylinder=new THREE.Object3D();
@@ -136,7 +176,7 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     tv.material.needsUpdate=true;
     tv.texture.dispose();tv=null;
   }
-  function powerTv(root,name,{low=false,reduced=false}={}){
+  function powerTv(root,name,{low=false,reduced=false,programClock={}}={}){
     if(tv?.name===name){stopTv();return false;}
     if(tv)stopTv();
     const panel=root?.getObjectByName(name),material=panel?.material;
@@ -148,10 +188,21 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     texture.colorSpace=THREE.SRGBColorSpace;
     texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;
     tv={name,material,texture,previousMap:material.map,previousColor:material.color.clone(),previousToneMapped:material.toneMapped,canvas,ctx,
-      seconds:0,frame:0,reduced};
-    paintTv(ctx,canvas.width,canvas.height,0);
+      seconds:0,frame:0,reduced,channel:null,programClock,paintCount:1};
+    tv.programRevision=homeTvFrame(0,tv.channel,programClock).program.revision;
+    paintTv(ctx,canvas.width,canvas.height,0,tv.channel,tv.programClock);
     material.map=texture;material.color.copy(tempColor.set('#ffffff'));material.toneMapped=false;
     material.needsUpdate=true;
+    return true;
+  }
+  function changeTvChannel(name,direction){
+    if(!tv||tv.name!==name||![-1,1].includes(direction))return false;
+    const current=homeTvFrame(tv.frame,tv.channel,tv.programClock).shot;
+    tv.channel=(current+direction+HOME_TV_CHANNELS.length)%HOME_TV_CHANNELS.length;
+    tv.frame=0;tv.seconds=0;
+    tv.programRevision=homeTvFrame(0,tv.channel,tv.programClock).program.revision;
+    paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,0,tv.channel,tv.programClock);
+    tv.paintCount++;tv.texture.needsUpdate=true;
     return true;
   }
   function stopWater(){if(water){water.fx.dispose();water=null;}}
@@ -186,12 +237,16 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     duvet.mesh.position.y=duvet.position.y+.054*tuck+cover*(duvet.foot>0?.115:.147);
     duvet.mesh.rotation.x=duvet.rotation.x-.10*duvet.foot*tuck*(1-cover);
   }
-  function update(delta,player,{blocked=false}={}){
+  function update(delta,player,{blocked=false,programClock}={}){
     const dt=Math.min(.25,Math.max(0,Number(delta)||0));
-    if(tv&&!blocked&&!tv.reduced){
-      tv.seconds+=dt;
-      const frame=Math.floor(tv.seconds*12);
-      if(frame!==tv.frame){tv.frame=frame;paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame);tv.texture.needsUpdate=true;}
+    if(tv&&!blocked){
+      if(programClock)tv.programClock=programClock;
+      if(!tv.reduced)tv.seconds+=dt;
+      const frame=tv.reduced?0:Math.floor(tv.seconds*12);
+      const revision=homeTvFrame(frame,tv.channel,tv.programClock).program.revision;
+      // Render no more than existing 12fps; reduced-motion draws only on program/time changes or tuning.
+      if(frame!==tv.frame||(tv.reduced&&revision!==tv.programRevision)){tv.frame=frame;tv.programRevision=revision;
+        paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame,tv.channel,tv.programClock);tv.paintCount++;tv.texture.needsUpdate=true;}
     }
     if(water){
       const gap=Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset);
@@ -206,8 +261,15 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     return null;
   }
   function reset(){stopTv();stopWater();restoreDuvet();}
-  return {powerTv,powerWater,fitDuvet,restoreDuvet,reset,update,
-    snapshot:()=>({tv:tv&&{name:tv.name,frame:tv.frame,shot:homeTvFrame(tv.frame).shot},
+  function tvState(){
+    if(!tv)return null;
+    const channel=homeTvFrame(tv.frame,tv.channel,tv.programClock);
+    if(tv.guideRevision!==channel.program.revision){tv.guideRevision=channel.program.revision;tv.guide=tvGuide(tv.programClock);}
+    return {name:tv.name,frame:tv.frame,shot:channel.shot,channel:channel.shot+1,title:channel.title,manual:tv.channel!==null,
+      program:channel.program,guide:tv.guide.map(item=>({...item})),paintCount:tv.paintCount};
+  }
+  return {powerTv,changeTvChannel,tvState,powerWater,fitDuvet,restoreDuvet,reset,update,
+    snapshot:()=>({tv:tvState(),
       water:water&&{id:water.point.id,drops:water.fx.drops,steam:water.fx.steamCount,elapsed:water.elapsed},
       duvet:duvet&&{id:duvet.bedId,tuck:duvet.tuck,z:duvet.mesh.position.z}})};
 }

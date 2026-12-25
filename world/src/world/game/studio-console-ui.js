@@ -14,6 +14,7 @@ import { qualifiesForVideo } from '../surreal-video.js';
  * the take you keep.
  */
 import { h } from '../../ui/dom.js';
+import { createProceduralBeatPanel } from './studio-procedural-beat-panel.js';
 import { studioSourcePosition, studioTrackOffset } from './studio-transport.js';
 import {
   AUDIO_ACCEPT,
@@ -295,6 +296,9 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     let beatSource = null;
     let vocalSource = null;
     let recorder = null;
+    let previewMicPending = 0;
+    let previewSelfTesting = false;
+    const beatPreview = createProceduralBeatPanel({canPlay:()=>!state.playing&&!state.recording&&!state.monitor&&!state.checking&&!mic&&!previewMicPending&&!previewSelfTesting});
 
     function ensureAudio() {
       const Context = audioContextClass();
@@ -391,6 +395,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     }
 
     function playTransport() {
+      beatPreview.stop();
       if (!state.beat && !state.vocal) {
         status.textContent = 'Nothing to play yet — import a beat or record a take.';
         return;
@@ -567,11 +572,15 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     let mic = null;
 
     async function openMic() {
+      beatPreview.stop();
       if (!ensureAudio()) throw new Error('no-audio');
       if (mic) return mic;
       const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
       if (!media?.getUserMedia) throw new Error('no-api');
-      const stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      let stream;
+      previewMicPending++;
+      try { stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }); }
+      finally { previewMicPending--; }
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
@@ -1038,6 +1047,8 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
      * It cannot test the machine's microphone, permission prompt or codec.
      */
     async function runSelfTest() {
+      beatPreview.stop();
+      previewSelfTesting = true;
       const lines = [];
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const check = (ok, label, detail = '') => {
@@ -1070,6 +1081,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
       } catch (error) {
         check(false, 'record path', error?.message || error?.name || micErrorText(error));
       }
+      previewSelfTesting = false;
       const summary = selfTestSummary(lines);
       status.textContent = summary.text;
       overlay.dataset.selftest = summary.ok ? 'pass' : 'fail';
@@ -1359,6 +1371,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
             sliderRow,
           ),
         ),
+        beatPreview.root,
         releaseSheet,
         h('div', { class: 'w-console-tuning-row' }, tuningLine, sessionSelect, saveSessionBtn),
         h('div', { class: 'w-console-foot' }, status, downloadHost, h('span', { class: 'w-console-spacer' }), selfTestBtn, bounceBtn, releaseBtn),
@@ -1384,6 +1397,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     window.addEventListener('keydown', onKey, true);
 
     function teardown() {
+      beatPreview.dispose();
       if (uploadTimer !== null) clearTimeout(uploadTimer);
       uploadTimer = null;
       window.removeEventListener('keydown', onKey, true);

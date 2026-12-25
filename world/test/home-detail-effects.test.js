@@ -13,7 +13,7 @@ import {buildApartments} from '../src/world/game/apartment-scene.js';
 import {blockedByCapsule,buildSurfaceIndex,groundAt} from '../src/world/game/foot-physics.js';
 import {availableFurnitureSeat} from '../src/world/game/furniture-seating.js';
 import {APARTMENT_BATH_FIXTURES,APARTMENT_TV,CHESTER_BATH_FIXTURES,CHESTER_BED_REST,
-  bathControlAt,createHomeDetailEffects,duvetMotion,homeTvFrame} from '../src/world/game/home-detail-effects.js';
+  bathControlAt,createHomeDetailEffects,duvetMotion,homeTvFrame,createHomeTvPadDial,HOME_TV_CHANNELS} from '../src/world/game/home-detail-effects.js';
 
 const dom=installDom();
 after(()=>dom.restore());
@@ -229,4 +229,82 @@ test('real shower and bed ACT restore their needs only after a completed physica
     assert.ok(readNeeds(save).energy>readNeeds(later()).energy);
     assert.deepEqual(save.world.entry,later().world.entry);
   }finally{session.destroy();}
+});
+
+test('TV channel dial wraps, holds selected program, redraws reduced motion and restores original material',()=>{
+  const h=createHomeDetailEffects({canvasFactory:()=>dom.createElement('canvas')});
+  const root=new THREE.Group(),panel=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial({color:'#20323c'}));
+  panel.name='tv';root.add(panel);
+  const original=panel.material.color.clone();
+  const prior=new THREE.Texture();panel.material.map=prior;
+  assert.equal(h.changeTvChannel('tv',1),false);
+  assert.equal(h.powerTv(root,'tv'),true);
+  assert.equal(h.snapshot().tv.title,HOME_TV_CHANNELS[0]);
+  assert.equal(h.changeTvChannel('other',1),false);
+  assert.equal(h.changeTvChannel('tv',-1),true);
+  assert.equal(h.snapshot().tv.channel,HOME_TV_CHANNELS.length);
+  const texture=panel.material.map;
+  for(let i=0;i<24;i++)h.update(.25,{x:0,z:0});
+  assert.equal(h.snapshot().tv.title,HOME_TV_CHANNELS.at(-1));
+  assert.equal(h.snapshot().tv.manual,true);
+  assert.ok(h.snapshot().tv.frame>50);
+  assert.equal(h.changeTvChannel('tv',1),true);
+  assert.equal(h.snapshot().tv.channel,1);
+  assert.equal(h.changeTvChannel('tv',1),true);
+  assert.equal(h.snapshot().tv.channel,2);
+  assert.equal(panel.material.map,texture);
+  assert.equal(h.powerTv(root,'tv'),false);
+  assert.equal(h.snapshot().tv,null);
+  assert.equal(panel.material.map,prior);
+  assert.ok(panel.material.color.equals(original));
+  assert.equal(h.powerTv(root,'tv',{reduced:true}),true);
+  assert.equal(h.changeTvChannel('tv',1),true);
+  for(let i=0;i<20;i++)h.update(.25,{x:0,z:0});
+  assert.equal(h.snapshot().tv.frame,0);
+  assert.equal(h.snapshot().tv.channel,2);
+  h.reset();assert.equal(panel.material.map,prior);
+});
+
+test('TV gamepad direction edges cannot repeat, cross an overlay or tune during simultaneous press',()=>{
+  const dial=createHomeTvPadDial(),on={accept:true};
+  assert.equal(dial(false,true,on),1);
+  assert.equal(dial(false,true,on),0);
+  assert.equal(dial(false,false,on),0);
+  assert.equal(dial(true,true,on),0);
+  assert.equal(dial(false,false,on),0);
+  assert.equal(dial(true,false),0);
+  assert.equal(dial(true,false,on),0);
+  assert.equal(dial(false,false,on),0);
+  assert.equal(dial(true,false,on),-1);
+});
+
+test('local clock drives TV programming and reduced-motion repaint without an animated frame or save',()=>{
+  const h=createHomeDetailEffects({canvasFactory:()=>dom.createElement('canvas')});
+  const root=new THREE.Group(),panel=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial({color:'#20323c'}));
+  panel.name='tv';root.add(panel);const start={day:4,hour:12,rain:0};
+  assert.equal(h.powerTv(root,'tv',{reduced:true,programClock:start}),true);
+  assert.equal(h.changeTvChannel('tv',-1),true);
+  const first=h.snapshot().tv;
+  assert.equal(first.title,'TGG SPORTS');assert.equal(first.guide.length,6);assert.equal(first.program.clock,'12:00');
+  assert.equal(first.frame,0);
+  for(let i=0;i<60;i++)h.update(1/60,{x:0,z:0},{programClock:start});
+  assert.equal(h.snapshot().tv.paintCount,first.paintCount,'no redundant paused-motion redraws');
+  h.update(.1,{x:0,z:0},{programClock:{day:4,hour:12+1/60,rain:0}});
+  const later=h.snapshot().tv;assert.equal(later.frame,0);assert.equal(later.program.clock,'12:01');assert.ok(later.program.score.homeScore>first.program.score.homeScore);
+  assert.equal(later.paintCount,first.paintCount+1);
+  h.update(.2,{x:0,z:0},{blocked:true,programClock:{day:4,hour:12+2/60,rain:0}});
+  assert.equal(h.snapshot().tv.program.clock,'12:01');
+  assert.equal(h.changeTvChannel('tv',-1),true);assert.equal(h.snapshot().tv.title,'TGG NEWS');
+  const news=h.snapshot().tv.program;
+  h.update(.2,{x:0,z:0},{programClock:{day:4,hour:12+6/60,rain:.6}});
+  assert.notEqual(h.snapshot().tv.program.programId,news.programId);assert.match(h.snapshot().tv.program.detail,/rain/);
+  h.reset();assert.equal(h.snapshot().tv,null);
+});
+test('TV animation remains bounded to existing 12fps at 60fps simulation updates',()=>{
+  const h=createHomeDetailEffects({canvasFactory:()=>dom.createElement('canvas')});
+  const root=new THREE.Group(),panel=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());panel.name='tv';root.add(panel);
+  assert.equal(h.powerTv(root,'tv',{programClock:{day:1,hour:8}}),true);
+  for(let i=0;i<60;i++)h.update(1/60,{x:0,z:0},{programClock:{day:1,hour:8+i/60}});
+  const tv=h.snapshot().tv;assert.ok(tv.frame<=12);assert.ok(tv.frame>=11);assert.ok(tv.paintCount<=13,'no extra full-frame redraws for clock changes');
+  h.reset();
 });
