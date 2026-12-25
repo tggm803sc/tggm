@@ -36,14 +36,26 @@ const channels=['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS'];
 const remote=page.getByRole('group',{name:'TGG TV channel remote'});
 const snap=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugHomeDetails().tv);
 const stage=point=>page.evaluate(([x,z])=>window.__TGG_WORLD__.session.debugTeleport(x,z,Math.PI),[point.x,point.z]);
-async function pressPad(button){await page.evaluate(btn=>window.__tggTvTestPad([btn]),button);await page.waitForTimeout(650);await page.evaluate(()=>window.__tggTvTestPad([]));await page.waitForTimeout(350);}
+async function pressPad(button,expected=null){
+  await page.evaluate(btn=>window.__tggTvTestPad([btn]),button);
+  try{
+    if(expected!==null)await page.waitForFunction(wanted=>{
+      const tv=window.__TGG_WORLD__.session.debugHomeDetails().tv;
+      return wanted==='off'?!tv:wanted==='on'?!!tv:tv?.channel===wanted;
+    },expected,{timeout:20000});
+    else await page.waitForTimeout(1000);
+    // Holding the same direction must not advance twice.
+    await page.waitForTimeout(700);
+    if(Number.isInteger(expected))assert.equal((await snap()).channel,expected);
+  }finally{await page.evaluate(()=>window.__tggTvTestPad([]));await page.waitForTimeout(700);}
+}
 async function act(name){
   const prompt=page.getByRole('button',{name});await prompt.waitFor({state:'visible'});
-  if(touch)await prompt.tap();else if(pad)await pressPad(2);else await page.keyboard.press('e');
+  if(touch)await prompt.tap();else if(pad)await pressPad(0,/off/i.test(String(name))?'off':'on');else await page.keyboard.press('e');
 }
 async function dial(direction){
   if(touch)await remote.getByRole('button',{name:direction>0?'Next TV channel':'Previous TV channel'}).tap();
-  else if(pad)await pressPad(direction>0?15:14);
+  else if(pad)await pressPad(direction>0?15:14,wrap((await snap()).channel,direction));
   else await page.keyboard.press(direction>0?']':'[');
 }
 async function waitChannel(number){
