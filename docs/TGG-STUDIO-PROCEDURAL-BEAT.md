@@ -1,0 +1,5 @@
+# TGG Original Beat Lab (draft)
+
+An original generic four-bar groove at 136 BPM, synthesized locally from mathematical oscillators and seeded noise. No samples, external audio, microphone access, user song, upload, model service or payment. The existing Studio 808 console gets a separate preview panel with Play/Stop, 40–220 BPM, five independent stem level/mute controls, and master level. New tempo requires explicit Play; existing console transport/mic/self-test and tab visibility loss stop the preview. Every play is bounded to 90 seconds, with one aligned loop source per stem and cleanup on stop/close. This preview does not populate the session beat lane, record, bounce, release or award royalties. No production save changes.
+
+Focused unit tests exercise synthesized signal data, bounded levels/tempo, lazy graph construction, synchronous starts/cleanup/mute, and cancellation. Chromium smoke mounts the real console and exercises explicit Play, BPM and Stop; it does not claim audible speaker verification or physical-device testing.
