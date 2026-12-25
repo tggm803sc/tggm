@@ -132,3 +132,4 @@ private:
     FVector TGGHouseEndCamera = FVector::ZeroVector;
     void WriteMovementQAReceipt(const TCHAR* Status, float DistanceCm);
 };
+

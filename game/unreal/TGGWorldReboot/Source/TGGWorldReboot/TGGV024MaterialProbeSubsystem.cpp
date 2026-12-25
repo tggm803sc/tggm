@@ -1,4 +1,5 @@
 #include "TGGV024MaterialProbeSubsystem.h"
+#include "AssetRegistry/AssetData.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "TGGRebootVehicle.h"

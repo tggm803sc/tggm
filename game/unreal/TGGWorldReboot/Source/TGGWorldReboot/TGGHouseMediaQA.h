@@ -68,3 +68,4 @@ private:
     void FinishVirtualNotesClick();
     int32 NearestDevice(const FVector& Position) const;
 };
+

@@ -1,4 +1,5 @@
 #include "TGGV020PlacementSubsystem.h"
+#include "TextureResource.h"
 #include "TGGNativeQAPolicy.h"
 
 #include "Components/StaticMeshComponent.h"

@@ -1,4 +1,5 @@
 #include "TGGRebootGameMode.h"
+#include "UObject/Package.h"
 #include "TGGNativeQAPolicy.h"
 
 #include "TGGRebootCharacter.h"

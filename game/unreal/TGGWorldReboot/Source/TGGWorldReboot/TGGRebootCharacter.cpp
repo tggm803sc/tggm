@@ -1,4 +1,5 @@
 #include "TGGRebootCharacter.h"
+#include "UObject/Package.h"
 #include "TGGNativeQAPolicy.h"
 #include "TGGHouseDoorQA.h"
 #include "TGGHouseMediaQA.h"

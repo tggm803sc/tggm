@@ -1,4 +1,5 @@
 #include "TGGV021VehicleVisualProbeSubsystem.h"
+#include "TextureResource.h"
 
 #include "TGGRebootVehicle.h"
 #include "Components/LightComponent.h"

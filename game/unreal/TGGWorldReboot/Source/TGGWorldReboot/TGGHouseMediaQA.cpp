@@ -441,3 +441,4 @@ void ATGGHouseMediaQA::EndPlay(const EEndPlayReason::Type Reason)
     if(Capture)Capture->TextureTarget=nullptr;
     Super::EndPlay(Reason);
 }
+
