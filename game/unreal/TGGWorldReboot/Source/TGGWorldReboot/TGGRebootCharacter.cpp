@@ -42,7 +42,7 @@
 
 namespace
 {
-bool SpawnNativeMpfbCandidate(UWorld* World, const TCHAR* Candidate, const FString& Folder, const TCHAR* Animation, const TArray<FString>& Suffixes, const FVector& Position, float Offset)
+bool SpawnNativeMpfbCandidate(UWorld* World, const TCHAR* Candidate, const FString& Folder, const TCHAR* Animation, const TArray<FString>& Suffixes, const FVector& Position, float Offset, float Yaw=180.f, bool bFreeze=false)
 {
     TArray<USkeletalMesh*> Parts;
     FBox Combined(ForceInit);
@@ -61,16 +61,45 @@ bool SpawnNativeMpfbCandidate(UWorld* World, const TCHAR* Candidate, const FStri
     if(!Combined.IsValid||Height*Scale<140.f||Height*Scale>210.f||FMath::Abs(Combined.Min.Z*Scale)>30.f||Parts.Num()!=7)return false;
     for(USkeletalMesh* Part:Parts)
     {
-        ASkeletalMeshActor* Actor=World->SpawnActor<ASkeletalMeshActor>(Position-FVector(0,0,Combined.Min.Z*Scale),FRotator(0,180,0));
+        ASkeletalMeshActor* Actor=World->SpawnActor<ASkeletalMeshActor>(Position-FVector(0,0,Combined.Min.Z*Scale),FRotator(0,Yaw,0));
         if(!Actor)return false;
         auto* C=Actor->GetSkeletalMeshComponent();
         C->SetSkeletalMeshAsset(Part);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetRelativeScale3D(FVector(Scale));
         C->SetVisibility(true,true);C->SetHiddenInGame(false,true);
         C->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;C->PlayAnimation(Walk,true);
-        if(auto* A=C->GetSingleNodeInstance())A->SetPosition(Offset,false);
+        if(auto* A=C->GetSingleNodeInstance()){A->SetPosition(Offset,false);if(bFreeze)A->SetPlaying(false);}
     }
     UE_LOG(LogTemp,Display,TEXT("TGG_MPFB_CAST_QA: %s parts=%d height=%.2f walk=%.3f phase=%.2f"),Candidate,Parts.Num(),Height*Scale,Walk->GetPlayLength(),Offset);
     return true;
+}
+
+bool SpawnMpfbHairTier(UWorld* World,const FString& Name,bool bHigh,const FVector& Position,float Phase,float Yaw,bool bFreeze)
+{
+    if(Name==TEXT("Jordan"))
+    {
+        const FString Folder=bHigh?TEXT("/Game/TGGWorld/IsolatedImport/JordanHairHigh_4f8fcf0961f24da7adcd0139e858fc19/Jordan-hair-review/SkeletalMeshes/"):TEXT("/Game/TGGWorld/IsolatedImport/JordanHairLow_cb869a1c36b74c01a6de31d59dfa22e3/Jordan-hair-low/SkeletalMeshes/");
+        const TCHAR* Anim=bHigh?TEXT("Jordan-hair-review_Anim"):TEXT("Jordan-hair-low_Anim");
+        return SpawnNativeMpfbCandidate(World,TEXT("Jordan"),Folder,Anim,{TEXT("Game"),TEXT("short04_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},Position,Phase,Yaw,bFreeze);
+    }
+    if(Name==TEXT("Ray"))
+    {
+        const FString Folder=bHigh?TEXT("/Game/TGGWorld/IsolatedImport/RayHairHigh_280a41db31704648b326ffc435e48bb2/Ray-hair-review/SkeletalMeshes/"):TEXT("/Game/TGGWorld/IsolatedImport/RayHairLow_e69c34e084d74bbbaa196a66f3198c50/Ray-hair-low/SkeletalMeshes/");
+        const TCHAR* Anim=bHigh?TEXT("Ray-hair-review_Anim"):TEXT("Ray-hair-low_Anim");
+        return SpawnNativeMpfbCandidate(World,TEXT("Ray"),Folder,Anim,{TEXT("Game"),TEXT("short01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit05_Game"),TEXT("high-poly_Game"),TEXT("shoes03_Game")},Position,Phase,Yaw,bFreeze);
+    }
+    if(Name==TEXT("Denise"))
+    {
+        const FString Folder=bHigh?TEXT("/Game/TGGWorld/IsolatedImport/DeniseHairHigh_76eb09ffea4943e58234fceac1ffbdf8/Denise-hair-review/SkeletalMeshes/"):TEXT("/Game/TGGWorld/IsolatedImport/DeniseHairLow_34cf89ee98c74fcab440699e8fa29612/Denise-hair-low/SkeletalMeshes/");
+        const TCHAR* Anim=bHigh?TEXT("Denise-hair-review_Anim"):TEXT("Denise-hair-low_Anim");
+        return SpawnNativeMpfbCandidate(World,TEXT("Denise"),Folder,Anim,{TEXT("Game"),TEXT("bob02_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_elegantsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes04_Game")},Position,Phase,Yaw,bFreeze);
+    }
+    if(Name==TEXT("Nia"))
+    {
+        const FString Folder=bHigh?TEXT("/Game/TGGWorld/IsolatedImport/NiaHairHigh_54e406a597eb4a5fba9b7b20acd78a3f/Nia-coil-high/SkeletalMeshes/"):TEXT("/Game/TGGWorld/IsolatedImport/NiaHairLow_ef43212847ec4afeae9c6a1eb9e6af39/Nia-hair-low/SkeletalMeshes/");
+        const TCHAR* Anim=bHigh?TEXT("Nia-coil-high_Anim"):TEXT("Nia-hair-low_Anim");
+        return SpawnNativeMpfbCandidate(World,TEXT("Nia"),Folder,Anim,{TEXT("Game"),TEXT("coil_updo_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_sportsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},Position,Phase,Yaw,bFreeze);
+    }
+    return false;
 }
 
 bool SpawnDenisePrototype(UWorld* World, const FVector& Position)
@@ -637,9 +666,31 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         {
             APlayerController* PC=Cast<APlayerController>(Controller);
             if(!PC){if(TGGMovementQAElapsed>8.f)FPlatformMisc::RequestExit(false);return;}
+            const bool bHair=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbHairQA"));
+            const bool bHigh=FParse::Param(FCommandLine::Get(),TEXT("TGGHairHigh"));
+            const bool bPortrait=bHair&&FParse::Param(FCommandLine::Get(),TEXT("TGGHairPortrait"));
+            const bool bNia=FParse::Param(FCommandLine::Get(),TEXT("TGGHairNia"));
+            const bool bRear=FParse::Param(FCommandLine::Get(),TEXT("TGGHairRear"));
             const bool bPolish=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbPolishQA"));
-            const bool bGroup=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbCastQA"))||bPolish;
-            if(bPolish)
+            const bool bGroup=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbCastQA"))||bPolish||(bHair&&!bPortrait);
+            if(bHair)
+            {
+                bool bLoaded=false;
+                if(bPortrait)
+                {
+                    bLoaded=SpawnMpfbHairTier(GetWorld(),bNia?TEXT("Nia"):TEXT("Jordan"),bHigh,FVector(-225,605,3),0.03f,bRear?35.f:180.f,true);
+                    for(TActorIterator<APointLight> Light(GetWorld());Light;++Light){if(auto* C=Light->FindComponentByClass<UPointLightComponent>())C->SetVisibility(false);}
+                    for(const FVector& Pos:{FVector(-315,465,195),FVector(-135,475,180),FVector(-225,680,208)})
+                    { if(APointLight* L=GetWorld()->SpawnActor<APointLight>(Pos,FRotator::ZeroRotator)){auto* C=L->FindComponentByClass<UPointLightComponent>();C->SetMobility(EComponentMobility::Movable);C->SetIntensity(550.f);C->SetAttenuationRadius(450.f);C->SetSourceRadius(35.f);C->SetCastShadows(false);C->SetLightColor(FLinearColor(.94f,.96f,1.f));}}
+                }
+                else bLoaded=SpawnMpfbHairTier(GetWorld(),TEXT("Denise"),bHigh,FVector(-420,605,3),.05f,180.f,false)
+                    &&SpawnMpfbHairTier(GetWorld(),TEXT("Ray"),bHigh,FVector(-290,605,3),.25f,180.f,false)
+                    &&SpawnMpfbHairTier(GetWorld(),TEXT("Jordan"),bHigh,FVector(-160,605,3),.47f,180.f,false)
+                    &&SpawnMpfbHairTier(GetWorld(),TEXT("Nia"),bHigh,FVector(-30,605,3),.70f,180.f,false);
+                if(!bLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_HAIR_QA load failed"));FPlatformMisc::RequestExit(false);return;}
+                UE_LOG(LogTemp,Display,TEXT("TGG_HAIR_QA tier=%s portrait=%d rear=%d only_one_tier_submitted"),bHigh?TEXT("high"):TEXT("low"),bPortrait,bRear);
+            }
+            else if(bPolish)
             {
                 const bool bLoaded=SpawnNativeMpfbCandidate(GetWorld(),TEXT("Denise"),TEXT("/Game/TGGWorld/IsolatedImport/DeniseReview_f3ac977591c140ba9090ef8340a69bd9/Denise-walk-review/SkeletalMeshes/"),TEXT("Denise-walk-review_Anim"),{TEXT("Game"),TEXT("bob01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes01_Game")},FVector(-420,605,3),0.05f)
                     && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Ray"),TEXT("/Game/TGGWorld/IsolatedImport/RayReview_3657ae2747a04cdab972e0f4167f3b9f/Ray-walk-review/SkeletalMeshes/"),TEXT("Ray-walk-review_Anim"),{TEXT("Game"),TEXT("short01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit05_Game"),TEXT("high-poly_Game"),TEXT("shoes03_Game")},FVector(-290,605,3),0.25f)
@@ -669,10 +720,11 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
                     if(!bCastLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_MPFB_CAST_QA load/scale/animation failed"));FPlatformMisc::RequestExit(false);return;}
                 }
             }
-            const FVector CamLocation(-225,375,130);
-            ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(FVector(-225,605,90)-CamLocation).Rotation());
+            const FVector CamLocation=bPortrait?FVector(-225,505,bNia?143.f:157.f):FVector(-225,375,130);
+            const FVector Target=bPortrait?FVector(-225,605,bNia?143.f:157.f):FVector(-225,605,90);
+            ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(Target-CamLocation).Rotation());
             if(!ReviewCamera){FPlatformMisc::RequestExit(false);return;}
-            ReviewCamera->GetCameraComponent()->SetFieldOfView(bGroup?100.f:80.f);
+            ReviewCamera->GetCameraComponent()->SetFieldOfView(bPortrait?40.f:(bGroup?100.f:80.f));
             PC->SetViewTarget(ReviewCamera);
             TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-fullbody.png"));
             TGGHouseEndShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-motion-b.png"));
