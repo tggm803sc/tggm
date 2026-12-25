@@ -1,0 +1,92 @@
+{
+  "schema": "tgg.house.open_door_camera.verification.v1",
+  "source_revision": "75c9cdc8f585e38c9fc038a8bb6bd027807d7371",
+  "hosted_source_checks": {
+    "run_id": 51787837299,
+    "conclusion": "success"
+  },
+  "native_build_exit": 0,
+  "rendered_process_exit": 0,
+  "rendered_timeout": false,
+  "render_resolution": [
+    1280,
+    720
+  ],
+  "scene": {
+    "source_map_sha256": "e87c1747d69b23435dc66148d40ae510373dd8cc8900db8e4e04b9361342bd52",
+    "open_copy_id": "65bef25347bd4f5186249df036be5ee4",
+    "open_copy_sha256": "ebe0c10d64f6d3681d4cd6d6bc403ba203bb7b2a61248eda1dfaa01c1788ed56",
+    "door_actor": "door-chester-player-bedroom",
+    "hinge": [
+      -325,
+      -212,
+      0
+    ],
+    "yaw_before": -90,
+    "yaw_after": -180,
+    "open_leaf_center": [
+      -413,
+      -212,
+      103
+    ],
+    "open_leaf_half_extent": [
+      88,
+      2.75,
+      103
+    ],
+    "panel_proxy": "matching invisible BlockAll cube in open position",
+    "static_spawn_candidates_passed": 8,
+    "clear_static_crossings": 3,
+    "interactive_door_verified": false
+  },
+  "movement": {
+    "status": "PASS",
+    "start": [
+      -560,
+      -300,
+      93.15
+    ],
+    "end": [
+      214,
+      -300,
+      93.15
+    ],
+    "distance_cm": 774,
+    "grounded_each_sampled_tick": true,
+    "duration_seconds": 2.001,
+    "physical_keyboard_verified": false
+  },
+  "camera": {
+    "bedroom": [
+      -785,
+      -276,
+      170.15
+    ],
+    "hallway": [
+      -11,
+      -276,
+      170.15
+    ],
+    "arm_length_cm": 225,
+    "visual_review": "OPEN_DOOR_VISIBLE; BOTH ENDPOINT CAMERAS INSIDE ROOM/HALL",
+    "limitations": [
+      "Two endpoint frames only, continuous camera clearance not certified.",
+      "Primitive QA pawn; final character and harsh shadow polish pending."
+    ]
+  },
+  "captures": {
+    "bedroom": {
+      "sha256": "2b60d9d7bbcf14eb1dde963c2d9c604765c730c939a54dbd041ba883d67392b2",
+      "captured": true
+    },
+    "hallway": {
+      "sha256": "64f2b827b9adcc8a87c4baf2c5742668152472083886b6d882e67858c91392e7",
+      "captured": true
+    }
+  },
+  "render_receipt_sha256": "babc3dd8d29e0161ecf5cee5d46a0b9863024851e76ed9bb72f99bad26f0849e",
+  "walk_receipt_sha256": "167b8ae4ee9f30b08770a7b8b046433003e30fc8057e1644b405890c6436ba5c",
+  "all_four_map_hashes_unchanged_after_runtime": true,
+  "qa_save_entries": 0,
+  "normal_gameplay": "NOT_CERTIFIED"
+}
