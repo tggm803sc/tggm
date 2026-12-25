@@ -1,5 +1,6 @@
 #include "TGGRebootCharacter.h"
 #include "TGGNativeQAPolicy.h"
+#include "TGGHouseDoorQA.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -495,6 +496,11 @@ void ATGGRebootCharacter::BeginPlay()
 void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
+    if(TGGHouseDoorQA::Enabled(*this))
+    {
+        PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ATGGRebootCharacter::InteractWithQADoor);
+        PlayerInputComponent->BindKey(EKeys::Gamepad_FaceButton_Left, IE_Pressed, this, &ATGGRebootCharacter::InteractWithQADoor);
+    }
 
     PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &ATGGRebootCharacter::MoveForward);
     PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &ATGGRebootCharacter::MoveRight);
@@ -659,6 +665,12 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if(!bTGGDoorAuditRan && TGGHouseDoorQA::Enabled(*this) && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorAutoQA")))
+    {
+        bTGGDoorAuditRan=true;
+        TGGHouseDoorQA::RunAudit(*this);
+        return;
+    }
     const bool bDeniseReview=TGGNativeQA::IsHouseWalkEnabled()&&!bTGGMovementQAEnabled
         &&FParse::Param(FCommandLine::Get(),TEXT("TGGDenisePreviewQA"))
         &&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
@@ -962,4 +974,9 @@ void ATGGRebootCharacter::WriteMovementQAReceipt(const TCHAR* Status, float Dist
     const bool bSaved = FFileHelper::SaveStringToFile(Json, *Path);
     UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: %s distance_cm=%.1f receipt=%s saved=%d"),
            Status, DistanceCm, *Path, bSaved ? 1 : 0);
+}
+
+void ATGGRebootCharacter::InteractWithQADoor()
+{
+    TGGHouseDoorQA::Toggle(*this);
 }
