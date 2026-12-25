@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewSeatChoice, reviewBoutiqueDay, reviewRoyaltyDay, reviewLotPower } from '../src/world/life/live-mode-review.js';
+import { reviewSeatChoice, reviewBoutiqueDay, reviewRoyaltyDay, reviewLotPower, reviewSeatRoute } from '../src/world/life/live-mode-review.js';
 import { emptyRoom, furnitureSlots, catalogFurniture } from '../src/world/life/furniture-room.js';
-import { furnitureSeatApproaches } from '../src/world/game/furniture-seating.js';
+import { furnitureSeatApproaches, furniturePathClear } from '../src/world/game/furniture-seating.js';
 import { dailyGross } from '../src/world/releases.js';
 const clean=()=>({profile:{cash:980},world:{life:{}}});
 const room={...emptyRoom('2b'),items:[{id:'chair',catalogId:'lounge-chair',x:12.25,z:7,rotation:180}]};
@@ -92,4 +92,26 @@ test('utility estimates use known fixture watt assumptions, explicitly mark unkn
  assert.equal(result.cashDelta,0);
  assert.equal(reviewLotPower({room}).unestimatedItems,1);
  assert.equal(reviewLotPower({room,hoursPerWeek:169}).ok,false);
+});
+
+test('bounded route proposes actual collision-clear waypoints around a wall, not an arrival',()=>{
+ const wall={minX:10.5,maxX:13.1,minZ:5.2,maxZ:5.3};
+ const start={x:12.25,z:4,y:0};
+ const bounds={minX:11,maxX:15,minZ:3.5,maxZ:8.5};
+ const result=reviewSeatRoute({room,player:start,colliders:[wall],bounds,seatId:seat.id});
+ assert.ok(result.ok,result.reason);
+ assert.ok(result.waypoints.length>2);
+ assert.ok(result.waypoints.some(p=>p.x>13.52));
+ assert.equal(result.arrivalVerified,false);
+ assert.equal(result.groundSupportVerified,false);
+ for(let i=1;i<result.waypoints.length;i++)assert.ok(furniturePathClear(result.waypoints[i-1],result.waypoints[i],[wall]));
+ assert.ok(furnitureSeatApproaches(seat).some(a=>a.x===result.approach.x&&a.z===result.approach.z));
+});
+test('route fails closed for sealed room, occupied seat, unbounded request, and missing collision evidence',()=>{
+ const input={room,player:{x:12.25,z:4,y:0},colliders:[{minX:10.5,maxX:15.5,minZ:5.2,maxZ:5.3}],
+ bounds:{minX:11,maxX:15,minZ:3.5,maxZ:8.5},seatId:seat.id};
+ assert.equal(reviewSeatRoute(input).ok,false);
+ assert.equal(reviewSeatRoute({...input,occupiedSeatIds:[seat.id]}).ok,false);
+ assert.equal(reviewSeatRoute({...input,bounds:{minX:0,maxX:100,minZ:0,maxZ:100}}).ok,false);
+ assert.equal(reviewSeatRoute({...input,colliders:[]}).ok,false);
 });
