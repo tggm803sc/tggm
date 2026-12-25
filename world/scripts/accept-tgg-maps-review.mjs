@@ -11,9 +11,9 @@ try{
  const base='http://127.0.0.1:'+server.httpServer.address().port;
  await page.goto(base+'/game-studio/index.html');
  const external=[];page.on('request',request=>{if(!request.url().startsWith(base))external.push(request.url());});
- await page.evaluate(async()=>{const {mountTGGMapsDesk}=await import('/game-studio/src/tgg-maps-desk.js');const mounted=mountTGGMapsDesk();await mounted.ready;});
  const panel=page.getByRole('region',{name:'TGG Maps · Chester'});
  await panel.getByText('Loaded verified repository snapshots',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(async()=>{const {mountTGGMapsDesk}=await import('/game-studio/src/tgg-maps-desk.js');return mountTGGMapsDesk()===null;}),true,'canonical mount is idempotent');
  assert.equal(await panel.locator('[data-map-layer=road]').count(),236);
  assert.equal(await panel.locator('[data-map-layer=building]').count(),123);
  assert.equal(await panel.locator('[data-map-layer=rail]').count(),5);
