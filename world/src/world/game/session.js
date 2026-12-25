@@ -507,6 +507,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   let sceneInfo = null;
   let passengerRail = null;
+  // Scene-local scenery clock is carried across Chester's two coordinate
+  // frames in this running session; it is not an ordinary career save field.
+  let walnutRailElapsed = 0;
   let railReboardDelay = 0;
   let radioDialog=null,radioSpeakers=[],radioRoads=[],radioTick=0;
   const worldRadio=createWorldRadio({getSave:()=>save,station:save?.settings?.worldRadioStation,
@@ -1092,6 +1095,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    const walnutElapsed=sceneInfo?.walnutRailroad?.snapshot?.().elapsedSeconds;
+    if(Number.isFinite(walnutElapsed))walnutRailElapsed=walnutElapsed;
     releasePassengerRail();
     releaseSouthboundStandby();
     releaseExpressRuntime();
@@ -2591,6 +2596,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(sceneInfo.root);
     engine.setSceneId?.(sceneId);
+    if(walnutRailElapsed>0)sceneInfo.walnutRailroad?.update(walnutRailElapsed);
     sceneInfo.passengerRailStops=mountRailPlatforms(sceneInfo,sceneId,{
       offsetZ:chesterStreetOffset(),low:engine.settings.mobile||engine.profile==='mobile-low',
       doc:container.ownerDocument,

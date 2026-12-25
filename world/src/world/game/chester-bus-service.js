@@ -66,6 +66,20 @@ const path = [
   [line(CHESTER_BUS_STOPS[5],{x:RIGHT}),turn(RIGHT,1),line({x:RIGHT,z:14.7},CHESTER_BUS_STOPS[0])],
 ];
 
+// Main/Pine turn conflict zones are in Chester's local street frame. They
+// reserve entry only; all real vehicle/pedestrian collider boxes stay intact.
+export const CHESTER_BUS_TURN_RESERVATIONS = Object.freeze({
+  pine:Object.freeze({minX:-106,maxX:-89,minZ:7,maxZ:25,tag:'chester-local-turn-reservation'}),
+  seventh:Object.freeze({minX:-11,maxX:5,minZ:6,maxZ:18,tag:'chester-local-turn-reservation'}),
+});
+
+function turnReservation(routeId,stopId,{x,z}) {
+  if(routeId!=='chester-local')return null;
+  if(stopId==='springsteen-transfer'&&x>=-100.5&&x<=-89&&z>=7&&z<=44)return 'pine';
+  if(stopId==='family-block')return 'seventh';
+  return null;
+}
+
 const CHESTER_ROUTE = Object.freeze({ id:'chester-local',label:'Chester Local',stops:CHESTER_BUS_STOPS,legs:path });
 
 function routeBusPose({ parts, length }, distance = 0, offset = 0) {
@@ -89,10 +103,10 @@ export function chesterBusPose(index, distance = 0, offset = 0) {
   return routeBusPose(packLeg(path[index]),distance,offset);
 }
 
-export function chesterBusBody({ x, z, heading, routeId = 'chester-local' }) {
+export function chesterBusBody({ x, z, heading, routeId = 'chester-local', turnReservation = null }) {
   const dx = Math.abs(Math.sin(heading)) * 3.1 + Math.abs(Math.cos(heading)) * 1.1;
   const dz = Math.abs(Math.cos(heading)) * 3.1 + Math.abs(Math.sin(heading)) * 1.1;
-  return { minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz, minY: 0, maxY: 3.05, tag: routeId+'-bus' };
+  return { minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz, minY: 0, maxY: 3.05, tag: routeId+'-bus',...(turnReservation?{turnReservation}:{}) };
 }
 
 const clamp = n => Math.min(1, Math.max(0, Number(n) || 0));
@@ -106,7 +120,11 @@ export function makeGroundBusService(route, offset = 0) {
   if (stops.length<2 || path.length!==stops.length || path.some(leg=>!(leg.length>0))) {
     throw new RangeError('Bus route needs one nonempty leg per stop');
   }
-  const pose=(leg,position=0)=>({...routeBusPose(path[leg],position,offset),routeId:route.id});
+  const pose=(leg,position=0)=>{
+    const raw=routeBusPose(path[leg],position);
+    const reservation=turnReservation(route.id,stops[leg].id,raw);
+    return {...raw,z:raw.z+offset,routeId:route.id,...(reservation?{turnReservation:reservation}:{})};
+  };
   let stopIndex = 0, distance = 0, dwell = DWELL, speed = 0, role = null;
   let request = false, legs = 0, started = false;
   let holdSeconds=0, trafficClearance=null;
