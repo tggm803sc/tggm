@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const url=process.argv[2];if(!url)throw new Error('fixture URL required');
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:1600,height:1000},acceptDownloads:true});
+ const page=await context.newPage();const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('dialog[open]').waitFor();
+ const before=await page.evaluate(()=>window.qa.state().cash);
+ assert.ok(Number.isFinite(before));
+ await page.getByText('Lot appraisal & budget review',{exact:true}).click();
+ const doc={format:'tgg.lot-review.v1',room:{format:'tgg.room-blueprint.v2',unit:'family-living',items:[{id:'qa-seat',catalogId:'studio-stool',x:-7,z:5,rotation:0}]},review:{condition:100,markup:0},budget:{startingCash:before,layoutCost:55,afterApply:before-55}};
+ await page.getByLabel('Lot review JSON').fill(JSON.stringify(doc));await page.getByRole('button',{name:'Validate and stage lot review'}).click();
+ await page.getByText(/Validated lot staged/).waitFor();
+ await page.getByText('Architecture sketch & furnishing presets',{exact:true}).click();
+ await page.getByLabel('Architecture furnishing pocket').selectOption('living');
+ await page.getByRole('button',{name:'Sketch enclosing perimeter'}).click();
+ const radar=page.getByRole('img',{name:'Draft floorplan room zoning radar'});await radar.waitFor();
+ assert.ok(await radar.locator('rect[data-room^="room-"]').count()>0);
+ const heat=radar.locator('rect[data-score]').first();assert.ok(Number(await heat.getAttribute('data-score'))>0);
+ await page.getByRole('button',{name:'Show room score heatmap'}).click();
+ await heat.click();assert.match(await page.getByLabel('Radar room score').innerText(),/1 existing furnishings/);
+ const edges=JSON.parse(await page.getByLabel('Architecture review edges JSON').inputValue());const door=edges.find(e=>e.kind==='door');
+ await page.getByLabel('Review edge x').fill(String(door.x));await page.getByLabel('Review edge z').fill(String(door.z));await page.getByLabel('Review edge side').selectOption(door.side);
+ await page.getByRole('button',{name:'Toggle selected door/window (review)'}).click();
+ const report=page.getByLabel('Architecture sketch report');assert.match(await report.innerText(),/1 enclosed rooms · 0 door\/arch traversal links/);
+ assert.equal(await radar.locator('line[data-opening="door"]').getAttribute('data-open'),'false');
+ await page.getByRole('button',{name:'Toggle selected door/window (review)'}).click();assert.match(await report.innerText(),/1 enclosed rooms · 1 door\/arch traversal links/);
+ await page.getByLabel('Review edge type').selectOption('window');await page.getByRole('button',{name:'Add or replace review edge'}).click();
+ await page.getByRole('button',{name:'Toggle selected door/window (review)'}).click();
+ assert.equal(await radar.locator('line[data-opening="window"]').getAttribute('data-open'),'true');assert.match(await report.innerText(),/1 enclosed rooms · 0 door\/arch traversal links/);
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),1);
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
+ assert.deepEqual(errors,[]);console.log('PASS actual editor radar zoning and existing furnishing heat score; open/closed door traversal and window non-traversal; unchanged save cash');
+}finally{await browser.close();}
