@@ -13,7 +13,7 @@ for name,expected in EXPECTED.items():
  assert hashlib.sha256(source.read_bytes()).hexdigest()==expected and not target.exists()
  bpy.ops.wm.read_factory_settings(use_empty=True)
  bpy.ops.import_scene.gltf(filepath=str(source))
- meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+ meshes=[o for o in bpy.context.scene.objects if o.type=="MESH" and any(m.type=="ARMATURE" for m in o.modifiers)]
  rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
  assert len(meshes)==4 and len(rigs)==1 and len(rigs[0].data.bones)==62,(name,len(meshes),len(rigs))
  rig=rigs[0];rig.data.pose_position="REST";bpy.context.view_layer.update()
@@ -26,7 +26,10 @@ for name,expected in EXPECTED.items():
  # Smooth surface shading for review, retain all geometry, weights, and authored colors.
  for o in meshes:
   for polygon in o.data.polygons:polygon.use_smooth=True
- bpy.ops.export_scene.gltf(filepath=str(target),export_format="GLB",export_animations=True,export_animation_mode="ACTIONS",export_force_sampling=True,export_all_influences=True)
+ bpy.ops.object.select_all(action="DESELECT")
+ for o in [rig]+meshes:o.select_set(True)
+ bpy.context.view_layer.objects.active=rig
+ bpy.ops.export_scene.gltf(filepath=str(target),use_selection=True,export_format="GLB",export_animations=True,export_animation_mode="ACTIONS",export_force_sampling=True,export_all_influences=True)
  assert target.is_file()
  results.append({"candidate":name,"height_m":height,"bone_count":len(rig.data.bones),"source_sha256":expected,"output_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"actions":actions,"geometry":"source mesh smooth shaded; final art still pending"})
 print("TGG_CAST_BLENDER_RECEIPT="+json.dumps(results))
