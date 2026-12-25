@@ -140,8 +140,8 @@ try {
                 '4' {
                     $targetChoice = Read-Host 'Target: 1 existing preview, 2 live, 3 this checkout'
                     $target = switch ($targetChoice) { '1' { $preview }; '2' { $live }; '3' { $dev }; default { throw 'Choose target 1, 2, or 3.' } }
-                    $viewportChoice = Read-Host 'Viewport: 1 desktop, 2 Android portrait'
-                    $viewport = switch ($viewportChoice) { '1' { 'desktop' }; '2' { 'portrait' }; default { throw 'Choose viewport 1 or 2.' } }
+                    $viewportChoice = Read-Host 'Viewport: 1 desktop (fill browser), 2 Android portrait, 3 desktop fixed QA'
+                    $viewport = switch ($viewportChoice) { '1' { 'window' }; '2' { 'portrait' }; '3' { 'desktop' }; default { throw 'Choose viewport 1, 2 or 3.' } }
                     Invoke-Checked 'node' @($player,$target,$viewport)
                 }
                 '5' {

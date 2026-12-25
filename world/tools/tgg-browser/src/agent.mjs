@@ -81,7 +81,7 @@ export class TggBrowserAgent {
     const screenshots = stepResults.map((step) => step.screenshot).filter(Boolean);
     const result = {
       name,
-      viewport,
+      viewport: session.viewport,
       baseURL: this.baseURL,
       status: failure ? 'failed' : stepResults.some((step) => step.status === 'failed') ? 'failed' : 'passed',
       failure,
