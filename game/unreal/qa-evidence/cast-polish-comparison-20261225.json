@@ -1,0 +1,80 @@
+{
+  "schema": "tgg.native.cast-polish-evidence.v1",
+  "sourceCommit": "a5ed231100ec3ec6b8930a0509e40db89aed8a33",
+  "blenderScriptCommit": "6459af10b3eae40d36e0cd936c69fc9c1f61d5d7",
+  "beforeRun": "D6A431834F589DB7B5CD0A8867F8F704",
+  "polishedImportRun": "fb71d4372dc24923a4b32bcbd50b3168",
+  "afterRun": "D400642541956B59FC66C18F3D099F56",
+  "engine": "UE 5.8",
+  "blender": "5.2.3",
+  "buildExit": 0,
+  "runtimeExit": 0,
+  "polishedPackages": 92,
+  "bonesPerRig": 62,
+  "clipsPerRig": 7,
+  "partStats": [
+    {
+      "candidate": "denise-household-polished",
+      "old": 13084,
+      "new": 42452,
+      "unweighted": 0,
+      "source_sha": "49bc221d273d0a13852cfcd876f31b4b7ced91ef4267c083883e4df7d0cce944",
+      "new_sha": "d2053a97632f43c2a011704531d357caf36b448afd1873acf25a70cd6ab6a3c8"
+    },
+    {
+      "candidate": "ray-household-polished",
+      "old": 12518,
+      "new": 35847,
+      "unweighted": 0,
+      "source_sha": "0675174e1cdd99a7552e181879e308d287d3896a2bceed29fc7701fc358629af",
+      "new_sha": "1c8cb85df4f375898ef2e84a5228d7ac74f88823544388fc1abbbe026187fae5"
+    },
+    {
+      "candidate": "nia-household-polished",
+      "old": 11956,
+      "new": 30204,
+      "unweighted": 0,
+      "source_sha": "f62e07115680ef717f82047a5185e0056b93fea92c7948e8ce1977654375a5b9",
+      "new_sha": "ee756274a3e1c666da248d24191eccc72992c4cdddf51e3f2ed67941b91c0dce"
+    },
+    {
+      "candidate": "city-suit-candidate-polished",
+      "old": 13335,
+      "new": 41392,
+      "unweighted": 0,
+      "source_sha": "aa63194cb90cd7e3a31de49d236d1d5138365996fb6b5e673c4ce55d49049a5c",
+      "new_sha": "38c226af890cc8b77af74160a2b465ebf5c6a99c702cff5c2c9d5eea56c7acf0"
+    }
+  ],
+  "vertexTotals": {
+    "before": 50893,
+    "after": 149895
+  },
+  "screenshotBeforeSha256": "AFA3E057E56DDC70F11316A00B64C49DA7728E59A90371F7B0E455D72762A408",
+  "screenshotAfterSha256": "87E2D3A947A2626A0B9419D317581D4AE8F6D85A63D513936794944C5DB06D24",
+  "receiptHashes": {
+    "import": "CFCEAF2F3AC22D72CE3332B5350E1796A0EA170C0A707EDA48B5F583C5729016",
+    "preview": "E7A693954D221B6C1918726ECCD14B44B4FF66DCA4A41231091D7F435260571B"
+  },
+  "visualVerdict": {
+    "contourSmoothing": "IMPROVED",
+    "faceAndFabrics": "STILL_STYLIZED",
+    "matchedCamera": true,
+    "finalRealism": "HOLD",
+    "gameplayVerified": false
+  },
+  "nextArtPath": {
+    "recommendation": "MPFB (MakeHuman for Blender) free open-source generator for distinct custom humanoids, not identical clones. Use CC0 core base/targets/skins, independently review every clothing/hair asset license, preserve approved TGG identities, retarget to native walking/idle and validate faces/materials/LOD.",
+    "officialSources": [
+      "https://static.makehumancommunity.org/mpfb/about.html",
+      "https://static.makehumancommunity.org/mpfb/faq/use_in_closed_source.html",
+      "https://static.makehumancommunity.org/about/license.html"
+    ],
+    "downloadOrInstallPerformed": false,
+    "installedLocallyEstablished": false,
+    "approvalNeededForDownload": true
+  },
+  "allPriorMapHashesUnchanged": true,
+  "qaSaveCount": 0,
+  "productionPromotion": false
+}
