@@ -5,6 +5,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -176,6 +180,56 @@ void ATGGRebootCharacter::BeginPlay()
     {
         TGGHouseStartShot = TGGNativeQA::ReceiptPath(TEXT("bedroom-render.png"));
         TGGHouseEndShot = TGGNativeQA::ReceiptPath(TEXT("hallway-render.png"));
+    }
+
+    // Explicit, disposable human appearance review only. No career identity or collision changes.
+    const bool bHumanReview = TGGNativeQA::IsHouseWalkEnabled() && bTGGHouseRenderedQA
+        && FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA"))
+        && GetWorld() && TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
+    if (bHumanReview)
+    {
+        USkeletalMesh* Human = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/TGGWorld/IsolatedImport/AvatarReview_c6d284afc2604c02952194495f632f17/casual-man-rigged/SkeletalMeshes/casual-man-rigged.casual-man-rigged"));
+        UAnimSequence* Walk = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/TGGWorld/IsolatedImport/AvatarReview_c6d284afc2604c02952194495f632f17/casual-man-rigged/SkeletalMeshes/casual-man-riggedwalk.casual-man-riggedwalk"));
+        if (!Human || !Walk || Human->GetSkeleton() != Walk->GetSkeleton())
+        {
+            UE_LOG(LogTemp, Error, TEXT("TGG_HUMAN_QA: missing compatible skeletal assets"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        const FBoxSphereBounds Bounds = Human->GetBounds();
+        const float Height = 2.0f * Bounds.BoxExtent.Z;
+        const float Bottom = Bounds.Origin.Z - Bounds.BoxExtent.Z;
+        if (Height < 140.0f || Height > 210.0f || FMath::Abs(Bottom) > 220.0f)
+        {
+            UE_LOG(LogTemp, Error, TEXT("TGG_HUMAN_QA: unexpected bounds height=%.2f bottom=%.2f"), Height, Bottom);
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        USkeletalMeshComponent* Mesh = GetMesh();
+        Mesh->SetSkeletalMeshAsset(Human);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Bottom));
+        Mesh->SetRelativeRotation(FRotator::ZeroRotator);
+        Mesh->SetVisibility(true);
+        Mesh->SetHiddenInGame(false);
+        Mesh->PlayAnimation(Walk, true);
+        if (UAnimSingleNodeInstance* Anim = Mesh->GetSingleNodeInstance())
+        {
+            Anim->SetPosition(0.0f, false);
+            Anim->SetPlaying(false);
+        }
+        else
+        {
+            UE_LOG(LogTemp, Error, TEXT("TGG_HUMAN_QA: missing single-node animation instance"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        for (UStaticMeshComponent* Primitive : {BodyVisual.Get(), HeadVisual.Get(), LeftArmVisual.Get(), RightArmVisual.Get(), LeftLegVisual.Get(), RightLegVisual.Get(), HoodieShell.Get(), WaistBand.Get(), ChainAccent.Get(), ShoulderLayer.Get()})
+        {
+            Primitive->SetVisibility(false, true);
+            Primitive->SetHiddenInGame(true, true);
+        }
+        UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: MESH_BOUND height=%.2f bottom=%.2f materials=%d bones=%d WALK_READY"), Height, Bottom, Mesh->GetNumMaterials(), Mesh->GetNumBones());
     }
 
     UMaterialInterface* BasicMaterial = LoadObject<UMaterialInterface>(
@@ -391,6 +445,23 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (bTGGHouseRenderedQA && FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA")))
+    {
+        if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
+        {
+            const bool bMoving = GetVelocity().Size2D() > 5.0f;
+            Anim->SetPlaying(bMoving);
+            if (bMoving && GetActorLocation().X > -350.0f && GetActorLocation().X < -280.0f)
+            {
+                const FString MidShot = TGGNativeQA::ReceiptPath(TEXT("threshold-human-render.png"));
+                if (!FScreenshotRequest::IsScreenshotRequested() && IFileManager::Get().FileSize(*MidShot) <= 0)
+                {
+                    UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: THRESHOLD animation_position=%.3f"), Anim->GetCurrentTime());
+                    FScreenshotRequest::RequestScreenshot(MidShot, false, false);
+                }
+            }
+        }
+    }
     if (!bTGGMovementQAEnabled) return;
     if (bTGGMovementQAFinished)
     {
