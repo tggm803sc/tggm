@@ -39,6 +39,37 @@
 
 namespace
 {
+bool SpawnDenisePrototype(UWorld* World, const FVector& Position)
+{
+    const FString Folder=TEXT("/Game/TGGWorld/IsolatedImport/DeniseReview_3d9cc626d6844feaaf1b0ee4f7b93a0d/Denise-review/SkeletalMeshes/");
+    TArray<USkeletalMesh*> Parts;
+    FBox Combined(ForceInit);
+    for (const TCHAR* Suffix : {TEXT("Game"),TEXT("bob01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes01_Game")})
+    {
+        const FString Name=FString(TEXT("Denise_Review_Body_"))+Suffix;
+        USkeletalMesh* Part=LoadObject<USkeletalMesh>(nullptr,*(Folder+Name+TEXT(".")+Name));
+        if (!Part || !Part->GetSkeleton()) return false;
+        Parts.Add(Part);
+        const FBoxSphereBounds B=Part->GetBounds();
+        Combined+=FBox(B.Origin-B.BoxExtent,B.Origin+B.BoxExtent);
+    }
+    const float Height=Combined.Max.Z-Combined.Min.Z;
+    const float Scale=Height>=1.4f&&Height<=2.1f ? 100.f : 1.f;
+    if (!Combined.IsValid||Height*Scale<140.f||Height*Scale>210.f||FMath::Abs(Combined.Min.Z*Scale)>30.f) return false;
+    for (USkeletalMesh* Part : Parts)
+    {
+        if (Part->GetSkeleton()!=Parts[0]->GetSkeleton()) return false;
+        ASkeletalMeshActor* Actor=World->SpawnActor<ASkeletalMeshActor>(Position-FVector(0,0,Combined.Min.Z*Scale),FRotator(0,180,0));
+        if(!Actor) return false;
+        auto* C=Actor->GetSkeletalMeshComponent();
+        C->SetSkeletalMeshAsset(Part); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        C->SetRelativeScale3D(FVector(Scale)); C->SetOwnerNoSee(false); C->SetOnlyOwnerSee(false);
+        C->SetVisibility(true,true); C->SetHiddenInGame(false,true);
+    }
+    UE_LOG(LogTemp,Display,TEXT("TGG_DENISE_QA: meshes=%d height=%.2f scale=%.2f"),Parts.Num(),Height*Scale,Scale);
+    return true;
+}
+
 bool SpawnNativeCastCandidate(UWorld* World, const TCHAR* Candidate, const TCHAR* PartPrefix, const FVector& Position)
 {
     const FString Folder = FString::Printf(TEXT("/Game/TGGWorld/IsolatedImport/CastReview_fb71d4372dc24923a4b32bcbd50b3168/%s/%s/SkeletalMeshes/"), Candidate, Candidate);
@@ -513,6 +544,39 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    const bool bDeniseReview=TGGNativeQA::IsHouseWalkEnabled()&&!bTGGMovementQAEnabled
+        &&FParse::Param(FCommandLine::Get(),TEXT("TGGDenisePreviewQA"))
+        &&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
+    if(bDeniseReview)
+    {
+        TGGMovementQAElapsed+=DeltaSeconds;
+        if(!bTGGMovementQAStarted)
+        {
+            APlayerController* PC=Cast<APlayerController>(Controller);
+            if(!PC){if(TGGMovementQAElapsed>8.f)FPlatformMisc::RequestExit(false);return;}
+            if(!SpawnDenisePrototype(GetWorld(),FVector(-225,605,3))){UE_LOG(LogTemp,Error,TEXT("TGG_DENISE_QA load/scale failed"));FPlatformMisc::RequestExit(false);return;}
+            const FVector CamLocation(-225,375,130);
+            ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(FVector(-225,605,90)-CamLocation).Rotation());
+            if(!ReviewCamera){FPlatformMisc::RequestExit(false);return;}
+            ReviewCamera->GetCameraComponent()->SetFieldOfView(80.f);
+            PC->SetViewTarget(ReviewCamera);
+            TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-fullbody.png"));
+            bTGGMovementQAStarted=true;TGGMovementQAElapsed=0.f;
+        }
+        if(!bTGGHouseStartShotRequested&&TGGMovementQAElapsed>=4.f)
+        {
+            bTGGHouseStartShotRequested=true;
+            FScreenshotRequest::RequestScreenshot(TGGHouseStartShot,false,false);
+        }
+        if(bTGGHouseStartShotRequested&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0&&!FScreenshotRequest::IsScreenshotRequested())
+        {
+            TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.native.denise-preview.v1\",\"capture_saved\":true,\"animation_verified\":false}"),TEXT("denise-preview-qa.json"));
+            FPlatformMisc::RequestExit(false);
+        }
+        else if(TGGMovementQAElapsed>15.f)FPlatformMisc::RequestExit(false);
+        return;
+    }
+
     // Runtime-only cast review in the existing isolated living room; no actor/package save.
     const bool bCastReview = TGGNativeQA::IsHouseWalkEnabled() && !bTGGMovementQAEnabled
         && FParse::Param(FCommandLine::Get(), TEXT("TGGCastPreviewQA"))
