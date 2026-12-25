@@ -18,6 +18,8 @@
 #include "GameFramework/Pawn.h"
 #include "UnrealClient.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/SLeafWidget.h"
+#include "Rendering/DrawElements.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Images/SImage.h"
@@ -30,8 +32,48 @@ namespace
     const TCHAR* BaseMesh=TEXT("/Game/TGGWorld/IsolatedImport/QA_ad9001c19f7a4ea8b06acfafc2b68f1c/FamilyHouse/Assets/chester-family-house/StaticMeshes/chester-family-house_mesh_");
     const FVector TVCenter(-600.f,635.f,120.f);
     const FVector DeskCenter(-418.f,-601.6f,110.5f);
-    const TCHAR* StationNames[]={TEXT("01  TGG STUDIO DESK"),TEXT("02  TGG LIVING ROOM"),TEXT("03  TGG HALL LIVE")};
-    const TCHAR* StationCaptions[]={TEXT("Original in-world studio feed"),TEXT("Original in-world Family House feed"),TEXT("Original in-world hallway feed")};
+    constexpr int32 StationCount=7;
+    const TCHAR* StationNames[]={TEXT("01  TGG STUDIO DESK"),TEXT("02  TGG LIVING ROOM"),TEXT("03  TGG HALL LIVE"),TEXT("04  TGG MOVIES"),TEXT("05  TGG NEWS"),TEXT("06  TGG SPORTS"),TEXT("07  TGG MUSIC")};
+
+    class STGGSportsBroadcast : public SLeafWidget
+    {
+    public:
+        SLATE_BEGIN_ARGS(STGGSportsBroadcast) {}
+          SLATE_ATTRIBUTE(float,Seconds)
+        SLATE_END_ARGS()
+        void Construct(const FArguments& InArgs){Seconds=InArgs._Seconds;}
+        virtual FVector2D ComputeDesiredSize(float) const override{return FVector2D(800,440);}
+        virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool) const override
+        {
+            const FVector2D S=G.GetLocalSize();
+            const FSlateBrush* Brush=FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
+            auto Rect=[&](float X,float Y,float W,float H,const FLinearColor& Color,int32 Add=0){
+                FSlateDrawElement::MakeBox(Out,Layer+Add,G.ToPaintGeometry(FVector2f(float(W*S.X),float(H*S.Y)),FSlateLayoutTransform(FVector2f(float(X*S.X),float(Y*S.Y)))),Brush,ESlateDrawEffect::None,Color);
+            };
+            Rect(0,0,1,1,FLinearColor(.018f,.025f,.043f));
+            Rect(.06f,.17f,.88f,.67f,FLinearColor(.55f,.28f,.11f),1);
+            const FLinearColor Line(.95f,.82f,.60f); 
+            Rect(.06f,.17f,.88f,.006f,Line,2);Rect(.06f,.834f,.88f,.006f,Line,2);Rect(.06f,.17f,.004f,.67f,Line,2);Rect(.936f,.17f,.004f,.67f,Line,2);
+            Rect(.498f,.17f,.004f,.67f,Line,2);
+            Rect(.06f,.38f,.16f,.25f,FLinearColor(.25f,.19f,.14f),2);
+            Rect(.78f,.38f,.16f,.25f,FLinearColor(.25f,.19f,.14f),2);
+            Rect(.20f,.38f,.004f,.25f,Line,3);Rect(.78f,.38f,.004f,.25f,Line,3);
+            Rect(.08f,.485f,.018f,.04f,FLinearColor(1.f,.3f,.03f),4);Rect(.90f,.485f,.018f,.04f,FLinearColor(1.f,.3f,.03f),4);
+            const float T=Seconds.Get(0.f);
+            for(int32 I=0;I<5;++I)
+            {
+                const float Y=.28f+.10f*I+.035f*FMath::Sin(T*.9f+I*.7f);
+                const float X1=.20f+.09f*I+.045f*FMath::Sin(T*.75f+I*.5f);
+                const float X2=.76f-.09f*I+.045f*FMath::Cos(T*.75f+I*.85f);
+                Rect(X1,Y,.019f,.035f,FLinearColor(1.f,.76f,.12f),4);
+                Rect(X2,Y+.025f,.019f,.035f,FLinearColor(.10f,.62f,1.f),4);
+            }
+            const float BX=.5f+.34f*FMath::Sin(T*.85f),BY=.50f+.14f*FMath::Sin(T*1.4f);
+            Rect(BX,BY,.012f,.022f,FLinearColor(1.f,.34f,.02f),5);
+            return Layer+5;
+        }
+    private:TAttribute<float> Seconds;
+    };
     bool NearBox(const FVector& A,const FVector& B,float Tolerance){return A.Equals(B,Tolerance);}
     void ConfigureSurface(UWidgetComponent* W,const FVector& Center,const FRotator& Rotation,const FVector2D& DrawSize,float WidthCm)
     {
@@ -116,8 +158,34 @@ bool ATGGHouseMediaQA::Initialize(APlayerController* PC)
     SetActorTickEnabled(true);
     return true;
 }
+FText ATGGHouseMediaQA::ProgramSubtitle() const
+{
+    const int32 Sec=FMath::FloorToInt(BroadcastSeconds);
+    if(Channel==3)return FText::FromString(FString::Printf(TEXT("MOVING DAY  |  Original live-rendered film scene %d"),1+(Sec/8)%3));
+    if(Channel==4){
+        const FVector P=OwnerController&&OwnerController->GetPawn()?OwnerController->GetPawn()->GetActorLocation():FVector::ZeroVector;
+        const TCHAR* Room=P.X<-300.f&&P.Y<0?TEXT("Bedroom"):P.Y>350.f?TEXT("Living room"):TEXT("Hallway");
+        return FText::FromString(FString::Printf(TEXT("FICTIONAL TGG NEWS  |  LIVE: Jordan near %s  |  %02d:%02d"),Room,(Sec/60)%60,Sec%60));
+    }
+    if(Channel==5){
+        const int32 Poss=Sec/4,Clock=240-(Sec%240),Quarter=1+(Sec/240)%4;
+        return FText::FromString(FString::Printf(TEXT("SIMULATED TGG LEAGUE  |  STARS %02d  -  %02d FLYERS  |  Q%d  %02d:%02d"),(Poss*7/5)%100,(Poss*5/4)%100,Quarter,Clock/60,Clock%60));
+    }
+    if(Channel==6)return FText::FromString(FString::Printf(TEXT("TGG MUSIC  |  Original silent studio visual  |  LIVE %02d:%02d"),(Sec/60)%60,Sec%60));
+    const TCHAR* Captions[]={TEXT("Original in-world studio feed"),TEXT("Original in-world Family House feed"),TEXT("Original in-world hallway feed")};
+    return FText::FromString(FString::Printf(TEXT("%s   |   LIVE %02d:%02d"),Captions[Channel],(Sec/60)%60,Sec%60));
+}
+int32 ATGGHouseMediaQA::ChannelShot() const
+{
+    if(Channel<3)return Channel;
+    if(Channel==3)return (FMath::FloorToInt(BroadcastSeconds/8.f)+1)%3;
+    if(Channel==4)return (FMath::FloorToInt(BroadcastSeconds/10.f)%2)?1:2;
+    if(Channel==6)return 0;
+    return -1;
+}
 void ATGGHouseMediaQA::RefreshTV()
 {
+    SportsWidget.Reset();
     if(!bTVPower)
     {
         Television->SetSlateWidget(SNew(SBorder).BorderBackgroundColor(FLinearColor(0.003f,0.004f,0.006f,1.f))
@@ -125,23 +193,26 @@ void ATGGHouseMediaQA::RefreshTV()
     }
     else
     {
+        TSharedRef<SWidget> Picture=SNew(SImage).Image(&CaptureBrush);
+        if(Channel==5){SportsWidget=SNew(STGGSportsBroadcast).Seconds_Lambda([this](){return BroadcastSeconds;});Picture=SportsWidget.ToSharedRef();}
         Television->SetSlateWidget(
             SNew(SOverlay)
-            +SOverlay::Slot()[SNew(SImage).Image(&CaptureBrush)]
+            +SOverlay::Slot()[Picture]
             +SOverlay::Slot().VAlign(VAlign_Top).HAlign(HAlign_Left)
             [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).Padding(10).BorderBackgroundColor(FLinearColor(.015f,.02f,.025f,1.f))
              [SNew(STextBlock).Text(FText::FromString(StationNames[Channel])).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),20)).ColorAndOpacity(FSlateColor(FLinearColor(1.f,.76f,.22f)))]]
             +SOverlay::Slot().VAlign(VAlign_Bottom)
             [SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).Padding(8).BorderBackgroundColor(FLinearColor(.015f,.02f,.025f,1.f))
-             [SNew(STextBlock).Text(FText::FromString(StationCaptions[Channel])).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"),13))]]);
+             [SNew(STextBlock).Text_Lambda([this](){return ProgramSubtitle();}).ColorAndOpacity(FSlateColor(FLinearColor::White)).Font(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"),13))]]);
     }
     Television->RequestRedraw();
 }
 void ATGGHouseMediaQA::PositionChannel()
 {
+    const int32 ShotIndex=ChannelShot();LastFeedShot=ShotIndex;if(ShotIndex<0)return;
     const FVector P[]={FVector(-550,-482,153),FVector(-735,555,160),FVector(-145,70,175)};
     const FVector L[]={FVector(-418,-602,111),FVector(-565,452,115),FVector(-160,-300,115)};
-    ChannelRotation=(L[Channel]-P[Channel]).Rotation();CapturePhase=0.f;Capture->SetWorldLocationAndRotation(P[Channel],ChannelRotation);
+    ChannelRotation=(L[ShotIndex]-P[ShotIndex]).Rotation();CapturePhase=0.f;Capture->SetWorldLocationAndRotation(P[ShotIndex],ChannelRotation);
 }
 void ATGGHouseMediaQA::SetTVPower(bool bOn)
 {
@@ -152,7 +223,7 @@ void ATGGHouseMediaQA::SetTVPower(bool bOn)
 void ATGGHouseMediaQA::Tune(int32 Delta)
 {
     if(!bTVPower)return;
-    Channel=(Channel+(Delta>0?1:2))%3;PositionChannel();CaptureWait=0.f;RefreshTV();
+    Channel=(Channel+(Delta>0?1:StationCount-1))%StationCount;PositionChannel();CaptureWait=0.f;RefreshTV();
 }
 int32 ATGGHouseMediaQA::NearestDevice(const FVector& P) const
 {
@@ -309,10 +380,30 @@ void ATGGHouseMediaQA::DemoTick(float Delta)
         case 6:
             if(DemoWait<2.f)return;
             if(!Shot(TEXT("media-tv-03.png")))return;
+            Tune(1);DemoStage=10;DemoWait=0;break;
+        case 10:
+            if(DemoWait<2.f)return;
+            if(!Shot(TEXT("media-tv-movie.png")))return;
+            Tune(1);DemoStage=11;DemoWait=0;break;
+        case 11:
+            if(DemoWait<2.f)return;
+            if(!Shot(TEXT("media-tv-news.png")))return;
+            Tune(1);DemoStage=12;DemoWait=0;break;
+        case 12:
+            if(DemoWait<2.f)return;
+            if(!Shot(TEXT("media-tv-sports.png")))return;
+            DemoStage=13;DemoWait=0;break;
+        case 13:
+            if(DemoWait<4.5f)return;
+            if(!Shot(TEXT("media-tv-sports-b.png")))return;
+            Tune(1);DemoStage=14;DemoWait=0;break;
+        case 14:
+            if(DemoWait<2.f)return;
+            if(!Shot(TEXT("media-tv-music.png")))return;
             Tune(1);bWrapForward=Channel==0;
-            Tune(-1);bWrapBackward=Channel==2;
-            SetTVPower(false);OffCaptureCount=Captures;Tune(1);bOffIgnoresTune=Channel==2;
-            DemoStage++;DemoWait=0;break;
+            Tune(-1);bWrapBackward=Channel==6;
+            SetTVPower(false);OffCaptureCount=Captures;Tune(1);bOffIgnoresTune=Channel==6;
+            DemoStage=7;DemoWait=0;break;
         case 7:
             if(DemoWait<2.f)return;
             if(!Shot(TEXT("media-tv-off.png")))return;DemoStage++;DemoWait=0;break;
@@ -320,10 +411,10 @@ void ATGGHouseMediaQA::DemoTick(float Delta)
             if(DemoWait<2.f)return;
             {
                 bool Images=true;
-                for(const TCHAR* N:{TEXT("media-monitor-home.png"),TEXT("media-monitor-app.png"),TEXT("media-tv-01.png"),TEXT("media-tv-01-b.png"),TEXT("media-tv-02.png"),TEXT("media-tv-03.png"),TEXT("media-tv-off.png")})
+                for(const TCHAR* N:{TEXT("media-monitor-home.png"),TEXT("media-monitor-app.png"),TEXT("media-tv-01.png"),TEXT("media-tv-01-b.png"),TEXT("media-tv-02.png"),TEXT("media-tv-03.png"),TEXT("media-tv-movie.png"),TEXT("media-tv-news.png"),TEXT("media-tv-sports.png"),TEXT("media-tv-sports-b.png"),TEXT("media-tv-music.png"),TEXT("media-tv-off.png")})
                     Images &= IFileManager::Get().FileSize(*TGGNativeQA::ReceiptPath(N))>0;
                 const bool StateOK=bMonitorNoteChanged&&bMonitorPowerRoundtrip&&bWrapForward&&bWrapBackward&&bOffIgnoresTune&&Captures==OffCaptureCount;
-                const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.media-screen.qa.v1\",\"status\":\"%s\",\"imported_screen_meshes_verified\":true,\"channel_index\":%d,\"tv_off\":%s,\"capture_requests\":%d,\"seven_screenshots_saved\":%s,\"monitor_note_changed\":%s,\"monitor_power_roundtrip\":%s,\"channel_wrap_both_directions\":%s,\"off_channel_unchanged\":%s,\"off_capture_idle\":%s,\"virtual_pointer_clicked_notes\":%s,\"virtual_character_routed\":%s,\"visual_check_required\":true,\"external_media\":false,\"physical_controls_verified\":false}"),Images&&StateOK&&Channel==2&&!bTVPower&&Captures>6?TEXT("CANDIDATE"):TEXT("HOLD"),Channel,!bTVPower?TEXT("true"):TEXT("false"),Captures,Images?TEXT("true"):TEXT("false"),bMonitorNoteChanged?TEXT("true"):TEXT("false"),bMonitorPowerRoundtrip?TEXT("true"):TEXT("false"),bWrapForward&&bWrapBackward?TEXT("true"):TEXT("false"),bOffIgnoresTune?TEXT("true"):TEXT("false"),Captures==OffCaptureCount?TEXT("true"):TEXT("false"),bVirtualPointerClick?TEXT("true"):TEXT("false"),bVirtualCharacter?TEXT("true"):TEXT("false"));
+                const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.media-screen.qa.v1\",\"status\":\"%s\",\"imported_screen_meshes_verified\":true,\"channel_count\":7,\"channel_index\":%d,\"tv_off\":%s,\"capture_requests\":%d,\"twelve_screenshots_saved\":%s,\"monitor_note_changed\":%s,\"monitor_power_roundtrip\":%s,\"channel_wrap_both_directions\":%s,\"off_channel_unchanged\":%s,\"off_capture_idle\":%s,\"virtual_pointer_clicked_notes\":%s,\"virtual_character_routed\":%s,\"visual_check_required\":true,\"external_media\":false,\"physical_controls_verified\":false}"),Images&&StateOK&&Channel==6&&!bTVPower&&Captures>6?TEXT("CANDIDATE"):TEXT("HOLD"),Channel,!bTVPower?TEXT("true"):TEXT("false"),Captures,Images?TEXT("true"):TEXT("false"),bMonitorNoteChanged?TEXT("true"):TEXT("false"),bMonitorPowerRoundtrip?TEXT("true"):TEXT("false"),bWrapForward&&bWrapBackward?TEXT("true"):TEXT("false"),bOffIgnoresTune?TEXT("true"):TEXT("false"),Captures==OffCaptureCount?TEXT("true"):TEXT("false"),bVirtualPointerClick?TEXT("true"):TEXT("false"),bVirtualCharacter?TEXT("true"):TEXT("false"));
                 TGGNativeQA::WriteReceipt(Json,TEXT("house-media-qa.json"));
                 UE_LOG(LogTemp,Display,TEXT("TGG_HOUSE_MEDIA_QA %s"),*Json);
             }
@@ -337,9 +428,9 @@ void ATGGHouseMediaQA::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if(!bReady)return;
-    CaptureWait+=DeltaSeconds;
+    BroadcastSeconds+=DeltaSeconds;CaptureWait+=DeltaSeconds;
     if(bTVPower&&CaptureWait>=.16f&&Capture->TextureTarget)
-    {CaptureWait=0;CapturePhase+=.16f;FRotator R=ChannelRotation;R.Yaw+=FMath::Sin(CapturePhase*.7f)*3.5f;Capture->SetWorldRotation(R);Capture->CaptureScene();++Captures;Television->RequestRedraw();}
+    {CaptureWait=0;const int32 Wanted=ChannelShot();if(Wanted!=LastFeedShot)PositionChannel();if(Wanted>=0){CapturePhase+=.16f;FRotator R=ChannelRotation;R.Yaw+=FMath::Sin(CapturePhase*.7f)*3.5f;Capture->SetWorldRotation(R);Capture->CaptureScene();++Captures;}if(SportsWidget.IsValid())SportsWidget->Invalidate(EInvalidateWidgetReason::Paint);Television->RequestRedraw();}
     DemoTick(DeltaSeconds);
 }
 void ATGGHouseMediaQA::EndPlay(const EEndPlayReason::Type Reason)
