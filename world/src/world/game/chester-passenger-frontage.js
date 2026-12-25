@@ -14,11 +14,12 @@ export function buildChesterPassengerFrontage({offsetZ=0,low=false}={}){
    timber:new THREE.MeshStandardMaterial({color:'#6f4f36',roughness:.68}),
    steel:new THREE.MeshStandardMaterial({color:'#34474b',metalness:.45,roughness:.38}),
    brass:new THREE.MeshStandardMaterial({color:'#cbb681',metalness:.36,roughness:.45}),
+   grass:new THREE.MeshStandardMaterial({color:'#91a16e',map:chesterFinish('grass'),roughness:1}),
    mulch:new THREE.MeshStandardMaterial({color:'#564332',roughness:.98}),
    foliage:new THREE.MeshStandardMaterial({color:'#688247',roughness:1,vertexColors:false}),
    caps:new THREE.MeshStandardMaterial({color:'#857a6b',roughness:.9}),
  };
- const rows=new Map(),colliders=[];
+ const rows=new Map(),colliders=[],grounds=[];
  const emit=(key,x,y,z,w,h,d,ry=0,g=boxGeo)=>{
    const id=key+(g===leafGeo?'-leaf':'');if(!rows.has(id))rows.set(id,{key,g,items:[]});
    rows.get(id).items.push([x,y,z,w,h,d,ry]);
@@ -39,6 +40,17 @@ export function buildChesterPassengerFrontage({offsetZ=0,low=false}={}){
  for(const z of [48.37,52.83])emit('steel',-228.5,2.32,z,2.40,.13,.07);
  for(const z of (low?[49.4,51.8]:[49.15,50.1,51.1,52.03]))emit('steel',-228.5,2.27,z,2.28,.08,.085);
  for(const z of [48.6,52.6])emit('brass',-229.4,.22,z,.14,.17,.14);
+ // A contiguous, genuinely walkable waiting apron covers the old grey
+ // gap under the benches and meets the existing path at its exact .07 top.
+ const waiting={minX:-235.95,maxX:-231.66,minZ:58.45,maxZ:72.25,top:.07};
+ const verge={minX:-238.30,maxX:-235.95,minZ:58.45,maxZ:72.25,top:.025};
+ for(const [tag,b,m] of [['waiting-apron',waiting,'limestone'],['graded-verge',verge,'grass']]){
+   const n=9;for(let i=0;i<n;i++){
+     const span=(b.maxZ-b.minZ)/n;
+     emit(m,(b.minX+b.maxX)/2,b.top-.028,b.minZ+(i+.5)*span,b.maxX-b.minX,.056,span);
+   }
+   grounds.push({...b,minZ:b.minZ+offsetZ,maxZ:b.maxZ+offsetZ,y:b.top,tag:'chester-passenger-frontage-'+tag});
+ }
  // Two original waiting benches face the main path, never the rail edge.
  for(const [i,z] of [60.8,68.05].entries()){
    const x=-233.35;
@@ -73,7 +85,7 @@ export function buildChesterPassengerFrontage({offsetZ=0,low=false}={}){
  // Signs are original TGG station context, never a real itinerary.
  const signs=[
    {name:'chester-platform-entry-fascia',copy:'CHESTER  ·  PLATFORM 1',x:-228.5,y:2.25,z:52.89,w:2.16,h:.29,yaw:0},
-   {name:'chester-saluda-walk-wayfinding',copy:'TGG  ·  CHESTER DEPOT  ←\nSPRINGSTEEN WALK',x:-181.35,y:1.45,z:72.05,w:1.82,h:.62,yaw:0,pole:true},
+   {name:'chester-saluda-walk-wayfinding',copy:'TGG  ·  CHESTER DEPOT  ←\nSPRINGSTEEN WALK',x:-186.35,y:1.45,z:72.05,w:1.82,h:.62,yaw:Math.PI/2,pole:true},
  ];
  for(const q of signs){
    if(q.pole){emit('steel',q.x,.67,q.z,.13,1.34,.13);solid('saluda-sign',q.x,q.z,.15,.15,2.0);}
@@ -89,5 +101,5 @@ export function buildChesterPassengerFrontage({offsetZ=0,low=false}={}){
    }
    mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);
  }
- return {root:group,colliders,batchCount:rows.size,signCount:signs.length};
+ return {root:group,colliders,grounds,batchCount:rows.size,signCount:signs.length};
 }

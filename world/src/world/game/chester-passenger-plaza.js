@@ -46,6 +46,6 @@ export function buildChesterPassengerPlaza({offsetZ=0,low=false}={}){
   seams.name='chester-passenger-paving-joints';const dummy=new THREE.Object3D();
   for(let i=0;i<seams.count;i++){dummy.position.set(-230.5,W.top+.002,56+i*(17/Math.max(1,seams.count-1)));dummy.updateMatrix();seams.setMatrixAt(i,dummy.matrix);}
   seams.computeBoundingSphere();root.add(seams);
-  const frontage=buildChesterPassengerFrontage({offsetZ,low});root.add(frontage.root);colliders.push(...frontage.colliders);
+  const frontage=buildChesterPassengerFrontage({offsetZ,low});root.add(frontage.root);grounds.push(...frontage.grounds);colliders.push(...frontage.colliders);
   return {root,grounds,colliders,frontage,waypoints:passengerWalkPoints(offsetZ)};
 }
