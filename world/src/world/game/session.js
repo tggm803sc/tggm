@@ -28,6 +28,7 @@ import { buildChesterActionScene } from './action-opening-scene.js';
 import { createLiveCityDirector, liveCityEventSite } from '../live-city-events.js';
 import { createLiveEventBeacon, createLiveEventOverlay } from './live-city-event-overlay.js';
 import { chesterShopInfo, chesterShopSite, insideChesterShop } from '../life/chester-walk-in-shops.js';
+import { chesterErrandChoices } from '../life/chester-main-street-errand.js';
 import { chesterCareerView, createChesterCareerRoutePlayer } from '../chester-career-route.js';
 import { makeChesterRoutePanel, makeChesterRouteVisual } from './chester-career-route-visual.js';
 import { chesterCourthouseCypher, CHESTER_CREW_LINES, chesterCrewHangoutSpec } from '../chester-crew.js';
@@ -506,6 +507,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   let sceneInfo = null;
   let passengerRail = null;
+  // Scene-local scenery clock is carried across Chester's two coordinate
+  // frames in this running session; it is not an ordinary career save field.
+  let walnutRailElapsed = 0;
   let railReboardDelay = 0;
   let radioDialog=null,radioSpeakers=[],radioRoads=[],radioTick=0;
   const worldRadio=createWorldRadio({getSave:()=>save,station:save?.settings?.worldRadioStation,
@@ -1091,6 +1095,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    const walnutElapsed=sceneInfo?.walnutRailroad?.snapshot?.().elapsedSeconds;
+    if(Number.isFinite(walnutElapsed))walnutRailElapsed=walnutElapsed;
     releasePassengerRail();
     releaseSouthboundStandby();
     releaseExpressRuntime();
@@ -2590,6 +2596,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(sceneInfo.root);
     engine.setSceneId?.(sceneId);
+    if(walnutRailElapsed>0)sceneInfo.walnutRailroad?.update(walnutRailElapsed);
     sceneInfo.passengerRailStops=mountRailPlatforms(sceneInfo,sceneId,{
       offsetZ:chesterStreetOffset(),low:engine.settings.mobile||engine.profile==='mobile-low',
       doc:container.ownerDocument,
@@ -11265,18 +11272,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return sceneInfo.chesterShops?.find(site=>distance(player,site.door)<=site.door.radius)??null;
   }
 
+  // Re-read the actual scene and counter at confirmation; the phone/UI cannot
+  // supply a location or a payout. Both connected Chester coordinate frames
+  // use the existing scene's translated walk-in shop service anchors.
+  function chesterErrandContext(){
+    const site=sceneInfo?.chesterShops?.find(row=>insideChesterShop(row,player)&&distance(player,row.service)<=row.service.radius);
+    return {sceneId:currentSceneId,mode,onChesterLot:onChesterLot(),siteId:site?.id||null,
+      inside:!!site,nearService:!!site,day:cityDay,hour:cityHour,
+      free:!destroyed&&!currentMissionId&&!pendingWorldMission&&!awaitingStarterGarageDeparture(save)&&!furnitureSeat&&!cinematicPlayer?.active&&!cultureOpen()};
+  }
+
   function chesterShopCheckout(site,stillAtCounter){
     const info=chesterShopInfo(site,{hour:cityHour,day:cityDay});
     if(!info?.open){setPrompt('Service closed · '+site.title+' · '+info?.hours);return true;}
-    setPrompt('Press E / A · '+site.action+' · $'+info.cost+' game cash');
+    const errandOptions=chesterErrandChoices(save,chesterErrandContext());
+    setPrompt('Press E / A · '+site.action+' · $'+info.cost+' game cash'+(errandOptions.length?' · Local errand':''));
     if(interactPressed&&!chesterShopPurchaseOpen){
       interactPressed=false;clearCultureInput();chesterShopPurchaseOpen=true;
       void hud.choose({speaker:site.title,line:info.detail,
-        detail:'Use $'+info.cost+' game cash for this '+info.minutes+' minute activity?',
-        options:[{id:'order',label:'Confirm · $'+info.cost},{id:'cancel',label:'Cancel · pay nothing'}],
+        detail:'Use $'+info.cost+' game cash for this '+info.minutes+' minute activity'+(errandOptions.length?', or select a local errand?':'?'),
+        options:[{id:'order',label:'Confirm · $'+info.cost},...errandOptions,{id:'cancel',label:'Cancel · pay nothing'}],
       }).then(answer=>{
-        if(answer!=='order'||destroyed||!stillAtCounter())return;
-        const result=callbacks.onChesterShopOrder?.(site.activity,{day:cityDay,hour:cityHour});
+        if(answer==='cancel'||!answer||destroyed||!stillAtCounter())return;
+        const result=answer==='order'?callbacks.onChesterShopOrder?.(site.activity,{day:cityDay,hour:cityHour}):
+          errandOptions.some(option=>option.id===answer)?callbacks.onChesterErrand?.(answer):null;
         if(result?.ok){save=result.save;hud.setSave(save);syncPhone();}
         if(result?.line||result?.reason)hud.showToast(result.line||result.reason,4);
       }).finally(()=>{chesterShopPurchaseOpen=false;});
@@ -14617,6 +14636,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     rideshareSnapshot,
     worldPosition,
     roadsideFoodContext,
+    chesterErrandContext,
     restoreWorldPosition,
     enterScene,
     enterCharlotteArrival,

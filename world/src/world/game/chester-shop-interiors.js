@@ -3,6 +3,7 @@ import * as T from 'three';
 import { box,material,objectiveRing } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
 import { roofVolume } from './weather-exclusion.js';
+import {hasStorefrontArt,masonryMaps,applyMasonryScale,addStorefrontArt} from './chester-storefront-art.js';
 import { chesterShopSite } from '../life/chester-walk-in-shops.js';
 
 export function buildChesterWalkInShop(root,colliders,row,{settings={},plaque}={}) {
@@ -10,9 +11,10 @@ export function buildChesterWalkInShop(root,colliders,row,{settings={},plaque}={
   if(!site)return null;
   const {minX,maxX,minZ:front,maxZ:back}=site;
   const records=row.id==='second-spin',hardware=row.id==='eastside-hardware';
-  const wall=material(row.color,{roughness:.86});
+  const polished=hasStorefrontArt(row.id);
+  const wall=polished?material('#ffffff',{roughness:.90,metalness:0,...masonryMaps(row.id)}):material(row.color,{roughness:.86});
   const trim=material(records?'#403044':hardware?'#443a28':'#71412f',{roughness:.73});
-  const glass=material(records?'#51485e':'#555652',{transparent:true,opacity:.23,roughness:.2});
+  const glass=material(records?'#51485e':'#555652',{transparent:true,opacity:polished ? .18:.23,roughness:polished ? .12:.2,metalness:polished ? .15:.12});
   const display=material(records?'#ce9baa':hardware?'#dba35e':'#f3cd90',{emissive:records?'#9a416c':'#875030',emissiveIntensity:.42});
   const timber=material(records?'#745a54':'#81574a',{roughness:.76});
   const floorMat=material(records?'#53453d':'#777467',{roughness:.94});
@@ -21,6 +23,7 @@ export function buildChesterWalkInShop(root,colliders,row,{settings={},plaque}={
   const left=site.door.x-opening/2,right=site.door.x+opening/2;
   const add=(w,h,d,mat,x,y,z,name=null,solid=false)=>{
     const piece=box(w,h,d,mat,[x,y,z]);
+    if(polished&&mat===wall)applyMasonryScale(piece.geometry,w,h,d);
     if(name)piece.name=name;
     root.add(piece);
     if(solid)colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,minY:Math.max(0,y-h/2),maxY:y+h/2,
@@ -101,6 +104,7 @@ export function buildChesterWalkInShop(root,colliders,row,{settings={},plaque}={
     const light=new T.PointLight(records?'#f5aca7':'#ffd499',42,8,2);
     light.position.set(row.x,2.75,row.z);root.add(light);
   }
+  if(polished)addStorefrontArt(root,row,site);
   return {site,door:{...door,walkInShop:site.id},
     floor:{minX,maxX,minZ:front-.30,maxZ:back,top:.065,y:.065,tag:row.id+'-floor'},
     roof:roofVolume(row.id,row.x,row.z,row.w,row.d,3.12),
