@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {pbrMaterial} from '../../src/world/reality/pbr-materials.js';
-import {GRID,CELLS,STEP_METRES,TERRAIN_SWATCHES,validateTerrainDraft} from './terrain-lab-domain.js';
+import {GRID,CELLS,STEP_METRES,TERRAIN_SWATCHES,validateTerrainDraft,newTerrainDraft} from './terrain-lab-domain.js';
 const materialIndex=new Map(TERRAIN_SWATCHES.map((s,i)=>[s.id,i]));
 /** One persistent indexed geometry, at most five material draw groups.
  * Heights update in place; painting repacks index groups only on edits. */
@@ -30,7 +30,7 @@ export function createTerrainPreview(container,onBrush){
  renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;container.append(renderer.domElement);
  renderer.domElement.setAttribute('aria-label','Interactive 3D terrain preview');
- const geometry=createTerrainGeometry(),materials=TERRAIN_SWATCHES.map(s=>pbrMaterial(s.pbr));
+ const geometry=updateTerrainGeometry(createTerrainGeometry(),newTerrainDraft()),materials=TERRAIN_SWATCHES.map(s=>pbrMaterial(s.pbr));
  const mesh=new THREE.Mesh(geometry,materials);mesh.name='TGG isolated 32m terrain';scene.add(mesh);
  const hemisphere=new THREE.HemisphereLight(0xb8d7fc,0x594631,2.2),sun=new THREE.DirectionalLight(0xffecd0,2);sun.position.set(-17,32,12);scene.add(hemisphere,sun);
  const grid=new THREE.GridHelper(32,32,0xb0a99b,0x697575);grid.position.y=-2.03;scene.add(grid);
