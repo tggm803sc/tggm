@@ -10,12 +10,22 @@ try{
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(45000);
  await page.goto(new URL('game-studio/index.html',base).href);
  const section=page.getByRole('region',{name:'TGG Game Studio · World Workstation'});await section.waitFor();
- assert.equal(await section.locator('[data-workspace]').count(),6);
+ assert.equal(await section.locator('[data-workspace]').count(),7);
  await section.getByText(/Live worker \/ Auto Next status: unavailable/).waitFor();
  assert.match(await section.getByLabel('Served checkout revision').innerText(),/Checkout at build\/start: [a-f0-9]{40}/);
  await section.getByText(/Live status unavailable. Configure a local source/).waitFor();
  assert.equal(await section.locator('[data-workspace="co-build"] button,[data-workspace="co-build"] a').count(),0);
  assert.equal(await page.getByRole('heading',{name:'AI Director & Build Desk'}).count(),1);
+ await section.getByRole('link',{name:'Open Chester map review'}).click();
+ const map=page.getByRole('region',{name:'TGG Maps · Chester'});
+ await map.getByText(/Loaded verified repository snapshots/).waitFor();
+ assert.equal(await map.getByRole('img',{name:'TGG Chester map review'}).locator('[data-map-layer="road"]').count(),236);
+ assert.equal(await map.getByRole('img',{name:'TGG Chester map review'}).locator('[data-map-layer="building"]').count(),123);
+ assert.equal(await map.getByRole('img',{name:'TGG Chester map review'}).locator('[data-map-layer="rail"]').count(),5);
+ await map.getByLabel('Map review view').selectOption('game');
+ await map.getByText(/mapped segments/).waitFor();
+ await map.getByLabel('Map review view').selectOption('source');
+ await page.getByRole('link',{name:'World Workstation'}).click();
  // Explicit local proxy fixture: its status is synthetic QA, not controller proof.
  await section.getByRole('button',{name:'Start local status refresh'}).click();
  await section.getByLabel('Live status source').filter({hasText:'Read-only local status received'}).waitFor();

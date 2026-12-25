@@ -5,8 +5,10 @@ import {
 } from './domain.js';
 import { mountBuildDesk } from './build-desk.js';
 import { mountWorldWorkstation } from './world-workstation.js';
+import { mountTGGMapsDesk } from './tgg-maps-desk.js';
 
 mountBuildDesk();
+mountTGGMapsDesk();
 mountWorldWorkstation();
 
 const $ = (selector) => document.querySelector(selector);
