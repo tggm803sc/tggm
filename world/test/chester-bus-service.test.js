@@ -88,7 +88,7 @@ test('all six exact boarding and exit points clear the built sidewalks and shop 
   for (const { id,curb:{x,z} } of CHESTER_BUS_STOPS) {
     const ground=groundAt(surfaces,x,z,{feetY:.5});
     assert.ok(ground, id);
-    assert.ok(id==='springsteen-transfer' ? /sidewalk|footway/.test(ground.surface.tag) : ground.surface.tag==='street-sidewalk', id+': '+ground.surface.tag);
+    assert.ok(id==='springsteen-transfer' ? /sidewalk|footway|chester-continuous-walk|chester-springsteen-saluda-link/.test(ground.surface.tag) : ground.surface.tag==='street-sidewalk', id+': '+ground.surface.tag);
     assert.equal(blockedByCapsule(scene.colliders,x,z,ground.top),null,id);
   }
 });

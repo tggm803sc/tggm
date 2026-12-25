@@ -34,10 +34,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build -- --outDir /tmp/chester-transfer-preview
-      - run: |
-          npx vite preview --outDir /tmp/chester-transfer-preview --host 127.0.0.1 --port 42864 > /tmp/chester-transfer-server.log 2>&1 &
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/chester-transfer-server.log 2>&1 &
           for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
           node scripts/accept-chester-bus-transfer.mjs http://127.0.0.1:42864/world.html /tmp/chester-transfer-proof
       - uses: actions/upload-artifact@v4

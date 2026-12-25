@@ -9,7 +9,7 @@ export const CHESTER_BUS_STOPS = Object.freeze([
   stop('main-seventh', 'Main & 7th', -6.8, 14.7, 17.6),
   stop('chester-counter', 'Chester Counter', -26, 14.7, 18),
   stop('west-main', 'West Main', -70, 14.7, 18),
-  Object.freeze({id:'springsteen-transfer',name:'Springsteen · Chester Rail',x:-171.5,z:74.4,curb:Object.freeze({x:-175.1,z:74.4})}),
+  Object.freeze({id:'springsteen-transfer',name:'Springsteen · Chester Rail',x:-171.5,z:74.4,curb:Object.freeze({x:-175.65,z:74.4})}),
   stop('north-main', 'North Main', -48, 9.3, 5.6),
   stop('family-block', 'Family Block', -13, 9.3, 5.6),
 ]);

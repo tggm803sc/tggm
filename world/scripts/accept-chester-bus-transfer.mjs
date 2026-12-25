@@ -12,7 +12,7 @@ const [entry,out]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
 await mkdir(out,{recursive:true});
 const points=passengerWalkPoints(),[start,approach,pad]=points;
-const busStart={x:-70,z:18,y:.101};const transfer={id:'springsteen-transfer-curb',x:-175.1,z:74.4};
+const busStart={x:-70,z:18,y:.101};const transfer={id:'springsteen-transfer-curb',x:-175.65,z:74.4};
 const profileResult=createPlayerProfile({avatar:defaultAvatarConfig({name:'Plaza QA'}),backgroundId:'graft',careerId:'producer',now:10});
 assert.ok(profileResult.profile,JSON.stringify(profileResult));const {profile}=profileResult;
 const created=createCareerSave({profile:{...profile,cash:500},now:20});assert.ok(created.save,JSON.stringify(created));
