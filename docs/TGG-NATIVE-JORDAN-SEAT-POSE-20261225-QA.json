@@ -1,0 +1,23 @@
+{
+  "schema": "tgg.native.seat-pose.review.v1",
+  "source_sha256": "28155ee1cd1b65e036b01d3d9f447b96fc49120d43896e227f511169ccd2cac3",
+  "family_house_sha256": "beb38029a2398659ef21d2292765850efa635713f2c84d70a5e8917ce3912779",
+  "glb_sha256": "b5526eb15f1e44e1d5be431ad66a4a5994fb34ffd6db26320f799ba157aebcef",
+  "render_sha256": "d967f5684a0601964380afdfac3cd57a029a356fdc51a8c1e80eabae0fe20982",
+  "animation": "TGG_Jordan_SitRemoteStand",
+  "frames": [
+    1,
+    150
+  ],
+  "fps": 30,
+  "bones": 52,
+  "skinned_mesh_parts": 7,
+  "actual_original_sofa_meshes": 13,
+  "hips_m": 0.6192,
+  "feet_height_m": 0.0714,
+  "two_independent_local_exports_same_sha": true,
+  "visual_review": "Actual existing Jordan rig on existing Family House sofa; remote held pose visible. Remote is review prop only.",
+  "native_asset_import_verified": false,
+  "physical_seating_verified": false,
+  "remote_interaction_verified": false
+}
