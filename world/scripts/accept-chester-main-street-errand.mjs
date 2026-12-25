@@ -127,8 +127,22 @@ try{
    await page.locator('.w-dialogue[data-pad-ready]:not([hidden])').waitFor();
   }
   async function padFocus(copy,index=13){
-   if((await page.evaluate(()=>document.activeElement?.textContent||'')).includes(copy))return;
-   await padUntil(index,copy=>document.activeElement?.textContent?.includes(copy),copy);
+   // Release the physical synthetic direction immediately on the controller's
+   // real focus event. Cross-process waitForFunction + release can hold past
+   // the intentional 340ms D-pad repeat on software-rendered slow frames.
+   // The browser performs no programmatic focus or direct click.
+   await page.evaluate(({copy,index})=>new Promise((resolve,reject)=>{
+    if(document.activeElement?.textContent?.includes(copy)){resolve();return;}
+    const button=window.__errandPad.buttons[index];
+    const release=()=>Object.assign(button,{pressed:false,value:0,touched:false});
+    let timeout;
+    const cleanup=()=>{release();clearTimeout(timeout);document.removeEventListener('focusin',focus,true);};
+    const focus=event=>{if(event.target?.textContent?.includes(copy)){cleanup();resolve();}};
+    document.addEventListener('focusin',focus,true);
+    timeout=setTimeout(()=>{cleanup();reject(Error('Normal D-pad target not reached: '+copy));},15000);
+    Object.assign(button,{pressed:true,value:1,touched:true});
+   }),{copy,index});
+   assert.ok((await page.evaluate(()=>document.activeElement?.textContent||'')).includes(copy));
   }
   async function padConfirm(copy){
    assert.match(await page.evaluate(()=>document.activeElement?.textContent||''),new RegExp(copy));
