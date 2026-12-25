@@ -11,6 +11,7 @@ import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
 import { createCatalogSearch } from '../life/tgg-catalog-search.js';
+import { LEVELS, reviewVerticalPlan } from '../life/tgg-vertical-review.js';
 import { canonicalEdge, reviewArchitecture, reviewArchitectureRadar, perimeterPlan, ARCHITECTURE_PRESETS, reviewFurnishingPreset } from '../life/tgg-architecture-review.js';
 import { surfaceReviewGrid, planSurfaceReview, stageWholeUnitFinish } from '../life/tgg-surface-review.js';
 import { resolveCatalogAsset, createPreviewHydrator } from './tgg-catalog-asset-map.js';
@@ -577,13 +578,24 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const archText=make('textarea');archText.rows=5;archText.maxLength=120000;archText.setAttribute('aria-label','Architecture review edges JSON');
  const archReport=make('p');archReport.setAttribute('aria-label','Architecture sketch report');
  let referenceEdges=[],reviewEdges=[];
+ let activeFloor='ground';const floorSketches=new Map([['ground',[]]]),floorReferences=new Map();
+ const floorSelect=facetSelect('Architecture review floor','Floor',LEVELS.map(l=>({id:l.id,label:l.label+' · '+l.height.toFixed(1)+' m'})));floorSelect.options[0].remove();
+ const levelStatus=make('p');levelStatus.setAttribute('aria-label','Vertical review report');
+ const portalText=make('textarea');portalText.rows=6;portalText.maxLength=30000;portalText.setAttribute('aria-label','Vertical portal review JSON');
+ portalText.value=JSON.stringify({portals:[],blocked:[],route:{from:{floor:'ground',x:0,z:0},to:{floor:'rooftop',x:0,z:0}}},null,2);
+ const reviewLevel=()=>{try{const d=JSON.parse(portalText.value);if(!d||Object.keys(d).some(k=>!['portals','blocked','route'].includes(k))){levelStatus.textContent='Invalid vertical review JSON.';return;}
+ const r=reviewVerticalPlan({unit,zoneId:archZone.value,floors:[...floorSketches].map(([id,edges])=>({id,edges})),portals:d.portals??[],blocked:d.blocked??[],route:d.route});
+ if(!r.ok){levelStatus.textContent=r.reason;return;}
+ levelStatus.textContent=r.report.levels.map(l=>l.label+' '+l.height.toFixed(1)+' m ('+l.rooms+' rooms)').join(' · ')+' · '+r.report.portals.length+' vertical portals · '+money(r.report.quote.portalEstimate)+' hypothetical estimate · '+(r.report.route.ok?'Review route connected ('+r.report.route.links.length+' links)':r.report.route.reason)+' · '+r.report.note;
+ }catch{levelStatus.textContent='Invalid vertical review JSON.';}};
+ floorSelect.addEventListener('change',()=>{floorReferences.set(activeFloor,referenceEdges);activeFloor=floorSelect.value;referenceEdges=floorReferences.get(activeFloor)||[];setArch(floorSketches.get(activeFloor)||[]);});
  const radar=make('div');radar.setAttribute('aria-label','Architecture review radar');radar.className='w-build-room-radar';
  const radarInfo=make('p');radarInfo.setAttribute('aria-label','Radar room score');
  let heatmap=false,selectedZone='';
  const radarToggle=btn('Show room score heatmap',()=>{heatmap=!heatmap;radarToggle.textContent=heatmap?'Show room zoning':'Show room score heatmap';showArch();});
  const svgNode=(tag,attrs={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
  function drawRadar(){
-  const result=reviewArchitectureRadar({unit,zoneId:archZone.value,after:reviewEdges,room:draft,options});
+  const result=reviewArchitectureRadar({unit,zoneId:archZone.value,after:reviewEdges,room:activeFloor==='ground'?draft:{...draft,items:[]},options});
   if(!result.ok){radar.replaceChildren(make('p',result.reason));return;}
   const r=result.report,step=12,colors=['#43695f','#755c47','#43617e','#77618c','#788257'];
   const svg=svgNode('svg',{viewBox:'-3 -3 '+(r.grid.cols*step+6)+' '+(r.grid.rows*step+6),role:'img','aria-label':'Draft floorplan room zoning radar',width:'100%'});
@@ -623,7 +635,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   const q=r.report.quote;archReport.textContent=r.report.uniqueEdges+' unique edges · '+r.report.rooms.length+' enclosed rooms · '+r.report.traversalLinks.length+' door/arch traversal links · build '+money(q.buildCost)+' · demolition '+money(q.demolitionCost)+' · hypothetical total '+money(q.total)+' · no live charge';
   drawRadar();return r;
  }
- function setArch(value){reviewEdges=value;archText.value=JSON.stringify(reviewEdges,null,2);showArch();unifiedReview.refresh();}
+ function setArch(value){reviewEdges=value;floorSketches.set(activeFloor,value);archText.value=JSON.stringify(reviewEdges,null,2);showArch();unifiedReview.refresh();}
  function changeEdge(remove=false){
   const g=surfaceReviewGrid(unit,archZone.value),candidate={x:Number(archX.value),z:Number(archZ.value),side:archSide.value,kind:archKind.value};
   const edge=g&&canonicalEdge(g,candidate);if(!edge){archReport.textContent='Invalid or out-of-bounds wall edge.';return;}
@@ -633,12 +645,16 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   try{const raw=JSON.parse(archText.value);const result=reviewArchitecture({unit,zoneId:archZone.value,before:referenceEdges,after:raw});
   if(!result.ok){archReport.textContent=result.reason;return;}setArch(raw);}catch{archReport.textContent='Invalid architecture JSON.';}
  }
- archZone.addEventListener('change',()=>{referenceEdges=[];setArch([]);});
+ archZone.addEventListener('change',()=>{referenceEdges=[];floorReferences.clear();floorSketches.clear();activeFloor='ground';floorSelect.value='ground';levelStatus.textContent='New pocket selected; no portal review validated.';setArch([]);});
  architecture.addEventListener('toggle',()=>{if(architecture.open)showArch();});
- if(!yard)architecture.append(archZone,archX,archZ,archSide,archKind,
+ if(!yard)architecture.append(archZone,floorSelect,make('p','Conceptual levels at 3.2 m increments; upper-level heatmaps have no actual furnished geometry.'),archX,archZ,archSide,archKind,
   btn('Add or replace review edge',()=>changeEdge()),btn('Remove review edge',()=>changeEdge(true)),btn('Toggle selected door/window (review)',toggleOpening),btn('Sketch enclosing perimeter',()=>setArch(perimeterPlan(unit,archZone.value))),
   btn('Set sketch as estimate reference',()=>{referenceEdges=structuredClone(reviewEdges);showArch();}),btn('Clear sketch only',()=>setArch([])),
-  archText,btn('Validate structural review JSON',validateArchText),archReport,radarToggle,radar,radarInfo);
+  archText,btn('Validate structural review JSON',validateArchText),archReport,radarToggle,radar,radarInfo,
+  make('h3','Vertical portal and route review'),make('p','Explicit review footprints, endpoints and blocked cells only. No new floor meshes or walking are simulated.'),
+  btn('Copy selected sketch to conceptual levels',()=>{for(const l of LEVELS)if(l.id!==activeFloor)floorSketches.set(l.id,structuredClone(reviewEdges));levelStatus.textContent='Copied sketch to four conceptual levels only. Validate a portal proposal next.';}),
+  btn('Prepare aligned elevator proposal',()=>{portalText.value=JSON.stringify({portals:[{id:'review-lift',kind:'elevator',from:{floor:'ground',x:1,z:1},to:{floor:'rooftop',x:1,z:1}}],blocked:[],route:{from:{floor:'ground',x:1,z:1},to:{floor:'rooftop',x:1,z:1}}},null,2);}),
+  portalText,btn('Validate vertical portal review',reviewLevel),levelStatus);
  const presetChoice=facetSelect('Furnishing preset','Select preset',ARCHITECTURE_PRESETS);presetChoice.options[0].remove();
  const presetBudget=make('input');presetBudget.type='number';presetBudget.min='0';presetBudget.max='1000000';presetBudget.step='1';presetBudget.value='2000';presetBudget.setAttribute('aria-label','Furnishing preset budget');
  const presetStatus=make('p');presetStatus.setAttribute('role','status');
@@ -648,7 +664,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
    if(!result.ok){presetStatus.textContent=result.reason;return;}
    stage(result.room);presetStatus.textContent='Preset validated: '+result.added.length+' additions · '+money(result.quote.additionalCost)+' additional cost · Apply remains required.';
   }),presetStatus);
- const unifiedReview=mountUnifiedReview(()=>({room:draft,options,save,needs,zoneId:archZone.value,edges:reviewEdges,propertyId:storefrontIdFromUnit(unit)}));
+ const unifiedReview=mountUnifiedReview(()=>({room:draft,options,save,needs,zoneId:archZone.value,edges:floorSketches.get('ground')||[],propertyId:storefrontIdFromUnit(unit)}));
  const tabs=['All',...TGG_CATALOG_SECTIONS];
  // Preserve named legacy controls for existing layouts and verified tests.
  for(const label of [...tabs,'Electronics & Studio 808','Walls & Floors']){

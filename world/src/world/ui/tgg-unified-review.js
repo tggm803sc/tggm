@@ -101,7 +101,7 @@ export function mountUnifiedReview(getContext){
  const receiptButton=button('Download scene SHA-256 receipt',()=>{if(current&&lastSignature===signature())download(JSON.stringify(current.receipt),'tgg-scene-package-receipt.json');});
  packageButton.disabled=receiptButton.disabled=true;
  budget.addEventListener('input',refresh);
- panel.append(make('p','Disposable fresh-purchase budget only, not career cash. Actual item paths remain HOLD; the package contains no private source record IDs. Wall-only sketch lines are review evidence, not native geometry.'),
+ panel.append(make('p','Disposable fresh-purchase budget only, not career cash. Actual item paths remain HOLD; the package contains no private source record IDs. Ground-level sketch wall lines are review evidence, not native geometry. Conceptual upper floors and portals remain separate review data; they are not exported as ground walls.'),
   make('label','Disposable review budget'),budget,prepareButton,sceneStatus,output,receiptText,packageButton,receiptButton);
  panel.addEventListener('toggle',refresh);
  return {panel,refresh,dispose(){disposed=true;invalidate();}};

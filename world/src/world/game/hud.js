@@ -10,6 +10,7 @@ import { ICONS, PHONE_TABS, clockLabel, renderPhoneBody } from './phone-ui.js';
 import { createFullscreenButton } from '../ui/fullscreen-button.js';
 import '../ui/pause-2027.css';
 import '../ui/hud-2027.css';
+import '../ui/home-tv-remote.css';
 import '../ui/radar-hud.css';
 import '../ui/driving-corner-hud.css';
 import '../ui/needs-hud.css';
@@ -186,7 +187,36 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const subtitles = h('div', { class: 'w-subtitles hidden', 'aria-live': 'polite' }, subtitleSpeaker, subtitleLine);
   const toast = h('div', { class: 'w-toast hidden', 'aria-live': 'polite' });
   const tutorial = h('div', { class: 'w-tutorial hidden' });
-  const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, subtitles, toast);
+  let homeTvDial=null;
+  const homeTvTitle=h('strong',{class:'w-tv-channel-title','aria-live':'polite'});
+  const homeTvHint=h('small',{class:'w-tv-channel-hint'});
+  const homeTvProgram=h('small',{class:'w-tv-channel-program'});
+  const homeTvClock=h('small',{class:'w-tv-channel-clock'});
+  const homeTvGuideList=h('ol',{class:'w-tv-guide-list'});
+  const homeTvGuide=h('details',{class:'w-tv-guide'},h('summary',{text:'Program guide'}),homeTvGuideList);
+  let homeTvGuideKey='';
+  const homeTvRemote=h('div',{class:'w-home-tv-remote',role:'group','aria-label':'TGG TV channel remote',hidden:true},
+    h('button',{type:'button','aria-label':'Previous TV channel',text:'‹ CH−',onclick:()=>homeTvDial?.(-1)}),
+    h('div',{class:'w-tv-channel-status'},homeTvTitle,homeTvProgram,homeTvClock,homeTvHint,homeTvGuide),
+    h('button',{type:'button','aria-label':'Next TV channel',text:'CH+ ›',onclick:()=>homeTvDial?.(1)}));
+  const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, homeTvRemote, subtitles, toast);
+  function setHomeTvRemote(channel=null,onDial=null,{controller=false}={}){
+    homeTvDial=channel?onDial:null;
+    homeTvRemote.hidden=!channel;
+    if(!channel){homeTvGuide.open=false;return;}
+    const title='CH '+channel.channel+' · '+channel.title;
+    const hint=(controller?'D-pad ← / →':touch?'Select CH− / CH+':'[ / ] to tune')+(channel.manual?' · tuned':' · rotating');
+    if(homeTvTitle.textContent!==title)homeTvTitle.textContent=title;
+    if(homeTvHint.textContent!==hint)homeTvHint.textContent=hint;
+    const p=channel.program;
+    const program=p?(p.score?p.program+' · '+p.score.homeScore+' : '+p.score.awayScore+' Q'+p.score.quarter:p.program):'';
+    const clock=p?'GAME '+p.clock+' · FICTIONAL · Next: '+p.next:'';
+    if(homeTvProgram.textContent!==program)homeTvProgram.textContent=program;
+    if(homeTvClock.textContent!==clock)homeTvClock.textContent=clock;
+    const guide=Array.isArray(channel.guide)?channel.guide:[];
+    const guideKey=guide.map(item=>item.title+'|'+item.program).join('\n');
+    if(homeTvGuideKey!==guideKey){homeTvGuideKey=guideKey;homeTvGuideList.replaceChildren(...guide.map(item=>h('li',{text:'CH '+item.channel+' · '+item.title+' — '+item.program})));}
+  }
 
   // Bottom-right controls.
   const phoneBadge = h('span', { class: 'w-badge hidden', text: '' });
@@ -1488,6 +1518,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     setMission,
     setTimer,
     setPrompt,
+    setHomeTvRemote,
     showSubtitle,
     hideSubtitle,
     showToast,

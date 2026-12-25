@@ -1,0 +1,24 @@
+name: TGG Procedural Beat Preview
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/studio-procedural-beat.js'
+      - 'world/src/world/game/studio-procedural-beat-panel.js'
+      - 'world/src/world/game/studio-console-ui.js'
+      - 'world/test/tgg-studio-procedural-beat.test.js'
+      - 'world/scripts/accept-procedural-beat-preview.mjs'
+      - '.github/workflows/tgg-procedural-beat-preview.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --prefix world
+      - run: node --test world/test/tgg-studio-procedural-beat.test.js world/test/world-studio-console.test.js
+      - run: node world/scripts/accept-procedural-beat-preview.mjs

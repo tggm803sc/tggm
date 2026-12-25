@@ -117,7 +117,7 @@ import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RET
 import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
 const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
 import { createHomeDetailEffects, bathControlAt, CHESTER_BATH_FIXTURES, APARTMENT_BATH_FIXTURES,
-  CHESTER_BED_REST, CHESTER_TV_SCREEN, APARTMENT_TV } from './home-detail-effects.js';
+  CHESTER_BED_REST, CHESTER_TV_SCREEN, APARTMENT_TV, createHomeTvPadDial } from './home-detail-effects.js';
 import { canReachFamilyTv, canWatchFamilyTv, familySupperStatus, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
 import { nearbyRoadsideFood } from '../life/roadside-food.js';
 import { restaurantMealStatus } from '../life/restaurant-meals.js';
@@ -528,6 +528,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let furnitureApproach=null;
   let pendingBuildFromSeat=null;
   const homeDetails=createHomeDetailEffects();
+  const sampleHomeTvPad=createHomeTvPadDial();
   let familyTv = null;
   let familyTvManual = false;
   let familyFurnitureAttentionUntil = -Infinity;
@@ -1111,6 +1112,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(darkDaysDrive?.status==='running')darkDaysDrive=null;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     homeDetails.reset();
+    hud.setHomeTvRemote?.(null);
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     familyMeal.stop();
@@ -4637,6 +4639,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     kitchenProps?.update({...snap,hand,heading:player.heading,serving},{actor,hand,dt});
   }
 
+  function homeTvProgramClock(){return {day:cityDay,hour:cityHour,rain:weather?.rain};}
+  function homeTvRemoteState(){
+    const tv=homeDetails.tvState();
+    if(!tv||destroyed||mode!=='foot'||photoMode||hud.paused||hud.phoneOpen||hud.dialogueOpen||
+       liveDialogue||cinematicPlayer?.active||cultureOpen()||radioDialog||furnitureBuild||streetballPanel||wardrobePanel||
+       sparring||crewMeetPanel||nextAlbumsOverlay||darkDaysOverlay||sequencerOpen||studioConsoleOpen||recordingOpen||stadiumDirector||
+       rolloutDirector?.isOpen()||act2Director?.isOpen()||completed||hud.state.completeOpen||document.hidden||isMenuSurfaceOpen())return null;
+    if(tv.name===CHESTER_TV_SCREEN&&onChesterLot()&&Math.abs(player.y||0)<1.1&&canWatchFamilyTv({...player,z:familyLocalZ(player.z)}))return tv;
+    if(tv.name===APARTMENT_TV.name&&currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save)&&footState.grounded&&distance(player,APARTMENT_TV)<=APARTMENT_TV.radius)return tv;
+    return null;
+  }
+  function tuneHomeTv(direction){
+    const channel=homeTvRemoteState();
+    if(!channel||!homeDetails.changeTvChannel(channel.name,direction))return false;
+    hud.setHomeTvRemote?.(homeDetails.tvState(),tuneHomeTv,{controller:!!liveController});
+    return true;
+  }
   function homeObjectives(delta) {
     if (mode !== 'foot') return;
     if (!interactHeld) openingDressHeld = false;
@@ -4769,9 +4788,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           interactPressed = false;
           familyTvManual = true;
           familyTv = familyTv ? null : { remaining: FAMILY_TV.watchSeconds, done: false };
-          homeDetails.powerTv(sceneInfo.root,CHESTER_TV_SCREEN,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion()});
+          homeDetails.powerTv(sceneInfo.root,CHESTER_TV_SCREEN,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion(),programClock:homeTvProgramClock()});
           if(!homeDetails.snapshot().tv)screen.material.color.set(familyTv?'#6383ac':'#20323c');
           if (familyTv) hud.showToast('Chester Community TV · stay in the living room to watch', 3);
+          hud.setHomeTvRemote?.(homeTvRemoteState(),tuneHomeTv,{controller:!!liveController});
         }
         return;
       }
@@ -4781,7 +4801,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt('Press E to switch '+(on?'off':'on')+' the TV');
       if(interactPressed){
         interactPressed=false;
-        homeDetails.powerTv(sceneInfo.root,APARTMENT_TV.name,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion()});
+        homeDetails.powerTv(sceneInfo.root,APARTMENT_TV.name,{low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion(),programClock:homeTvProgramClock()});
+        hud.setHomeTvRemote?.(homeTvRemoteState(),tuneHomeTv,{controller:!!liveController});
       }
       return;
     }
@@ -8364,6 +8385,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         !wardrobePanel && !sequencerOpen && !studioConsoleOpen && !recordingOpen && !stadiumDirector))) {
       recorder.key(event, down, mode);
     }
+    if(down&&!event.repeat&&!event.defaultPrevented&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!isTyping(event.target)&&
+       ['[',']'].includes(code)&&tuneHomeTv(code==='['?-1:1)){event.preventDefault();return;}
     const desk = sceneInfo?.roomMixer && (sceneInfo.console || sceneInfo.venue?.activity);
     if (down && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && desk && mode==='foot' &&
         !hud.dialogueOpen && !hud.paused && !hud.phoneOpen && !studioConsoleOpen && !recordingOpen && !cinematicPlayer?.active &&
@@ -13779,6 +13802,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     callbacks.onPlaytestFrame?.();
     livePad = padBlocked ? null : padFrame;
     liveController = padBlocked ? null : connectedPad;
+    const tvRemote=padBlocked?null:homeTvRemoteState();
+    const tvDirection=sampleHomeTvPad(!!connectedPad?.buttons?.[PAD.LEFT]?.pressed,!!connectedPad?.buttons?.[PAD.RIGHT]?.pressed,{accept:!!tvRemote});
+    if(tvDirection)tuneHomeTv(tvDirection);
+    hud.setHomeTvRemote?.(tvRemote?homeDetails.tvState():null,tuneHomeTv,{controller:!!liveController});
     gamepadXActFrame = sampleWorldX(connectedPad,{ accept:!padBlocked&&(mode==='foot'||Boolean(chesterRaceStartCandidate())), consumed:actUsedByMenu });
     hud.setChesterFootLayout?.(mode==='foot'&&onChesterLot());
     const cabinBack=Boolean(connectedPad?.buttons?.[PAD.B]?.pressed);
@@ -13802,7 +13829,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(furnitureSeat?.phase==='sitting-down')furnitureSeat=requestFurnitureStand(furnitureSeat);
       }
     }
-    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'});
+    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot',programClock:homeTvProgramClock()});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
       if(place)applyHomeBodyCare(finishedCare,place);
@@ -14496,6 +14523,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     endLiveDialogue();
     hud.setDialoguePresentation?.(null);
     destroyed = true;
+    hud.setHomeTvRemote?.(null);
     closeCrewMeet();
     radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
