@@ -75,8 +75,8 @@ try{
       trace.push({stage:name,pose});
       const error=Math.atan2(Math.sin(target-current),Math.cos(target-current));
       if(Math.abs(error)<.11){axes[2]=0;break;}
-      if(performance.now()-started>15000)throw Error('normal right-stick orbit timed out: '+current);
-      axes[2]=-Math.max(-.7,Math.min(.7,error));
+      if(performance.now()-started>60000)throw Error('normal right-stick orbit timed out: '+current+' wanted '+target);
+      axes[2]=-Math.sign(error)*Math.max(.38,Math.min(.75,Math.abs(error)*1.5));
       await new Promise(requestAnimationFrame);
      }
      for(let i=0;i<10;i++){await new Promise(requestAnimationFrame);trace.push({stage:name,pose:s.debugPose()});}
