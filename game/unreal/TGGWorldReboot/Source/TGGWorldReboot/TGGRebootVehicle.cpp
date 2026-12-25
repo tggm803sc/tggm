@@ -1,4 +1,5 @@
 #include "TGGRebootVehicle.h"
+#include "Engine/StaticMesh.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"

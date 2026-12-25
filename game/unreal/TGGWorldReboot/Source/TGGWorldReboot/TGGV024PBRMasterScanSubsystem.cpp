@@ -1,4 +1,5 @@
 #include "TGGV024PBRMasterScanSubsystem.h"
+#include "AssetRegistry/AssetData.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/World.h"

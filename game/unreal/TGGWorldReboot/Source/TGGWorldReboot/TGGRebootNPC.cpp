@@ -1,4 +1,5 @@
 #include "TGGRebootNPC.h"
+#include "Engine/StaticMesh.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"

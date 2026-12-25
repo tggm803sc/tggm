@@ -1,0 +1,149 @@
+{
+  "schema": "tgg.native.house.media.evidence.v1",
+  "run_id": "B24B60FC468FEBFDC44466BEEF99EA66",
+  "date": "2026-12-25",
+  "scope": "disposable isolated Unreal 5.8 standalone QA; no personal SaveGames, main or production changes",
+  "source_blobs": [
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGRebootCharacter.cpp",
+      "git_blob_sha": "29592e35dd74eec32123da2544e21684c0bd888e"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGRebootCharacter.h",
+      "git_blob_sha": "bbcf89a0eedb625011291b274e355fadb610c2eb"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGHouseMediaQA.cpp",
+      "git_blob_sha": "ce8c03060c9ba238b962b2b477935d093fedda66"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGHouseMediaQA.h",
+      "git_blob_sha": "07afc00b4845929fa40d41ad111a39ebcbc0a098"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGHouseDoorQA.cpp",
+      "git_blob_sha": "41c44aa33cfedf28b76a90be40f3950d428e0411"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGFidelityAssetAuditSubsystem.cpp",
+      "git_blob_sha": "622810617f385077f38a3a2e5e275091449f5af0"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGRebootNPC.cpp",
+      "git_blob_sha": "0aad1e26f9fc4a752223fcc206cecbeae6787890"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGRebootVehicle.cpp",
+      "git_blob_sha": "dd77c3c74bbf5c6b7af92f3510fd385853b93677"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGRebootGameMode.cpp",
+      "git_blob_sha": "dc0d3373fe64854cdb44d7c194ef6a8685a7ef36"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGV020PlacementSubsystem.cpp",
+      "git_blob_sha": "ecd517e623b56d419c61ee7bff532f67461a77e3"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGV021VehicleVisualProbeSubsystem.cpp",
+      "git_blob_sha": "26b2aa62831e72b6ec8aca502338a2d1d80507bd"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGV024MaterialProbeSubsystem.cpp",
+      "git_blob_sha": "9df25766f593e092c2a6140463ce6fe126b0db84"
+    },
+    {
+      "path": "game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGV024PBRMasterScanSubsystem.cpp",
+      "git_blob_sha": "42921d738a1a874cf2b1ce814e4a565696314fe4"
+    }
+  ],
+  "build": {
+    "result": "Succeeded",
+    "actions": 60,
+    "binary_sha256": "3026A6ECE19730ABD80FCD2815D12A705B83BA216F94BC090B84E7FA64C4A793",
+    "map_sha256": "EC2AF197083A14B318309DBBD58FAC76958F4E1FCF4C95796921517182F18B76"
+  },
+  "runtime": {
+    "engine_receipt_status": "CANDIDATE",
+    "channel_count": 7,
+    "capture_requests": 131,
+    "monitor_note_changed": true,
+    "monitor_power_roundtrip": true,
+    "virtual_pointer_clicked_notes": true,
+    "virtual_character_routed": true,
+    "channel_wrap_both_directions": true,
+    "off_channel_unchanged": true,
+    "off_capture_idle": true,
+    "physical_controls_verified": false,
+    "external_media": false,
+    "visual_check": "PASS for captured monitor Notes, original Movies scene, fictional News with Jordan visible, changing simulated Sports board 07-06 at 03:39 to 08-07 at 03:34, silent studio Music visual, standby black; sports uses diagram tokens not lifelike match footage",
+    "tour": {
+      "completed_laps": 5,
+      "grounded": true,
+      "distance_cm": 13223.751,
+      "checked_at": "2026-12-25T17:20:48Z"
+    }
+  },
+  "screenshots": [
+    {
+      "name": "media-monitor-app.png",
+      "sha256": "12AE5FA4367BDBE0C93BC9F15476951C608E3F28B658D8EDDCE2AA55C968A608",
+      "bytes": 929761
+    },
+    {
+      "name": "media-monitor-home.png",
+      "sha256": "35D25ADD3E808D45AA2C8ECF87189DB080B6011E3B30D3931D6757D668503A4F",
+      "bytes": 936036
+    },
+    {
+      "name": "media-tv-01-b.png",
+      "sha256": "103F13AC94D8260F5D353018C2D0BF1D6708E0E3862AF99C193F0885026A78DE",
+      "bytes": 1001848
+    },
+    {
+      "name": "media-tv-01.png",
+      "sha256": "C66792F9A9CDEF056DE1108DB0A469E0520F398AF73BFC5D06CA2A131DA02B3A",
+      "bytes": 979823
+    },
+    {
+      "name": "media-tv-02.png",
+      "sha256": "DDE38678AD0A96D8CABFF071FF884FF24697037632A6987CAA3FF36791A60038",
+      "bytes": 1006071
+    },
+    {
+      "name": "media-tv-03.png",
+      "sha256": "55BF7B2D09062129EDFE3586BC2E004D128722219E5BBA6679C7F55F90D6C612",
+      "bytes": 1174141
+    },
+    {
+      "name": "media-tv-movie.png",
+      "sha256": "C59190799F11A7ECC817C5580AE468F96DDF902B2B8E842276B8DD0DA1737326",
+      "bytes": 1046755
+    },
+    {
+      "name": "media-tv-music.png",
+      "sha256": "3EA073D029402EFFAFD30DB7B9E88A2868C60CFF41B6AF6016D5C62515725B95",
+      "bytes": 1022389
+    },
+    {
+      "name": "media-tv-news.png",
+      "sha256": "C651182134BD0D6A67971DBAC32C199B4F82FE2BAC6741698D4DFA4F7DA5E2A4",
+      "bytes": 1010642
+    },
+    {
+      "name": "media-tv-off.png",
+      "sha256": "712A4D8D694A8A33A25E229B1A20FDDE0844D96971BFF5D730F485FB72B02FA6",
+      "bytes": 304418
+    },
+    {
+      "name": "media-tv-sports-b.png",
+      "sha256": "6913949B6B348556F4477E23216F66F96073412240D7CF45616E7B84B97F5265",
+      "bytes": 791217
+    },
+    {
+      "name": "media-tv-sports.png",
+      "sha256": "EABD10652B444DCED703F595DC5ED7686EA5F4A55D36877F55FBD182400BFF7F",
+      "bytes": 970336
+    }
+  ]
+}

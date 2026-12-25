@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const read = name => readFileSync(new URL('../TGGWorldReboot/Source/TGGWorldReboot/'+name, import.meta.url),'utf8');
+const read = name => readFileSync(new URL('../TGGWorldReboot/Source/TGGWorldReboot/'+name, import.meta.url),'utf8').replace(/\r\n/g, '\n');
 const quarantined = [
   "TGGAutoCoreRecoverySubsystem",
   "TGGAutoVisualMissionSubsystem",
