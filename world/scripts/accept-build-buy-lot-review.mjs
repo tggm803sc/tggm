@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const url=process.argv[2];if(!url)throw new Error('fixture URL required');
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:1600,height:1000},acceptDownloads:true});
+ const page=await context.newPage();const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('dialog[open]').waitFor();
+ const before=await page.evaluate(()=>window.qa.state().cash);
+ assert.ok(Number.isFinite(before));
+ await page.getByText('Lot appraisal & budget review',{exact:true}).click();
+ const room={format:'tgg.room-blueprint.v2',unit:'family-living',items:[{id:'qa-table',catalogId:'side-table',x:-7,z:5,rotation:90}]};
+ const doc={format:'tgg.lot-review.v1',room,review:{condition:50,markup:25},budget:{startingCash:before,layoutCost:65,afterApply:before-65}};
+ const input=page.getByLabel('Lot review JSON');
+ await input.fill(JSON.stringify(doc));await page.getByRole('button',{name:'Validate and stage lot review'}).click();
+ await page.getByText(/Validated lot staged in the existing undo/).waitFor();
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),1);
+ const report=page.getByLabel('Lot appraisal report');assert.match(await report.innerText(),/proposed appraisal resale \$16/);
+ assert.match(await report.innerText(),/quote \$82/);
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),0);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),1);
+ const dp=page.waitForEvent('download');await page.getByRole('button',{name:'Export lot review'}).click();
+ const raw=await readFile(await (await dp).path(),'utf8');assert.deepEqual(JSON.parse(raw).budget,doc.budget);
+ const bad=structuredClone(doc);bad.budget.layoutCost=0;await input.fill(JSON.stringify(bad));
+ await page.getByRole('button',{name:'Validate and stage lot review'}).click();await page.getByText(/Budget has changed or the review quote is invalid/).waitFor();
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),1);
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
+ await page.getByRole('button',{name:'Apply layout',exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before-65);
+ assert.equal(await page.evaluate(()=>window.qa.state().room.items.length),1);
+ assert.deepEqual(errors,[]);console.log('PASS existing editor lot review, staged history undo/redo, rejected tampering, separately applied canonical $65 purchase');
+}finally{await browser.close();}

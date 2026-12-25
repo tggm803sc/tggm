@@ -10,6 +10,7 @@ import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
 import { createCatalogSearch } from '../life/tgg-catalog-search.js';
+import { evaluateLotReview, exportLotReview, importLotReview } from '../life/tgg-lot-review.js';
 import { catalogMetadata, catalogRecord, previewCondition, inventoryRows, exportCatalogSheet, importCatalogSheet } from '../life/tgg-build-buy-meta.js';
 import { TGG_CATALOG_SECTIONS, TGG_STYLE_THEMES, TGG_SIGNATURE_VARIANTS } from '../life/tgg-procedural-catalog.js';
 const browseCache=new Map();
@@ -395,6 +396,50 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  }
  inventory.addEventListener('toggle',showInventory);
 
+// Appraisal uses the same save/room/placement options and the existing history.
+ const lotReview=make('details');lotReview.className='w-build-catalog-inspector';
+ lotReview.append(make('summary','Lot appraisal & budget review'));
+ const lotInfo=make('div');lotInfo.setAttribute('aria-label','Lot appraisal report');
+ const lotCondition=make('input');lotCondition.type='range';lotCondition.min='0';lotCondition.max='100';lotCondition.value='100';lotCondition.setAttribute('aria-label','Preview lot condition percent');
+ const lotMarkup=make('input');lotMarkup.type='range';lotMarkup.min='0';lotMarkup.max='100';lotMarkup.value='0';lotMarkup.setAttribute('aria-label','Hypothetical retail markup percent');
+ const lotJSON=make('textarea');lotJSON.rows=5;lotJSON.maxLength=64000;lotJSON.setAttribute('aria-label','Lot review JSON');
+ const lotStatus=make('p');lotStatus.setAttribute('role','status');
+ function lotSettings(){return {options,condition:Number(lotCondition.value),markup:Number(lotMarkup.value)};}
+ function showLotReview(){
+  if(!lotReview.open)return;
+  const result=evaluateLotReview(save,draft,lotSettings());
+  if(!result.ok){lotInfo.replaceChildren(make('p',result.reason));return;}
+  const r=result.report,v=r.valuation,b=r.budget,e=r.environment;
+  lotInfo.replaceChildren(
+   make('p','Existing checkout · Cash '+money(b.startingCash)+' · layout '+money(b.layoutCost)+' · after Apply '+money(b.afterApply)),
+   make('p','Catalog value '+money(v.catalogCost)+' · existing resale '+money(v.actualResale)),
+   make('p','Condition '+lotCondition.value+'% · proposed appraisal resale '+money(v.proposedResale)+' · hypothetical depreciation '+money(v.proposedDepreciation)),
+   make('p','Proposed retail markup '+v.markup+'% · quote '+money(v.retailValue)+' · not a sale'),
+   make('p','Environment review · '+e.distinctModels+' distinct models · '+e.weightedCount+' weighted items · '+e.authoredSeatOrRestSlots+' seat/rest slots'),
+   make('p',Object.entries(e.score).map(([k,n])=>k+' '+n+'/100').join(' · ')||'No furnished environment score.'),
+   make('p',r.policy));
+ }
+ function downloadLot(){
+  const result=exportLotReview(save,draft,lotSettings());
+  if(!result.ok){lotStatus.textContent=result.reason;return;}
+  lotJSON.value=result.document;
+  const url=URL.createObjectURL(new Blob([result.document],{type:'application/json'}));
+  const a=make('a');a.href=url;a.download='tgg-lot-review.json';document.body.append(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  lotStatus.textContent='Exported validated lot review; nothing committed to your household.';
+ }
+ function stageLot(){
+  const result=importLotReview(save,lotJSON.value,options);
+  if(!result.ok){lotStatus.textContent=result.reason;return;}
+  lotCondition.value=String(result.review.condition);lotMarkup.value=String(result.review.markup);
+  stage(result.room);
+  lotStatus.textContent='Validated lot staged in the existing undo / redo history. Apply remains required; no cash or save changed.';
+ }
+ lotCondition.addEventListener('input',showLotReview);lotMarkup.addEventListener('input',showLotReview);
+ lotReview.addEventListener('toggle',showLotReview);
+ lotReview.append(make('p','Hypothetical appraisal for the staged furnishing area. Actual game economy remains unchanged.'),
+  make('label','Condition preview'),lotCondition,make('label','Retail markup preview'),lotMarkup,lotInfo,lotJSON,
+  btn('Export lot review',downloadLot),btn('Validate and stage lot review',stageLot),lotStatus);
+
  function candidate(){
   let id=selected||provisionalId;
   if(!id){
@@ -641,7 +686,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
   snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
   undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
-  renderSwatches();showMetadata();showInventory();
+  renderSwatches();showMetadata();showInventory();showLotReview();
   const p=showCandidate?proposed():null,item=p?.items.at(-1);
   const valid=p?validateRoom(p,options):null;
   presentHover(item,item?footprint(item):null,valid);
@@ -756,7 +801,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  });
  gridExpand.setAttribute('aria-pressed','false');
  floor.append(planHeading,planHint,coords,gridExpand,grid,snapControl,angle);
- shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,finishPanel,cameraBar,note,browse,
+ shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,finishPanel,cameraBar,note,browse,
   ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
   floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
   ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),
