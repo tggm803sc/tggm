@@ -9,6 +9,12 @@ Use the existing Node/npm and Git installs. If World dependencies or Playwright 
 - The critic reads the latest local playthrough and writes advisory findings only. Screenshots, logs, and model output stay in the ignored `world/.tgg-studio-qa/` directory; nothing is submitted or uploaded.
 - Main sync fetches from the official origin. It only fast-forwards when you are already on a clean local `main`. It does not switch branches, stash, discard edits, or push.
 
+## Game Studio workstation
+
+Choose **S. Open existing TGG Game Studio workstation** to open the same checkout's Game Production Supervisor at the local 4173 preview. If 4173 is already running, it is reused only if it serves the existing Game Studio page; no process is stopped or replaced. The page identifies its Git checkout at Vite startup/build (not a runtime certification), shows the last verified parent draft and links to the existing exact-draft Build Desk. Worker/Auto Next heartbeat is unavailable unless an independently verified controller is integrated. The **Live Chester sprint checklist** accepts a same-origin read-only status path on localhost only, after explicit Start. To opt in to a running loopback TGG progress server on port 18771, set `TGG_STUDIO_STATUS_PORT=18771` in the environment before starting this checkout's Vite server; it exposes only `/__tgg_chester_progress` via GET to `/status`, denies non-loopback requests, and never writes status or starts a worker. No server is restarted by this tool. The report displays actual source timestamps, task evidence and human estimates, not a simulated countdown.
+
+The workstation opens the original Family House Build/Buy editor in a disposable in-memory review with the authored 3D scene, its colliders and real catalog visuals. Closing discards the review; no career or production project save changes. Playable television and Studio 808 remain in TGG World and are reached through their actual career interactions. Native asset binding and private co-build UI remain on hold; the existing read-only GLB workshop is linked separately.
+
 ## Unreal Engine bridge
 
 - **7. Launch Unreal Engine (TGGWorldReboot)** opens `%USERPROFILE%\Documents\Unreal Projects\TGGWorldReboot\TGGWorldReboot.uproject` using Windows' existing Unreal project association. If it isn't present, it opens the checkout's `game/unreal/TGGWorldReboot/TGGWorldReboot.uproject`. Unreal and the appropriate engine version must already be installed.

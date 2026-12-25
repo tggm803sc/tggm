@@ -2,6 +2,7 @@ import { selectNextAlbumsCopy } from './scripts/next-albums-source.mjs';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
+import { spawnSync } from 'node:child_process';
 import { selectPlayableMusicCatalog } from './src/world/story/custom-music-catalog.js';
 import { privateCatalogBuildAssets } from './scripts/public-build-assets.mjs';
 import { createCoopMiddleware } from './server/lib/coop-rooms.mjs';
@@ -86,6 +87,43 @@ function privateCoop() {
   };
 }
 
+/** Read-only source checkout identity at Vite build/start (not runtime proof). */
+function studioCheckoutIdentity(){
+  const run=args=>spawnSync('git',args,{encoding:'utf8',timeout:1500,windowsHide:true});
+  const rev=run(['rev-parse','HEAD']),status=run(['status','--porcelain','--untracked-files=no']);
+  const sha=String(rev.stdout||'').trim();
+  const value=rev.status===0&&status.status===0&&/^[a-f0-9]{40}$/.test(sha)?{sha,dirty:!!String(status.stdout||'').trim()}:null;
+  return {name:'tgg-studio-checkout-identity',config:()=>({define:{__TGG_STUDIO_CHECKOUT__:JSON.stringify(value)}})};
+}
+
+/** Explicit opt-in read-only proxy for a local controller report. Disabled
+ * in ordinary builds/preview; loopback Host and socket are independently checked.
+ */
+function localChesterProgress(){
+  const raw=process.env.TGG_STUDIO_STATUS_PORT||'';
+  const port=/^\d{1,5}$/.test(raw)?Number(raw):0;
+  const loopback=new Set(['127.0.0.1','::1','::ffff:127.0.0.1']);
+  function register(server){
+    if(port<1024||port>65535)return;
+    server.middlewares.use(async(req,res,next)=>{
+      if(req.url!=='/__tgg_chester_progress')return next();
+      const host=req.headers.host||'';
+      if(req.method!=='GET'||!/^(127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(host)||!loopback.has(req.socket.remoteAddress)){
+        res.statusCode=403;res.end('Local read-only status only');return;
+      }
+      try{
+        const response=await fetch('http://127.0.0.1:'+port+'/status',{method:'GET',redirect:'error',signal:AbortSignal.timeout(3500)});
+        if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('unavailable');
+        if(Number(response.headers.get('content-length'))>128*1024)throw Error('oversize');
+        const reader=response.body.getReader();let size=0;const parts=[];
+        while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>128*1024){await reader.cancel();throw Error('oversize');}parts.push(Buffer.from(value));}
+        res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');res.end(Buffer.concat(parts));
+      }catch{res.statusCode=503;res.setHeader('cache-control','no-store');res.end('Local progress unavailable');}
+    });
+  }
+  return {name:'tgg-local-chester-progress',configureServer:register,configurePreviewServer:register};
+}
+
 const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_HOST || '')
   .split(',')
   .map((host) => host.trim())
@@ -93,7 +131,7 @@ const previewHosts = (process.env.TGG_PREVIEW_HOSTS || process.env.TGG_PREVIEW_H
 
 export default defineConfig({
   base: './',
-  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), packagedMusicMetadata(), privateCatalogBuildAssets(), privateCoop()],
+  plugins: [assetFilesAreFiles(), cinematicSequencesSource(), packagedMusicMetadata(), privateCatalogBuildAssets(), privateCoop(), studioCheckoutIdentity(), localChesterProgress()],
   server: {
     host: '0.0.0.0',
     port: 5173,

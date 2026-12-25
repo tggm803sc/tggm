@@ -6,6 +6,7 @@ $world = Join-Path $repo 'world'
 $live = 'https://tggm803sc.github.io/tggm/world/world.html'
 $preview = 'http://127.0.0.1:8088/world.html'
 $dev = 'http://127.0.0.1:4173/world.html'
+$gameStudio = 'http://127.0.0.1:4173/game-studio/index.html'
 . (Join-Path $PSScriptRoot 'unreal_studio_bridge.ps1')
 
 function Invoke-Checked {
@@ -101,6 +102,7 @@ try {
         Write-Host '6. Sync local main safely'
         Write-Host '7. Launch Unreal Engine (TGGWorldReboot)'
         Write-Host '8. Sync Unreal .glb Models -> world/public/models/unreal/'
+        Write-Host 'S. Open existing TGG Game Studio workstation (local checkout)'
         Write-Host 'E. Export Scene / Car to Unreal (.glb)'
         Write-Host 'Q. Quit'
         try {
@@ -114,6 +116,26 @@ try {
                     $node = (Get-Command node -ErrorAction Stop).Source
                     $process = Start-Process -FilePath $node -WorkingDirectory $world -PassThru -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4173','--strictPort','--open','/world.html')
                     Write-Host "Started the local preview process ($($process.Id)). Close its terminal to stop it."
+                }
+                'S' {
+                    $existingStudio = $null
+                    try {
+                        $existingStudio = Invoke-WebRequest -Uri $gameStudio -Method Get -UseBasicParsing -TimeoutSec 2 -MaximumRedirection 0
+                    } catch { }
+                    if ($existingStudio -and $existingStudio.StatusCode -eq 200) {
+                        if ($existingStudio.Content -notmatch 'TGG Game Production & Concept Design') {
+                            throw 'Port 4173 belongs to another page. Nothing was restarted.'
+                        }
+                        Write-Host 'Opening existing local Game Studio preview. Its revision may differ from this checkout.'
+                        Start-Process -FilePath $gameStudio
+                    } else {
+                        if (-not (Test-Path -LiteralPath 'node_modules/vite/bin/vite.js')) {
+                            throw 'World dependencies are missing. See the Studio 2027 README.'
+                        }
+                        $node = (Get-Command node -ErrorAction Stop).Source
+                        $process = Start-Process -FilePath $node -WorkingDirectory $world -PassThru -ArgumentList @('node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4173','--strictPort','--open','/game-studio/index.html')
+                        Write-Host "Started the local checkout preview ($($process.Id)). Close its terminal to stop it."
+                    }
                 }
                 '4' {
                     $targetChoice = Read-Host 'Target: 1 existing preview, 2 live, 3 this checkout'
