@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewSeatChoice, reviewBoutiqueDay, reviewRoyaltyDay, reviewLotPower, reviewSeatRoute } from '../src/world/life/live-mode-review.js';
+import { reviewSeatChoice, reviewBoutiqueDay, reviewRoyaltyDay, reviewLotPower, reviewSeatRoute, reviewLabelProgress } from '../src/world/life/live-mode-review.js';
 import { emptyRoom, furnitureSlots, catalogFurniture } from '../src/world/life/furniture-room.js';
 import { furnitureSeatApproaches, furniturePathClear } from '../src/world/game/furniture-seating.js';
 import { dailyGross } from '../src/world/releases.js';
@@ -114,4 +114,21 @@ test('route fails closed for sealed room, occupied seat, unbounded request, and 
  assert.equal(reviewSeatRoute({...input,occupiedSeatIds:[seat.id]}).ok,false);
  assert.equal(reviewSeatRoute({...input,bounds:{minX:0,maxX:100,minZ:0,maxZ:100}}).ok,false);
  assert.equal(reviewSeatRoute({...input,colliders:[]}).ok,false);
+});
+
+test('label review reads existing chart and reputation thresholds, not a parallel unlock system',()=>{
+ const save=musicSave();
+ save.profile.reputation=12;
+ Object.assign(save.world.music.tracks[0],{title:'Review Test Master',percent:90});
+ const before=JSON.stringify(save),view=reviewLabelProgress(save);
+ assert.equal(view.reputation,12);
+ assert.equal(view.chart[0].title,'Review Test Master');
+ assert.equal(view.radioRotationCount,1);
+ assert.ok(view.venueReputationReview.find(v=>v.id==='the-crown').reputationThresholdMet);
+ assert.ok(view.venueReputationReview.every(v=>v.additionalBookingChecksRequired));
+ assert.equal(view.unlockCommitted,false);
+ assert.equal(view.cashDelta,0);
+ assert.equal(JSON.stringify(save),before);
+ save.profile.reputation=11;
+ assert.equal(reviewLabelProgress(save).venueReputationReview.find(v=>v.id==='the-crown').reputationThresholdMet,false);
 });
