@@ -560,7 +560,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   quotePaint();
  }
  paintZone.addEventListener('change',resetPaint);paintKind.addEventListener('change',resetPaint);paintFinish.addEventListener('change',()=>quotePaint());
- paint.addEventListener('toggle',()=>{if(paint.open)resetPaint();});
+ paint.addEventListener('toggle',()=>{if(paint.open){if(!paintButtons.length)resetPaint();else quotePaint();}});
  paint.append(paintZone,paintKind,paintFinish,paintBoard,btn('Fill selected pocket (review)',()=>{
   paintPoints=[];for(const entry of paintButtons){entry.points.forEach(p=>paintPoints.push(p));entry.cell.setAttribute('aria-pressed','true');}quotePaint('fill');
  }),btn('Clear paint review',()=>{paintPoints=[];paintButtons.forEach(v=>v.cell.setAttribute('aria-pressed','false'));quotePaint();}),paintResult);
