@@ -1,0 +1,150 @@
+{
+  "schema": "tgg.native.house.media-screen.evidence.v1",
+  "scope": "disposable opt-in native Unreal QA; fictional original TGG content only",
+  "run": "201FA58441E5616923910DAF855EDDCF",
+  "ubt_exit_code": 0,
+  "previous_tour_untouched": true,
+  "mesh_bounds": {
+    "tv": {
+      "asset": "chester-family-house_mesh_77",
+      "center_cm": [
+        -600,
+        635,
+        120
+      ],
+      "extent_cm": [
+        60,
+        0.5,
+        33
+      ]
+    },
+    "monitors": {
+      "asset": "chester-family-house_mesh_159",
+      "center_cm": [
+        -418,
+        -601.6,
+        110.5
+      ],
+      "extent_cm": [
+        53.35,
+        0.35,
+        12.6
+      ]
+    }
+  },
+  "runtime": {
+    "schema": "tgg.house.media-screen.qa.v1",
+    "status": "CANDIDATE",
+    "imported_screen_meshes_verified": true,
+    "channel_index": 2,
+    "tv_off": true,
+    "capture_requests": 88,
+    "seven_screenshots_saved": true,
+    "monitor_note_changed": true,
+    "monitor_power_roundtrip": true,
+    "channel_wrap_both_directions": true,
+    "off_channel_unchanged": true,
+    "off_capture_idle": true,
+    "visual_check_required": true,
+    "external_media": false,
+    "physical_controls_verified": false
+  },
+  "visual_inspection": {
+    "status": "PASS",
+    "actual_monitor_home_and_note": "visible on both original surfaces; left partly occluded by existing notebook",
+    "actual_tv_channels": "three unique in-world rendered camera feeds, one visibly shows walking Jordan",
+    "same_channel_cropped_rgb_mean_absolute_delta": [
+      39.067,
+      43.407,
+      44.153
+    ],
+    "off_cropped_mean_rgb": [
+      0.29248,
+      0.06508,
+      0.0000267
+    ],
+    "channel_label_contrast": "improve next; image content readable",
+    "physical_keyboard_mouse_controller": "NOT TESTED"
+  },
+  "map_sha256": "EC2AF197083A14B318309DBBD58FAC76958F4E1FCF4C95796921517182F18B76",
+  "qa_saves": "absent",
+  "hashes": [
+    {
+      "name": "UnrealEditor-TGGWorldReboot.dll",
+      "sha256": "12072A3F165657FB9B5673A8FF014062F813A4CD3AA0563E617624B09EA42B27"
+    },
+    {
+      "name": "house-media-qa.json",
+      "sha256": "9A536DF390D2F830334BBDF691DB2E7EB4D211DF57A26998A664D1E5A4609812"
+    },
+    {
+      "name": "media-monitor-app.png",
+      "sha256": "1089FB424092DD3701DBC2815D7DE20973FE1774129E685D89A5916850759CF7"
+    },
+    {
+      "name": "media-monitor-home.png",
+      "sha256": "4217573A376B72051E24DE0AE9BEBF386516CBE84E23C241D582873C9BB42EEC"
+    },
+    {
+      "name": "media-tv-01-b.png",
+      "sha256": "B79FD009F673C16B453256482A3447DC3A67AA959E3FE6062FBC54C8EEB4C747"
+    },
+    {
+      "name": "media-tv-01.png",
+      "sha256": "E7AE1B4ADCB94DF607F47A1D5B792D4258E2297FA3EAF0D06B08BDC4BEF12A32"
+    },
+    {
+      "name": "media-tv-02.png",
+      "sha256": "1CC02D03D1831193121408D70ABFDD2103D1A48F8EEA928A3FB7C5B9738441D5"
+    },
+    {
+      "name": "media-tv-03.png",
+      "sha256": "E4B851CC659BBBED97514189287BF1C9E3584870F16F267B52C36DE5CB426F2E"
+    },
+    {
+      "name": "media-tv-off.png",
+      "sha256": "449C9EC748FD1CDCB4A8C29074FA0583F9911E284324750B2E2794486DC1F95B"
+    },
+    {
+      "name": "TGGHouseMediaQA.h",
+      "sha256": "E0BDF5E695CE3FAD90261EBC77A14C9973C4D063336ACD8AC3E538688B91031E"
+    },
+    {
+      "name": "TGGHouseMediaQA.cpp",
+      "sha256": "3E8E3CC301EC3F58BA1B0929987702A47B3565B530D783BFCE6E6E8B7754ED64"
+    },
+    {
+      "name": "TGGInWorldOS.h",
+      "sha256": "EF1ED0AF471CEDDD80B31D5597E041AC6441A99D33F969813989CB4067E52883"
+    },
+    {
+      "name": "TGGInWorldOSState.h",
+      "sha256": "81F615E98A61DFCD042C98EB46230D922F265CD37C390E1D2BF7B58DE7E6EAD7"
+    },
+    {
+      "name": "TGGRebootCharacter.cpp",
+      "sha256": "D124921918F674B38592623FCDFE2C3DB40A5CE0C18C192A9AAF295D01514205"
+    },
+    {
+      "name": "TGGRebootCharacter.h",
+      "sha256": "A314B041FBC4CEA18AFFBF4FD8B0FD6CE6451A8C42057225BC219AB041826F62"
+    }
+  ],
+  "continuous_tour_resumed": true,
+  "monitor_state_contract_run": 51815949797,
+  "browser_tv_separate": {
+    "pr": 1189,
+    "commit": "1de3900d4a20467956991b72f56b5241b67126e1",
+    "run": 51816264730,
+    "contracts": "11/11",
+    "profiles": "keyboard, emulated touch, emulated gamepad A/D-pad passed"
+  },
+  "remaining": [
+    "physical input proof",
+    "actual native monitor pointer/focus",
+    "original TGG entertainment shows beyond local room camera feeds",
+    "sound using authorized original media",
+    "button and visual polish",
+    "no physical TV certification"
+  ]
+}
