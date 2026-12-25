@@ -214,7 +214,9 @@ void ATGGRebootCharacter::BeginPlay()
         HumanMesh->SetRelativeScale3D(FVector(VisualScale));
         HumanMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         HumanMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Bottom));
-        HumanMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        // The authored GLB faces +Y after import; align its face with character movement (+X).
+        HumanMesh->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+        FollowCamera->SetRelativeRotation(FRotator(-10.0f, 0.0f, 0.0f));
         HumanMesh->SetVisibility(true, true);
         HumanMesh->SetHiddenInGame(false, true);
         HumanMesh->SetOwnerNoSee(false);
