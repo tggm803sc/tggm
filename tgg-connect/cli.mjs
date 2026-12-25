@@ -2,7 +2,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
-import {uploadFile,downloadTransfer,getTransfer} from './client.mjs';
+import {uploadFile,downloadTransfer,getTransfer,waitForRelay} from './client.mjs';
 
 const args=process.argv.slice(2);
 const command=args.shift();
@@ -27,6 +27,7 @@ function usage(){
     '  upload <file> [--project tgg-world] [--source freebuff] [--destination kilo] [--resume transfer-id]',
     '  download <transfer-id> <output-file>',
     '  status <transfer-id>',
+    '  reconnect-check (read-only, at most six attempts)',
     '  task-create <operation> <adapter-id> --project tgg-world --transfer <id> [--repo path] [--source-branch branch] [--target-branch branch]',
     '  task-status <task-id>',
     '  task-approve <task-id>',
@@ -47,6 +48,12 @@ async function api(route,options={}){
   return data;
 }
 if(!command)usage();
+if(command==='reconnect-check'){
+  if(!baseUrl)throw new Error('Set TGG_CONNECT_URL to the existing private relay.');
+  const result=await waitForRelay({baseUrl});
+  process.stdout.write(JSON.stringify(result,null,2)+'\n');
+  process.exitCode=result.ok?0:1;
+} else {
 if(!baseUrl||!token)throw new Error('Set TGG_CONNECT_URL and TGG_CONNECT_TOKEN before using the CLI.');
 
 if(command==='upload'){
@@ -55,7 +62,7 @@ if(command==='upload'){
   const source=option('source','tgg-connect-cli');
   const destination=option('destination','');
   const transferId=option('resume',null);
-  const result=await uploadFile({baseUrl,token,filePath:path.resolve(file),projectId,source,destination,transferId,onProgress:event=>process.stderr.write('Uploaded '+event.uploaded+'/'+event.total+' chunks\n')});
+  const result=await uploadFile({baseUrl,token,filePath:path.resolve(file),projectId,source,destination,transferId,onProgress:event=>process.stderr.write((event.phase==='ready'?'Resume transfer ID: '+event.id+'; ':'')+'Uploaded '+event.uploaded+'/'+event.total+' chunks\n')});
   process.stdout.write(JSON.stringify({ok:true,transfer:result},null,2)+'\n');
 }else if(command==='download'){
   const id=args.shift(),output=args.shift();if(!id||!output)usage();
@@ -108,3 +115,4 @@ if(command==='upload'){
   const result=await api('/v1/credentials/'+encodeURIComponent(id),{method:'DELETE'});
   process.stdout.write(JSON.stringify({ok:true,...result},null,2)+'\n');
 }else usage();
+}
