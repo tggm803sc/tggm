@@ -19,5 +19,112 @@
   "visual_review": "Actual existing Jordan rig on existing Family House sofa; remote held pose visible. Remote is review prop only.",
   "native_asset_import_verified": false,
   "physical_seating_verified": false,
-  "remote_interaction_verified": false
+  "remote_interaction_verified": false,
+  "roundtrip": {
+    "status": "PASS",
+    "action": "Animation",
+    "frame_range": [
+      1,
+      150
+    ],
+    "samples": [
+      {
+        "frame": 1,
+        "hips": [
+          -0.0016,
+          -0.0105,
+          0.9733
+        ],
+        "left_ankle": [
+          0.1651,
+          0.0063,
+          0.0714
+        ],
+        "right_ankle": [
+          -0.1651,
+          0.0063,
+          0.0714
+        ],
+        "right_hand": [
+          -0.2777,
+          -0.2747,
+          1.0027
+        ]
+      },
+      {
+        "frame": 36,
+        "hips": [
+          -0.0016,
+          -0.0105,
+          0.6192
+        ],
+        "left_ankle": [
+          0.1658,
+          -0.3863,
+          0.0714
+        ],
+        "right_ankle": [
+          -0.1658,
+          -0.3863,
+          0.0714
+        ],
+        "right_hand": [
+          -0.2417,
+          -0.3108,
+          0.6486
+        ]
+      },
+      {
+        "frame": 68,
+        "hips": [
+          -0.0016,
+          -0.0105,
+          0.6192
+        ],
+        "left_ankle": [
+          0.1658,
+          -0.3863,
+          0.0714
+        ],
+        "right_ankle": [
+          -0.1658,
+          -0.3863,
+          0.0714
+        ],
+        "right_hand": [
+          -0.236,
+          -0.3394,
+          0.8753
+        ]
+      },
+      {
+        "frame": 150,
+        "hips": [
+          -0.0016,
+          -0.0105,
+          0.9733
+        ],
+        "left_ankle": [
+          0.1651,
+          0.0063,
+          0.0714
+        ],
+        "right_ankle": [
+          -0.1651,
+          0.0063,
+          0.0714
+        ],
+        "right_hand": [
+          -0.2777,
+          -0.2747,
+          1.0027
+        ]
+      }
+    ],
+    "bones": 52,
+    "skinned_parts": 7,
+    "blender_gltf_roundtrip_verified": true,
+    "native_animation_verified": false
+  },
+  "animation_binding_note": "Blender glTF reimport action name is Animation; verify actual Unreal imported sequence name and skeleton against the pinned rig, do not assume native asset path."
 }
