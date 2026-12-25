@@ -639,6 +639,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   let dialogueIndex = 0;
   let dialogueResolve = null;
   let dialogueChoice = null;
+  let dialogueReceipt=false;
   let dialogueBranch = null;
   let checkoutFocus = null;
 
@@ -950,6 +951,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function openDialogue(resolve) {
     dialogueResolve = resolve;
     dialogueChoice = null;
+    dialogueReceipt=false;
     state.dialogueOpen = true;
     root.classList.add('in-conversation');
     dialogueOverlay.hidden = false;
@@ -991,17 +993,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   /** Blocking conversation with optional branch. Resolves to the chosen id. */
-  function playDialogue({ lines = [], branch = null, speakerFor = (id) => id, controllerChoice = false } = {}) {
+  function playDialogue({ lines = [], branch = null, speakerFor = (id) => id, controllerChoice = false, completionReceipt = false } = {}) {
     return new Promise((resolve) => {
       dialogueQueue = lines.map((line) => ({ ...line, speaker: speakerFor(line.speakerId) || 'Player' }));
       dialogueIndex = 0;
       dialogueBranch = branch || null;
       openDialogue(resolve);
+      dialogueReceipt=completionReceipt===true;
       if(controllerChoice){
         dialogueOverlay.setAttribute('data-pad-choice','');
         dialogueOverlay.setAttribute('aria-modal','true');
       }
-      if (!lines.length) return finishDialogue();
+      if (!lines.length) return finishDialogue(!dialogueReceipt);
       renderDialogueLine();
     });
   }
@@ -1046,7 +1049,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     else renderDialogueLine();
   }
 
-  function finishDialogue() {
+  function finishDialogue(confirmed = true) {
     dialoguePresentation?.(null);
     dialogueBox.classList.remove('w-dialogue--cinematic');
     state.dialogueOpen = false;
@@ -1070,10 +1073,12 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     dialogueQueue = [];
     const resolve = dialogueResolve;
     const choice = dialogueChoice;
+    const result=dialogueReceipt?(confirmed?{confirmed:true,choice}:null):choice;
+    dialogueReceipt=false;
     dialogueResolve = null;
     dialogueChoice = null;
     dialogueBranch = null;
-    resolve?.(choice);
+    resolve?.(result);
   }
 
   /**
@@ -1083,7 +1088,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   function cancelDialogue() {
     if (!state.dialogueOpen) return;
     dialogueChoice = null;
-    finishDialogue();
+    finishDialogue(false);
   }
 
   /**
