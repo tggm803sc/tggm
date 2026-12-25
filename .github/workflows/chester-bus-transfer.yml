@@ -2,6 +2,7 @@ name: Chester bus to passenger rail transfer
 on:
   pull_request:
     paths:
+      - 'world/game-studio/**'
       - 'world/src/world/game/chester-bus-*.js'
       - 'world/src/world/game/session.js'
       - 'world/src/world/game/chester.js'

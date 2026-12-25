@@ -2,6 +2,7 @@ name: TGG Chester passenger plaza route
 on:
   pull_request:
     paths:
+      - 'world/game-studio/**'
       - 'world/src/world/game/chester-passenger-plaza.js'
       - 'world/src/world/game/passenger-rail.js'
       - 'world/src/world/game/chester-bus-*.js'

@@ -2,6 +2,7 @@ name: Chester Census rail context
 on:
   pull_request:
     paths:
+      - 'world/game-studio/**'
       - 'world/src/world/geo/chester-census-rail-backdrop.js'
       - 'world/src/world/geo/district.js'
       - 'world/src/world/game/chester.js'

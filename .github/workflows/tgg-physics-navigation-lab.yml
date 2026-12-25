@@ -1,0 +1,57 @@
+name: TGG Physics Navigation Lab
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/src/physics-navigation-*'
+      - 'world/game-studio/test/physics-navigation-*'
+      - 'world/game-studio/index.html'
+      - 'world/scripts/accept-physics-navigation-lab.mjs'
+      - 'world/src/world/game/foot-physics.js'
+      - 'world/src/world/game/door-collision.js'
+      - 'world/src/world/game/door-system.js'
+      - 'world/src/world/game/live-kitchen-sequence.js'
+      - 'world/src/world/game/furniture-seating.js'
+      - '.github/workflows/tgg-physics-navigation-lab.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test game-studio/test/physics-navigation-lab.test.mjs
+  packaged-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42873 --strictPort >/tmp/tgg-physics-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused http://127.0.0.1:42873/game-studio/index.html -o /dev/null
+          node scripts/accept-physics-navigation-lab.mjs http://127.0.0.1:42873/ /tmp/tgg-physics-lab-evidence
+      - name: Optional downloadable browser evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-physics-navigation-evidence
+          path: /tmp/tgg-physics-lab-evidence
