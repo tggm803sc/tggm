@@ -80,5 +80,16 @@ private:
     float TGGMovementQAElapsed = 0.0f;
     float TGGMovementQAMoveSeconds = 0.0f;
     FVector TGGMovementQAStart = FVector::ZeroVector;
+
+    // Explicit rendered house QA only; screenshots stay in this run's Saved/TGGQA directory.
+    bool bTGGHouseRenderedQA = false;
+    bool bTGGHouseStartShotRequested = false;
+    bool bTGGHouseEndShotRequested = false;
+    bool bTGGHouseGroundedThroughout = true;
+    float TGGHouseCaptureWait = 0.0f;
+    FString TGGHouseStartShot;
+    FString TGGHouseEndShot;
+    FVector TGGHouseStartCamera = FVector::ZeroVector;
+    FVector TGGHouseEndCamera = FVector::ZeroVector;
     void WriteMovementQAReceipt(const TCHAR* Status, float DistanceCm);
 };
