@@ -1,0 +1,54 @@
+{
+  "schema": "tgg.house.walk.verification.v1",
+  "source_revision": "b87f7428b79c988bc4f4db588b6e12c1d97520b8",
+  "hosted_source_checks": {
+    "run_id": 51779986462,
+    "conclusion": "success"
+  },
+  "native_ue": "5.8",
+  "native_build": {
+    "target": "TGGWorldRebootEditor",
+    "exit_code": 0
+  },
+  "native_startup": {
+    "passed": 2,
+    "failed": 0,
+    "warnings": 0
+  },
+  "scope": "disposable Family House map; simulated native character movement handler, not physical input or career",
+  "walk": {
+    "schema": "tgg.house.walk.qa.v1",
+    "status": "PASS",
+    "mode": "simulated_character_movement_handler",
+    "physical_keyboard_verified": false,
+    "start": [
+      -560,
+      -300,
+      93.15
+    ],
+    "end": [
+      214,
+      -300,
+      93.15
+    ],
+    "grounded": true,
+    "duration_seconds": 2,
+    "distance_cm": 774,
+    "raw_receipt_sha256": "49c6ed7be9e4bd8caa95f7408f7d618f6244d8cdde023071c4f27110ea234d63"
+  },
+  "legacy_startup_skipped": true,
+  "process_exited": true,
+  "original_map_sha256": "b460c51239d1233053a22fd5f80797166556089c6c37c01aad5f6dde36c4ae18",
+  "lit_map_sha256": "286a15847f650f5ea6ac2fe9f83ac0f91d3f728ddc0852f3a7d1239f0d68b65f",
+  "collision_map_sha256": "e87c1747d69b23435dc66148d40ae510373dd8cc8900db8e4e04b9361342bd52",
+  "maps_unchanged": true,
+  "qa_save_entries": 0,
+  "not_verified": [
+    "physical keyboard",
+    "rendered runtime camera",
+    "normal career",
+    "vehicle driving",
+    "save/continue",
+    "release"
+  ]
+}
