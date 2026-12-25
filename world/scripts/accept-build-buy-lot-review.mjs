@@ -30,7 +30,7 @@ try{
  await page.getByRole('button',{name:'Validate and stage lot review'}).click();await page.getByText(/Budget has changed or the review quote is invalid/).waitFor();
  assert.equal(await page.evaluate(()=>window.qa.state().draft.items.length),1);
  assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
- await page.getByRole('button',{name:'Apply layout & return'}).click();
+ await page.getByRole('button',{name:'Apply layout',exact:true}).click();
  assert.equal(await page.evaluate(()=>window.qa.state().cash),before-65);
  assert.equal(await page.evaluate(()=>window.qa.state().room.items.length),1);
  assert.deepEqual(errors,[]);console.log('PASS existing editor lot review, staged history undo/redo, rejected tampering, separately applied canonical $65 purchase');
