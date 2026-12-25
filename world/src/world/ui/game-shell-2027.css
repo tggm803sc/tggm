@@ -769,3 +769,18 @@ section.w-unreal-export { margin-top:max(24px,env(safe-area-inset-top)); }
 .w-unreal-export [role="status"] { min-height:1.45em; color:#f7dc90; }
 .w-unreal-export-back { display:block; width:max-content; margin:1rem auto; color:#f7dc90; }
 .w-unreal-export [hidden] { display:none; }
+
+/* Expandable read-only catalog taxonomy; placement remains the same modal. */
+.w-build-taxonomy,.w-build-catalog-inspector,.w-build-inventory{
+ margin:4px 0;padding:5px 7px;border:1px solid #42546c;border-radius:6px;background:#152331;
+}
+.w-build-taxonomy summary,.w-build-catalog-inspector summary,.w-build-inventory summary{
+ color:#e2c382;cursor:pointer;font-weight:700;font-size:.86rem;padding:5px 0;
+}
+.w-build-catalog-inspector [aria-label="Selected catalog metadata"] p{overflow-wrap:anywhere}
+.w-build-catalog-inspector textarea{box-sizing:border-box;width:100%;max-width:100%}
+.w-build-catalog-cards[data-expanded="true"]{
+ display:grid;grid-auto-flow:column;grid-auto-columns:120px;grid-template-rows:repeat(var(--catalog-rows,2),auto);
+ overflow-x:auto;overflow-y:visible;align-items:start;
+}
+.w-build-floor-grid[data-enlarged="true"]{max-width:min(700px,100%)}
