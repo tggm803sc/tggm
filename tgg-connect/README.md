@@ -143,3 +143,11 @@ It is deliberately verification-only: it does not edit files, merge pull
 requests, deploy a site, access repository secrets, or start a production
 worker. GitHub Actions availability and usage remain subject to the
 repository/account plan and current usage limits.
+
+## Bounded reconnect checks
+
+With the existing private `TGG_CONNECT_URL` set, run `node tgg-connect/cli.mjs reconnect-check` to wait for a reachable authenticated-required CONNECT health endpoint (up to six attempts, no services restarted or settings changed). `CONNECT_TRANSPORT_REACHABLE` is a transport result only; ChatGPT/Dot access remains `NOT_VERIFIED`. A denied or unexpected relay stops immediately. The check does not require a new API key or create credentials.
+
+For an explicitly selected artifact, the existing Node uploader retries only transfer-status GET and identical in-memory chunk PUT requests up to three total attempts, with a 20-second per-attempt abort and bounded backoff. Authentication failures, conflicting chunks, other HTTP errors, new transfer POSTs, finalize POSTs, and streamed downloads are not replayed. The CLI emits the existing transfer ID before transmitting chunks; if connection still fails, check that transfer ID and use `--resume` after connectivity returns. If a create or finalize reply was lost, inspect the ledger before retrying. Never retry an uncertain write automatically. The relay still verifies source size and SHA-256 at finalization.
+
+This is not a Wi-Fi booster, automatic Windows reconnect, or a way to bypass desktop approval. Use a stable internet connection or approved mobile hotspot; never expose the local relay or change firewall settings to work around a dropped connection.
