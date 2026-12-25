@@ -4,6 +4,7 @@ on:
     paths:
       - 'world/src/world/life/chester-main-street-errand.js'
       - 'world/src/world/game/session.js'
+      - 'world/src/world/game/hud.js'
       - 'world/src/world/main.js'
       - 'world/test/chester-main-street-errand.test.js'
       - 'world/scripts/accept-chester-main-street-errand.mjs'
@@ -44,6 +45,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
           node scripts/accept-chester-main-street-errand.mjs http://127.0.0.1:42864/world.html /tmp/chester-main-street-errand-proof
+          node scripts/accept-chester-main-street-errand.mjs http://127.0.0.1:42864/world.html /tmp/chester-main-street-errand-proof/closed-return closed-return
       - uses: actions/upload-artifact@v4
         if: always()
         with:
