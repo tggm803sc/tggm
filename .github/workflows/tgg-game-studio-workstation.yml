@@ -1,0 +1,45 @@
+name: TGG Game Studio World Workstation
+on:
+  pull_request:
+    paths:
+      - 'world/game-studio/**'
+      - 'world/scripts/accept-game-studio-workstation.mjs'
+      - 'world/scripts/qa-chester-progress-server.mjs'
+      - 'world/vite.config.js'
+      - 'tools/tgg-studio-2027/**'
+      - '.github/workflows/tgg-game-studio-workstation.yml'
+permissions:
+  contents: read
+jobs:
+  workstation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Existing Game Studio, unified review and status contracts
+        run: node --test game-studio/test/*.mjs test/tgg-unified-review.test.js test/tgg-scene-package.test.js test/tgg-live-mode-review.test.js test/tgg-vertical-review.test.js
+      - name: Windows launcher source parse only
+        run: pwsh -NoProfile -NonInteractive -Command '$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "../tools/tgg-studio-2027/launch_studio_2027.ps1"),[ref]$t,[ref]$e)|Out-Null;if($e.Count){$e|Out-String|Write-Error;exit 1}'
+      - name: Existing packaged game studio
+        run: npm run build
+      - name: Actual Game Studio/World routes and local QA status proxy
+        env:
+          TGG_STUDIO_STATUS_PORT: '18771'
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node scripts/qa-chester-progress-server.mjs >/tmp/tgg-progress-qa.log 2>&1 &
+          status_pid=$!
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-studio-preview.log 2>&1 &
+          vite_pid=$!
+          trap 'kill "$status_pid" "$vite_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused http://127.0.0.1:4173/game-studio/index.html -o /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:4173/__tgg_chester_progress)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.test' http://127.0.0.1:4173/__tgg_chester_progress)" = 403
+          node scripts/accept-game-studio-workstation.mjs http://127.0.0.1:4173/

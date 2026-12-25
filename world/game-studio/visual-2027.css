@@ -90,3 +90,25 @@ dialog::backdrop{background:rgba(2,5,13,.83);backdrop-filter:blur(5px)}
  .actions a{flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){.button{transition:none}.button:hover{transform:none}}
+
+/* Existing World Workstation integrated into Game Studio supervisor. */
+.tgg-workstation-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.tgg-workstation-card,.tgg-workstation-progress{background:#10192b;border:1px solid #3c4d68;border-radius:16px;padding:17px;min-width:0}
+.tgg-workstation-card{display:flex;flex-direction:column;align-items:flex-start}
+.tgg-workstation-card h3,.tgg-workstation-progress h3{margin:10px 0;font-size:17px}
+.tgg-workstation-card p,.tgg-workstation-progress p{color:#bac9df;line-height:1.6;font-size:12px;margin:0 0 11px;overflow-wrap:anywhere}
+.tgg-workstation-card .button{margin-top:auto;text-align:center}
+.tgg-workstation-state{font-size:10px;letter-spacing:.08em;font-weight:800;color:#f4cf94}
+.tgg-workstation-progress{margin:0 0 14px}.tgg-workstation-progress-links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.tgg-studio-review-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.tgg-studio-review-banner{position:absolute;top:8px;left:12px;color:#f3e2bb;background:#101722e6;font-size:11px;font-weight:700;padding:8px;border-radius:6px;max-width:65%;pointer-events:none}
+.tgg-studio-disposable-review .w-build-shelf button,.tgg-studio-disposable-review .w-build-mode-bar button{cursor:pointer}
+.tgg-studio-disposable-review .w-build-shelf input,.tgg-studio-disposable-review .w-build-shelf select{width:auto;max-width:100%}
+.tgg-studio-disposable-review .w-build-shelf textarea{width:100%;min-height:42px}
+.tgg-studio-disposable-review .w-build-shelf .w-btn{min-height:30px}
+
+.tgg-live-progress input{max-width:360px;margin:0 8px 8px 0}.tgg-live-progress button{margin:0 8px 8px 0}
+.tgg-progress-list{list-style:none;padding:0;margin:8px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
+.tgg-progress-list li{border:1px solid #394961;background:#111e32;border-radius:9px;padding:10px;overflow-wrap:anywhere}
+.tgg-progress-list li[data-state="verified"] strong{color:#a8eac4}.tgg-progress-list li[data-state="working"] strong{color:#a6d6ff}.tgg-progress-list li[data-state="blocked"] strong{color:#f9ad9d}
+.tgg-progress-list li p{margin:5px 0}.tgg-progress-list a{color:#b9dfff}

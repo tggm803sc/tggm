@@ -4,8 +4,10 @@ import {
   createInitialState, readGameProductionPack, summarizeGameProduction, validateProject, validateState,
 } from './domain.js';
 import { mountBuildDesk } from './build-desk.js';
+import { mountWorldWorkstation } from './world-workstation.js';
 
 mountBuildDesk();
+mountWorldWorkstation();
 
 const $ = (selector) => document.querySelector(selector);
 const STORAGE_KEY = 'tgg-game-production-supervisor-v1';
