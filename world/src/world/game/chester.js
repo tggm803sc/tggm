@@ -1068,6 +1068,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     layers: {
       // Grade intersecting geo triangles below the painted playable roads.
       clearStreetBounds: true,
+      censusRail: true, // Official centerlines are context only, outside protected gameplay clearings.
       flattenWorld: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...lowrys.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-4, maxX: TOWN_EXIT.to.x+4, minZ: CHESTER_BLOCK.north-2, maxZ: CHESTER_BLOCK.south+2 }],
       flatten: [{ x: 10, z: 84, r: 190 }],
       clearings: [exit65PreviewClearing(),...ruralClearings,...bypassClearings,...architectureBypass.clearings,...streetLinks.clearings,...lowrys.clearings,...walnut.clearings,...eastChester.clearings,CHESTER_PARK_CLEARING,CHESTER_DOWNTOWN_BOUNDS, { minX:-167,maxX:-153,minZ:-63,maxZ:13 }, { minX: CHESTER_BLOCK.west-16, maxX: TOWN_EXIT.to.x+22, minZ: CHESTER_BLOCK.north-18, maxZ: CHESTER_BLOCK.south+10 }],
