@@ -1,0 +1,44 @@
+name: TGG Furnished Family House Contracts
+on:
+  push:
+    branches: ['dot/tgg-family-house-furnished-20261225']
+    paths: ['world/**','.github/workflows/tgg-family-house-furnished.yml']
+  pull_request:
+    paths: ['world/src/world/game/family-house-furnishing-details.js','world/src/world/game/family-home.js','world/test/family-house-furnishing-details.test.js','.github/workflows/tgg-family-house-furnished.yml']
+permissions:
+  contents: read
+jobs:
+  house:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Actual authored house and route contracts
+        run: node --test test/family-house-furnishing-details.test.js test/chester-connected-world.test.js test/chester-residential-rebuild.test.js test/live-kitchen-sequence.test.js
+      - name: Build actual disposable browser game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Actual rendered rooms and traversal
+        run: |
+          mkdir -p /tmp/tgg-furnished-house
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-furnished-house/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          export TGG_CHROME="$(command -v google-chrome)"
+          TGG_EVIDENCE_DIR=/tmp/tgg-furnished-house/captures node scripts/accept-furnished-family-house.mjs http://127.0.0.1:4173/world.html captures
+          TGG_EVIDENCE_DIR=/tmp/tgg-furnished-house/play node scripts/accept-furnished-family-house.mjs http://127.0.0.1:4173/world.html play
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: furnished-family-house-frames
+          path: /tmp/tgg-furnished-house
+          retention-days: 7
+          if-no-files-found: warn
