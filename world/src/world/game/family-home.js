@@ -19,6 +19,7 @@ import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
+import {buildFamilyFurnishingDetails} from './family-house-furnishing-details.js';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
@@ -1404,6 +1405,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   parentsBedroom(root, colliders);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);
+  const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);
   exterior(root);
   garden(root, colliders);
   // The bedroom leaf pivots on the room-facing side of the south jamb. It
@@ -1525,6 +1527,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     homePhysicalControls,
     colliders,
     batching,
+    furnishingDetails,
     doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors, ...roomDoors],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
