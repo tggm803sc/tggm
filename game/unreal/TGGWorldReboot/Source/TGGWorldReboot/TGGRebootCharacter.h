@@ -74,6 +74,12 @@ private:
     void QuitToDesktop();
     void InteractWithQADoor();
     bool bTGGDoorAuditRan = false;
+    bool bTGGShowcaseStarted = false;
+    bool bTGGShowcaseDoorOpened = false;
+    bool bTGGShowcaseGrounded = true;
+    bool bTGGShowcaseFinished = false;
+    float TGGShowcaseElapsed = 0.f;
+    FVector TGGShowcaseStart = FVector::ZeroVector;
 
     // Only active with the -TGGMovementQA command line flag.
     bool bTGGMovementQAEnabled = false;
