@@ -18,6 +18,7 @@ try{
  await page.getByRole('button',{name:'Sketch enclosing perimeter'}).click();
  await page.getByText('TGG Live & Unreal review',{exact:true}).click();
  const live=page.getByLabel('Live review report');
+ await live.getByText(/Reachability unavailable/).waitFor();
  assert.match(await live.innerText(),/Reachability unavailable/);
  assert.match(await live.innerText(),/Utility estimate.*no bill/);
  assert.match(await live.innerText(),/royalty review/);
