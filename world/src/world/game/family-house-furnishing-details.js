@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {batchStaticScene} from './static-batch.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 const makeMat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const SIZE=Object.freeze([
  {id:'jordan-nightstand-journal',room:'bedroom',support:'nightstand',x:-7.75,y:.55,z:-5.78,recipe:'journal'},
@@ -78,6 +78,28 @@ export function buildFamilyFurnishingDetails(root,colliders){
   rows.push({id:p.id,room:p.room,support:p.support,meshCount:g.children.length,
    bounds:{minX:localMin.x,maxX:localMax.x,minY:localMin.y,maxY:localMax.y,minZ:localMin.z,maxZ:localMax.z}});
  }
- const batching=batchStaticScene(output,{mergeNamed:true});
+ // Merge per-prop mesh colors into one original static draw. This deliberately
+ // trades individual accessory roughness for the existing mobile draw budget.
+ output.updateMatrixWorld(true);
+ const geoms=[],sources=[];
+ output.traverse(mesh=>{
+  if(!mesh.isMesh)return;
+  const geometry=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+  geometry.applyMatrix4(mesh.matrixWorld);
+  const count=geometry.getAttribute('position').count,colors=new Float32Array(count*3),color=mesh.material.color;
+  for(let i=0;i<count;i++){colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;}
+  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geoms.push(geometry);sources.push(mesh);
+ });
+ let batching={before:sources.length,after:sources.length,merged:0};
+ if(geoms.length){
+  const geometry=mergeGeometries(geoms,false);
+  if(geometry){
+   const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.73,metalness:.07}));
+   mesh.name='family-furnishing-vertex-batch';mesh.receiveShadow=true;
+   for(const source of sources){source.removeFromParent();source.geometry.dispose();}
+   output.add(mesh);batching={before:sources.length,after:1,merged:sources.length};
+  }
+  geoms.forEach(g=>g.dispose());
+ }
  return {rows,skipped,batching};
 }
