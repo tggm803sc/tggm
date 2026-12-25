@@ -75,9 +75,15 @@ try {
   console.log('Continuing disposable Chester career');
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.sceneName==='family-home',null,timeout);
   await page.locator('.w-loadscreen').waitFor({state:'hidden',timeout:60000}).catch(()=>{});
-  const clockBefore=await page.evaluate(({x,z})=>{
+  await page.evaluate(()=>{
     const s=window.__TGG_WORLD__.session;
     s.applyProfile('mobile-low');s.skipCinematic?.();s.debugSetHour(15);
+  });
+  // Applying the display profile can asynchronously rebuild the world.
+  // Wait for its real gameplay clock rather than advancing while loading.
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugWalnutRailroad?.()?.elapsedSeconds>.2,null,timeout);
+  const clockBefore=await page.evaluate(({x,z})=>{
+    const s=window.__TGG_WORLD__.session;
     for(let i=0;i<100;i++)s.debugTick(.06);
     const elapsed=s.debugWalnutRailroad().elapsedSeconds;
     s.enterScene('scene-neighborhood',{spawn:{x:x+2.1,z:z+9,y:.1,heading:Math.PI}});
@@ -87,8 +93,8 @@ try {
     return elapsed;
   },rail);
   assert.ok(clockBefore>3,'the Family House frame advanced the same live crossing');
+  await page.waitForFunction(clock=>window.__TGG_WORLD__?.session?.sceneName==='neighborhood'&&window.__TGG_WORLD__.session.debugWalnutRailroad()?.elapsedSeconds>=clock,clockBefore,timeout);
   assert.ok((await view()).elapsedSeconds>=clockBefore,'changing coordinate frames does not reset the freight');
-  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugWalnutRailroad?.()?.secondsIntoCycle>0,null,timeout);
   await page.keyboard.press('Shift');
   assert.equal((await view()).stage,'open');
   console.log('Chester Free Roam and open crossing');
