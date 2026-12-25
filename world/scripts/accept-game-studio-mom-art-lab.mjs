@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {readFile,mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const url=new URL(process.argv[2]);assert.equal(url.hostname,'127.0.0.1');
+const out=process.argv[3]||'/tmp/tgg-mom-studio-art-proof';await mkdir(out,{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url.href);await page.getByRole('button',{name:'Open Mom Studio Art Lab'}).waitFor();
+ const before=await page.evaluate(()=>JSON.stringify(localStorage));
+ await page.getByRole('button',{name:'Open Mom Studio Art Lab'}).click();
+ const dlg=page.getByRole('dialog',{name:'Mom Studio Art Lab'});await dlg.getByText(/Graybox route verified:/).waitFor();
+ const canvas=dlg.locator('canvas');assert.equal(await canvas.getAttribute('data-mode'),'gray');assert.ok(Number(await canvas.getAttribute('data-draw-calls'))>5);
+ await page.screenshot({path:out+'/01-actual-graybox.png'});
+ await dlg.getByRole('button',{name:'Replay protected living route'}).click();
+ await dlg.getByText(/Verified capsule replay complete: living room to kitchen/).waitFor();
+ await dlg.getByRole('button',{name:'Inspect original booth swap'}).click();
+ await dlg.getByText(/Original TGG booth fit verified/).waitFor();assert.equal(await canvas.getAttribute('data-mode'),'art');
+ assert.ok(Number(await canvas.getAttribute('data-draw-calls'))>5);
+ const r=JSON.parse(await dlg.getByLabel('Art review receipt').innerText());
+ assert.equal(r.catalogId,'tgg-build-booth');assert.equal(r.fitsEnvelope,true);assert.equal(r.careerWrites,0);assert.equal(r.grayboxTrace.overlaps,0);assert.ok(r.frontApproachTrace.collisionSamples>0);
+ await page.screenshot({path:out+'/02-actual-existing-booth.png'});
+ await dlg.getByRole('button',{name:'Replay booth approach'}).click();
+ await dlg.getByText(/Verified capsule replay complete: front of proposed booth/).waitFor();
+ const dp=page.waitForEvent('download');await dlg.getByRole('button',{name:'Export Art Lab review JSON'}).click();
+ const raw=JSON.parse(await readFile(await (await dp).path(),'utf8'));assert.deepEqual(raw,r);
+ await dlg.getByRole('button',{name:'Close Art Lab'}).click();await page.locator('#tgg-mom-studio-art-dialog').waitFor({state:'detached'});
+ assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)),before);assert.deepEqual(errors,[]);
+ console.log('PASS actual Game Studio Art Lab: canonical House graybox, real grounded collision route replay, existing original booth scale swap, clear approach replay, receipt and unchanged saves',JSON.stringify({zone:r.zone,metres:r.grayboxTrace.travelMetres,samples:r.grayboxTrace.collisionSamples,approachMetres:r.frontApproachTrace.travelMetres,measured:r.measured}));
+}finally{await browser.close();}

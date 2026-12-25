@@ -1,0 +1,42 @@
+name: TGG Mom Studio Art Lab
+on:
+  push:
+    branches: ['dot/tgg-art-lab-mom-studio-review-20261225']
+    paths: ['world/**','.github/workflows/tgg-mom-studio-art-lab.yml']
+  pull_request:
+    paths: ['world/game-studio/src/mom-studio-art-review*.js','world/game-studio/src/app.js','world/game-studio/test/mom-studio-art-review.test.mjs','.github/workflows/tgg-mom-studio-art-lab.yml']
+permissions:
+  contents: read
+jobs:
+  art:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Original house art and existing Studio contracts
+        run: node --test game-studio/test/*.mjs test/family-house-furnishing-details.test.js
+      - name: Build existing Game Studio
+        run: npm run build
+      - name: Actual Game Studio graybox-to-art browser proof
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-art-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/game-studio/index.html -o /dev/null
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-game-studio-mom-art-lab.mjs http://127.0.0.1:4173/game-studio/index.html /tmp/tgg-mom-studio-art-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-mom-studio-graybox-and-art
+          path: /tmp/tgg-mom-studio-art-proof
+          retention-days: 7
+          if-no-files-found: warn
