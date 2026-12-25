@@ -1,6 +1,7 @@
 #include "TGGRebootCharacter.h"
 #include "TGGNativeQAPolicy.h"
 #include "TGGHouseDoorQA.h"
+#include "TGGHouseMediaQA.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -496,6 +497,17 @@ void ATGGRebootCharacter::BeginPlay()
 void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
+    if(ATGGHouseMediaQA::Enabled(GetWorld()))
+    {
+        PlayerInputComponent->BindKey(EKeys::F,IE_Pressed,this,&ATGGRebootCharacter::MediaPower);
+        PlayerInputComponent->BindKey(EKeys::PageUp,IE_Pressed,this,&ATGGRebootCharacter::MediaNext);
+        PlayerInputComponent->BindKey(EKeys::PageDown,IE_Pressed,this,&ATGGRebootCharacter::MediaPrevious);
+        PlayerInputComponent->BindKey(EKeys::Enter,IE_Pressed,this,&ATGGRebootCharacter::MediaAction);
+        PlayerInputComponent->BindKey(EKeys::Gamepad_FaceButton_Top,IE_Pressed,this,&ATGGRebootCharacter::MediaPower);
+        PlayerInputComponent->BindKey(EKeys::Gamepad_DPad_Right,IE_Pressed,this,&ATGGRebootCharacter::MediaNext);
+        PlayerInputComponent->BindKey(EKeys::Gamepad_DPad_Left,IE_Pressed,this,&ATGGRebootCharacter::MediaPrevious);
+    }
+
     if(TGGHouseDoorQA::Enabled(*this))
     {
         PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ATGGRebootCharacter::InteractWithQADoor);
@@ -665,6 +677,18 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if(!bTGGMediaAttempted && ATGGHouseMediaQA::Enabled(GetWorld()) && Cast<APlayerController>(Controller))
+    {
+        bTGGMediaAttempted=true;
+        ATGGHouseMediaQA* Media=GetWorld()->SpawnActor<ATGGHouseMediaQA>();
+        if(Media&&Media->Initialize(Cast<APlayerController>(Controller)))TGGMediaQA=Media;
+        else {
+            if(Media)Media->Destroy();
+            TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.house.media-screen.qa.v1\",\"status\":\"HOLD_SCREEN_GEOMETRY\"}"),TEXT("house-media-qa.json"));
+            UE_LOG(LogTemp,Warning,TEXT("TGG_MEDIA screen geometry held"));
+        }
+    }
+
     if(!bTGGDoorAuditRan && TGGHouseDoorQA::Enabled(*this) && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorAutoQA")))
     {
         bTGGDoorAuditRan=true;
@@ -1129,3 +1153,9 @@ void ATGGRebootCharacter::TickHouseTour(float DeltaSeconds)
     if(TGGLoopStallSeconds>2.5f){HoldTour(TEXT("OBSTRUCTION"));return;}
     AddMovementInput(Direction,FMath::Clamp(Dist/130.f,0.18f,0.55f));
 }
+
+
+void ATGGRebootCharacter::MediaPower(){if(TGGMediaQA.IsValid())TGGMediaQA->ToggleNearest(GetActorLocation());}
+void ATGGRebootCharacter::MediaNext(){if(TGGMediaQA.IsValid())TGGMediaQA->NextNearest(GetActorLocation(),1);}
+void ATGGRebootCharacter::MediaPrevious(){if(TGGMediaQA.IsValid())TGGMediaQA->NextNearest(GetActorLocation(),-1);}
+void ATGGRebootCharacter::MediaAction(){if(TGGMediaQA.IsValid())TGGMediaQA->ActivateNearest(GetActorLocation());}
