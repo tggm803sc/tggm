@@ -33,6 +33,8 @@ try{
  assert.equal(edited.clearcoat,.85);assert.equal(edited.clearcoatRoughness,.035);assert.equal(edited.envMapIntensity,2.1);
  assert.equal(edited.light,initial.light);assert.equal(edited.view,initial.view);
  const after=await capture('meridian-teal-studio');assert.notEqual(after.sha,before.sha,'actual edited preview differs');
+ await page.locator('#paint-light').selectOption('daylight');const daylight=await proof();assert.equal(daylight.light,'daylight');assert.equal(daylight.color,edited.color);assert.equal(daylight.hasEnvironment,true);
+ const dayImage=await capture('meridian-teal-daylight');assert.notEqual(dayImage.sha,after.sha);
  await page.locator('#paint-light').selectOption('night');const night=await proof();
  assert.equal(night.light,'night');assert.equal(night.color,edited.color);assert.equal(night.hasEnvironment,true);
  const nightImage=await capture('meridian-teal-night');assert.notEqual(nightImage.sha,after.sha);
@@ -49,7 +51,7 @@ try{
  await page.getByRole('button',{name:'Close preview',exact:true}).click();assert.equal(await lab.locator('canvas').count(),0);
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
- const receipt={actualChromium:true,normalGameStudioEntry:true,disposableVehicle:true,initial,edited,night,compare,sweep,reset,closed:true,careerSaveUntouched:true,externalRequests:external.length,pageErrors:errors.length,stockSha256:before.sha,editedSha256:after.sha,nightSha256:nightImage.sha};
+ const receipt={actualChromium:true,normalGameStudioEntry:true,disposableVehicle:true,initial,edited,daylight,night,compare,sweep,reset,closed:true,careerSaveUntouched:true,externalRequests:external.length,pageErrors:errors.length,stockSha256:before.sha,editedSha256:after.sha,daylightSha256:dayImage.sha,nightSha256:nightImage.sha};
  await writeFile(out+'/paint-reflection-receipt.json',JSON.stringify(receipt,null,2));
  console.log('TGG_PAINT_SCREENSHOT_SHA='+after.sha);const enc=after.jpeg.toString('base64');for(let i=0;i<enc.length;i+=10000)console.log('TGG_PAINT_SCREENSHOT_CHUNK='+enc.slice(i,i+10000));
  console.log('PASS Meridian Horizon paint reflection '+JSON.stringify(receipt));

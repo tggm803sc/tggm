@@ -3,12 +3,12 @@ import { buildVehicle } from '../../src/world/game/vehicle-factory.js';
 import { PAINT_VEHICLE,paintDraft,applyPaintDraft,PAINT_VIEWS } from './paint-reflection-domain.js';
 
 const VIEW_POSITIONS={
-  'front-quarter':[5.6,2.5,5.9],
-  'side':[7.2,2.0,.1],
-  'rear-quarter':[-5.7,2.45,-5.9],
+  'front-quarter':[3.7,1.95,4.1],
+  'side':[5.0,1.75,.1],
+  'rear-quarter':[-3.85,1.95,-4.15],
 };
 const LIGHTS={
-  studio:{background:'#1e2228',floor:'#373b40',key:'#fff4dd',ambient:'#c2d4ee',power:3.25,panels:[
+  studio:{background:'#1e2228',floor:'#222832',key:'#fff4dd',ambient:'#c2d4ee',power:3.25,panels:[
     [0,5,1,6,.12,2,'#ffffff',5.5],[0,2.6,-4,7,1.2,.1,'#e4eeff',3.5],
     [4.4,2,0,.1,2,5,'#ffffff',4],[-4.5,2,0,.1,1.25,6,'#eab76f',2.6]]},
   daylight:{background:'#647f9b',floor:'#777e82',key:'#ffc68b',ambient:'#b5d5ff',power:3.9,panels:[
@@ -44,7 +44,7 @@ export function createPaintPreview(container){
   scene.add(car);car.traverse(obj=>{if(obj.isMesh){obj.castShadow=true;obj.receiveShadow=true;}});
   const paint=car.userData.paint;
   const floorMat=new THREE.MeshStandardMaterial({color:'#373b40',roughness:.68,metalness:.18});
-  const floor=new THREE.Mesh(new THREE.CircleGeometry(13,64),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.025;floor.receiveShadow=true;scene.add(floor);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(34,64),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.025;floor.receiveShadow=true;scene.add(floor);
   const key=new THREE.DirectionalLight(0xfff4dd,3.25);key.position.set(4,7,5);key.castShadow=true;
   key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-5;key.shadow.camera.right=5;
   key.shadow.camera.top=5;key.shadow.camera.bottom=-5;key.shadow.bias=-.0004;scene.add(key);
