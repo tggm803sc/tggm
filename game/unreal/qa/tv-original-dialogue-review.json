@@ -67,5 +67,7 @@
     "sample_rate": 22050,
     "bit_depth": 16,
     "all_five_non_silent": true
-  }
+  },
+  "repeated_render_all_five_sha256_match": true,
+  "renderer": "game/unreal/scripts/Render-TGGOriginalTVDialogue.ps1"
 }
