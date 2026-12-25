@@ -44,7 +44,11 @@ export function tvProgramAt(channel,raw={}){
   p={programId:'sports-'+day+'-'+fixture,program:home+' vs '+away,detail:'Q'+quarter+' · simulated basketball · '+elapsed+' min',next:matches[(i+1)%matches.length].join(' vs '),
     score:{home,away,homeScore,awayScore,quarter,matchMinute:elapsed}};
  }
- return {...standard,...p,revision:day+':'+minute+':'+channel+':'+Number(rain)};
+ const dialogue=channel===4?'TGG News. '+p.program+'. '+(rain?'Rain in our game world.':'Dry weather in our game world.'):
+ channel===5?'On TGG Sports, '+p.score.home+' '+p.score.homeScore+', '+p.score.away+' '+p.score.awayScore+'. Quarter '+p.score.quarter+'.':
+ channel===3?['We have a long road ahead.','The lights will lead us home.','Keep moving; the city is waiting.','Tomorrow is another beginning.'][mod(Math.floor((minute%90)/23),4)]:
+ channel===0?'Welcome to Studio 808. Here is our original session update.':channel===1?'Welcome to our fictional Chester community bulletin.':'Here are today’s original TGG highlights.';
+ return {...standard,...p,dialogue,revision:day+':'+minute+':'+channel+':'+Number(rain)};
 }
 export function tvGuide(raw={}){
  return HOME_TV_CHANNELS.map((_,channel)=>{

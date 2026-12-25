@@ -93,12 +93,20 @@ function paintTv(ctx,w,h,frame,channel=null,programClock={}){
     ctx.fillStyle='#e8be77';
     for(let i=0;i<4;i++){const p=(i/4+age*.32)%1;ctx.fillRect(w*.50-p*w*.025,h*.44+p*h*.30,w*.01+p*w*.04,h*.012+p*h*.024);}
     ctx.fillStyle='#0e1926';ctx.fillRect(w*.18+Math.sin(age)*w*.025,h*.56,w*.18,h*.10);
+    // Two original silhouetted actors in the fictional movie scene.
+    for(let i=0;i<2;i++){const x=w*(.17+i*.12)+Math.sin(age+i)*w*.017,y=h*.46+Math.sin(age*3+i)*h*.018;
+      ctx.fillStyle=i?'#a97b69':'#d1a27a';ctx.beginPath();ctx.arc(x,y,h*.046,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#1e2634';ctx.fillRect(x-w*.035,y+h*.044,w*.07,h*.16);ctx.fillStyle='#3b2532';ctx.fillRect(x-w*.011,y+h*.020,w*.022,h*(.006+.010*beat));}
   }else if(shot===4){
     // Fictional local newsroom graphics; no external headline feed.
     ctx.globalAlpha=1;ctx.fillStyle='#28557a';ctx.fillRect(w*.04,h*.20,w*.92,h*.45);
     for(let i=0;i<7;i++){ctx.fillStyle=i%2?'#36698a':'#234a67';ctx.fillRect(w*(.06+i*.13),h*.22,w*.11,h*.30);}
     ctx.fillStyle='#d2a67a';ctx.beginPath();ctx.arc(w*.72,h*.33,h*.075,0,Math.PI*2);ctx.fill();
     ctx.fillStyle='#151e33';ctx.fillRect(w*.62,h*.41,w*.20,h*.15);
+    // Animated anchor mouth and guest head; visual fictional talk, not recorded footage.
+    ctx.fillStyle='#583b3f';ctx.fillRect(w*.702,h*.355,w*.037,h*(.008+.019*beat));
+    ctx.fillStyle='#ad826e';ctx.beginPath();ctx.arc(w*.50,h*(.33+.01*Math.sin(age*3)),h*.062,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#593440';ctx.fillRect(w*.435,h*.40,w*.13,h*.16);ctx.fillStyle='#492e3b';ctx.fillRect(w*.488,h*.35,w*.025,h*(.008+.013*Math.abs(Math.sin(age*5))));
     ctx.fillStyle='#e9bd6e';ctx.fillRect(w*.10,h*.55,w*.80,h*.07);
     ctx.fillStyle='#b6def1';ctx.font='700 '+Math.round(w*.055)+'px sans-serif';ctx.fillText('LOCAL BULLETIN',w*.08,h*.31,w*.43);
   }else{

@@ -22,6 +22,7 @@ import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
+import {buildFamilyTvRemote} from './seated-tv-remote.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
@@ -1501,6 +1502,9 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     mergeNamed: true,
     keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
   });
+  // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
+  // after the fixed-house batch pass so the actual prop can move independently.
+  root.add(buildFamilyTvRemote());
 
   root.traverse(mesh=>{
     if(!mesh.isMesh)return;
