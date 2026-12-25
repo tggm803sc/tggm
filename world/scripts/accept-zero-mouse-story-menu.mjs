@@ -47,7 +47,8 @@ try{
  async function target(copy,scope){
   for(let tries=0;tries<180;tries++){
    const info=await page.evaluate(({copy,scope})=>{
-    const controls=[...document.querySelectorAll('button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(e=>!e.disabled&&e.getAttribute('aria-hidden')!=='true'&&!e.closest('[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&e.getClientRects().length);
+    const root=scope?document.querySelector(scope):document;
+    const controls=[...root.querySelectorAll('button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(e=>!e.disabled&&e.getAttribute('aria-hidden')!=='true'&&!e.closest('[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&e.getClientRects().length&&(()=>{for(let p=e.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS'&&!p.open&&!Array.from(p.children).find(x=>x.tagName==='SUMMARY')?.contains(e))return false;}return true;})());
     const label=e=>(e?.getAttribute('aria-label')||e?.textContent||'').trim().replace(/\s+/g,' ');
     const regex=new RegExp(copy,'i'),to=controls.findIndex(e=>(!scope||e.closest(scope))&&regex.test(label(e)));
     return {from:controls.indexOf(document.activeElement),to,n:controls.length,focus:label(document.activeElement),labels:controls.map(label).slice(0,45)};
@@ -82,7 +83,13 @@ try{
  await press(0,()=>!!document.querySelector('.w-phone:not([hidden])'));
  await target('^Missions(?:, [0-9]+ waiting)?$','.w-phone');
  await press(0,()=>!!document.querySelector('[data-campaign-tracker]'));
+ // Navigate past the actual collapsed Release library and back, proving
+ // the hidden input cannot trap the controller and the underlying HUD is not
+ // included in the phone's focus route.
+ await target('^Route back to Chester$','.w-phone');
  await target('^Campaign & cast tracker$','.w-phone');
+ assert.ok(trail.some(x=>x.focus==='The Dark Days · Release library'));
+ assert.equal(trail.some(x=>x.focus==='TGG World play area'||x.focus?.startsWith('STUDIO · OPTIMIZED')),false);
  await press(0,()=>!!document.querySelector('[data-campaign-tracker][open] [data-campaign-mission]'));
  await page.screenshot({path:out+'/controller-tracker.jpg',type:'jpeg',quality:70});
  await target('^Track next story · The Room Answers$','.w-phone');
@@ -99,7 +106,7 @@ try{
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await page.screenshot({path:out+'/controller-studio-entry.jpg',type:'jpeg',quality:70});
- const receipt={actualBrowser:true,syntheticXboxOnly:true,keyboardOrPointerInputInjected:false,programmaticFocus:false,seededPreviouslyCompletedFreight:true,normalStartPausePhoneTracker:true,actualStudioEntranceX:true,missionActive:MAYA_INTRO_MISSION_ID,scene:result.pose.scene,noMayaCompletionOrPay:true,ordinarySaveUntouched:true,initialPose:approach.player,trail};
+ const receipt={actualBrowser:true,syntheticXboxOnly:true,keyboardOrPointerInputInjected:false,programmaticFocus:false,seededPreviouslyCompletedFreight:true,normalStartPausePhoneTracker:true,collapsedDetailsSkipped:true,underlyingHudExcluded:true,actualStudioEntranceX:true,missionActive:MAYA_INTRO_MISSION_ID,scene:result.pose.scene,noMayaCompletionOrPay:true,ordinarySaveUntouched:true,initialPose:approach.player,trail};
  await writeFile(out+'/zero-mouse-menu-receipt.json',JSON.stringify(receipt,null,2));
  console.log('PASS zero mouse phone tracker seam '+JSON.stringify({...receipt,trail:trail.filter(x=>x.copy)}));
 }finally{await browser.close();}
