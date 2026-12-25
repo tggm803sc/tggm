@@ -32,6 +32,8 @@
 #include "HAL/PlatformMisc.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Engine/PointLight.h"
+#include "Components/PointLightComponent.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -592,13 +594,37 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         {
             APlayerController* PC=Cast<APlayerController>(Controller);
             if(!PC){if(TGGMovementQAElapsed>8.f)FPlatformMisc::RequestExit(false);return;}
-            const bool bGroup=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbCastQA"));
-            if(!SpawnDenisePrototype(GetWorld(),bGroup?FVector(-385,605,3):FVector(-225,605,3))){UE_LOG(LogTemp,Error,TEXT("TGG_DENISE_QA load/scale failed"));FPlatformMisc::RequestExit(false);return;}
-            if(bGroup)
+            const bool bPolish=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbPolishQA"));
+            const bool bGroup=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbCastQA"))||bPolish;
+            if(bPolish)
             {
-                const bool bCastLoaded=SpawnNativeMpfbCandidate(GetWorld(),TEXT("Ray"),TEXT("/Game/TGGWorld/IsolatedImport/RayReview_bdc2fd4590fd4a40b09452b4234c38df/Ray-walk-review/SkeletalMeshes/"),TEXT("Ray-walk-review_Anim"),{TEXT("Game"),TEXT("short01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit05_Game"),TEXT("high-poly_Game"),TEXT("shoes03_Game")},FVector(-225,605,3),0.28f)
-                    && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Nia"),TEXT("/Game/TGGWorld/IsolatedImport/NiaReview_eb13729dc8f344eeaff2c52bf9b68e02/Nia-walk-review/SkeletalMeshes/"),TEXT("Nia-walk-review_Anim"),{TEXT("Game"),TEXT("braid01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_sportsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},FVector(-65,605,3),0.58f);
-                if(!bCastLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_MPFB_CAST_QA load/scale/animation failed"));FPlatformMisc::RequestExit(false);return;}
+                const bool bLoaded=SpawnNativeMpfbCandidate(GetWorld(),TEXT("Denise"),TEXT("/Game/TGGWorld/IsolatedImport/DeniseReview_f3ac977591c140ba9090ef8340a69bd9/Denise-walk-review/SkeletalMeshes/"),TEXT("Denise-walk-review_Anim"),{TEXT("Game"),TEXT("bob01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes01_Game")},FVector(-420,605,3),0.05f)
+                    && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Ray"),TEXT("/Game/TGGWorld/IsolatedImport/RayReview_3657ae2747a04cdab972e0f4167f3b9f/Ray-walk-review/SkeletalMeshes/"),TEXT("Ray-walk-review_Anim"),{TEXT("Game"),TEXT("short01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit05_Game"),TEXT("high-poly_Game"),TEXT("shoes03_Game")},FVector(-290,605,3),0.25f)
+                    && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Jordan"),TEXT("/Game/TGGWorld/IsolatedImport/JordanReview_61a9133c926642b785e1b757b2717f79/Jordan-walk-review/SkeletalMeshes/"),TEXT("Jordan-walk-review_Anim"),{TEXT("Game"),TEXT("short04_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},FVector(-160,605,3),0.47f)
+                    && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Nia"),TEXT("/Game/TGGWorld/IsolatedImport/NiaReview_255817589ee94a0f8397fc91d3fa8f7a/Nia-walk-review/SkeletalMeshes/"),TEXT("Nia-walk-review_Anim"),{TEXT("Game"),TEXT("braid01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_sportsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},FVector(-30,605,3),0.7f);
+                if(!bLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_MPFB_CAST_QA polished cast load failed"));FPlatformMisc::RequestExit(false);return;}
+                // Transient review lighting only; no changed level package.
+                for(TActorIterator<APointLight> Light(GetWorld());Light;++Light)
+                {
+                    if(auto* C=Light->FindComponentByClass<UPointLightComponent>()){C->SetIntensity(C->Intensity*0.55f);C->SetSourceRadius(30.f);}
+                }
+                for(const FVector& FillPos:{FVector(-420,360,170),FVector(-30,360,170)})
+                {
+                    if(APointLight* Fill=GetWorld()->SpawnActor<APointLight>(FillPos,FRotator::ZeroRotator))
+                    {
+                        auto* C=Fill->FindComponentByClass<UPointLightComponent>();C->SetMobility(EComponentMobility::Movable);C->SetIntensity(420.f);C->SetAttenuationRadius(650.f);C->SetSourceRadius(35.f);C->SetCastShadows(false);C->SetLightColor(FLinearColor(0.95f,0.97f,1.f));
+                    }
+                }
+            }
+            else
+            {
+                if(!SpawnDenisePrototype(GetWorld(),bGroup?FVector(-385,605,3):FVector(-225,605,3))){UE_LOG(LogTemp,Error,TEXT("TGG_DENISE_QA load/scale failed"));FPlatformMisc::RequestExit(false);return;}
+                if(bGroup)
+                {
+                    const bool bCastLoaded=SpawnNativeMpfbCandidate(GetWorld(),TEXT("Ray"),TEXT("/Game/TGGWorld/IsolatedImport/RayReview_bdc2fd4590fd4a40b09452b4234c38df/Ray-walk-review/SkeletalMeshes/"),TEXT("Ray-walk-review_Anim"),{TEXT("Game"),TEXT("short01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit05_Game"),TEXT("high-poly_Game"),TEXT("shoes03_Game")},FVector(-225,605,3),0.28f)
+                        && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Nia"),TEXT("/Game/TGGWorld/IsolatedImport/NiaReview_eb13729dc8f344eeaff2c52bf9b68e02/Nia-walk-review/SkeletalMeshes/"),TEXT("Nia-walk-review_Anim"),{TEXT("Game"),TEXT("braid01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_sportsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},FVector(-65,605,3),0.58f);
+                    if(!bCastLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_MPFB_CAST_QA load/scale/animation failed"));FPlatformMisc::RequestExit(false);return;}
+                }
             }
             const FVector CamLocation(-225,375,130);
             ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(FVector(-225,605,90)-CamLocation).Rotation());
