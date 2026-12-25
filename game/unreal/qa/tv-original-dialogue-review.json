@@ -1,0 +1,71 @@
+{
+  "schema": "tgg.tv.original-dialogue.review.v1",
+  "source": "original TGG scripted dialogue synthesized locally with installed system voices",
+  "external_media": false,
+  "native_playback_verified": false,
+  "lip_sync_verified": false,
+  "clips": [
+    {
+      "id": "news-anchor-01",
+      "show": "TGG News",
+      "speaker": "Anchor",
+      "voice": "Microsoft Zira Desktop",
+      "caption": "Good evening, Chester. This is TGG News, your fictional local broadcast. Tonight, Studio Eight Oh Eight is getting ready for another creative session. Stay tuned for more from the world of Tru Go Getta.",
+      "duration_seconds": 15.297,
+      "sha256": "AA8CF5DFF2E857EEA6DB5CCE0BF2E0EBA2DE75AB4582F5A8826C59F8A92E599C",
+      "bytes": 674646,
+      "file": "news-anchor-01.wav"
+    },
+    {
+      "id": "sports-commentary-01",
+      "show": "TGG Sports",
+      "speaker": "Commentator",
+      "voice": "Microsoft David Desktop",
+      "caption": "Welcome back to TGG Sports. The Stars and the Flyers are on the court. Watch the defense shift as the ball moves across the floor. The clock is still running, and there is plenty of basketball left.",
+      "duration_seconds": 14.277,
+      "sha256": "2A1F782A029658C825711AA6A4A1B879772462D96D0B18D5903C14E1E1A07288",
+      "bytes": 629670,
+      "file": "sports-commentary-01.wav"
+    },
+    {
+      "id": "moving-day-scene-01",
+      "show": "TGG Movies",
+      "speaker": "Guest One",
+      "voice": "Microsoft David Desktop",
+      "caption": "The studio is quiet tonight. We have a fresh idea, a blank notebook, and just enough time to make something good.",
+      "duration_seconds": 8.713,
+      "sha256": "C326BD66AD6763E12B22E4ACFFEA709FE180BCB13FF77817C54611CE1FBC5D79",
+      "bytes": 384298,
+      "file": "moving-day-scene-01.wav"
+    },
+    {
+      "id": "moving-day-scene-02",
+      "show": "TGG Movies",
+      "speaker": "Guest Two",
+      "voice": "Microsoft Zira Desktop",
+      "caption": "Then let's get started. Keep the first take simple. We can make it better together.",
+      "duration_seconds": 6.578,
+      "sha256": "F1D7D02AAC02813F1D0ADD834975E1C4672BE93C1728CBD7D13D9228A40896B0",
+      "bytes": 290152,
+      "file": "moving-day-scene-02.wav"
+    },
+    {
+      "id": "studio-talking-01",
+      "show": "TGG Music",
+      "speaker": "Presenter",
+      "voice": "Microsoft Zira Desktop",
+      "caption": "You're watching TGG Music. Behind every track is a story, a team, and hours of practice. Let's go inside the studio and see how the next session takes shape.",
+      "duration_seconds": 11.537,
+      "sha256": "6B9A31C1AE94CFB4551E1B2EBCD684B6039A195BCBE2F9050D60170CD876EC0A",
+      "bytes": 508848,
+      "file": "studio-talking-01.wav"
+    }
+  ],
+  "audio_decode_verified": true,
+  "decoded_pcm": {
+    "channels": 1,
+    "sample_rate": 22050,
+    "bit_depth": 16,
+    "all_five_non_silent": true
+  }
+}
