@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import {scanVault,makeDashboard,reviewPacket,categorize} from './catalog.mjs';
+const temp=fs.mkdtempSync(path.join(os.tmpdir(),'tgg-asset-test-'));
+const r1=path.join(temp,'one','VaultCache'),r2=path.join(temp,'two','VaultCache');
+function fixture(root,name,listing,ext){
+ const d=path.join(root,'FabLibrary',name,'blender');fs.mkdirSync(d,{recursive:true});
+ fs.writeFileSync(path.join(d,'metadata'),JSON.stringify({assetNamespace:'fab',listing,format:'blender',entitlementUid:'PRIVATE_DO_NOT_EXPORT',distributionPointBaseUrls:['https://private.example/token']}));
+ if(ext)fs.writeFileSync(path.join(d,'model'+ext),'synthetic');
+}
+fixture(r1,'Character-A-11111111',{title:'Rigged Person',uid:'public-id-1',isAiForbidden:true},'.blend');
+fixture(r2,'Character-A-11111111',{title:'Rigged Person',uid:'public-id-1',isAiForbidden:false},'.blend');
+fixture(r1,'Test-X-22222222',{title:'<script>alert(1)</script>',uid:'public-id-2'},null);
+fs.mkdirSync(path.join(r1,'ExampleVault','data'),{recursive:true});fs.writeFileSync(path.join(r1,'ExampleVault','data','test.uasset'),'synthetic');
+fs.mkdirSync(path.join(r1,'NoPayload'),{recursive:true});fs.writeFileSync(path.join(r1,'NoPayload','manifest'),'synthetic');
+const c=scanVault([r1,r2,r1]);
+test('duplicate roots skipped and exact Fab listing grouped independently of vault',()=>{assert.equal(c.rootCount,2);assert.equal(c.assetCount,4);assert.equal(c.assets.find(a=>a.title==='Rigged Person').locations.length,2)});
+test('local source, engine package and manifest-only distinctly classified',()=>{assert.equal(c.assets.find(a=>a.title==='Rigged Person').presence,'SOURCE_FILE_FOUND');assert.equal(c.assets.find(a=>a.title==='ExampleVault').presence,'ENGINE_PACKAGE_FOUND');assert.equal(c.assets.find(a=>a.title==='NoPayload').presence,'MANIFEST_ONLY')});
+test('NoAI true is never erased by another cache copy',()=>assert.equal(c.assets.find(a=>a.title==='Rigged Person').noAI,true));
+test('secrets and unrelated metadata excluded',()=>{const j=JSON.stringify(c);assert.ok(!j.includes('PRIVATE_DO_NOT_EXPORT'));assert.ok(!j.includes('private.example'))});
+test('license and import stay unverified; no standalone redistribution',()=>{const p=reviewPacket(c.assets[0]);assert.equal(p.license,'UNVERIFIED');assert.equal(p.importAuthorized,false);assert.equal(p.aiProcessing,'BLOCKED_PENDING_RIGHTS');assert.equal(p.standaloneRedistribution,false)});
+test('root restriction blocks arbitrary file browsing',()=>assert.throws(()=>scanVault([temp]),/VaultCache/));
+test('category matching',()=>{assert.equal(categorize('Family rigged character'),'Characters');assert.equal(categorize('City subway train'),'Vehicles & Transit');assert.equal(categorize('Free animation pack'),'Animation')});
+test('HTML escapes embedded listing text, portable hides absolute locations, no connections',()=>{const h=makeDashboard(c,{includeLocations:false});assert.ok(!h.includes('<script>alert(1)</script>'));assert.ok(!h.includes(JSON.stringify(r1).slice(1,-1)));assert.ok(h.includes("connect-src 'none'"));assert.ok(h.includes('Export review request'))});
+test('dashboard script parses',()=>{const h=makeDashboard(c);const code=h.split('<script>').at(-1).split('</script>')[0];assert.ok(code);assert.doesNotThrow(()=>new vm.Script(code))});
+test('safe local UI data: private source path only in local dashboard',()=>{const a=makeDashboard(c);const b=makeDashboard(c,{includeLocations:false});assert.ok(a.includes('ExampleVault'));assert.ok(!b.includes('"folder":'));assert.ok(!b.includes('"root":'))});
