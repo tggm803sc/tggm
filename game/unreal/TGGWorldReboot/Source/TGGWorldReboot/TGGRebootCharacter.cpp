@@ -8,6 +8,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/SkeletalMeshActor.h"
+#include "Camera/CameraActor.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
@@ -34,6 +36,51 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Styling/CoreStyle.h"
+
+namespace
+{
+bool SpawnNativeCastCandidate(UWorld* World, const TCHAR* Candidate, const TCHAR* PartPrefix, const FVector& Position)
+{
+    const FString Folder = FString::Printf(TEXT("/Game/TGGWorld/IsolatedImport/CastReview_b355d154e20f464d889bd365798286f8/%s/%s/SkeletalMeshes/"), Candidate, Candidate);
+    TArray<USkeletalMesh*> Parts;
+    FBox Combined(ForceInit);
+    for (const TCHAR* Suffix : {TEXT("Body"), TEXT("Feet"), TEXT("Head"), TEXT("Legs")})
+    {
+        const FString Name = FString::Printf(TEXT("%s_%s"), PartPrefix, Suffix);
+        const FString Path = Folder + Name + TEXT(".") + Name;
+        USkeletalMesh* Part = LoadObject<USkeletalMesh>(nullptr, *Path);
+        if (!Part) return false;
+        Parts.Add(Part);
+        const FBoxSphereBounds B = Part->GetBounds();
+        Combined += FBox(B.Origin-B.BoxExtent, B.Origin+B.BoxExtent);
+    }
+    const FString IdleName = FString(Candidate)+TEXT("Idle");
+    UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, *(Folder+IdleName+TEXT(".")+IdleName));
+    if (!Idle || !Combined.IsValid) return false;
+    const float RawHeight = Combined.Max.Z-Combined.Min.Z;
+    const float Scale = RawHeight>=1.4f && RawHeight<=2.1f ? 100.0f : 1.0f;
+    const float Height = RawHeight*Scale;
+    if (Height<140.f || Height>210.f || FMath::Abs(Combined.Min.Z*Scale)>30.f) return false;
+    for (USkeletalMesh* Part : Parts)
+    {
+        if (Part->GetSkeleton()!=Idle->GetSkeleton()) return false;
+        ASkeletalMeshActor* Actor = World->SpawnActor<ASkeletalMeshActor>(Position-FVector(0,0,Combined.Min.Z*Scale), FRotator(0,180,0));
+        if (!Actor) return false;
+        USkeletalMeshComponent* Component = Actor->GetSkeletalMeshComponent();
+        Component->SetSkeletalMeshAsset(Part);
+        Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Component->SetRelativeScale3D(FVector(Scale));
+        Component->SetOwnerNoSee(false);
+        Component->SetOnlyOwnerSee(false);
+        Component->SetVisibility(true,true);
+        Component->SetHiddenInGame(false,true);
+        Component->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        Component->PlayAnimation(Idle,true);
+    }
+    UE_LOG(LogTemp,Display,TEXT("TGG_CAST_QA: %s height=%.2f scale=%.2f parts=%d idle=%.3f"),Candidate,Height,Scale,Parts.Num(),Idle->GetPlayLength());
+    return true;
+}
+}
 
 ATGGRebootCharacter::ATGGRebootCharacter()
 {
@@ -461,6 +508,54 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    // Runtime-only cast review in the existing isolated living room; no actor/package save.
+    const bool bCastReview = TGGNativeQA::IsHouseWalkEnabled() && !bTGGMovementQAEnabled
+        && FParse::Param(FCommandLine::Get(), TEXT("TGGCastPreviewQA"))
+        && GetWorld() && TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
+    if (bCastReview)
+    {
+        TGGMovementQAElapsed+=DeltaSeconds;
+        if (!bTGGMovementQAStarted)
+        {
+            APlayerController* PC=Cast<APlayerController>(Controller);
+            if (!PC)
+            {
+                if (TGGMovementQAElapsed>8.0f) FPlatformMisc::RequestExit(false);
+                return;
+            }
+            const bool bLoaded =
+                SpawnNativeCastCandidate(GetWorld(), TEXT("denise-household"), TEXT("Suit"), FVector(-420,605,3))
+                && SpawnNativeCastCandidate(GetWorld(), TEXT("ray-household"), TEXT("Casual"), FVector(-290,605,3))
+                && SpawnNativeCastCandidate(GetWorld(), TEXT("nia-household"), TEXT("Punk"), FVector(-160,605,3))
+                && SpawnNativeCastCandidate(GetWorld(), TEXT("city-suit-candidate"), TEXT("Suit"), FVector(-30,605,3));
+            if (!bLoaded)
+            {
+                UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: candidate load/scale/skeleton failed"));
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
+            const FVector CamLocation(-225,375,130);
+            ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(FVector(-225,605,90)-CamLocation).Rotation());
+            if (!ReviewCamera) { FPlatformMisc::RequestExit(false); return; }
+            ReviewCamera->GetCameraComponent()->SetFieldOfView(100.0f);
+            PC->SetViewTarget(ReviewCamera);
+            TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("cast-review.png"));
+            bTGGMovementQAStarted=true;
+            TGGMovementQAElapsed=0.0f;
+        }
+        if (!bTGGHouseStartShotRequested && TGGMovementQAElapsed>=4.0f)
+        {
+            bTGGHouseStartShotRequested=true;
+            FScreenshotRequest::RequestScreenshot(TGGHouseStartShot,false,false);
+        }
+        if (bTGGHouseStartShotRequested && IFileManager::Get().FileSize(*TGGHouseStartShot)>0 && !FScreenshotRequest::IsScreenshotRequested())
+        {
+            TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.native.cast-preview.v1\",\"candidate_count\":4,\"capture_saved\":true,\"final_appearance_verified\":false,\"gameplay_verified\":false}"),TEXT("cast-preview-qa.json"));
+            FPlatformMisc::RequestExit(false);
+        }
+        else if(TGGMovementQAElapsed>12.0f) FPlatformMisc::RequestExit(false);
+        return;
+    }
     if (bTGGHouseRenderedQA && FParse::Param(FCommandLine::Get(), TEXT("TGGHumanAvatarQA")))
     {
         if (UAnimSingleNodeInstance* Anim = GetMesh()->GetSingleNodeInstance())
