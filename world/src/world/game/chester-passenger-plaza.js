@@ -4,6 +4,8 @@
  */
 import * as THREE from 'three';
 import { readableSignMaterial } from './meshes.js';
+import { chesterFinish } from './chester-residential-materials.js';
+import { buildChesterPassengerFrontage } from './chester-passenger-frontage.js';
 export const CHESTER_PASSENGER_WALK=Object.freeze({
   id:'chester-passenger-plaza',
   station:Object.freeze({x:-224,z:55}),
@@ -21,7 +23,8 @@ export function buildChesterPassengerPlaza({offsetZ=0,low=false}={}){
   const grounds=[{minX:W.minX,maxX:W.maxX,minZ:W.minZ+offsetZ,maxZ:W.maxZ+offsetZ,top:W.top,y:W.top,tag:'chester-passenger-walk'}];
   const colliders=[];
   const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.91,...extra});
-  const concrete=mat('#a49d8e'),edge=mat('#d6bd82'),steel=mat('#4e5755'),asphalt=mat('#62645e');
+  const texture=chesterFinish('concrete').clone();texture.repeat.set(1,8);texture.needsUpdate=true;
+  const concrete=mat('#c0b5a3',{map:texture}),edge=mat('#d6bd82'),steel=mat('#4e5755'),asphalt=mat('#62645e');
   function box(name,x,y,z,w,h,d,m){
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.name=name;mesh.position.set(x,y,z);root.add(mesh);return mesh;
   }
@@ -43,5 +46,6 @@ export function buildChesterPassengerPlaza({offsetZ=0,low=false}={}){
   seams.name='chester-passenger-paving-joints';const dummy=new THREE.Object3D();
   for(let i=0;i<seams.count;i++){dummy.position.set(-230.5,W.top+.002,56+i*(17/Math.max(1,seams.count-1)));dummy.updateMatrix();seams.setMatrixAt(i,dummy.matrix);}
   seams.computeBoundingSphere();root.add(seams);
-  return {root,grounds,colliders,waypoints:passengerWalkPoints(offsetZ)};
+  const frontage=buildChesterPassengerFrontage({offsetZ,low});root.add(frontage.root);colliders.push(...frontage.colliders);
+  return {root,grounds,colliders,frontage,waypoints:passengerWalkPoints(offsetZ)};
 }
