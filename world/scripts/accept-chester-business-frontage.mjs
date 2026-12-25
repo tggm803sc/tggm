@@ -17,7 +17,7 @@ const profileResult=createPlayerProfile({avatar:defaultAvatarConfig({name:'Shop 
 assert.ok(profileResult.profile,JSON.stringify(profileResult));const {profile}=profileResult;
 const created=createCareerSave({profile:{...profile,cash:500},now:20});assert.ok(created.save,JSON.stringify(created));
 const later=skipMovingDay(created.save,21);assert.ok(later.save,JSON.stringify(later));let save=later.save;
-save={...save,settings:{...save.settings,sound:false,reducedMotion:true},world:{...save.world,hour:13,day:3}};
+save={...save,settings:{...save.settings,sound:false,reducedMotion:true},world:{...save.world,hour:9,day:3}};
 save=withWorldPosition(save,{version:1,sceneId:'scene-neighborhood',mode:'foot',player:{x:start.x,z:start.z,y:start.y,heading:Math.PI},vehicle:null,seatId:null});
 const memory=new Map(),sentinel='ordinary-save-do-not-touch-chester-frontage';
 assert.ok(writeSave(save,{getItem:key=>memory.get(key),setItem:(key,value)=>memory.set(key,value)}).ok);
@@ -69,7 +69,8 @@ try{
    const site=chesterShopSite(id),door=site.door;
    const approach={id:id+'-approach',x:door.x,z:CHESTER_SHOP_FRONTAGE.walkZ};
    await walk([approach]);
-   await page.waitForFunction(title=>document.querySelector('.w-prompt-label')?.textContent?.includes('Open '+title+' door'),site.title,{timeout:12000});
+   try { await page.waitForFunction(title=>document.querySelector('.w-prompt-label')?.textContent?.includes('Open '+title+' door'),site.title,{timeout:12000}); }
+   catch(error){console.log('Door prompt diagnostic',JSON.stringify(await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),shops:window.__TGG_WORLD__.session.debugChesterWalkInShops(),prompt:document.querySelector('.w-prompt-label')?.textContent,clock:window.__TGG_WORLD__.save.world.hour,body:window.__TGG_WORLD__.session.debugBody()}))));throw error;}
    await page.evaluate(()=>Object.assign(window.__chesterRailPad.buttons[2],{pressed:true,value:1,touched:true}));
    try{await page.waitForFunction(id=>window.__TGG_WORLD__.session.debugChesterWalkInShops().find(s=>s.id===id)?.open>.78,id,{timeout:15000});}
    finally{await page.evaluate(()=>Object.assign(window.__chesterRailPad.buttons[2],{pressed:false,value:0,touched:false}));}
