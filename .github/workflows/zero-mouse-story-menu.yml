@@ -1,0 +1,38 @@
+name: TGG zero mouse story menu seam
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-zero-mouse-story-menu.mjs'
+      - '.github/workflows/zero-mouse-story-menu.yml'
+      - 'world/src/world/game/controller.js'
+      - 'world/src/world/game/hud.js'
+      - 'world/src/world/game/legacy-campaign-panel.js'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/zero-mouse-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
+          node scripts/accept-zero-mouse-story-menu.mjs http://127.0.0.1:42864/world.html /tmp/zero-mouse-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zero-mouse-story-menu-evidence
+          path: /tmp/zero-mouse-proof
