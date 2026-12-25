@@ -40,6 +40,37 @@
 
 namespace
 {
+bool SpawnNativeMpfbCandidate(UWorld* World, const TCHAR* Candidate, const FString& Folder, const TCHAR* Animation, const TArray<FString>& Suffixes, const FVector& Position, float Offset)
+{
+    TArray<USkeletalMesh*> Parts;
+    FBox Combined(ForceInit);
+    UAnimSequence* Walk=LoadObject<UAnimSequence>(nullptr,*(Folder+Animation+TEXT(".")+Animation));
+    if(!Walk||Walk->GetPlayLength()<0.5f)return false;
+    for(const FString& Suffix:Suffixes)
+    {
+        const FString Name=FString(Candidate)+TEXT("_Review_Body_")+Suffix;
+        USkeletalMesh* Part=LoadObject<USkeletalMesh>(nullptr,*(Folder+Name+TEXT(".")+Name));
+        if(!Part||Part->GetSkeleton()!=Walk->GetSkeleton())return false;
+        Parts.Add(Part);const FBoxSphereBounds B=Part->GetBounds();
+        Combined+=FBox(B.Origin-B.BoxExtent,B.Origin+B.BoxExtent);
+    }
+    const float Height=Combined.Max.Z-Combined.Min.Z;
+    const float Scale=Height>=1.4f&&Height<=2.1f?100.f:1.f;
+    if(!Combined.IsValid||Height*Scale<140.f||Height*Scale>210.f||FMath::Abs(Combined.Min.Z*Scale)>30.f||Parts.Num()!=7)return false;
+    for(USkeletalMesh* Part:Parts)
+    {
+        ASkeletalMeshActor* Actor=World->SpawnActor<ASkeletalMeshActor>(Position-FVector(0,0,Combined.Min.Z*Scale),FRotator(0,180,0));
+        if(!Actor)return false;
+        auto* C=Actor->GetSkeletalMeshComponent();
+        C->SetSkeletalMeshAsset(Part);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetRelativeScale3D(FVector(Scale));
+        C->SetVisibility(true,true);C->SetHiddenInGame(false,true);
+        C->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;C->PlayAnimation(Walk,true);
+        if(auto* A=C->GetSingleNodeInstance())A->SetPosition(Offset,false);
+    }
+    UE_LOG(LogTemp,Display,TEXT("TGG_MPFB_CAST_QA: %s parts=%d height=%.2f walk=%.3f phase=%.2f"),Candidate,Parts.Num(),Height*Scale,Walk->GetPlayLength(),Offset);
+    return true;
+}
+
 bool SpawnDenisePrototype(UWorld* World, const FVector& Position)
 {
     const bool bMotion=FParse::Param(FCommandLine::Get(),TEXT("TGGDeniseMotionQA"));
@@ -561,11 +592,18 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         {
             APlayerController* PC=Cast<APlayerController>(Controller);
             if(!PC){if(TGGMovementQAElapsed>8.f)FPlatformMisc::RequestExit(false);return;}
-            if(!SpawnDenisePrototype(GetWorld(),FVector(-225,605,3))){UE_LOG(LogTemp,Error,TEXT("TGG_DENISE_QA load/scale failed"));FPlatformMisc::RequestExit(false);return;}
+            const bool bGroup=FParse::Param(FCommandLine::Get(),TEXT("TGGMpfbCastQA"));
+            if(!SpawnDenisePrototype(GetWorld(),bGroup?FVector(-385,605,3):FVector(-225,605,3))){UE_LOG(LogTemp,Error,TEXT("TGG_DENISE_QA load/scale failed"));FPlatformMisc::RequestExit(false);return;}
+            if(bGroup)
+            {
+                const bool bCastLoaded=SpawnNativeMpfbCandidate(GetWorld(),TEXT("Ray"),TEXT("/Game/TGGWorld/IsolatedImport/RayReview_bdc2fd4590fd4a40b09452b4234c38df/Ray-walk-review/SkeletalMeshes/"),TEXT("Ray-walk-review_Anim"),{TEXT("Game"),TEXT("short01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("male_casualsuit05_Game"),TEXT("high-poly_Game"),TEXT("shoes03_Game")},FVector(-225,605,3),0.28f)
+                    && SpawnNativeMpfbCandidate(GetWorld(),TEXT("Nia"),TEXT("/Game/TGGWorld/IsolatedImport/NiaReview_eb13729dc8f344eeaff2c52bf9b68e02/Nia-walk-review/SkeletalMeshes/"),TEXT("Nia-walk-review_Anim"),{TEXT("Game"),TEXT("braid01_Game"),TEXT("eyebrow001_Game"),TEXT("eyelashes01_Game"),TEXT("female_sportsuit01_Game"),TEXT("high-poly_Game"),TEXT("shoes05_Game")},FVector(-65,605,3),0.58f);
+                if(!bCastLoaded){UE_LOG(LogTemp,Error,TEXT("TGG_MPFB_CAST_QA load/scale/animation failed"));FPlatformMisc::RequestExit(false);return;}
+            }
             const FVector CamLocation(-225,375,130);
             ACameraActor* ReviewCamera=GetWorld()->SpawnActor<ACameraActor>(CamLocation,(FVector(-225,605,90)-CamLocation).Rotation());
             if(!ReviewCamera){FPlatformMisc::RequestExit(false);return;}
-            ReviewCamera->GetCameraComponent()->SetFieldOfView(80.f);
+            ReviewCamera->GetCameraComponent()->SetFieldOfView(bGroup?100.f:80.f);
             PC->SetViewTarget(ReviewCamera);
             TGGHouseStartShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-fullbody.png"));
             TGGHouseEndShot=TGGNativeQA::ReceiptPath(TEXT("denise-native-motion-b.png"));
@@ -579,7 +617,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
         const bool bMotion=FParse::Param(FCommandLine::Get(),TEXT("TGGDeniseMotionQA"));
         if(bMotion&&bTGGHouseStartShotRequested&&!bTGGHouseEndShotRequested&&TGGMovementQAElapsed>=4.35f&&!FScreenshotRequest::IsScreenshotRequested()&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0)
         {
-            for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It){auto* C=It->GetSkeletalMeshComponent(); if(C&&C->GetSkeletalMeshAsset()&&C->GetSkeletalMeshAsset()->GetName()==TEXT("Denise_Review_Body_Game")) {if(auto* A=C->GetSingleNodeInstance())UE_LOG(LogTemp,Display,TEXT("TGG_DENISE_QA: actual_anim_time=%.3f bone=%s"),A->GetCurrentTime(),*C->GetBoneLocation(C->GetBoneName(7)).ToString());}}
+            for(TActorIterator<ASkeletalMeshActor> It(GetWorld());It;++It){auto* C=It->GetSkeletalMeshComponent(); if(C&&C->GetSkeletalMeshAsset()&&C->GetSkeletalMeshAsset()->GetName().EndsWith(TEXT("_Review_Body_Game"))) {if(auto* A=C->GetSingleNodeInstance())UE_LOG(LogTemp,Display,TEXT("TGG_DENISE_QA: %s actual_anim_time=%.3f bone=%s"),*C->GetSkeletalMeshAsset()->GetName(),A->GetCurrentTime(),*C->GetBoneLocation(C->GetBoneName(7)).ToString());}}
             bTGGHouseEndShotRequested=true;FScreenshotRequest::RequestScreenshot(TGGHouseEndShot,false,false);
         }
         if(bTGGHouseStartShotRequested&&IFileManager::Get().FileSize(*TGGHouseStartShot)>0&&!FScreenshotRequest::IsScreenshotRequested()&&(!bMotion||(bTGGHouseEndShotRequested&&IFileManager::Get().FileSize(*TGGHouseEndShot)>0)))
