@@ -57,7 +57,11 @@ import {
   versionsOf,
   worldHandoff,
 } from '../builder/library.js';
-import { MATERIAL_PRESETS, describeMaterial, materialFromPreset, normaliseMaterial, validateMaterial } from '../builder/materials.js';
+import {
+  ARCHITECTURAL_MATERIAL_PRESET_IDS, MAX_ARCHITECTURAL_MATERIAL_SEED,
+  MATERIAL_PRESETS, describeMaterial, materialFromPreset, materialVariantFromPreset,
+  normaliseMaterial, validateMaterial,
+} from '../builder/materials.js';
 import { checkGlb } from '../builder/gltf.js';
 import { buildApprovedBuilderPackage } from '../builder/world-package.js';
 
@@ -158,6 +162,7 @@ export function openWorldBuilder({
   let board = emptyBoard();
   let activeTab = 'capture';
   let material = materialFromPreset('fabric');
+  let materialVariantSeed = '1';
   let primitiveId = 'cube';
   let transform = { scale: 1, rotateY: 0, lift: 0 };
   let currentRecordId = null;
@@ -785,6 +790,39 @@ export function openWorldBuilder({
             }),
           ),
         ),
+        ARCHITECTURAL_MATERIAL_PRESET_IDS.includes(material.id) ? h(
+          'div',
+          { class: 'w-builder-block' },
+          h('span', { class: 'w-label', text: 'Architectural finish variation' }),
+          h('label', { class: 'w-builder-field' },
+            h('span', { class: 'w-label', text: 'Variation seed' }),
+            h('input', {
+              type: 'number',
+              min: '1', max: String(MAX_ARCHITECTURAL_MATERIAL_SEED), step: '1',
+              value: materialVariantSeed,
+              'aria-label': 'Architectural finish variation seed',
+              oninput: (event) => { materialVariantSeed = event.target.value; },
+            }),
+          ),
+          h('button', {
+            type: 'button',
+            class: 'w-option',
+            text: 'Apply finish variation',
+            onclick: () => {
+              const variant = materialVariantFromPreset(material.id, Number(materialVariantSeed));
+              if (!variant) {
+                status.textContent = `Enter a whole-number seed between 1 and ${MAX_ARCHITECTURAL_MATERIAL_SEED}.`;
+                return;
+              }
+              material = variant;
+              applyMaterialToSubject();
+              if (onUseMaterial) onUseMaterial(material);
+              status.textContent = `${variant.label}: applied to the current preview. No texture or World asset published.`;
+              render();
+            },
+          }),
+          h('p', { class: 'w-fineprint', text: 'The same preset and seed reproduce the same finish. Only PBR values are saved; no texture is generated.' }),
+        ) : null,
         h(
           'label',
           { class: 'w-builder-field' },
