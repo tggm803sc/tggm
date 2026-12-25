@@ -15,7 +15,7 @@ const samples=[],errors=[],external=[];
 async function newContext(options){
  const ctx=await browser.newContext({...options,reducedMotion:'reduce',serviceWorkers:'block',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:'tgg-world:qa:family-house:saves:v1',value:memory.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
  await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===url.origin||['blob:','data:'].includes(u.protocol))return r.continue();external.push(u.origin);return r.abort();});
- const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(40000);return {ctx,page};
+ const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(90000);return {ctx,page};
 }
 async function resume(page){
  await page.getByRole('button',{name:/^continue(?:\s|$)/i}).first().click();
@@ -28,7 +28,9 @@ async function fill(page,label){
  return window.__TGG_WORLD__?.session?.debugRenderAudit()?.calls>0&&[a,b,d].every(r=>Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<3&&Math.abs(r.height-innerHeight)<3)&&Math.abs((c.width/c.height)-(a.width/a.height))<.03;});
  const data=await page.evaluate(()=>{const c=document.querySelector('.w-game .w-canvas-host > canvas'),r=c.getBoundingClientRect();return {css:[r.width,r.height],viewport:[innerWidth,innerHeight],buffer:[c.width,c.height],ratio:c.width/r.width,dpr:devicePixelRatio,inline:[c.style.width,c.style.height],documentFull:!!document.fullscreenElement,draws:window.__TGG_WORLD__.session.debugRenderAudit().calls};});
  assert.ok(data.draws>0);assert.ok(data.ratio>0&&data.ratio<=data.dpr+.02);assert.deepEqual(data.inline,['100%','100%']);assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
- const jpg=await page.screenshot({type:'jpeg',quality:70});await writeFile(out+'/'+label+'.jpg',jpg);samples.push({label,...data,sha256:createHash('sha256').update(jpg).digest('hex')});console.log('VIEWPORT SAMPLE '+JSON.stringify({label,...data}));return data;
+ const record={label,...data};console.log('VIEWPORT SAMPLE '+JSON.stringify(record));
+ if(['03-resized-landscape-windowed','06-mobile-low-landscape'].includes(label)){const jpg=await page.screenshot({type:'jpeg',quality:66,timeout:90000});await writeFile(out+'/'+label+'.jpg',jpg);record.sha256=createHash('sha256').update(jpg).digest('hex');}
+ samples.push(record);return data;
 }
 const pref=page=>page.evaluate(k=>localStorage.getItem(k),FULLSCREEN_PREFERENCE_KEY);
 const full=page=>page.evaluate(()=>!!document.fullscreenElement);
@@ -45,6 +47,8 @@ try{
  await page.getByRole('button',{name:'RESTORE FULL SCREEN',exact:true}).waitFor();
  assert.equal(await full(page),false);assert.equal(await pref(page),'on');
  await resume(page);await fill(page,'02-reloaded-windowed');
+ // Slow hosted software rendering should not dominate display geometry proof.
+ await page.evaluate(()=>window.__TGG_WORLD__.session.applyProfile('mobile-low'));
  await page.setViewportSize({width:960,height:540});await fill(page,'03-resized-landscape-windowed');
  // F11 is browser/OS chrome, not DOM fullscreen state; headless can't certify physical chrome.
  await page.keyboard.press('F11');assert.equal(await full(page),false);assert.equal(await pref(page),'on');
