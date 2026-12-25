@@ -10,6 +10,8 @@ import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
 import { createCatalogSearch } from '../life/tgg-catalog-search.js';
+import { surfaceReviewGrid, planSurfaceReview, stageWholeUnitFinish } from '../life/tgg-surface-review.js';
+import { resolveCatalogAsset, createPreviewHydrator } from './tgg-catalog-asset-map.js';
 import { evaluateLotReview, exportLotReview, importLotReview } from '../life/tgg-lot-review.js';
 import { catalogMetadata, catalogRecord, previewCondition, inventoryRows, exportCatalogSheet, importCatalogSheet } from '../life/tgg-build-buy-meta.js';
 import { TGG_CATALOG_SECTIONS, TGG_STYLE_THEMES, TGG_SIGNATURE_VARIANTS } from '../life/tgg-procedural-catalog.js';
@@ -321,6 +323,11 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const inspector=make('details');inspector.className='w-build-catalog-inspector';
  inspector.append(make('summary','Item details & catalog inspector'));
  const metadata=make('div');metadata.setAttribute('aria-label','Selected catalog metadata');
+ const assetView=make('div');assetView.setAttribute('aria-label','Selected catalog model and swatch');
+ let selectedAssetKey='';
+ const assetHydrator=createPreviewHydrator({load:({id,swatch})=>resolveCatalogAsset(id,swatch,unit),present:asset=>{
+  assetView.replaceChildren(make('p',asset.source));if(asset.available){const image=make('img');image.src=asset.thumbnail;image.alt='Selected swatch preview';image.width=144;image.height=96;assetView.append(image,make('p',asset.shape+' · '+asset.swatch+' · catalog preview (not a new GLB)'));}
+ }});
  const appraisal=make('div');appraisal.setAttribute('aria-label','Condition appraisal preview');
  const condition=make('input');condition.type='range';condition.min='0';condition.max='100';condition.step='5';condition.value='100';
  condition.setAttribute('aria-label','Preview item condition percent');
@@ -342,9 +349,10 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   if(!inspector.open)return;
   const def=index.get(select.value);if(!def){metadata.replaceChildren(make('p','Select a catalog item to inspect.'));return;}
   const meta=catalogMetadata(def);const record=currentCatalogRecord(def.id);
+  const key=def.id+'|'+swatch;if(key!==selectedAssetKey){selectedAssetKey=key;assetHydrator.select({id:def.id,swatch});}
   const f=meta.footprint,m=meta.ratings;
   metadata.replaceChildren(
-   make('h3',def.label),
+   make('h3',def.label),assetView,
    make('p','Identity · '+def.id+' · '+(def.shape||'Original model')+' · '+(record.identity.collection||'Base TGG')),
    make('p','Rooms · '+meta.rooms.map(v=>v.label).join(' / ')),
    make('p','Functions · '+meta.functions.map(v=>v.label).join(' / ')+' · Build · '+meta.buildType.label),
@@ -495,17 +503,67 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const groupBar=make('nav');groupBar.className='w-build-categories';groupBar.setAttribute('aria-label','Build and Buy categories');
  const finishPanel=make('section');finishPanel.hidden=true;finishPanel.setAttribute('aria-label','Walls & Floors');
  const finishSelects={};
- for(const [key,label,options] of [['wall','Wall finish',roomStyles.WALL_FINISHES||[]],['floor','Floor finish',roomStyles.FLOOR_FINISHES||[]]]) {
+ for(const [key,label,surfaceOptions] of [['wall','Wall finish',roomStyles.WALL_FINISHES||[]],['floor','Floor finish',roomStyles.FLOOR_FINISHES||[]]]) {
   const selectFinish=make('select');selectFinish.setAttribute('aria-label',label);
-  for(const item of options){const o=make('option',item.label);o.value=item.id;selectFinish.append(o);}
-  if(options.length){const line=make('label',label+' ');line.append(selectFinish);finishPanel.append(line);}
+  for(const item of surfaceOptions){const o=make('option',item.label);o.value=item.id;selectFinish.append(o);}
+  if(surfaceOptions.length){const line=make('label',label+' ');line.append(selectFinish);finishPanel.append(line);}
   finishSelects[key]=selectFinish;
   selectFinish.addEventListener('change',()=>{
-   const finishes={...draft.finishes};if(selectFinish.value==='original')delete finishes[key];else finishes[key]=selectFinish.value;
-   const next={...draft};delete next.finishes;if(Object.keys(finishes).length)next.finishes=finishes;
-   stage(next);
+   const result=stageWholeUnitFinish(save,draft,{options,kind:key,finish:selectFinish.value});
+   if(!result.ok){report(result.reason);render();return;}
+   stage(result.room);
   });
  }
+// Only a review grid of the existing furnishing pocket. No per-cell
+ // paint changes are written to the room, saves or world render.
+ const paint=make('details');paint.append(make('summary','Surface stroke / fill cost review'));
+ paint.append(make('p','Estimate quarter-metre tiles or boundary segments in one furnishing pocket. Boundary edges are not physical wall meshes. Shift+click a tile fills the selected pocket. Whole-unit finish controls above remain the only saved material changes.'));
+ const paintZone=facetSelect('Surface review furnishing pocket','Choose pocket',roomStyles.buildZones(unit).map(z=>({id:z.id,label:z.label||z.id})));
+ paintZone.options[0].remove();
+ const paintKind=facetSelect('Surface review kind','Surface',[{id:'floor',label:'Floor tiles'},{id:'wall',label:'Boundary edges'}]);paintKind.options[0].remove();
+ const paintFinish=make('select');paintFinish.setAttribute('aria-label','Surface review finish');
+ const paintBoard=make('div');paintBoard.setAttribute('aria-label','Surface cost review grid');
+ Object.assign(paintBoard.style,{display:'grid',gap:'2px',overflow:'auto',maxHeight:'185px'});
+ const paintResult=make('p');paintResult.setAttribute('aria-label','Surface cost estimate');
+ let paintPoints=[],paintButtons=[];
+ function quotePaint(mode='stroke'){
+  const r=planSurfaceReview(save,draft,{options,zoneId:paintZone.value,kind:paintKind.value,finish:paintFinish.value,mode,points:paintPoints});
+  if(!r.ok){paintResult.textContent=r.reason;return;}
+  paintResult.textContent=r.report.selection+' selected · '+r.report.changed+' changed · hypothetical cost '+money(r.report.estimatedCost)+' · no live charge. '+r.report.note;
+ }
+ function resetPaint(){
+  paintPoints=[];paintButtons=[];paintBoard.replaceChildren();
+  const geometry=surfaceReviewGrid(unit,paintZone.value);
+  const finishes=paintKind.value==='floor'?roomStyles.FLOOR_FINISHES:roomStyles.WALL_FINISHES;
+  paintFinish.replaceChildren();for(const f of finishes){const o=make('option',f.label);o.value=f.id;paintFinish.append(o);}
+  if(!geometry){paintResult.textContent='No indoor furnishing pocket available.';return;}
+  paintBoard.style.gridTemplateColumns='repeat('+geometry.cols+', minmax(18px,1fr))';
+  function addPoint(p){
+   if(!paintPoints.some(v=>v.x===p.x&&v.z===p.z&&v.edge===p.edge))paintPoints.push(p);
+  }
+  for(let z=0;z<geometry.rows;z++)for(let x=0;x<geometry.cols;x++){
+   const points=paintKind.value==='floor'?[{x,z}]:[
+    ...(z===0?[{x,z,edge:'N'}]:[]),...(z===geometry.rows-1?[{x,z,edge:'S'}]:[]),
+    ...(x===0?[{x,z,edge:'W'}]:[]),...(x===geometry.cols-1?[{x,z,edge:'E'}]:[])];
+   if(!points.length){paintBoard.append(make('span'));continue;}
+   const cell=btn(paintKind.value==='floor'?'·':points.map(p=>p.edge).join(''),event=>{
+    if(event.shiftKey){paintPoints=[];for(const entry of paintButtons){entry.points.forEach(addPoint);entry.cell.setAttribute('aria-pressed','true');}quotePaint('fill');return;}
+    points.forEach(addPoint);cell.setAttribute('aria-pressed','true');quotePaint();
+   });
+   cell.removeAttribute('style');cell.setAttribute('aria-label','Paint estimate cell '+x+','+z+(paintKind.value==='wall'?' edges '+points.map(p=>p.edge).join(''):''));
+   cell.setAttribute('aria-pressed','false');
+   Object.assign(cell.style,{minHeight:'18px',padding:'1px',fontSize:'.7rem',cursor:'crosshair'});
+   paintButtons.push({cell,points});paintBoard.append(cell);
+  }
+  quotePaint();
+ }
+ paintZone.addEventListener('change',resetPaint);paintKind.addEventListener('change',resetPaint);paintFinish.addEventListener('change',()=>quotePaint());
+ paint.addEventListener('toggle',()=>{if(paint.open)resetPaint();});
+ paint.append(paintZone,paintKind,paintFinish,paintBoard,btn('Fill selected pocket (review)',()=>{
+  paintPoints=[];for(const entry of paintButtons){entry.points.forEach(p=>paintPoints.push(p));entry.cell.setAttribute('aria-pressed','true');}quotePaint('fill');
+ }),btn('Clear paint review',()=>{paintPoints=[];paintButtons.forEach(v=>v.cell.setAttribute('aria-pressed','false'));quotePaint();}),paintResult);
+ if(!yard)finishPanel.append(paint);
+
  const tabs=['All',...TGG_CATALOG_SECTIONS];
  // Preserve named legacy controls for existing layouts and verified tests.
  for(const label of [...tabs,'Electronics & Studio 808','Walls & Floors']){
@@ -686,7 +744,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
   snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
   undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
-  renderSwatches();showMetadata();showInventory();showLotReview();
+  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();
   const p=showCandidate?proposed():null,item=p?.items.at(-1);
   const valid=p?validateRoom(p,options):null;
   presentHover(item,item?footprint(item):null,valid);
@@ -822,7 +880,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
- dialog.addEventListener('close',()=>{disposed=true;stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ dialog.addEventListener('close',()=>{disposed=true;assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.

@@ -1,0 +1,34 @@
+name: TGG Surface Review Contracts
+on:
+  push:
+    branches: ['dot/tgg-build-buy-surface-review-20261225']
+    paths: ['world/**','.github/workflows/tgg-build-buy-surface-review.yml']
+  pull_request:
+    paths: ['world/src/world/life/tgg-surface-review.js','world/src/world/ui/tgg-catalog-asset-map.js','world/src/world/ui/furniture-build.js','world/test/tgg-surface-review.test.js','.github/workflows/tgg-build-buy-surface-review.yml']
+permissions:
+  contents: read
+jobs:
+  surface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Review and existing native Three model contracts
+        run: node --test test/tgg-surface-review.test.js test/tgg-lot-review.test.js test/tgg-build-buy-meta.test.js test/tgg-catalog-search.test.js test/chester-build-buy-motion.test.js test/world-furniture-preview.test.js test/world-build-buy-pro.test.js
+      - name: Existing editor browser smoke
+        run: |
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 43982 >/tmp/tgg-surface-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html >/dev/null && break; sleep 1; done
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-build-buy-taxonomy.mjs http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html
+          node scripts/accept-build-buy-lot-review.mjs http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html
+          node scripts/accept-build-buy-surface-review.mjs http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html
