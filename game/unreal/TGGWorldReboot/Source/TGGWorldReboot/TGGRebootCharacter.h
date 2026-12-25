@@ -74,6 +74,24 @@ private:
     void QuitToDesktop();
     void InteractWithQADoor();
     bool bTGGDoorAuditRan = false;
+    void TickHouseTour(float DeltaSeconds);
+    bool ValidateTourRoute(const TArray<FVector>& Points) const;
+    void HoldTour(const TCHAR* Reason);
+    TArray<FVector> TGGLoopRoute;
+    bool bTGGLoopReady=false;
+    bool bTGGLoopHeld=false;
+    bool bTGGLoopExpanded=false;
+    int32 TGGLoopIndex=0;
+    int32 TGGLoopLaps=0;
+    float TGGLoopElapsed=0.f;
+    float TGGLoopPause=0.f;
+    float TGGLoopLegElapsed=0.f;
+    float TGGLoopDistance=0.f;
+    float TGGLoopLastDistance=0.f;
+    float TGGLoopStallSeconds=0.f;
+    FVector TGGLoopOrigin=FVector::ZeroVector;
+    FVector TGGLoopPrevious=FVector::ZeroVector;
+
     bool bTGGShowcaseStarted = false;
     bool bTGGShowcaseDoorOpened = false;
     bool bTGGShowcaseGrounded = true;
