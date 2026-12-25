@@ -499,7 +499,13 @@ void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
     Super::SetupPlayerInputComponent(PlayerInputComponent);
     if(ATGGHouseMediaQA::Enabled(GetWorld()))
     {
-        PlayerInputComponent->BindKey(EKeys::F,IE_Pressed,this,&ATGGRebootCharacter::MediaPower);
+        PlayerInputComponent->BindKey(EKeys::F,IE_Pressed,this,&ATGGRebootCharacter::MediaPower).bConsumeInput=false;
+        PlayerInputComponent->BindKey(EKeys::F2,IE_Pressed,this,&ATGGRebootCharacter::MediaFocus);
+        PlayerInputComponent->BindKey(EKeys::LeftMouseButton,IE_Pressed,this,&ATGGRebootCharacter::MediaPointerDown);
+        PlayerInputComponent->BindKey(EKeys::LeftMouseButton,IE_Released,this,&ATGGRebootCharacter::MediaPointerUp);
+        const FKey TextKeys[]={EKeys::A,EKeys::B,EKeys::C,EKeys::D,EKeys::E,EKeys::F,EKeys::G,EKeys::H,EKeys::I,EKeys::J,EKeys::K,EKeys::L,EKeys::M,EKeys::N,EKeys::O,EKeys::P,EKeys::Q,EKeys::R,EKeys::S,EKeys::T,EKeys::U,EKeys::V,EKeys::W,EKeys::X,EKeys::Y,EKeys::Z,EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::SpaceBar,EKeys::BackSpace,EKeys::Period,EKeys::Comma,EKeys::Hyphen};
+        for(const FKey& K:TextKeys)PlayerInputComponent->BindKey(K,IE_Pressed,this,&ATGGRebootCharacter::MediaTextKey).bConsumeInput=false;
+
         PlayerInputComponent->BindKey(EKeys::PageUp,IE_Pressed,this,&ATGGRebootCharacter::MediaNext);
         PlayerInputComponent->BindKey(EKeys::PageDown,IE_Pressed,this,&ATGGRebootCharacter::MediaPrevious);
         PlayerInputComponent->BindKey(EKeys::Enter,IE_Pressed,this,&ATGGRebootCharacter::MediaAction);
@@ -518,7 +524,7 @@ void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
     PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &ATGGRebootCharacter::MoveRight);
     PlayerInputComponent->BindAxis(TEXT("Turn"), this, &ATGGRebootCharacter::Turn);
     PlayerInputComponent->BindAxis(TEXT("LookUp"), this, &ATGGRebootCharacter::LookUp);
-    PlayerInputComponent->BindAction(TEXT("Jump"), IE_Pressed, this, &ACharacter::Jump);
+    PlayerInputComponent->BindAction(TEXT("Jump"), IE_Pressed, this, &ATGGRebootCharacter::MediaGuardedJump);
     PlayerInputComponent->BindAction(TEXT("Jump"), IE_Released, this, &ACharacter::StopJumping);
     PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Pressed, this, &ATGGRebootCharacter::SprintPressed);
     PlayerInputComponent->BindAction(TEXT("Sprint"), IE_Released, this, &ATGGRebootCharacter::SprintReleased);
@@ -531,6 +537,7 @@ void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 
 void ATGGRebootCharacter::MoveForward(float Value)
 {
+    if(MediaFocusActive())return;
     if (!Controller || FMath::IsNearlyZero(Value))
     {
         return;
@@ -543,6 +550,7 @@ void ATGGRebootCharacter::MoveForward(float Value)
 
 void ATGGRebootCharacter::MoveRight(float Value)
 {
+    if(MediaFocusActive())return;
     if (!Controller || FMath::IsNearlyZero(Value))
     {
         return;
@@ -555,11 +563,13 @@ void ATGGRebootCharacter::MoveRight(float Value)
 
 void ATGGRebootCharacter::Turn(float Value)
 {
+    if(MediaFocusActive())return;
     AddControllerYawInput(Value * 0.78f);
 }
 
 void ATGGRebootCharacter::LookUp(float Value)
 {
+    if(MediaFocusActive())return;
     AddControllerPitchInput(Value * 0.72f);
 }
 
@@ -640,6 +650,7 @@ void ATGGRebootCharacter::HidePauseOverlay()
 
 void ATGGRebootCharacter::TogglePause()
 {
+    if(MediaFocusActive()){MediaFocus();return;}
     if (!IsLocallyControlled())
     {
         return;
@@ -863,7 +874,7 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
     // Visible opt-in demonstration: actual player movement handler, no desktop input injection.
     if(bKeyboardReview && TGGHouseDoorQA::Enabled(*this) && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorLoopQA")))
     {
-        TickHouseTour(DeltaSeconds);
+        if(!MediaFocusActive())TickHouseTour(DeltaSeconds);
         return;
     }
 
@@ -1053,6 +1064,7 @@ void ATGGRebootCharacter::WriteMovementQAReceipt(const TCHAR* Status, float Dist
 
 void ATGGRebootCharacter::InteractWithQADoor()
 {
+    if(MediaFocusActive())return;
     TGGHouseDoorQA::Toggle(*this);
 }
 
@@ -1159,3 +1171,11 @@ void ATGGRebootCharacter::MediaPower(){if(TGGMediaQA.IsValid())TGGMediaQA->Toggl
 void ATGGRebootCharacter::MediaNext(){if(TGGMediaQA.IsValid())TGGMediaQA->NextNearest(GetActorLocation(),1);}
 void ATGGRebootCharacter::MediaPrevious(){if(TGGMediaQA.IsValid())TGGMediaQA->NextNearest(GetActorLocation(),-1);}
 void ATGGRebootCharacter::MediaAction(){if(TGGMediaQA.IsValid())TGGMediaQA->ActivateNearest(GetActorLocation());}
+
+
+bool ATGGRebootCharacter::MediaFocusActive() const{return TGGMediaQA.IsValid()&&TGGMediaQA->IsMonitorFocused();}
+void ATGGRebootCharacter::MediaFocus(){if(TGGMediaQA.IsValid()){TGGMediaQA->ToggleMonitorFocus(GetActorLocation());if(MediaFocusActive())GetCharacterMovement()->StopMovementImmediately();}}
+void ATGGRebootCharacter::MediaPointerDown(){if(TGGMediaQA.IsValid())TGGMediaQA->PointerPress();}
+void ATGGRebootCharacter::MediaPointerUp(){if(TGGMediaQA.IsValid())TGGMediaQA->PointerRelease();}
+void ATGGRebootCharacter::MediaTextKey(FKey Key){if(TGGMediaQA.IsValid())TGGMediaQA->TypeKey(Key);}
+void ATGGRebootCharacter::MediaGuardedJump(){if(!MediaFocusActive())Jump();}
