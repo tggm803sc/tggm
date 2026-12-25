@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCareerSave} from '../src/world/save.js';
 import {readActivities} from '../src/world/life/city-activities.js';
-import {applyChesterErrand,readChesterErrand,chesterErrandChoices,CHESTER_ERRAND} from '../src/world/life/chester-main-street-errand.js';
+import {applyChesterErrand,readChesterErrand,chesterErrandChoices,CHESTER_ERRAND,chesterErrandObjective,chesterErrandWaitOffer,chesterErrandWaitHours} from '../src/world/life/chester-main-street-errand.js';
 const career=()=>createCareerSave({profile:{id:'chester-errand-unit',name:'Jordan QA',cash:500,careerId:'producer'}}).save;
 const ctx=(siteId,patch={})=>({free:true,onChesterLot:true,sceneId:'scene-neighborhood',mode:'foot',inside:true,nearService:true,day:3,hour:9,siteId,...patch});
 const counter=ctx(CHESTER_ERRAND.origin),hardware=ctx(CHESTER_ERRAND.pickup);
@@ -69,4 +69,33 @@ test('malformed or inconsistent prior journal fails closed instead of allowing d
    assert.equal(act(corrupted,'errand-accept',counter).ok,false);
    assert.equal(act(corrupted,'errand-deliver',counter).ok,false);
  }
+});
+
+test('closed active target supplies exact shared opening and only local eligible wait',()=>{
+ const accepted=act(career(),'errand-accept',counter).save;
+ const collected=act(accepted,'errand-pickup',hardware).save;
+ const closed={...counter,day:3,hour:15,nearDoor:true,inside:false,nearService:false};
+ assert.equal(chesterErrandObjective(collected,closed).openingLabel,'tomorrow 06:00');
+ assert.deepEqual(chesterErrandWaitOffer(collected,closed).opening,{day:4,hour:6});
+ assert.equal(chesterErrandWaitOffer(collected,{...closed,siteId:CHESTER_ERRAND.pickup}),null);
+ assert.equal(chesterErrandWaitOffer(collected,{...closed,nearDoor:false}),null);
+ assert.equal(chesterErrandWaitOffer(collected,{...closed,free:false}),null);
+ assert.equal(chesterErrandWaitOffer(collected,{...closed,hour:12}),null);
+ assert.equal(chesterErrandWaitOffer(career(),closed),null);
+ assert.equal(act(collected,'errand-deliver',{...counter,hour:15}).ok,false);
+ const early=chesterErrandObjective(accepted,{day:3,hour:6});
+ assert.equal(early.openingLabel,'today 07:00');
+ assert.equal(chesterErrandObjective(accepted,{day:3,hour:8}).opening,null);
+});
+test('waiting fast-forward is capped and stops exactly at opening through ordinary midnight',()=>{
+ const target={day:4,hour:6};let day=3,hour=15,count=0;
+ while(day<4||hour<6){
+  const inc=chesterErrandWaitHours({day,hour},target,.05);
+  assert.ok(inc>0&&inc<=.25);
+  const before=hour;hour=(hour+inc)%24;if(hour<before)day++;
+  assert.ok(++count<500);
+ }
+ assert.deepEqual({day,hour},target);
+ assert.equal(chesterErrandWaitHours({day,hour},target,.05),0);
+ assert.equal(chesterErrandWaitHours({day:3,hour:15},{day:5,hour:6},.05),0);
 });
