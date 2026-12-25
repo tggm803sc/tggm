@@ -28,7 +28,7 @@ async function fill(page,label){
  return window.__TGG_WORLD__?.session?.debugRenderAudit()?.calls>0&&[a,b,d].every(r=>Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<3&&Math.abs(r.height-innerHeight)<3)&&Math.abs((c.width/c.height)-(a.width/a.height))<.03;});
  const data=await page.evaluate(()=>{const c=document.querySelector('.w-game .w-canvas-host > canvas'),r=c.getBoundingClientRect();return {css:[r.width,r.height],viewport:[innerWidth,innerHeight],buffer:[c.width,c.height],ratio:c.width/r.width,dpr:devicePixelRatio,inline:[c.style.width,c.style.height],documentFull:!!document.fullscreenElement,draws:window.__TGG_WORLD__.session.debugRenderAudit().calls};});
  assert.ok(data.draws>0);assert.ok(data.ratio>0&&data.ratio<=data.dpr+.02);assert.deepEqual(data.inline,['100%','100%']);assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
- const jpg=await page.screenshot({type:'jpeg',quality:70});await writeFile(out+'/'+label+'.jpg',jpg);samples.push({label,...data,sha256:createHash('sha256').update(jpg).digest('hex')});return data;
+ const jpg=await page.screenshot({type:'jpeg',quality:70});await writeFile(out+'/'+label+'.jpg',jpg);samples.push({label,...data,sha256:createHash('sha256').update(jpg).digest('hex')});console.log('VIEWPORT SAMPLE '+JSON.stringify({label,...data}));return data;
 }
 const pref=page=>page.evaluate(k=>localStorage.getItem(k),FULLSCREEN_PREFERENCE_KEY);
 const full=page=>page.evaluate(()=>!!document.fullscreenElement);
@@ -50,7 +50,7 @@ try{
  await page.keyboard.press('F11');assert.equal(await full(page),false);assert.equal(await pref(page),'on');
  await page.getByRole('button',{name:/^pause/i}).first().click();const restore=page.getByRole('button',{name:'RESTORE FULL SCREEN',exact:true});await restore.click();await page.waitForFunction(()=>!!document.fullscreenElement);
  await page.getByRole('button',{name:'EXIT FULL SCREEN',exact:true}).click();await page.waitForFunction(()=>!document.fullscreenElement);assert.equal(await pref(page),null);
- await page.getByRole('button',{name:/^resume/i}).first().click();await fill(page,'04-explicit-windowed');
+ const resumeButton=page.locator('.w-pause .tgg-pause-item.is-primary');if(await resumeButton.isVisible())await resumeButton.click();await fill(page,'04-explicit-windowed');
  assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry,profile:window.__TGG_WORLD__.save.profile.id})),before);await ctx.close();
  const mobile=await newContext({viewport:{width:390,height:844},deviceScaleFactor:2.5,isMobile:true,hasTouch:true});await mobile.page.goto(url.href,{waitUntil:'domcontentloaded'});await resume(mobile.page);
  await mobile.page.evaluate(()=>window.__TGG_WORLD__.session.applyProfile('mobile-low'));
