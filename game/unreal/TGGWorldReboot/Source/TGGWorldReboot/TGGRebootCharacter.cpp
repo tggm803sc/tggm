@@ -152,6 +152,18 @@ void ATGGRebootCharacter::BeginPlay()
 {
     Super::BeginPlay();
 
+    // Only the disposable house walkthrough: keep the camera inside small rooms,
+    // below the measured ceiling, rather than using the legacy 7.8 m city chase arm.
+    if (TGGNativeQA::IsHouseWalkEnabled())
+    {
+        CameraBoom->TargetArmLength = 225.0f;
+        CameraBoom->SetRelativeLocation(FVector(0.0f, 0.0f, 55.0f));
+        CameraBoom->SocketOffset = FVector(0.0f, 24.0f, 22.0f);
+        CameraBoom->ProbeSize = 12.0f;
+        CameraBoom->CameraLagSpeed = 18.0f;
+        CameraBoom->CameraLagMaxDistance = 60.0f;
+    }
+
     // Opt-in only: never actuate input or write test data during ordinary gameplay.
     bTGGMovementQAEnabled = TGGNativeQA::IsEnabled() && FParse::Param(FCommandLine::Get(), TEXT("TGGMovementQA"));
     if (bTGGMovementQAEnabled)
