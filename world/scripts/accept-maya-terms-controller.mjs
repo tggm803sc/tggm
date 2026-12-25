@@ -119,7 +119,8 @@ try {
   await prompt.getByText(/enter Studio 808 · The Room Answers/i).waitFor();
   await padUntil(2,()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-studio');
   console.log('Native Xbox X entered the routed Chapter 7 Studio 808 mission');
-  await walk(0,-1.35);await walk(2.75,-1.35);
+  await walk(0,-1.15);await walk(3.05,-1.0);
+  console.log('Normal Studio approach '+JSON.stringify({path,debug:await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),npcs:window.__TGG_WORLD__.session.debugNpcs(),prompt:document.querySelector('.w-prompt-label')?.textContent}))}));
   const before=await read(),wallet=before.profile.cash;
   assert.equal(startMission(before,MAYA_TAKE_MISSION_ID).ok,false);
   async function assertStillLocked(){
