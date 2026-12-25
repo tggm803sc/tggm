@@ -1,10 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {WORLD_WORKSPACES,LAST_REVIEW_CANDIDATE,describeCheckout} from '../src/world-workstation.js';
 test('one real workspace directory links only existing World and GLB entrypoints',()=>{
- assert.deepEqual(WORLD_WORKSPACES.map(w=>w.id),['build','world','television','audio','unreal','co-build']);
+ assert.deepEqual(WORLD_WORKSPACES.map(w=>w.id),['build','world','television','audio','unreal','maps','co-build']);
  assert.equal(WORLD_WORKSPACES.find(w=>w.id==='build').action,'lab');
  const urls=WORLD_WORKSPACES.filter(w=>w.action==='link').map(w=>w.href);
- assert.deepEqual([...new Set(urls)],['../world.html','../world.html?unrealExport=1']);
+ assert.deepEqual([...new Set(urls)],['../world.html','../world.html?unrealExport=1','#tgg-maps-desk']);
  assert.equal(WORLD_WORKSPACES.find(w=>w.id==='co-build').action,'none');
  assert.match(WORLD_WORKSPACES.find(w=>w.id==='unreal').state,/NATIVE HOLD/);
 });
