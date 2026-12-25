@@ -9,6 +9,7 @@ export const CHESTER_BUS_STOPS = Object.freeze([
   stop('main-seventh', 'Main & 7th', -6.8, 14.7, 17.6),
   stop('chester-counter', 'Chester Counter', -26, 14.7, 18),
   stop('west-main', 'West Main', -70, 14.7, 18),
+  Object.freeze({id:'springsteen-transfer',name:'Springsteen · Chester Rail',x:-171.5,z:74.4,curb:Object.freeze({x:-175.65,z:74.4})}),
   stop('north-main', 'North Main', -48, 9.3, 5.6),
   stop('family-block', 'Family Block', -13, 9.3, 5.6),
 ]);
@@ -18,15 +19,19 @@ const ACCEL = 3;
 const BRAKE = 4;
 const LANE_CENTER = 12;
 const TURN_RADIUS = 2.7;
-const LEFT = -83;
 // Keep the eastern turn west of the private drive, even while the bus is
 // sweeping both lanes. The 77X still has a separate east-side berth.
 const RIGHT = -5.6;
 
 function line(from, to) {
-  return { length: Math.abs(to.x - from.x), at: (p) => ({
-    x: from.x + (to.x - from.x) * p, z: from.z, heading: Math.sign(to.x - from.x) * Math.PI / 2,
-  }) };
+  const dx=to.x-from.x, dz=(to.z??from.z)-from.z;
+  return {length:Math.hypot(dx,dz),at:p=>({x:from.x+dx*p,z:from.z+dz*p,heading:Math.atan2(dx,dz)})};
+}
+function arc(x,z,r,a,b) {
+  return {length:r*Math.abs(b-a),at:p=>{
+    const t=a+(b-a)*p, d=Math.sign(b-a);
+    return {x:x+r*Math.cos(t),z:z+r*Math.sin(t),heading:Math.atan2(-d*Math.sin(t),d*Math.cos(t))};
+  }};
 }
 function turn(x, direction) {
   return { length: Math.PI * TURN_RADIUS, at: (p) => {
@@ -41,9 +46,20 @@ function turn(x, direction) {
 const path = [
   [line(CHESTER_BUS_STOPS[0], CHESTER_BUS_STOPS[1])],
   [line(CHESTER_BUS_STOPS[1], CHESTER_BUS_STOPS[2])],
-  [line(CHESTER_BUS_STOPS[2], { x: LEFT }), turn(LEFT, -1), line({ x: LEFT, z: 9.3 }, CHESTER_BUS_STOPS[3])],
-  [line(CHESTER_BUS_STOPS[3], CHESTER_BUS_STOPS[4])],
-  [line(CHESTER_BUS_STOPS[4], { x: RIGHT }), turn(RIGHT, 1), line({ x: RIGHT, z: 14.7 }, CHESTER_BUS_STOPS[0])],
+  // West Main -> existing Saluda collector -> Springsteen sidewalk.
+  [line(CHESTER_BUS_STOPS[2],{x:-166.5,z:14.7}),
+    arc(-166.5,19.7,5,-Math.PI/2,-Math.PI),
+    line({x:-171.5,z:19.7}, CHESTER_BUS_STOPS[3])],
+  // Continue south, turn east on the collector and north on Pine Avenue.
+  [line(CHESTER_BUS_STOPS[3],{x:-171.5,z:88.6}),
+    arc(-167.9,88.6,3.6,Math.PI,Math.PI/2),
+    line({x:-167.9,z:92.2},{x:-101.75,z:92.2}),
+    arc(-101.75,88.6,3.6,Math.PI/2,0),
+    line({x:-98.15,z:88.6},{x:-98.15,z:13.5}),
+    arc(-94.15,13.5,4,Math.PI,Math.PI*1.5),
+    line({x:-94.15,z:9.5},CHESTER_BUS_STOPS[4])],
+  [line(CHESTER_BUS_STOPS[4],CHESTER_BUS_STOPS[5])],
+  [line(CHESTER_BUS_STOPS[5],{x:RIGHT}),turn(RIGHT,1),line({x:RIGHT,z:14.7},CHESTER_BUS_STOPS[0])],
 ];
 
 const CHESTER_ROUTE = Object.freeze({ id:'chester-local',label:'Chester Local',stops:CHESTER_BUS_STOPS,legs:path });

@@ -70,15 +70,18 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
     hub.name = 'hub';
     wheels.push(tire); bus.add(tire);
   }
+  // The station-side accessible door opens only at the west-facing transfer curb.
+  const transferDoor=door.clone(true);transferDoor.position.x=-1.12;transferDoor.scale.x=-1;bus.add(transferDoor);
   // Avoid dozens of separate draw calls on phones. The few moving parts
   // (door and wheels) stay separate from the immutable fitted cabin.
   mergeGroupByMaterial(shell);
   const signs = new Group(); root.add(signs);
   for (const stop of service?.stops || CHESTER_BUS_STOPS) {
     const { x, z } = stop.curb, y = levelAt(x, z+offset);
-    box(signs, chrome,.08,2.52,.08,x+1.25,y+1.26,z+offset+.24);
-    box(signs, teal,.40,.45,.10,x+1.25,y+2.60,z+offset+.24);
-    box(signs, lit,.24,.11,.12,x+1.25,y+2.61,z+offset+.24);
+    const markX=stop.id==='springsteen-transfer'?x-.65:x+1.25;
+    box(signs, chrome,.08,2.52,.08,markX,y+1.26,z+offset+.24);
+    box(signs, teal,.40,.45,.10,markX,y+2.60,z+offset+.24);
+    box(signs, lit,.24,.11,.12,markX,y+2.61,z+offset+.24);
   }
   mergeGroupByMaterial(signs);
   const doc = hudMount?.ownerDocument;
@@ -106,7 +109,9 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
     sync(state, delta) {
       bus.position.set(state.x, levelAt(state.x,state.z), state.z);
       bus.rotation.y = state.heading;
-      door.rotation.y += ((state.atStop ? -1.2 : 0) - door.rotation.y) * Math.min(1, delta*12);
+      const transfer=state.atStop&&state.stop.id==='springsteen-transfer';
+      door.rotation.y += ((state.atStop&&!transfer ? -1.2 : 0) - door.rotation.y) * Math.min(1, delta*12);
+      transferDoor.rotation.y += ((transfer ? 1.2 : 0)-transferDoor.rotation.y)*Math.min(1,delta*12);
       for (const wheel of wheels) wheel.rotation.x += (state.speed/.43)*delta;
     },
     status(text, control = '', pending = false) {
