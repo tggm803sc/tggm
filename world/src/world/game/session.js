@@ -13041,8 +13041,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lines: script.lines,
       branch: script.branch,
       speakerFor: speakerName,
+      controllerChoice: intro,
     });
     if (!stillLive(activeRun, activeScene)) return;
+    // Cancellation is not an authored agreement. Keep the beat open and
+    // retryable; never pay or unlock First Take from a dismissed conversation.
+    if(intro&&!script.branch?.options?.some(option=>option.id===choice)){
+      studioDialogueShown=false;
+      hud.showToast('Session not agreed · talk to Maya again when ready.',3);
+      return;
+    }
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     // The terms are a story flag the save keeps; the runtime gate never reads it.
     if (intro && choice) callbacks.onMayaTerms?.(choice);
