@@ -1,0 +1,64 @@
+{
+  "schema": "tgg.house.visible-ai-showcase.evidence.v1",
+  "scope": "isolated native game; no desktop input injection, personal saves or production release",
+  "run": "D70F944E4D0CB9CD3A1E54ADE23B261B",
+  "receipt": {
+    "schema": "tgg.house.visible-showcase.v1",
+    "status": "PASS",
+    "mode": "visible_simulated_character_movement_handler",
+    "door_opened": true,
+    "grounded": true,
+    "start": [
+      -560,
+      -300,
+      93.15
+    ],
+    "end": [
+      -154.496,
+      -300,
+      93.15
+    ],
+    "distance_cm": 405.504,
+    "physical_keyboard_verified": false
+  },
+  "hashes": [
+    {
+      "name": "TGGRebootCharacter.cpp",
+      "sha256": "9AED65639B3798B2304695216B854BD117645547C2A1B641834987020F2FD30C"
+    },
+    {
+      "name": "TGGRebootCharacter.h",
+      "sha256": "40A2BD5197B4748423C881E11A438815C5D3D0C4EAD8BD44ED1964DE6A26D39B"
+    },
+    {
+      "name": "UnrealEditor-TGGWorldReboot.dll",
+      "sha256": "739CDA15C5E29AFA53F547B2255C406E55F6B3F334E99B340693743B4BC2F9FB"
+    },
+    {
+      "name": "door-showcase-qa.json",
+      "sha256": "42B7BDEEDC20689EBF4E4C2C9FFD2D4C240EF6988D2754A9E33DD24621785315"
+    },
+    {
+      "name": "door-showcase-hallway.png",
+      "sha256": "9A8D5A32D2E053413FEF932257B06D3535E29FF0AAA7133DB6717DA5EB38B616"
+    },
+    {
+      "name": "threshold-human-render.png",
+      "sha256": "FB32F453251E1009B7D59833903F5AB2993C326206C769B53C2816D39564DF48"
+    }
+  ],
+  "ubt_exit_code": 0,
+  "target_map_sha256": "EC2AF197083A14B318309DBBD58FAC76958F4E1FCF4C95796921517182F18B76",
+  "previous_preview_dll_sha256": "2F673DC504A86C03D13F4C5F3AE21AB5F16F943352684E80CAEAC68E7C319DFF",
+  "target_qa_saves": "absent",
+  "original_qa_save_entries": 0,
+  "screen_capture": "actual native rendered threshold and hallway screenshots preserved privately",
+  "visible_process": "verified running; left for user review",
+  "remaining": [
+    "physical keyboard verification",
+    "interactive door animation polish",
+    "living room route",
+    "Meridian native drive",
+    "isolated save and continue"
+  ]
+}
