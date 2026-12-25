@@ -503,10 +503,10 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const groupBar=make('nav');groupBar.className='w-build-categories';groupBar.setAttribute('aria-label','Build and Buy categories');
  const finishPanel=make('section');finishPanel.hidden=true;finishPanel.setAttribute('aria-label','Walls & Floors');
  const finishSelects={};
- for(const [key,label,options] of [['wall','Wall finish',roomStyles.WALL_FINISHES||[]],['floor','Floor finish',roomStyles.FLOOR_FINISHES||[]]]) {
+ for(const [key,label,surfaceOptions] of [['wall','Wall finish',roomStyles.WALL_FINISHES||[]],['floor','Floor finish',roomStyles.FLOOR_FINISHES||[]]]) {
   const selectFinish=make('select');selectFinish.setAttribute('aria-label',label);
-  for(const item of options){const o=make('option',item.label);o.value=item.id;selectFinish.append(o);}
-  if(options.length){const line=make('label',label+' ');line.append(selectFinish);finishPanel.append(line);}
+  for(const item of surfaceOptions){const o=make('option',item.label);o.value=item.id;selectFinish.append(o);}
+  if(surfaceOptions.length){const line=make('label',label+' ');line.append(selectFinish);finishPanel.append(line);}
   finishSelects[key]=selectFinish;
   selectFinish.addEventListener('change',()=>{
    const result=stageWholeUnitFinish(save,draft,{options,kind:key,finish:selectFinish.value});
