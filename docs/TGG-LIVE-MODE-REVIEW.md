@@ -8,3 +8,9 @@ This module is an opt-in, pure reviewer for existing TGG World data, not another
 - **Power:** Clearly labeled scenario estimate using explicit assumed operating hours/rate and fixture use labels; omitted/unknown wattages counted. No tax, utility bill, or payment applied.
 
 Run the focused tests with `node --test world/test/tgg-live-mode-review.test.js`. Hosted evidence does not certify native Unreal, physical NPC motion, a deployed UI or a production save.
+
+## Route extension
+
+A bounded 0.25 m four-neighbor A* graph can propose a collision-swept route from a supplied stand position to the selected actual seat’s clear approach. It rejects an occupied seat, blocked start, sealed wall, missing scene data and excessive grid size. The explicit rectangular floor bounds are from the caller, and actual terrain support, door state changes, animation and walking are not verified by this report.
+
+Next integration: add a read-only dashboard to the existing Live/Build Buy interaction surface, use a disposable scene with actual ground-support data for physical walking, then guest shoppers/producers with explicit reservations and stock checkouts acknowledged by the existing career authorities. Named lot checkpoints need the existing disposable save-slot integration and must not be a second production save writer. No physical shopper/guest arrival, stock payment, utility tax, skill credit, save-slot UI or runtime lifecycle is implemented in this draft.
