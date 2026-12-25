@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'world/game-studio/**'
+      - 'world/src/world/ui/furniture-build.js'
+      - 'world/scripts/accept-prompt-to-world.mjs'
       - 'world/scripts/accept-game-studio-workstation.mjs'
       - 'world/scripts/qa-chester-progress-server.mjs'
       - 'world/vite.config.js'
@@ -51,3 +53,12 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:4173/__tgg_chester_progress)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.test' http://127.0.0.1:4173/__tgg_chester_progress)" = 403
           node scripts/accept-game-studio-workstation.mjs http://127.0.0.1:4173/
+          node scripts/accept-prompt-to-world.mjs http://127.0.0.1:4173/ "$RUNNER_TEMP/tgg-prompt-to-world-proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-prompt-to-world-proof
+          path: ${{ runner.temp }}/tgg-prompt-to-world-proof
+          retention-days: 7
+          if-no-files-found: warn
