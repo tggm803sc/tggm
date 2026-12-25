@@ -18,7 +18,7 @@ from bl_ext.tgg_qa.mpfb.services.targetservice import TargetService
 from bl_ext.tgg_qa.mpfb.services.exportservice import ExportService
 from bl_ext.tgg_qa.mpfb.services.objectservice import ObjectService
 data=Path(LocationService.get_user_data());assert in_root(data)
-out=root/"denise-prototype-v1";out.mkdir(exist_ok=True)
+out=root/"denise-prototype-v4";out.mkdir(exist_ok=True)
 assert not (out/"Denise-editable.blend").exists()
 bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
 macro=TargetService.get_default_macro_info_dict()
@@ -68,13 +68,21 @@ scene.render.filepath=str(out/"denise-face.png");bpy.ops.render.render(write_sti
 copyrig=ExportService.create_character_copy(rig,name_suffix="_Game")
 copybody=ObjectService.find_object_of_type_amongst_nearest_relatives(copyrig)
 assert copybody and copybody!=body
+# Unreal may ignore glTF default macro morph weights: bake the selected identity into the export copy.
+for export_obj in copyrig.children_recursive:
+    if export_obj.type=="MESH" and export_obj.data.shape_keys:
+        bpy.context.view_layer.objects.active=export_obj
+        export_obj.select_set(True)
+        bpy.ops.object.shape_key_remove(all=True,apply_mix=True)
+        assert export_obj.data.shape_keys is None
+        export_obj.select_set(False)
 ExportService.bake_modifiers_remove_helpers(copybody,bake_masks=True,bake_subdiv=False,remove_helpers=True)
 bpy.ops.object.select_all(action="DESELECT")
 copyrig.select_set(True)
 for obj in copyrig.children_recursive:
     obj.select_set(True)
 bpy.context.view_layer.objects.active=copyrig
-bpy.ops.export_scene.gltf(filepath=str(out/"Denise-review.glb"),export_format="GLB",use_selection=True,export_apply=True,export_animations=False)
+bpy.ops.export_scene.gltf(filepath=str(out/"Denise-review.glb"),export_format="GLB",use_selection=True,export_apply=True,export_animations=False,export_morph=False)
 assert (out/"Denise-review.glb").stat().st_size>100000
 receipt={"candidate":"Denise","final_identity":False,"source":"MPFB 2.0.18 / CC0 core","height_m":h,"bones":len(rig.data.bones),"parts":[{"name":o.name,"vertices":len(o.data.vertices),"material_count":len(o.data.materials)} for o in parts],"real_native_unreal_render":False,"animation_retarget_verified":False,"editable":True,"exported_bytes":(out/"Denise-review.glb").stat().st_size}
 (out/"denise-receipt.json").write_text(json.dumps(receipt,indent=2),encoding="utf8")
