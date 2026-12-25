@@ -1,0 +1,32 @@
+name: TGG Lot Review Contracts
+on:
+  push:
+    branches: ['dot/tgg-build-buy-lot-review-20261225']
+    paths: ['world/**','.github/workflows/tgg-build-buy-lot-review.yml']
+  pull_request:
+    paths: ['world/src/world/life/tgg-lot-review.js','world/src/world/ui/furniture-build.js','world/test/tgg-lot-review.test.js','.github/workflows/tgg-build-buy-lot-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test test/tgg-lot-review.test.js test/tgg-build-buy-meta.test.js test/tgg-catalog-search.test.js
+      - name: Existing editor browser smoke
+        run: |
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 43982 >/tmp/tgg-lot-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html >/dev/null && break; sleep 1; done
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-build-buy-taxonomy.mjs http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html
+          node scripts/accept-build-buy-lot-review.mjs http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html
