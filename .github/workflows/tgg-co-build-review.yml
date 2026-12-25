@@ -1,0 +1,28 @@
+name: TGG Private co-build review contract
+on:
+  pull_request:
+    paths:
+      - 'world/server/lib/coop-build-review.mjs'
+      - 'world/server/lib/coop-rooms.mjs'
+      - 'world/test/coop-build-review.test.js'
+      - 'world/src/world/life/furniture-room.js'
+      - '.github/workflows/tgg-co-build-review.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --check server/lib/coop-build-review.mjs && node --check server/lib/coop-rooms.mjs
+      - run: node --test test/coop-build-review.test.js
