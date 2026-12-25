@@ -1,0 +1,24 @@
+name: TGG Native seat TV binding review
+on:
+  pull_request:
+    paths:
+      - 'game/unreal/scripts/*seat_tv*'
+      - 'game/unreal/scripts/test_native_seat_remote_state.cpp'
+      - 'game/unreal/qa/jordan-seat-tv-binding-plan.json'
+      - 'game/unreal/TGGWorldReboot/Source/TGGWorldReboot/TGGSeatRemoteReviewState.h'
+      - '.github/workflows/tgg-native-seat-tv-binding-review.yml'
+permissions:
+  contents: read
+jobs:
+  source-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile game/unreal/scripts/native_seat_tv_preflight.py game/unreal/scripts/ue_seat_tv_existing_binding_preflight.py
+      - run: python -m unittest discover -s game/unreal/scripts -p 'test_native_seat_tv_preflight.py' -v
+      - run: python -m unittest discover -s game/unreal/scripts -p 'test_split_jordan_seat_clips.py' -v
+      - run: g++ -std=c++17 -Wall -Wextra -Werror game/unreal/scripts/test_native_seat_remote_state.cpp -o /tmp/tgg-seat-review && /tmp/tgg-seat-review

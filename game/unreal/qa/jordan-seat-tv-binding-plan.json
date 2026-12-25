@@ -1,0 +1,122 @@
+{
+  "schema": "tgg.native-seat-tv-binding-plan.v1",
+  "source_commit": "9c5324fe35c563af425f1f253663d19a7035e33e",
+  "scope": "read-only-disposable-native-review",
+  "fps": 30,
+  "clips": [
+    {
+      "id": "TGG_Jordan_SitEntry",
+      "file": "TGG_Jordan_SitEntry.glb",
+      "sha256": "fcb40fdd9c48ee5006fd4463d9c3b06d3d1572fbac799ea640c9baa43fc6bded",
+      "frames": 36,
+      "bones": 52,
+      "parts": 7
+    },
+    {
+      "id": "TGG_Jordan_SeatedHold",
+      "file": "TGG_Jordan_SeatedHold.glb",
+      "sha256": "1b0ff7bf850f7b3687c8b3281b526c0d34de729674b17afc3033d43ec7fa0e7d",
+      "frames": 20,
+      "bones": 52,
+      "parts": 7
+    },
+    {
+      "id": "TGG_Jordan_RemoteGesture",
+      "file": "TGG_Jordan_RemoteGesture.glb",
+      "sha256": "05a37d8fdcc490e6c4aba24921868e629b4f39ccde276bff387f7942e917ad45",
+      "frames": 46,
+      "bones": 52,
+      "parts": 7
+    },
+    {
+      "id": "TGG_Jordan_Stand",
+      "file": "TGG_Jordan_Stand.glb",
+      "sha256": "b13debc8820ebd510e51c61a6e12530e47b3e6023e87eb22c6b5593e33b46a7c",
+      "frames": 51,
+      "bones": 52,
+      "parts": 7
+    }
+  ],
+  "stations": [
+    {
+      "channel": 3,
+      "label": "TGG Movies",
+      "dialogue": [
+        "moving-day-scene-01",
+        "moving-day-scene-02"
+      ]
+    },
+    {
+      "channel": 4,
+      "label": "TGG News",
+      "dialogue": [
+        "news-anchor-01"
+      ]
+    },
+    {
+      "channel": 5,
+      "label": "TGG Sports",
+      "dialogue": [
+        "sports-commentary-01"
+      ]
+    },
+    {
+      "channel": 6,
+      "label": "TGG Music",
+      "dialogue": [
+        "studio-talking-01"
+      ]
+    }
+  ],
+  "audio": [
+    {
+      "id": "news-anchor-01",
+      "file": "news-anchor-01.wav",
+      "sha256": "aa8cf5dff2e857eea6db5cce0bf2e0eba2de75ab4582f5a8826c59f8a92e599c",
+      "bytes": 674646,
+      "duration_seconds": 15.297,
+      "caption": "Good evening, Chester. This is TGG News, your fictional local broadcast. Tonight, Studio Eight Oh Eight is getting ready for another creative session. Stay tuned for more from the world of Tru Go Getta."
+    },
+    {
+      "id": "sports-commentary-01",
+      "file": "sports-commentary-01.wav",
+      "sha256": "2a1f782a029658c825711aa6a4a1b879772462d96d0b18d5903c14e1e1a07288",
+      "bytes": 629670,
+      "duration_seconds": 14.277,
+      "caption": "Welcome back to TGG Sports. The Stars and the Flyers are on the court. Watch the defense shift as the ball moves across the floor. The clock is still running, and there is plenty of basketball left."
+    },
+    {
+      "id": "moving-day-scene-01",
+      "file": "moving-day-scene-01.wav",
+      "sha256": "c326bd66ad6763e12b22e4acffea709fe180bcb13ff77817c54611ce1fbc5d79",
+      "bytes": 384298,
+      "duration_seconds": 8.713,
+      "caption": "The studio is quiet tonight. We have a fresh idea, a blank notebook, and just enough time to make something good."
+    },
+    {
+      "id": "moving-day-scene-02",
+      "file": "moving-day-scene-02.wav",
+      "sha256": "f1d7d02aac02813f1d0add834975e1c4672be93c1728cbd7d13d9228a40896b0",
+      "bytes": 290152,
+      "duration_seconds": 6.578,
+      "caption": "Then let's get started. Keep the first take simple. We can make it better together."
+    },
+    {
+      "id": "studio-talking-01",
+      "file": "studio-talking-01.wav",
+      "sha256": "6b9a31c1ae94cfb4551e1b2ebcd684b6039a195bcbe2f9050d60170cd876ec0a",
+      "bytes": 508848,
+      "duration_seconds": 11.537,
+      "caption": "You're watching TGG Music. Behind every track is a story, a team, and hours of practice. Let's go inside the studio and see how the next session takes shape."
+    }
+  ],
+  "holds": [
+    "Explicit new disposable project/map and actual import receipt",
+    "Same actual Jordan skeleton and 52 bones; seven compatible skinned parts",
+    "Physical sofa approach/seat/stand capsule clearance and matching actor transform",
+    "Real remote socket/prop attachment and hand alignment",
+    "Native audio binding/playback/caption timing and lip sync",
+    "Runtime render and physical input verification"
+  ],
+  "native_verified": false
+}
