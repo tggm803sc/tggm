@@ -1,0 +1,51 @@
+{
+  "candidate_count": 3,
+  "final_identity": false,
+  "source": "MPFB 2.0.18 and official CC0 system assets; existing CC0 player walk",
+  "native_run_id": "862EA73E40D8A48ED24472ABBD3AD053",
+  "native_build_exit_code": 0,
+  "native_render_exit_code": 0,
+  "verified_source_blob": "7f58806ab640c78139896ee4947085aa97c1f131",
+  "native_animation_playback": true,
+  "gameplay_verified": false,
+  "characters": [
+    {
+      "name": "Denise",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 160.64,
+      "observed_anim_time": 0.44,
+      "existing_import": "0284bed90b9e4eb88172de12d12f3a3c"
+    },
+    {
+      "name": "Ray",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 191.71,
+      "observed_anim_time": 0.72,
+      "native_import": "bdc2fd4590fd4a40b09452b4234c38df",
+      "motion_sha256": "2646884688656f03a1f7fd245521502097e1daa765be55812239332dd2272d71"
+    },
+    {
+      "name": "Nia",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 154,
+      "observed_anim_time": 0.02,
+      "native_import": "eb13729dc8f344eeaff2c52bf9b68e02",
+      "motion_sha256": "98bd07477038a504830e8c6b9665e7824f78a143fd1b55646c4a6b1fceaff5a1"
+    }
+  ],
+  "screenshots_sha256": [
+    "f0609aff2f5742e45981dbaa22e1a8c27b98655b8d11458d75b1953699c5b43f",
+    "6e60f295f849dfc1b937c85c18303ba7c812f340ce29e912064580194a42ed7f"
+  ],
+  "maps_hashes_unchanged": true,
+  "qa_save_entries": 0,
+  "review_notes": [
+    "All three visible together with distinct clothes and appearance, asynchronous in-place movement.",
+    "Needs eye shader, hair, room illumination, clothing and grounded locomotion polish.",
+    "No final age/height or identity certification; no actual keyboard control, travel, save or release certification."
+  ],
+  "merged": false
+}
