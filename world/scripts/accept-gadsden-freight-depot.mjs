@@ -81,7 +81,7 @@ try {
     s.debugObserve({x:x+2,y:1.83,z:z+1.7,tx:x+1,ty:1.52,tz:32.4});
     for(let i=0;i<1100;i++){
       const state=s.debugWalnutRailroad();
-      if(state.leadX!==null&&Math.abs(state.leadX-x)<3)return state;
+      if(state.stage==='freight'&&state.carXs.some(carX=>Math.abs(carX-x)<3))return state;
       s.debugTick(.06);
     }
     return null;

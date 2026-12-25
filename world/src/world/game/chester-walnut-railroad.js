@@ -13,7 +13,14 @@ const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const phase=(v,n)=>((v%n)+n)%n;
 
 /** A pure game-clock sample; lights alternate, with no use of wall-clock time. */
-export function walnutRailroadState(seconds){
+/** The compressed authored spur is a shuttle, not a surveyed through line.
+ * Keep every unit on the existing rail at both turnarounds. An alternating
+ * move direction models a yard pull/push without teleporting the consist. */
+const CAR_SPACING=10.6;
+const eastEngine=C.east-6;
+const westEngine=count=>C.west+7+(count-1)*CAR_SPACING;
+const ease=t=>t*t*(3-2*t);
+export function walnutRailroadState(seconds,{mobile=false}={}){
   const elapsed=Number.isFinite(seconds)?Math.max(0,seconds):0;
   const t=phase(elapsed,C.period);
   const periodIndex=Math.floor(elapsed/C.period);
@@ -23,10 +30,16 @@ export function walnutRailroadState(seconds){
   const lowering=stage==='lowering'?clamp((t-PHASES.lowering)/(PHASES.freight-PHASES.lowering),0,1):0;
   const raising=stage==='raising'?clamp((PHASES.open-t)/(PHASES.open-PHASES.raising),0,1):0;
   const down=stage==='freight'?1:lowering||raising;
-  // Freight clears before the gates begin raising. Alternation is independent
-  // of mesh visibility, so returning to the crossing keeps the right phase.
-  const leadX=stage==='freight'?C.west-8+(t-PHASES.freight)*8.05:null;
-  return {stage,down,blocked:down>=.53,secondsIntoCycle:t,leadX,
+  // Park the whole consist clear of the crossing when the gates are open.
+  // Its geometry stays in the scene and eases into motion in alternating
+  // directions, rather than deleting an entire car at a rail endpoint.
+  const count=mobile?3:4, direction=periodIndex%2===0?1:-1;
+  const progress=ease(clamp((t-PHASES.freight)/(PHASES.raising-PHASES.freight),0,1));
+  const west=westEngine(count), east=eastEngine;
+  const engineX=west+(east-west)*(direction>0?progress:1-progress);
+  const carXs=Array.from({length:count},(_,i)=>engineX-i*CAR_SPACING);
+  const leadX=stage==='freight'?engineX:null;
+  return {stage,down,blocked:down>=.53,secondsIntoCycle:t,elapsedSeconds:elapsed,leadX,carXs,direction,
     lamp:hazardous?Math.floor((t-PHASES.warning)*2.4)%2:null,
     bell:hazardous?periodIndex*100+Math.floor((t-PHASES.warning)*2):null};
 }
@@ -72,8 +85,14 @@ export function buildWalnutRailroad({mobile=false}={}){
   // The road gauge area uses flush paving panels instead of exposed sleepers.
   batch(root,'walnut-ballast-bed',[[mid,.012,C.z,length,.046,3.2]],ballast);
   batch(root,'walnut-recessed-crossing-panels',[
-    [C.x,C.crossingY-.021,C.z,C.roadWidth+1.1,.038,2.35],
+    [C.x,C.crossingY-.019,C.z,C.roadWidth+1.1,.038,2.35],
   ],concrete);
+  // Dark, recessed flangeways mark both rails visibly through the pavement.
+  // Long uninterrupted steel heads below remain the same continuous pieces;
+  // no new ground surface, collider, road, or rail branch is introduced.
+  batch(root,'walnut-crossing-flangeways',[-1,1].map(side=>[
+    C.x,C.crossingY+.003,C.z+side*(C.gauge/2-.085),C.roadWidth+1.1,.006,.072,
+  ]),dark);
   const ties=[];
   for(let x=C.west+.35;x<C.east;x+=mobile?.77:.58){
     if(Math.abs(x-C.x)<C.roadWidth/2+.45)continue;
@@ -127,10 +146,12 @@ export function buildWalnutRailroad({mobile=false}={}){
   for(let i=0;i<unitCount;i++){
     const engine=i===0;
     const car=new THREE.Group();car.name=engine?'walnut-freight-locomotive':'walnut-freight-car-'+i;
-    root.add(car);car.visible=false;
+    root.add(car);
     const skin=standard(paint[i],.67,.32);
     const len=engine?10.2:9.2;
-    const struts=[[-3.4,.39,-.9],[-2.3,.39,-.9],[2.3,.39,-.9],[3.4,.39,-.9]];
+    // Align the visible tread with the authored 1.435 m gauge and rail top.
+    const wheelY=.4555, wheelZ=-(C.gauge/2+.04);
+    const struts=[-3.4,-2.3,2.3,3.4].map(x=>[x,wheelY,wheelZ]);
     const wheels=struts.flatMap(([x,y,z])=>[[x,y,z,1,1,1],[x,y,-z,1,1,1]]);
     batch(car,'walnut-freight-wheels',wheels,trainDark,wheelGeo);
     batch(car,'walnut-undercarriage',[[0,.68,0,len,.28,2.06],
@@ -159,10 +180,10 @@ export function buildWalnutRailroad({mobile=false}={}){
     }
     units.push({car,len,index:i,position:null});
   }
-  let elapsed=0,snapshot=walnutRailroadState(0),heardBell=null,blockedVehicle=null;
+  let elapsed=0,snapshot=walnutRailroadState(0,{mobile}),heardBell=null,blockedVehicle=null;
   function sample(delta,context={}){
     elapsed+=Number.isFinite(delta)?Math.max(0,delta):0;
-    snapshot=walnutRailroadState(elapsed);
+    snapshot=walnutRailroadState(elapsed,{mobile});
     blockedVehicle=context.vehicle??context.player??null;
     for(const {arm,side} of gates)arm.rotation.z=side*(1-snapshot.down)*Math.PI*.48;
     for(const pair of lights)pair.forEach((mesh,i)=>{
@@ -171,10 +192,8 @@ export function buildWalnutRailroad({mobile=false}={}){
       mesh.material.color.set(lit?'#e53626':'#5a100f');
     });
     for(const u of units){
-      const x=snapshot.leadX===null?null:snapshot.leadX-u.index*10.6;
-      u.position=x!==null&&x-u.len/2>C.west&&x+u.len/2<C.east?x:null;
-      u.car.visible=u.position!==null;
-      if(u.position!==null)u.car.position.set(u.position,.08,C.z);
+      u.position=snapshot.carXs[u.index];
+      u.car.position.set(u.position,.08,C.z);
     }
     if(snapshot.bell!==null&&snapshot.bell!==heardBell){
       heardBell=snapshot.bell;
@@ -197,12 +216,14 @@ export function buildWalnutRailroad({mobile=false}={}){
       }
     }
     for(const {position,len} of units){
-      if(position===null||Math.abs(position-C.x)>len/2+C.roadWidth/2+2)continue;
+      // As before, dynamic road authority is confined to the active crossing.
+      // Parked yard ends are outside the tested road corridor.
+      if(snapshot.stage!=='freight'||Math.abs(position-C.x)>len/2+C.roadWidth/2+2)continue;
       boxes.push({minX:position-len/2,maxX:position+len/2,minZ:C.z-1.11,maxZ:C.z+1.11,minY:0,maxY:3.58,
         tag:'walnut-moving-freight'});
     }
     return boxes;
   }
   sample(0);
-  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot})};
+  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot,carXs:[...snapshot.carXs]})};
 }
