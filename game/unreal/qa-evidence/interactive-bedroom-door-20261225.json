@@ -1,0 +1,97 @@
+{
+  "schema": "tgg.native.house.interactive-door-evidence.v1",
+  "scope": "isolated QA only; no personal saves or production merge",
+  "codex": {
+    "cli": "0.180.0",
+    "auth": "ChatGPT",
+    "source_review": "local execution service unavailable; source supplied directly to Codex for review; code built and tested separately"
+  },
+  "build": {
+    "engine": "UE 5.8",
+    "ubt_exit_code": 0,
+    "attempts": 3,
+    "prepared_map": true
+  },
+  "run": "4B4CF0D8452244DF84250F85CD3B0773",
+  "runtime": {
+    "schema": "tgg.house.interactive-door.qa.v1",
+    "status": "PASS",
+    "closed_capsule_blocked": true,
+    "open_capsule_clear": true,
+    "reclosed_capsule_blocked": true,
+    "open_close_cycles": 10,
+    "synthetic_swing_obstruction_probe": true,
+    "physical_keyboard_verified": false
+  },
+  "prep": {
+    "schema": "tgg.house.door-preparation.v1",
+    "source": "/Game/TGGWorld/IsolatedImport/QA_ad9001c19f7a4ea8b06acfafc2b68f1c/CollisionReview_65bef25347bd4f5186249df036be5ee4/FamilyHouse_CollisionReview",
+    "target": "/Game/TGGWorld/IsolatedImport/QA_ad9001c19f7a4ea8b06acfafc2b68f1c/CollisionReview_b5114074a1d04b418bed2526abe109fd/FamilyHouse_CollisionReview",
+    "status": "PREPARED",
+    "hinge_parent": "Chester_Family_House",
+    "hinge_children": [
+      "door-leaf-chester-player-bedroom"
+    ],
+    "target_sha": "ec2af197083a14b318309dbbd58fac76958f4e1fcf4c95796921517182f18b76",
+    "closed_center": [
+      -325,
+      -300,
+      103
+    ],
+    "closed_extent": [
+      2.750000000000057,
+      87.99999999999999,
+      103
+    ]
+  },
+  "hashes": [
+    {
+      "name": "PrepareInteractiveBedroomDoorV3.py",
+      "sha256": "D47A9D7C2DA3C428F5530112A1DB35E2493FABB4C7245285F37E0ED7D9BCB70E"
+    },
+    {
+      "name": "TGGHouseDoorQA.cpp",
+      "sha256": "E30BC641FBDE8B1F1C1FA30A371E00B2531485FF70ED9962CC35C475F27361FE"
+    },
+    {
+      "name": "TGGRebootCharacter.cpp",
+      "sha256": "0448A2101DA3BA811933064D6B71F63A0715992CCEA0703D6A65D349D6807FBB"
+    },
+    {
+      "name": "TGGRebootCharacter.h",
+      "sha256": "C4A83D9E4FBC34621CB7E3A386E06F4E0BD53AEE0FEE76D9911120564D4AE8B8"
+    },
+    {
+      "name": "UnrealEditor-TGGWorldReboot.dll",
+      "sha256": "A232282AC9BF14856B55C6BFF0B47E70944A9544C78AFC8B08A562517465A341"
+    },
+    {
+      "name": "interactive-door-qa.json",
+      "sha256": "DD4AF05CB7BEB8A58C1C988791945F73F4203DE32ECC2859A0EE6EEFBF406FBC"
+    }
+  ],
+  "protected_map_sha256": [
+    "B460C51239D1233053A22FD5F80797166556089C6C37C01AAD5F6DDE36C4AE18",
+    "286A15847F650F5EA6AC2FE9F83AC0F91D3F728DDC0852F3A7D1239F0D68B65F",
+    "E87C1747D69B23435DC66148D40AE510373DD8CC8900DB8E4E04B9361342BD52",
+    "EBE0C10D64F6D3681D4CD6D6BC403BA203BB7B2A61248EDA1DFAA01C1788ED56"
+  ],
+  "previous_preview_dll_sha256": "2F673DC504A86C03D13F4C5F3AE21AB5F16F943352684E80CAEAC68E7C319DFF",
+  "original_qa_save_entries": 0,
+  "door_qa_save_dir": "absent",
+  "visible_user_preview": {
+    "startup": "verified",
+    "keyboard_physical": "NOT TESTED",
+    "player_height_cm": 175.96,
+    "bones": 52,
+    "parts": 7,
+    "capsule_half_cm": 88,
+    "legacy_startup_skipped": true
+  },
+  "remaining": [
+    "physical keyboard interaction and walk",
+    "visual opening animation",
+    "other doors",
+    "save/continue and real driving"
+  ]
+}
