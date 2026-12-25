@@ -54,7 +54,9 @@ bool SpawnNativeCastCandidate(UWorld* World, const TCHAR* Candidate, const TCHAR
         const FBoxSphereBounds B = Part->GetBounds();
         Combined += FBox(B.Origin-B.BoxExtent, B.Origin+B.BoxExtent);
     }
-    const FString IdleName = FString(Candidate)+TEXT("Idle");
+    const FString CandidateName(Candidate);
+    const FString IdleName = CandidateName==TEXT("denise-household-decoded") ? TEXT("denise-hou_decodedIdle") :
+        CandidateName==TEXT("city-suit-candidate-decoded") ? TEXT("city-su_odedIdle") : CandidateName+TEXT("Idle");
     UAnimSequence* Idle = LoadObject<UAnimSequence>(nullptr, *(Folder+IdleName+TEXT(".")+IdleName));
     if (!Idle || !Combined.IsValid) { UE_LOG(LogTemp,Error,TEXT("TGG_CAST_QA: %s missing idle or invalid bounds"),Candidate); return false; }
     const float RawHeight = Combined.Max.Z-Combined.Min.Z;
