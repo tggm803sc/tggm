@@ -11309,8 +11309,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(interactPressed&&!chesterShopPurchaseOpen){
       interactPressed=false;clearCultureInput();chesterShopPurchaseOpen=true;
       const scene=sceneInfo;
-      void hud.choose({speaker:site.title,line:'Closed · '+wait.label+' · opens '+wait.openingLabel,
-        detail:'Fast-forward game time while waiting here. Normal city clock, bills and royalty rules still apply; no errand payment yet. Move or ACT to stop.',
+      void hud.choose({speaker:site.title,controllerChoice:true,line:'Closed · '+wait.label+' · opens '+wait.openingLabel,
+        detail:'Fast-forward game time while waiting here. Normal city-day settlement rules still apply; no errand payment yet. Move or ACT to stop.',
         options:[{id:'wait',label:'Wait until opening · '+wait.openingLabel},{id:'cancel',label:'Not now · keep exploring'}],
       }).then(answer=>{
         if(answer!=='wait'||scene!==sceneInfo||destroyed)return;
@@ -11330,7 +11330,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     setPrompt('Press E / A · '+site.action+' · $'+info.cost+' game cash'+(errandOptions.length?' · Local errand':''));
     if(interactPressed&&!chesterShopPurchaseOpen){
       interactPressed=false;clearCultureInput();chesterShopPurchaseOpen=true;
-      void hud.choose({speaker:site.title,line:info.detail,
+      void hud.choose({speaker:site.title,controllerChoice:true,line:info.detail,
         detail:'Use $'+info.cost+' game cash for this '+info.minutes+' minute activity'+(errandOptions.length?', or select a local errand?':'?'),
         options:[{id:'order',label:'Confirm · $'+info.cost},...errandOptions,{id:'cancel',label:'Cancel · pay nothing'}],
       }).then(answer=>{
@@ -14052,7 +14052,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         keys.has('arrowup')||keys.has('arrowdown')||keys.has('arrowleft')||keys.has('arrowright')||
         Math.hypot(livePad?.x||0,livePad?.y||0)>.15||
         Math.hypot(hud.touchState?.x||0,hud.touchState?.y||0)>.15;
-      if(moving||photoMode||cinematicPlayer?.active||waiting.scene!==sceneInfo||
+      if(moving||busBackEdge||photoMode||cinematicPlayer?.active||waiting.scene!==sceneInfo||
          !chesterErrandWaitOffer(save,errandWaitContext(waiting.site))){
         stopChesterErrandWait('Waiting cancelled · parcel unchanged.');
       }else{
