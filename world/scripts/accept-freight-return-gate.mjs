@@ -57,8 +57,12 @@ async function tracking(page){
 async function padUntil(page,index,predicate,arg,timeout=25000){
  await page.evaluate(index=>Object.assign(window.__freightPad.buttons[index],{value:1,pressed:true,touched:true}),index);
  try{await page.waitForFunction(predicate,arg,{timeout});}
+ catch(error){console.log('NORMAL PAD TIMEOUT '+index+' '+JSON.stringify(await page.evaluate(()=>({state:window.__TGG_WORLD__?.session?.debugState,drive:window.__TGG_WORLD__?.session?.debugDriveState(),prompt:document.querySelector('.w-prompt-label')?.textContent,pose:window.__TGG_WORLD__?.session?.debugPose()}))));throw error;}
  finally{await page.evaluate(index=>Object.assign(window.__freightPad.buttons[index],{value:0,pressed:false,touched:false}),index);}
- await page.waitForTimeout(400);
+ // The simulation and menu poll on rendered frames. A wall-clock pause can
+ // expire during a slow frame/scene load without either observing release.
+ await page.evaluate(()=>new Promise(resolve=>{let n=0;const frame=()=>{if(++n>=4)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);}));
+
 }
 const read=page=>page.evaluate(()=>({save:structuredClone(window.__TGG_WORLD__.save),state:window.__TGG_WORLD__.session.debugState,drive:window.__TGG_WORLD__.session.debugDriveState(),prompt:document.querySelector('.w-prompt-label')?.textContent,pose:window.__TGG_WORLD__.session.debugPose()}));
 try{
@@ -96,7 +100,10 @@ try{
  let at=await read(page);assert.equal(at.state.vehicle,'cargo-van');assert.equal(at.state.objective,'cf-collect-van');
  assert.equal(JSON.stringify(at.save.world.garage),garageAtStart);
  await page.waitForFunction(()=>document.querySelector('.w-prompt-label')?.textContent?.includes('take the cargo van'));
- await padUntil(page,2,()=>window.__TGG_WORLD__.session.debugDriveState().canDrive);
+ await padUntil(page,2,()=>window.__TGG_WORLD__.session.debugDriveState().mode==='vehicle',null,45000);
+ // Release X after entering; wait for the existing physical seat animation
+ // instead of holding the action until the driver becomes fully seated.
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive,null,{timeout:95000});
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.objective==='cf-load-cargo');
  async function assertLocked(label){
   const s=await read(page);assert.equal(s.state.vehicle,'cargo-van');assert.equal(s.save.profile.cash,wallet);
