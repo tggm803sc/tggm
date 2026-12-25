@@ -440,7 +440,7 @@ function streetDressing(root,colliders=null) {
     ...[-150,-119,-94,-72,22,49,72,91.2,120,151].map(x=>[x,southEdge+.80,-1]),
     // Keep the existing posts, but move them to the two real breaks in the
     // business frontage so the actual walk never clips the narrow sidewalk.
-    [-34.8,19.1,-1],[-10.6,18.9,-1],
+    [-34.8,19.1,-1],[-27.5,19.15,-1],
   ];
   for (const [x, z, dir] of lamps) {
     posts.push({ x, y: 2.35, z, w: 0.14, h: 4.7, d: 0.14 });
