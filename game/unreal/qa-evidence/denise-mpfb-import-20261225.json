@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-25",
+  "candidate": "Denise",
+  "final_identity": false,
+  "source": "Official MPFB 2.0.18 / MakeHuman CC0 core",
+  "prototype": {
+    "blender": "5.2.3 LTS",
+    "height_m": 1.6064177663065493,
+    "bones": 52,
+    "clothed_mesh_parts": 7,
+    "editable_blend_saved": true,
+    "studio_render_fullbody": true,
+    "studio_render_face": true,
+    "glb_bytes": 23401772,
+    "glb_sha256": "19055ccd2cc33f7fa3e5574e6b297c38a2df3d0c2c047ecd86b7cad6118ae94d"
+  },
+  "native": {
+    "run_id": "dcabcbef69334e119d96a55a8c249f1b",
+    "engine": "UE 5.8",
+    "exit_code": 0,
+    "interchange_import": true,
+    "skeletal_meshes": 7,
+    "skeletons": 1,
+    "textures": 9,
+    "materials": 7,
+    "physics_assets": 7,
+    "map_hashes_unchanged": true,
+    "qa_save_entries": 0,
+    "native_render_verified": false,
+    "animation_retarget_verified": false
+  },
+  "remaining": [
+    "native face close-up and relaxed pose",
+    "texture/lighting and clothing polish",
+    "retargeted idle/walk and real gameplay",
+    "repeat for other cast identities"
+  ],
+  "original_assets_uploaded": false,
+  "merged": false,
+  "native_visual": {
+    "initial_failed_render": "B4887B464C2AB1F11A6835A15F5814A0",
+    "baked_morph_failed_render": "3D5F75C94AF01D81817925A54DAF871C",
+    "cause": "All seven materials exported as BLEND, depth-order artifacts in UE.",
+    "correction": "Opaque skin, clothes, eyes, shoes; masked hair, brows, lashes; binary payload unchanged",
+    "source_glb_sha256": "a3dc1a3eb41f00e5b0441bd400fc8c247c8a06fe8cb6981a7eef99d348f370b4",
+    "import_run_id": "3d9cc626d6844feaaf1b0ee4f7b93a0d",
+    "render_run_id": "4D9CE031465B3744C18BB6AD4CE5B15E",
+    "screenshot_sha256": "0299e1cd3d710bb4473b66e3f26551631cd1a0487804aaccc259fa05be2c296c",
+    "native_height_cm": 160.64,
+    "seven_parts_visible": true,
+    "face_visible": true,
+    "material_transparency_resolved": true,
+    "minor_clothing_intersections_present": true,
+    "lighting_needs_polish": true,
+    "animation_verified": false,
+    "native_build_passed": true,
+    "map_hashes_unchanged": true,
+    "qa_save_entries": 0,
+    "verified_source_blob": "946616b8e20d8a692eda1bede630f0926a9a5e88"
+  }
+}

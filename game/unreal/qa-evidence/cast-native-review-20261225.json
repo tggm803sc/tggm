@@ -1,0 +1,55 @@
+{
+  "schema": "tgg.native.cast-review-evidence.v1",
+  "sourceCommit": "25a886f950d18cf4bfef5429e1c73b8531406016",
+  "decoderCommit": "e0574d020c8f03ebdea2382adacc8c598791c1a9",
+  "importCommit": "8e01ddc9f627f48cec302c9694b8fb04d9af7714",
+  "decodedImportRun": "ad79401ded934a9c8d25a2a7731fdcce",
+  "visualRun": "D6A431834F589DB7B5CD0A8867F8F704",
+  "buildExit": 0,
+  "runtimeExit": 0,
+  "engine": "UE 5.8",
+  "blender": "5.2.3",
+  "totalSavedPackages": 92,
+  "cast": [
+    {
+      "id": "denise-household",
+      "heightCm": 184.52,
+      "meshParts": 4,
+      "animations": 7
+    },
+    {
+      "id": "ray-household",
+      "heightCm": 187.04,
+      "meshParts": 4,
+      "animations": 7
+    },
+    {
+      "id": "nia-household",
+      "heightCm": 195.78,
+      "meshParts": 4,
+      "animations": 7
+    },
+    {
+      "id": "city-suit-candidate",
+      "heightCm": 185.69,
+      "meshParts": 4,
+      "animations": 7
+    }
+  ],
+  "visualReview": {
+    "fourCharactersRendered": true,
+    "distinctWardrobe": true,
+    "idleClipBound": true,
+    "finalAppearance": "REJECTED_FOR_LOW_POLY_FACETING_AND_MATERIAL_DETAIL",
+    "finalIdentityVerified": false,
+    "gameplayVerified": false
+  },
+  "sourceOriginalsPreserved": true,
+  "allFourMapHashesUnchanged": true,
+  "qaSaveCount": 0,
+  "receiptSha256": {
+    "import": "71960B6B75B23B28F52D2373519137E0332E3FC23262E797F9478B0087B592B4",
+    "preview": "E7A693954D221B6C1918726ECCD14B44B4FF66DCA4A41231091D7F435260571B",
+    "screenshot": "AFA3E057E56DDC70F11316A00B64C49DA7728E59A90371F7B0E455D72762A408"
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "candidate_count": 4,
+  "final_identity": false,
+  "native_build_exit_code": 0,
+  "native_render_exit_code": 0,
+  "verified_source_blob": "e45ddc13a839efa09960acdf95f1d8e341caac9f",
+  "native_run_id": "4ADFF5924CB2F4B943A4AE8279B240B5",
+  "characters": [
+    {
+      "name": "Denise",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 160.64,
+      "anim_time": 0.493,
+      "asset_import": "f3ac977591c140ba9090ef8340a69bd9",
+      "material_glb_sha256": "e889414721e3b07fdba2a68874ec16d2986a7a67d66c0363b3bd1e0af858e4dd"
+    },
+    {
+      "name": "Ray",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 191.71,
+      "anim_time": 0.693,
+      "asset_import": "3657ae2747a04cdab972e0f4167f3b9f",
+      "material_glb_sha256": "22a225e8341c27bdf0c5175fbe37df7bcadae07992a0c01923e08f527b103e60"
+    },
+    {
+      "name": "Jordan",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 175.28,
+      "anim_time": 0.913,
+      "asset_import": "61a9133c926642b785e1b757b2717f79",
+      "animated_glb_sha256": "16ac0ee27a8d319dc7dc220e03b00c968081008ada87550857960ba77872fc1d"
+    },
+    {
+      "name": "Nia",
+      "bones": 52,
+      "parts": 7,
+      "height_cm": 154,
+      "anim_time": 0.143,
+      "asset_import": "255817589ee94a0f8397fc91d3fa8f7a",
+      "material_glb_sha256": "56afe28f772c8cf72a6d42facf836043af38eaed54dfe417f2ce0d7273777587"
+    }
+  ],
+  "screenshots_sha256": [
+    "f116746135ecc31839546bcafeb05dcb117ff780d064714b4ed2dd5276d2dc30",
+    "d02baba98cf7612c5e0ebd8892ee91648bc0467376af7748b8e2112d3229bdf9"
+  ],
+  "maps_hashes_unchanged": true,
+  "qa_save_entries": 0,
+  "visual_review": "Four separate assets animated in place at different phases. Eye alpha mask/hair roughness/skin gloss changed without mesh geometry changes. Transient lights did not fully eliminate hard shadows; needs further polish and actual gameplay verification.",
+  "gameplay_verified": false,
+  "production_merge": false
+}

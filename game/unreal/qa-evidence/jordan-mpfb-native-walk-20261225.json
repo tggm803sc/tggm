@@ -1,0 +1,49 @@
+{
+  "candidate": "Jordan",
+  "identity_final": false,
+  "import_run_id": "61a9133c926642b785e1b757b2717f79",
+  "animated_glb_sha256": "16ac0ee27a8d319dc7dc220e03b00c968081008ada87550857960ba77872fc1d",
+  "verified_cpp_blob": "2d00da5e91438292c125a5503d776176464c64a1",
+  "compile_exit_code": 0,
+  "runtime_exit_code": 0,
+  "run_id": "B3F678784CFF97D4537F67A1AD55D022",
+  "native_walk": {
+    "status": "PASS",
+    "mode": "simulated_character_movement_handler",
+    "start": [
+      -560,
+      -300,
+      93.15
+    ],
+    "end": [
+      213.99,
+      -300,
+      93.15
+    ],
+    "distance_m": 7.7399,
+    "duration_seconds": 2.001,
+    "capsule_half_height_cm": 88,
+    "grounded_each_sampled_tick": true,
+    "physical_keyboard_verified": false
+  },
+  "visual": {
+    "parts": 7,
+    "bones": 52,
+    "height_cm": 175.28,
+    "visible_at_doorway": true,
+    "animation_position_at_threshold": 0.486,
+    "frames": {
+      "bedroom": "c084471f28d91fa95990531f26b3f548c7e62a92c7f155ce6bb89029d3c53f0",
+      "threshold": "7eab19e4875a5d17faa68d33a309e56b83e01959698e68c513a00939af1ee648",
+      "hallway": "9db0a1378fedff26b01e44e84b9e8a6b5f174f8c299222a7e0ffe006b1c91fc4"
+    }
+  },
+  "maps_hashes_unchanged": true,
+  "qa_save_entries": 0,
+  "notes": [
+    "Multipart mesh leader pose attached to existing character; no capsule modification.",
+    "Actual rendered walk and simulated controls, not human physical keyboard input.",
+    "Needs natural idle, foot planting, final model/lighting and playable build review."
+  ],
+  "production_merge": false
+}

@@ -1,0 +1,30 @@
+{
+  "schema": "tgg.native.avatar-import-evidence.v1",
+  "sourceCommit": "065b1d6e406af4457a9b5a681f567bf9b3a73eff",
+  "run": "c6d284afc2604c02952194495f632f17",
+  "sourceSha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f",
+  "receiptSha256": "4eb7ab4355eee31922e8e81c4d50b79f3e2ff2bdad3f66e582b710869b0a4663",
+  "engine": "UE 5.8",
+  "exitCode": 0,
+  "sourceSkins": [
+    54
+  ],
+  "sourceAnimations": [
+    "walk",
+    "run"
+  ],
+  "savedPackages": {
+    "SkeletalMesh": 1,
+    "Skeleton": 1,
+    "PhysicsAsset": 1,
+    "AnimSequence": 2,
+    "MaterialInstanceConstant": 1,
+    "Texture2D": 3
+  },
+  "mapHashesUnchanged": true,
+  "qaSaveCount": 0,
+  "visualAppearance": "NOT_VERIFIED",
+  "nativeGameplay": "NOT_VERIFIED",
+  "castQuality": "CANDIDATE_ONLY",
+  "promotion": false
+}

@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-25",
+  "scope": "Isolated native character and original hair review; no production release",
+  "verified_cpp_blob": "9ef4e7762e68a1ce66e3c16ac567a76db2691c15",
+  "native_import_batch": "80fc56759c0943c6b27785cc5fde7018",
+  "import_count": 8,
+  "all_imports_exit_code": 0,
+  "body_detail": {
+    "Jordan": 62000,
+    "Denise": 68872,
+    "Ray": 63264,
+    "Nia": 74096,
+    "procedural_2k_skin_normal_and_roughness": true,
+    "individual_face_targets": true
+  },
+  "hair": [
+    {
+      "name": "Jordan",
+      "high_triangles": 253050,
+      "low_triangles": 1050,
+      "high_sha": "28155ee1cd1b65e036b01d3d9f447b96fc49120d43896e227f511169ccd2cac3",
+      "low_sha": "430b8813d7e7ed7e272207111cfba86fd8e76761a061efbeae785920e165d557"
+    },
+    {
+      "name": "Ray",
+      "high_triangles": 237678,
+      "low_triangles": 3678,
+      "high_sha": "9460d9da5adc50a28bb75c9b552293542915477b49c45998d564e08f89611670",
+      "low_sha": "08b691032087e3f22815ae0a870e3bbf3c2527a97e09c6a2d84d3a159954d83d"
+    },
+    {
+      "name": "Denise",
+      "high_triangles": 164248,
+      "low_triangles": 2248,
+      "high_sha": "4226fe70e19b52bdccd0cd4bce287bc225fb366db9fe9dd7adb309a548066ebe",
+      "low_sha": "c5d66c9611d267028388031ccc9eb8a13bfe0716e1e007f5e2f873b93cc6fd8e"
+    },
+    {
+      "name": "Nia",
+      "high_triangles": 490344,
+      "low_triangles": 8494,
+      "high_sha": "390c40dd8c42e59579371ebfecb28ec5a48fb7c3bdb326d001d11d1461805f29",
+      "low_sha": "d9d323f673e38ac4e3b52ee7c065550a5fc7bf7c6f7e8d6208e6161a9ff7bf94",
+      "style": "Original TGG #451 coil updo adapted to current character"
+    }
+  ],
+  "native_group_review": {
+    "low_run": "33D25E884E6AEEDA045DC4AB1085ED8B",
+    "high_run": "2373E1C441DB5F233A47AF8084643974",
+    "low_sha": "a76a37599a6eeb01bd39f8977282d0acd6491e65fe77ce6d8fa0f50fdc6b9654",
+    "high_sha": "93a2eaafadc5f0cd3867e2b7c39cd97768b87121203f256ff618fe96559ce2e8",
+    "only_one_tier_per_character": true,
+    "animated": true
+  },
+  "matched_native_portraits": [
+    {
+      "candidate": "Jordan low",
+      "run": "B4B02C314A3B732867B75291DA722B46",
+      "sha256": "47add3f4176346cbc959f9f6d218b46ca4c55d5d195afbb1dc4b9010163d7e3d"
+    },
+    {
+      "candidate": "Jordan high",
+      "run": "F2A14EFC4A82AF1B4E73F69B2263FA0A",
+      "sha256": "ceab71a3f23109af1d130e03490a65705d7e6e2e55f7f27d5885a3465f8df248"
+    },
+    {
+      "candidate": "Nia high front",
+      "run": "A82111C94266BC6D7F09B99675BC69DA",
+      "sha256": "eb388732a328e0e172970216e0b409e1ba78bd3191480f8fc36e07642e02f4f2"
+    },
+    {
+      "candidate": "Nia high rear",
+      "run": "60AF1BDB4E69F229923B27BF9BDED1D9",
+      "sha256": "de7186e4f3ab62945b678ace21ee8fc4c2010a6890ac6cebfd43105e06ae815d"
+    }
+  ],
+  "player_review": {
+    "low_walk_run": "BC268602402025385636BF856BFA301A",
+    "high_walk_run": "AD9B737B49BD7C3D32D9C4AF9362708E",
+    "simulated_distance_m": 7.74,
+    "both_grounded_each_sampled_tick": true,
+    "low_keyboard_startup": "35AD1FB04E34AA11CFE1E780C44AFB3F",
+    "high_keyboard_startup": "916A1D874D233C3CBDBB3582BE281E9D",
+    "simulated_input_disabled_in_keyboard_mode": true,
+    "physical_keyboard_verified": false,
+    "local_desktop_shortcuts_dry_run_verified": [
+      "TGG Family House Preview",
+      "TGG Family House Fast Preview"
+    ],
+    "normal_user_launch_not_exercised": true
+  },
+  "map_hashes_unchanged": true,
+  "qa_save_entries": 0,
+  "physical_android_verified": false,
+  "actual_ue_groom": false,
+  "notes": [
+    "Individual high-detail hair geometry is optional cinematic mesh tiers, not native Groom or verified phone performance.",
+    "Lower tier submits only lower hair geometry. Body LODs and frame time still need a physical device test.",
+    "Original hairstyles and facial identity candidates preserved in isolated worktree."
+  ]
+}
