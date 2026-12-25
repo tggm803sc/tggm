@@ -1,0 +1,104 @@
+/** Targeted zero-mouse menu seam in the actual World. Seeded post-freight
+ * career at real Studio 808 frontage; no keyboard/pointer/focus injection,
+ * no debug transforms or freight redo. Start is the actual Pause binding;
+ * Y retains its authored photo/vehicle exit behavior. */
+import assert from 'node:assert/strict';
+import { mkdir,writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { createCareerSave,SAVE_KEY,writeSave } from '../src/world/save.js';
+import { createPlayerProfile,defaultAvatarConfig } from '../src/world/avatar-config.js';
+import { skipMovingDay } from '../src/world/entry.js';
+import { withWorldPosition } from '../src/world/world-position.js';
+import { venueById } from '../src/world/venues.js';
+import { MAYA_INTRO_MISSION_ID } from '../src/world/maya-story.js';
+const [entry,out]=process.argv.slice(2),url=new URL(entry);
+assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');await mkdir(out,{recursive:true});
+const qaKey='tgg-world:qa:family-house:saves:v1',sentinel='ordinary-career-no-menu-proof-writes';
+const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'Xbox Menu QA'}),backgroundId:'graft',careerId:'producer',now:10}).profile;
+const save=skipMovingDay(createCareerSave({profile,now:20}).save,21).save;
+save.progress.missionsCompleted=['m4-33-pier-twelve','m5-01-block-walk','m5-02-night-market','m6-01-airport-freight'];
+save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedMission:null,stage:'city'};
+save.world.story={...save.world.story,flags:{...save.world.story?.flags,'signature-own':true}};
+save.settings={...save.settings,profile:'mobile-low',displayProfile:'mobile-low',reducedMotion:true,sound:false};
+const door=venueById('studio-808').entrance;
+const fixture=withWorldPosition(save,{version:1,sceneId:'scene-district',mode:'foot',player:{x:door.x,z:door.z+1.4,y:0,heading:Math.PI},vehicle:null,seatId:null});
+const memory=new Map();assert.ok(writeSave(fixture,{getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)}).ok);
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+try{
+ const context=await browser.newContext({viewport:{width:970,height:690},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:qaKey,value:memory.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
+ await context.addInitScript(()=>{
+  const pad={index:0,connected:true,mapping:'standard',id:'Synthetic Xbox zero mouse QA',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0,touched:false}))};
+  Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});window.__menuProofPad=pad;
+ });
+ const errors=[],external=[],trail=[];
+ await context.route('**/*',route=>{const req=new URL(route.request().url());if(req.origin===url.origin||['data:','blob:'].includes(req.protocol))return route.continue();external.push(req.origin);return route.abort();});
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(95000);
+ const neutral=()=>page.evaluate(()=>new Promise(resolve=>{let n=0;const frame=()=>{if(++n>=3)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);}));
+ async function press(index,predicate,arg,timeout=30000){
+  await page.evaluate(index=>Object.assign(window.__menuProofPad.buttons[index],{pressed:true,value:1,touched:true}),index);
+  try{await page.waitForFunction(predicate,arg,{timeout});}
+  catch(e){console.log('PAD FAILURE '+index+' '+JSON.stringify(await page.evaluate(()=>({focus:document.activeElement?.textContent,body:document.body.innerText.slice(0,1600),state:window.__TGG_WORLD__?.session?.debugState}))));throw e;}
+  finally{await page.evaluate(index=>Object.assign(window.__menuProofPad.buttons[index],{pressed:false,value:0,touched:false}),index);}
+  await neutral();
+ }
+ // Controller general menu path enumerates visible controls in DOM order.
+ // Match a required target within the actual surface, then move solely by
+ // D-pad focus events; never set focus or click ourselves.
+ async function target(copy,scope){
+  for(let tries=0;tries<180;tries++){
+   const info=await page.evaluate(({copy,scope})=>{
+    const controls=[...document.querySelectorAll('button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(e=>!e.disabled&&e.getAttribute('aria-hidden')!=='true'&&!e.closest('[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&e.getClientRects().length);
+    const label=e=>(e?.getAttribute('aria-label')||e?.textContent||'').trim().replace(/\s+/g,' ');
+    const regex=new RegExp(copy,'i'),to=controls.findIndex(e=>(!scope||e.closest(scope))&&regex.test(label(e)));
+    return {from:controls.indexOf(document.activeElement),to,n:controls.length,focus:label(document.activeElement),labels:controls.map(label).slice(0,45)};
+   },{copy,scope});
+   if(info.to<0)throw Error('No visible target '+copy+' '+JSON.stringify(info));
+   if(info.to===info.from){trail.push({copy,actualFocus:info.focus,method:'normal D-pad edges'});return;}
+   const down=info.from<0?0:(info.to-info.from+info.n)%info.n,up=info.from<0?1:(info.from-info.to+info.n)%info.n;
+   const index=down<=up?13:12;
+   const focused=await page.evaluate(index=>new Promise((resolve,reject)=>{
+    const button=window.__menuProofPad.buttons[index];let timer;
+    const previous=document.activeElement;
+    const release=()=>Object.assign(button,{pressed:false,value:0,touched:false});
+    const cleanup=()=>{release();clearTimeout(timer);document.removeEventListener('focusin',next,true);};
+    const next=e=>{if(e.target!==previous){cleanup();resolve((e.target.getAttribute('aria-label')||e.target.textContent||'').trim().slice(0,160));}};
+    document.addEventListener('focusin',next,true);
+    timer=setTimeout(()=>{cleanup();reject(Error('Normal D-pad edge did not move focus'));},15000);
+    Object.assign(button,{pressed:true,value:1,touched:true});
+   }),index);
+   trail.push({direction:index===13?'down':'up',focus:focused});await neutral();
+  }
+  throw Error('Target not reached: '+copy);
+ }
+ await page.goto(url.href,{waitUntil:'domcontentloaded'});
+ await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().waitFor();
+ await target('^Continue(?:\\s|$)',null);
+ await press(0,()=>!!window.__TGG_WORLD__?.session?.debugPose?.());
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-district');
+ const before=await page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
+ await press(9,()=>!!document.querySelector('.w-pause:not([hidden])'));
+ await target('^Phone$','.w-pause');
+ await press(0,()=>!!document.querySelector('.w-phone:not([hidden])'));
+ await target('^Missions(?:, [0-9]+ waiting)?$','.w-phone');
+ await press(0,()=>!!document.querySelector('[data-campaign-tracker]'));
+ await target('^Campaign & cast tracker$','.w-phone');
+ await press(0,()=>!!document.querySelector('[data-campaign-tracker][open] [data-campaign-mission]'));
+ await page.screenshot({path:out+'/controller-tracker.jpg',type:'jpeg',quality:70});
+ await target('^Track next story · The Room Answers$','.w-phone');
+ await press(0,()=>!document.querySelector('.w-phone:not([hidden])'));
+ await page.waitForFunction(()=>/enter Studio 808 · The Room Answers/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
+ const approach=await page.evaluate(()=>window.__TGG_WORLD__.session.debugPose());
+ assert.equal(approach.scene,'scene-district');assert.ok(Math.hypot(approach.player.x-door.x,approach.player.z-(door.z+1.4))<.5);
+ await page.screenshot({path:out+'/controller-entrance-prompt.jpg',type:'jpeg',quality:70});
+ await press(2,id=>window.__TGG_WORLD__.session.debugState.missionId===id,MAYA_INTRO_MISSION_ID);
+ const result=await page.evaluate(()=>({save:structuredClone(window.__TGG_WORLD__.save),state:window.__TGG_WORLD__.session.debugState,pose:window.__TGG_WORLD__.session.debugPose()}));
+ assert.equal(result.pose.scene,'scene-studio');assert.equal(result.state.missionId,MAYA_INTRO_MISSION_ID);
+ assert.equal(result.save.profile.cash,before.profile.cash);assert.deepEqual(result.save.progress.missionsCompleted,before.progress.missionsCompleted);
+ assert.equal(Boolean(result.save.world.story.flags['maya-terms-producer']||result.save.world.story.flags['maya-terms-artist']),false);
+ assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ await page.screenshot({path:out+'/controller-studio-entry.jpg',type:'jpeg',quality:70});
+ const receipt={actualBrowser:true,syntheticXboxOnly:true,keyboardOrPointerInputInjected:false,programmaticFocus:false,seededPreviouslyCompletedFreight:true,normalStartPausePhoneTracker:true,actualStudioEntranceX:true,missionActive:MAYA_INTRO_MISSION_ID,scene:result.pose.scene,noMayaCompletionOrPay:true,ordinarySaveUntouched:true,initialPose:approach.player,trail};
+ await writeFile(out+'/zero-mouse-menu-receipt.json',JSON.stringify(receipt,null,2));
+ console.log('PASS zero mouse phone tracker seam '+JSON.stringify({...receipt,trail:trail.filter(x=>x.copy)}));
+}finally{await browser.close();}
