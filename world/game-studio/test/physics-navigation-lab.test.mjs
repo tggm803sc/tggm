@@ -20,7 +20,7 @@ test('closed door removes sole walkable route without movement or false completi
 test('actual oriented door collider blocks closed aperture but open aperture is passable',()=>{
  assert.match(blockedByCapsule(labWorld(false).colliders,1,0,0)?.tag,/door:lab-door/);
  assert.equal(blockedByCapsule(labWorld(true).colliders,1,0,0),null);
- assert.match(blockedByCapsule(labWorld(true).colliders,.5,-1.1,0)?.tag,/door:lab-door/);
+ assert.match(blockedByCapsule(labWorld(true).colliders,0,-1.1,0)?.tag,/door:lab-door/);
 });
 test('open door route detours workbench using original path checker and walker',()=>{
  const path=routeLab(true);assert.ok(validateRoute(path,true));assert.ok(path.length>=3);
