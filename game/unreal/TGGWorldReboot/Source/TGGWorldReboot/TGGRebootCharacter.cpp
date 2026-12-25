@@ -215,8 +215,17 @@ void ATGGRebootCharacter::BeginPlay()
         HumanMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         HumanMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Bottom));
         HumanMesh->SetRelativeRotation(FRotator::ZeroRotator);
-        HumanMesh->SetVisibility(true);
-        HumanMesh->SetHiddenInGame(false);
+        HumanMesh->SetVisibility(true, true);
+        HumanMesh->SetHiddenInGame(false, true);
+        HumanMesh->SetOwnerNoSee(false);
+        HumanMesh->SetOnlyOwnerSee(false);
+        HumanMesh->SetRenderInMainPass(true);
+        HumanMesh->SetCastShadow(true);
+        HumanMesh->bUseAttachParentBound = false;
+        HumanMesh->bComponentUseFixedSkelBounds = true;
+        HumanMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        HumanMesh->UpdateBounds();
+        HumanMesh->MarkRenderStateDirty();
         HumanMesh->PlayAnimation(Walk, true);
         if (UAnimSingleNodeInstance* Anim = HumanMesh->GetSingleNodeInstance())
         {
@@ -461,7 +470,11 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
                 const FString MidShot = TGGNativeQA::ReceiptPath(TEXT("threshold-human-render.png"));
                 if (!FScreenshotRequest::IsScreenshotRequested() && IFileManager::Get().FileSize(*MidShot) <= 0)
                 {
-                    UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: THRESHOLD animation_position=%.3f"), Anim->GetCurrentTime());
+                    const USkeletalMeshComponent* Human = GetMesh();
+                    UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: THRESHOLD animation_position=%.3f mesh_loc=%s scale=%s bounds_origin=%s bounds_extent=%s bone0=%s visible=%d hidden=%d"),
+                        Anim->GetCurrentTime(), *Human->GetComponentLocation().ToString(), *Human->GetComponentScale().ToString(),
+                        *Human->Bounds.Origin.ToString(), *Human->Bounds.BoxExtent.ToString(), *Human->GetBoneLocation(Human->GetBoneName(0)).ToString(),
+                        Human->IsVisible(), Human->bHiddenInGame);
                     FScreenshotRequest::RequestScreenshot(MidShot, false, false);
                 }
             }
