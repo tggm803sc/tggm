@@ -28,6 +28,8 @@ import { buildChesterActionScene } from './action-opening-scene.js';
 import { createLiveCityDirector, liveCityEventSite } from '../live-city-events.js';
 import { createLiveEventBeacon, createLiveEventOverlay } from './live-city-event-overlay.js';
 import { chesterShopInfo, chesterShopSite, insideChesterShop } from '../life/chester-walk-in-shops.js';
+import {shopCameraSite,constrainShopCamera,guardShopCamera} from './chester-storefront-camera.js';
+import { chesterErrandChoices,chesterErrandObjective,chesterErrandWaitOffer,chesterErrandWaitHours } from '../life/chester-main-street-errand.js';
 import { chesterCareerView, createChesterCareerRoutePlayer } from '../chester-career-route.js';
 import { makeChesterRoutePanel, makeChesterRouteVisual } from './chester-career-route-visual.js';
 import { chesterCourthouseCypher, CHESTER_CREW_LINES, chesterCrewHangoutSpec } from '../chester-crew.js';
@@ -317,7 +319,7 @@ import {
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
-import { mountSequencer } from './sequencer.js';
+import { mountSequencer,validFirstTakeProof } from './sequencer.js';
 import { KEON_VAULT,SKYLINE_GUIDE,SKYLINE_PICKUP,completedSkylineAudition } from './keon-skyline-hook.js';
 import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
 import { PACHINO_REFERENCES,completedPachinoAudition } from './pachino-master-print.js';
@@ -506,6 +508,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   let sceneInfo = null;
   let passengerRail = null;
+  // Scene-local scenery clock is carried across Chester's two coordinate
+  // frames in this running session; it is not an ordinary career save field.
+  let walnutRailElapsed = 0;
   let railReboardDelay = 0;
   let radioDialog=null,radioSpeakers=[],radioRoads=[],radioTick=0;
   const worldRadio=createWorldRadio({getSave:()=>save,station:save?.settings?.worldRadioStation,
@@ -793,6 +798,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     ? activeVehicleId(save)
     : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
+  // An authored airport fleet vehicle is not the player's selected garage car.
+  let freightLoan=false;
+  // The Credit keeps its uncommitted side local until the authored review and confirmed credit.
+  let producerSide=null;
   let vanState = createVehicleState();
   // The journey is the chain of scenes a drive passes through. It survives a
   // scene load, so the corridor knows whether it is going to Charlotte or home.
@@ -934,6 +943,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let touchInteractLatch = false;
   let padInteractLatch = false;
   let chesterShopPurchaseOpen = false;
+  let chesterErrandWait = null;
   const vehiclePadExit = createVehiclePadExit();
   let livePad = null;
   let liveController = null;
@@ -1091,6 +1101,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    const walnutElapsed=sceneInfo?.walnutRailroad?.snapshot?.().elapsedSeconds;
+    if(Number.isFinite(walnutElapsed))walnutRailElapsed=walnutElapsed;
     releasePassengerRail();
     releaseSouthboundStandby();
     releaseExpressRuntime();
@@ -1805,6 +1817,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(null);
     }
     clearScene({ keepWalkingRig });
+    producerSide=null;chapterBriefed.delete('m8-cut-the-side');
+    if(freightLoan){
+      activeVehicleType=isVehicleType(activeVehicleId(save))?activeVehicleId(save):VEHICLE_TYPES.FAMILY_SEDAN;
+      freightLoan=false;
+    }
+    freightLoan=!freeRoam&&sceneId==='scene-airport'&&missionId===FREIGHT_MISSION_ID;
+    if(freightLoan)activeVehicleType=VEHICLE_TYPES.CARGO_VAN;
     frameSamples.length = 0;
     completed = false;
     holdProgress = 0;
@@ -1857,7 +1876,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeStored = freeRoam && Boolean(readValet(save).stored[activeVehicleId(save)]);
     const ownCar = freeRoam && !activeStored && sceneId === 'scene-district' ? personalDriveway(sceneInfo) : null;
     const restored = freeRoam && checkpoint?.sceneId === sceneId && safeWorldCheckpoint(checkpoint) ? checkpoint : null;
-    if (restored) {
+    if(freightLoan){
+      spawnVan(sceneInfo.vanSpawn,VEHICLE_TYPES.CARGO_VAN);
+    } else if (restored) {
       spawn = restored.player;
       if (restored.vehicle) spawnVan(restored.vehicle, restored.vehicle.id);
     } else if (vehicleSpawn && !activeStored) spawnVan(vehicleSpawn, activeVehicleType);
@@ -2590,6 +2611,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     if (nextgenDesktop(engine.settings)) engine.applyTextureQuality?.(sceneInfo.root);
     engine.setSceneId?.(sceneId);
+    if(walnutRailElapsed>0)sceneInfo.walnutRailroad?.update(walnutRailElapsed);
     sceneInfo.passengerRailStops=mountRailPlatforms(sceneInfo,sceneId,{
       offsetZ:chesterStreetOffset(),low:engine.settings.mobile||engine.profile==='mobile-low',
       doc:container.ownerDocument,
@@ -2715,7 +2737,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Only a garage entry for this exact vehicle may repaint it: the van's
     // paint must never be applied to the sedan just because the van is active
     // in an older save.
-    const vehicle = vehicles.find((entry) => entry.id === config.id);
+    const vehicle = freightLoan?null:vehicles.find((entry) => entry.id === config.id);
     const paint = vehicle?.paint || config.paint;
     vanMesh.userData.paint.color.set(paint);
     applyVehicleRim(vanMesh,vehicle?.rim);
@@ -5033,6 +5055,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function worldPosition() {
     if(cabinLocked())return cabinRide.initial||undefined;
     if (!sceneInfo || destroyed) return undefined;
+    if(freightLoan)return null; // never save a temporary fleet vehicle as personal ownership
     if(expressRuntime)return expressRuntime.ride.checkpoint;
     if(passengerRail)return passengerRail.checkpoint;
     if(sceneInfo.chesterArchitectureInterior)return chesterArchitectureReturn||undefined;
@@ -8016,6 +8039,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       placePins.push({x:0,z:sceneInfo.familyPlotOffsetZ,label:'Family House',kind:'home',color:'#7dd7ff'});
       placePins.push({x:sceneInfo.exitRoute.triggerX,z:sceneInfo.exitRoute.to.z,label:'I-77 Exit 65',kind:'exit',color:'#a2ead4'});
     }
+    const errand=onChesterLot()&&!currentMissionId?chesterErrandObjective(save,{day:cityDay,hour:cityHour}):null;
+    const errandSite=errand&&sceneInfo.chesterShops?.find(site=>site.id===errand.siteId);
+    if(errandSite)placePins.push({...errandSite.door,label:errand.label,kind:'nav',color:'#f4ca79'});
     const transit = localBus?.read();
     if (transit && !currentMissionId) {
       localBus.stops.forEach((stop,i)=>placePins.push({...localBus.curb(i),label:`Bus · ${stop.name}`,kind:'location',color:'#70e6db'}));
@@ -8026,6 +8052,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       van: mode === 'vehicle' ? vanState : null,
       mission: mission?.title,
       scene: sceneLabel(),
+      localObjective:errandSite?errand.shortLabel:null,
       heading: transit?.role?transit.heading:player.heading,
       markers: [
         ...(sceneInfo.map.markers || []),
@@ -8325,14 +8352,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
-  function finishMission(rewards) {
+  function finishMission(rewards, settledReceipt = null) {
     // Capture this before the callback records the clear: a replay is still a
     // completion, but the rewards were paid the first time round.
-    const alreadyPaid = Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
+    const alreadyPaid = settledReceipt ? settledReceipt.already : Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
     completed = true;
     hud.setPrompt(null);
     audio.success();
-    const updated = callbacks.onMissionComplete?.({
+    const updated = settledReceipt ? settledReceipt.save : callbacks.onMissionComplete?.({
       missionId: currentMissionId,
       rewards,
       run,
@@ -8367,6 +8394,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function resumeCompletedMission() {
     if (!completed) return;
     completed = false;
+    producerSide=null;
     run = null;
     currentMissionId = null;
     mission = FREE_ROAM_MISSION;
@@ -9262,8 +9290,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     collisionCooldown = Math.max(0, collisionCooldown - delta);
     const config = currentVehicleConfig();
     const garage = garageVehicles(save);
-    const activeVehicle = garage.find((entry) => entry.id === activeVehicleType)
-      || garage.find((entry) => entry.id === activeVehicleId(save));
+    const activeVehicle = freightLoan?null:(garage.find((entry) => entry.id === activeVehicleType)
+      || garage.find((entry) => entry.id === activeVehicleId(save)));
     const fuel = activeVehicle ? Number(activeVehicle.fuel) : config.garageDefaults.fuel;
     const condition = activeVehicle ? Number(activeVehicle.condition) : config.garageDefaults.condition;
     const dry = fuel <= 0;
@@ -9378,7 +9406,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       collisionCooldown = 1.4;
       // A hit taken while carrying a passenger is the passenger's problem too.
       if (readRide(save).active) transportRideCollisions += 1;
-      const updated = callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
+      const updated = freightLoan?null:callbacks.onImpact?.({ vehicleId: activeVehicleId(save), impact });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -9536,7 +9564,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (vanDistance >= 20) {
       const meters = vanDistance;
       vanDistance = 0;
-      const updated = callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
+      const updated = freightLoan?null:callbacks.onVehicle?.({ vehicleId: activeVehicleId(save), meters });
       if (updated) {
         save = updated;
         hud.setSave(save);
@@ -10494,11 +10522,18 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // all, rise over the obstruction and look down rather than clip through.
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
+    const shopCamera=shopCameraSite(sceneInfo?.chesterShops,{x:player.x,y:player.y||0,z:player.z});
+    const cameraSolids=[...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
+    if(shopCamera){
+      const local=constrainShopCamera(shopCamera,targetPoint,desired);
+      targetPoint.set(local.target.x,local.target.y,local.target.z);
+      desired.set(local.desired.x,local.desired.y,local.desired.z);
+    }
     const solvedRig = resolveFootCamera({
       target: targetPoint,
       desired,
       heading,
-      colliders: [...solidColliders(), ...(sceneInfo?.cameraBlockers || [])],
+      colliders: cameraSolids,
       shoulder: footShoulder,
       side: footCameraSide,
     });
@@ -10544,10 +10579,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The rare true eye fallback hides only after the lens arrives at the
     // body, and reveals again after it has moved clear, rather than blinking
     // at the instant the desired camera tier changes.
+    // Storefront roof, awning and sign are upper camera-only geometry, not
+    // foot barriers. Check the final eased lens each frame, not only its goal.
+    const shopGuard=shopCamera?guardShopCamera({
+      site:shopCamera,target:targetPoint,interpolated:cameraPosition,solved,heading,solids:cameraSolids,
+    }):null;
+    if(shopGuard){
+      cameraPosition.set(shopGuard.position.x,shopGuard.position.y,shopGuard.position.z);
+      cameraTarget.set(shopGuard.aim.x,shopGuard.aim.y,shopGuard.aim.z);
+      cameraCollision={...cameraCollision,shopGuard:{site:shopCamera.id,corrected:shopGuard.corrected,
+        reason:shopGuard.reason,occlusion:shopGuard.occlusion,eye:shopGuard.hideBody}};
+    }
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (nearChesterPorch) footBodyHidden=false;
+    if (shopGuard) footBodyHidden=shopGuard.hideBody;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
@@ -10706,18 +10753,23 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const step = currentStep(run)?.objectiveId;
     if (!step) return;
 
+    if(!freightLoan||!vanMesh||activeVehicleType!==VEHICLE_TYPES.CARGO_VAN){
+      setPrompt('The dedicated cargo van is not ready. Restart the freight run at curb three.');
+      return;
+    }
+    const driving=mode==='vehicle'&&playerSeatId==='driver'&&playerSeated&&!seatEntry&&!seatExit;
     if (step === 'cf-collect-van') {
-      if (mode === 'vehicle') {
+      if (driving) {
         dispatch({ type: 'enter-vehicle' });
+        hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
         return;
       }
-      if (vanState && distance(player, vanState) <= 4.4) {
+      if(seatEntry||seatExit)return;
+      if (mode==='foot'&&vanState && distance(player, vanState) <= 4.4) {
         setPrompt('Press E to take the cargo van');
         if (interactPressed) {
           enterVehicle();
           cameraDistance = 5.8;
-          dispatch({ type: 'enter-vehicle' });
-          hud.showTutorial('Crate 808 is at shed two, bay two. Park beside it and hold to load.', 7);
         }
       } else {
         setPrompt('The cargo van is parked at curb three');
@@ -10725,6 +10777,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
 
+    // A parked borrowed van or a passenger cannot settle a driving leg.
+    if(!driving){
+      if(mode==='foot'&&!seatEntry&&!seatExit&&distance(player,vanState)<=4.4){
+        setPrompt('Press E to get back in the cargo van');
+        if(interactPressed)enterVehicle();
+      }else setPrompt('Return to the cargo van to continue freight.');
+      holdProgress=0;
+      return;
+    }
     // Every remaining leg is driven: keep the body with the van.
     if (mode === 'vehicle' && distance(player, vanState) > 3) {
       player.x = vanState.x;
@@ -10783,6 +10844,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const arrived = withinRadius(vanState, target, target.radius);
       setPrompt(arrived ? null : `Return the van to curb three · ${Math.round(distance(vanState, target))} m`);
       if (!arrived) return;
+      if(Math.abs(vanState.speed)>2.5){setPrompt('Stop the cargo van at curb three');return;}
       dispatch({ type: 'route-complete' });
       audio.blip(760, 0.12, 'triangle', 0.12);
       hud.showTutorial('Manifest signed. The master goes to the Studio 808 loading bay, across the bridge past the river.', 8);
@@ -11265,18 +11327,66 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return sceneInfo.chesterShops?.find(site=>distance(player,site.door)<=site.door.radius)??null;
   }
 
-  function chesterShopCheckout(site,stillAtCounter){
-    const info=chesterShopInfo(site,{hour:cityHour,day:cityDay});
-    if(!info?.open){setPrompt('Service closed · '+site.title+' · '+info?.hours);return true;}
-    setPrompt('Press E / A · '+site.action+' · $'+info.cost+' game cash');
+  // Re-read the actual scene and counter at confirmation; the phone/UI cannot
+  // supply a location or a payout. Both connected Chester coordinate frames
+  // use the existing scene's translated walk-in shop service anchors.
+  function chesterErrandContext(){
+    const site=sceneInfo?.chesterShops?.find(row=>insideChesterShop(row,player)&&distance(player,row.service)<=row.service.radius);
+    return {sceneId:currentSceneId,mode,onChesterLot:onChesterLot(),siteId:site?.id||null,
+      inside:!!site,nearService:!!site,day:cityDay,hour:cityHour,
+      free:!destroyed&&!currentMissionId&&!pendingWorldMission&&!awaitingStarterGarageDeparture(save)&&!furnitureSeat&&!cinematicPlayer?.active&&!cultureOpen()};
+  }
+
+  function errandWaitContext(site){
+    const current=chesterErrandContext();
+    return {...current,siteId:site?.id||null,nearDoor:!!site&&distance(player,site.door)<=site.door.radius,
+      inside:!!site&&insideChesterShop(site,player),nearService:!!site&&distance(player,site.service)<=site.service.radius};
+  }
+  function stopChesterErrandWait(message){
+    if(!chesterErrandWait)return;
+    chesterErrandWait=null;
+    if(message)hud.showToast(message,3.5);
+  }
+  function offerChesterErrandWait(site){
+    const wait=chesterErrandWaitOffer(save,errandWaitContext(site));
+    if(!wait)return false;
+    if(chesterErrandWait){
+      setPrompt('Waiting for '+site.title+' · '+wait.openingLabel+' · Move / ACT to cancel');
+      if(interactPressed){interactPressed=false;stopChesterErrandWait('Waiting cancelled · parcel unchanged.');}
+      return true;
+    }
+    setPrompt('Press E / X · Wait at '+site.title+' · opens '+wait.openingLabel);
     if(interactPressed&&!chesterShopPurchaseOpen){
       interactPressed=false;clearCultureInput();chesterShopPurchaseOpen=true;
-      void hud.choose({speaker:site.title,line:info.detail,
-        detail:'Use $'+info.cost+' game cash for this '+info.minutes+' minute activity?',
-        options:[{id:'order',label:'Confirm · $'+info.cost},{id:'cancel',label:'Cancel · pay nothing'}],
+      const scene=sceneInfo;
+      void hud.choose({speaker:site.title,controllerChoice:true,line:'Closed · '+wait.label+' · opens '+wait.openingLabel,
+        detail:'Fast-forward game time while waiting here. Normal city-day settlement rules still apply; no errand payment yet. Move or ACT to stop.',
+        options:[{id:'wait',label:'Wait until opening · '+wait.openingLabel},{id:'cancel',label:'Not now · keep exploring'}],
       }).then(answer=>{
-        if(answer!=='order'||destroyed||!stillAtCounter())return;
-        const result=callbacks.onChesterShopOrder?.(site.activity,{day:cityDay,hour:cityHour});
+        if(answer!=='wait'||scene!==sceneInfo||destroyed)return;
+        const fresh=chesterErrandWaitOffer(save,errandWaitContext(site));
+        if(!fresh)return;
+        clearCultureInput();
+        chesterErrandWait={site,scene,opening:fresh.opening};
+        hud.showToast('Waiting · '+fresh.label+' · opens '+fresh.openingLabel,4);
+      }).finally(()=>{chesterShopPurchaseOpen=false;});
+    }
+    return true;
+  }
+  function chesterShopCheckout(site,stillAtCounter){
+    const info=chesterShopInfo(site,{hour:cityHour,day:cityDay});
+    if(!info?.open){if(!offerChesterErrandWait(site))setPrompt('Service closed · '+site.title+' · '+info?.hours);return true;}
+    const errandOptions=chesterErrandChoices(save,chesterErrandContext());
+    setPrompt('Press E / A · '+site.action+' · $'+info.cost+' game cash'+(errandOptions.length?' · Local errand':''));
+    if(interactPressed&&!chesterShopPurchaseOpen){
+      interactPressed=false;clearCultureInput();chesterShopPurchaseOpen=true;
+      void hud.choose({speaker:site.title,controllerChoice:true,line:info.detail,
+        detail:'Use $'+info.cost+' game cash for this '+info.minutes+' minute activity'+(errandOptions.length?', or select a local errand?':'?'),
+        options:[{id:'order',label:'Confirm · $'+info.cost},...errandOptions,{id:'cancel',label:'Cancel · pay nothing'}],
+      }).then(answer=>{
+        if(answer==='cancel'||!answer||destroyed||!stillAtCounter())return;
+        const result=answer==='order'?callbacks.onChesterShopOrder?.(site.activity,{day:cityDay,hour:cityHour}):
+          errandOptions.some(option=>option.id===answer)?callbacks.onChesterErrand?.(answer):null;
         if(result?.ok){save=result.save;hud.setSave(save);syncPhone();}
         if(result?.line||result?.reason)hud.showToast(result.line||result.reason,4);
       }).finally(()=>{chesterShopPurchaseOpen=false;});
@@ -11343,7 +11453,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const info=chesterShopInfo(site,{hour:cityHour,day:cityDay});
     const leaving=insideChesterShop(site,player);
     if(!leaving&&!info?.open){
-      setPrompt('Closed · '+site.title+' · '+info?.hours);
+      if(!offerChesterErrandWait(site))setPrompt('Closed · '+site.title+' · '+info?.hours);
       return true;
     }
     if(!leaving&&(door.open<.78||elapsed>=(door.walkInUntil??-Infinity))) {
@@ -12981,8 +13091,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       lines: script.lines,
       branch: script.branch,
       speakerFor: speakerName,
+      controllerChoice: intro,
     });
     if (!stillLive(activeRun, activeScene)) return;
+    // Cancellation is not an authored agreement. Keep the beat open and
+    // retryable; never pay or unlock First Take from a dismissed conversation.
+    if(intro&&!script.branch?.options?.some(option=>option.id===choice)){
+      studioDialogueShown=false;
+      hud.showToast('Session not agreed · talk to Maya again when ready.',3);
+      return;
+    }
     if (choice) dispatch({ type: 'choose', choiceId: choice });
     // The terms are a story flag the save keeps; the runtime gate never reads it.
     if (intro && choice) callbacks.onMayaTerms?.(choice);
@@ -13018,8 +13136,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      const choice = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName });
+      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION;
+      const answer = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName,
+        controllerChoice:credit,completionReceipt:credit });
       if (!stillLive(activeRun, activeScene)) return;
+      if(credit&&!answer?.confirmed){hud.showToast('Review or credit not confirmed · talk again when ready.',3);return;}
+      const choice=credit?answer.choice:answer;
+      if(credit){
+        if(!producerSide||!validFirstTakeProof(producerSide)){hud.showToast('Finish the current side at the desk before review.',3);return;}
+        if(step==='m8-sign-the-line'){
+          if(!script.branch?.options?.some(option=>option.id===choice))return;
+          const chosen=dispatchMissionEvent(run,{type:'choose',choiceId:choice,elapsed:missionElapsed,at:Date.now()});
+          if(!chosen.ok)return;
+          const result=dispatchMissionEvent(chosen.run,{type:'dialogue-complete',elapsed:missionElapsed,at:Date.now()});
+          if(!result.ok||!result.complete)return;
+          const receipt=callbacks.onProducerCreditComplete?.({payload:producerSide,run:result.run,choiceId:choice});
+          if(!receipt?.ok){hud.showToast(receipt?.reason||'Credit could not be saved. Try again.',4);return;}
+          run=result.run;hud.setMission(mission,run);placeRings();producerSide=null;
+          finishMission(result.rewards,receipt);
+          return;
+        }
+      }
       if (script.branch) {
         if (!choice) return;
         dispatch({ type: 'choose', choiceId: choice });
@@ -13082,8 +13219,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName });
+      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION;
+      const answer=await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName,
+        controllerChoice:credit,completionReceipt:credit });
       if (!stillLive(activeRun, activeScene)) return;
+      if(credit&&!answer?.confirmed){hud.showToast('Brief not confirmed · hear Maya before opening the console.',3);return;}
       chapterBriefed.add(step);
       openSequencer();
     } finally {
@@ -13116,6 +13256,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sequencerOpen = true;
     const activeRun = run;
     const activeScene = currentSceneId;
+    const firstTake=currentMissionId===MAYA_TAKE_MISSION_ID&&!live&&!venue;
+    const creditSide=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION&&currentStep(run)?.objectiveId==='m8-cut-the-side'&&!live&&!venue;
     const previous = save.releases?.[save.releases.length - 1];
     // The console belongs to the room you are standing in, not to Studio 808 or
     // to whichever name happens to be the default. In the street scene the room
@@ -13141,12 +13283,43 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       defaultTitle: room ? `${roomName} — ${live ? 'Live Set' : 'Take 1'}` : live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
       reviewLabel: live ? 'Play to the room' : `Play it for ${hostName}`,
       reviewer: hostName,
+      firstTake:firstTake||creditSide,
       saveLabel: live ? 'Close the set' : room ? 'Save the set' : 'Save session',
       onSave: (payload) => {
-        sequencerOpen = false;
         // The set belongs to the room and mission it was opened in. A restart
         // or a door swap must not bank a release or a beat into the new one.
-        if (!stillLive(activeRun, activeScene)) return;
+        if (!stillLive(activeRun, activeScene)) return {ok:false,reason:'Return to the active studio session.'};
+        if(creditSide){
+          if(!validFirstTakeProof(payload)||currentMissionId!==CHAPTER_EIGHT_PRODUCER_MISSION||
+             mode!=='foot'||distance(player,sceneInfo.console)>sceneInfo.console.radius)
+            return {ok:false,reason:'Complete and review the current side at the console.'};
+          const result=dispatch({type:'loop-built'});
+          if(!result.ok)return {ok:false,reason:result.reason};
+          producerSide=structuredClone(payload);
+          sequencerOpen=false;
+          hud.showToast('Side ready privately · hear the review and confirm the credit before saving the master.',4);
+          return {ok:true};
+        }
+        if(firstTake){
+          if(!validFirstTakeProof(payload)||currentMissionId!==MAYA_TAKE_MISSION_ID||
+             mode!=='foot'||distance(player,sceneInfo.console)>sceneInfo.console.radius)
+            return {ok:false,reason:'Complete and review the current loop at the console.'};
+          // Run the existing authored transitions locally, but settle the
+          // master and reward together before committing any runtime progress.
+          let next=run,result;
+          for(const type of ['loop-built','loop-played','session-saved']){
+            result=dispatchMissionEvent(next,{type,elapsed:missionElapsed,at:Date.now()});
+            if(!result.ok)return {ok:false,reason:result.reason};
+            next=result.run;
+          }
+          if(!result?.complete)return {ok:false,reason:'The First Take steps are not complete.'};
+          const receipt=callbacks.onFirstTakeComplete?.({payload,run:next});
+          if(!receipt?.ok)return receipt||{ok:false,reason:'Could not save First Take.'};
+          run=next;hud.setMission(mission,run);placeRings();sequencerOpen=false;
+          finishMission(result.rewards,receipt);
+          return receipt;
+        }
+        sequencerOpen = false;
         callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         if (onSaved) {
           onSaved(payload);
@@ -13955,6 +14128,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return;
     }
     if (blocked) {
+      stopChesterErrandWait('Waiting cancelled · parcel unchanged.');
       hideLiveEvent();
       localBusView?.status(null);
       expressRuntime?.view?.status(null);
@@ -13984,7 +14158,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
     }
-    cityHour = (cityHour + delta / 24) % 24;
+    let hourIncrement=delta/24;
+    if(chesterErrandWait){
+      const waiting=chesterErrandWait;
+      const moving=keys.has('w')||keys.has('a')||keys.has('s')||keys.has('d')||
+        keys.has('arrowup')||keys.has('arrowdown')||keys.has('arrowleft')||keys.has('arrowright')||
+        Math.hypot(livePad?.x||0,livePad?.y||0)>.15||
+        Math.hypot(hud.touchState?.x||0,hud.touchState?.y||0)>.15;
+      if(moving||busBackEdge||photoMode||cinematicPlayer?.active||waiting.scene!==sceneInfo||
+         !chesterErrandWaitOffer(save,errandWaitContext(waiting.site))){
+        stopChesterErrandWait('Waiting cancelled · parcel unchanged.');
+      }else{
+        const fast=chesterErrandWaitHours({day:cityDay,hour:cityHour},waiting.opening,delta);
+        hourIncrement=fast>0?fast:hourIncrement;
+      }
+    }
+    cityHour = (cityHour + hourIncrement) % 24;
     const midnight = cityHour < previousHour;
     if (midnight) {
       cityDay += 1;
@@ -14011,6 +14200,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if (midnight) syncPhone();
     else if (Math.floor(cityHour) !== Math.floor(previousHour)) syncChartCover();
+    if(chesterErrandWait&&chesterShopInfo(chesterErrandWait.site,{day:cityDay,hour:cityHour})?.open){
+      stopChesterErrandWait('Shop open · walk through its door and complete your delivery at the counter.');
+      engine.applyHour?.(cityHour);syncStreetLife();refreshWeather({announce:true});
+    }
     // Re-blend the lighting as the clock moves (twice a second), so dawn and
     // dusk arrive with the schedules instead of snapping on a preset.
     lightingAccumulator += delta;
@@ -14461,7 +14654,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
     }
     if (inPlace && !currentMissionId && sceneForMission(missionId) === currentSceneId) {
-      // The same physical scene, clock, car and player survive mission entry.
+      // The same physical scene, clock and player survive mission entry.
+      // Freight alone borrows the dedicated authored fleet van at curb three;
+      // the selected personal garage vehicle is not changed or charged.
+      if(missionId===FREIGHT_MISSION_ID&&currentSceneId==='scene-airport'){
+        if(mode!=='foot'||!sceneInfo?.vanSpawn)return {blocked:true,reason:'Meet Tariq on foot at curb three.'};
+        if(vanMesh)disposeVehicle(engine,vanMesh);
+        vanMesh=null;freightLoan=true;vanDistance=0;
+        spawnVan(sceneInfo.vanSpawn,VEHICLE_TYPES.CARGO_VAN);
+      }
+      producerSide=null;chapterBriefed.delete('m8-cut-the-side');
       mission = missionById(missionId);
       currentMissionId = missionId;
       run = createMissionRun({ missionId, now: Date.now() }).run;
@@ -14617,6 +14819,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     rideshareSnapshot,
     worldPosition,
     roadsideFoodContext,
+    chesterErrandContext,
     restoreWorldPosition,
     enterScene,
     enterCharlotteArrival,
