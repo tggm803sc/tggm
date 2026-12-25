@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const url=process.argv[2];if(!url)throw new Error('fixture URL required');
+const browser=await chromium.launch({executablePath:process.env.TGG_CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const context=await browser.newContext({viewport:{width:1600,height:1000},acceptDownloads:true});
+ const page=await context.newPage();const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('dialog[open]').waitFor();
+ const before=await page.evaluate(()=>window.qa.state().cash);
+ assert.ok(Number.isFinite(before));
+ await page.getByRole('button',{name:'Walls & Floors',exact:true}).click();
+ await page.getByText('Surface stroke / fill cost review',{exact:true}).click();
+ await page.getByLabel('Surface review furnishing pocket').selectOption('living');
+ await page.getByLabel('Surface review kind').selectOption('floor');
+ await page.getByLabel('Surface review finish').selectOption('oak');
+ const first=page.getByRole('button',{name:'Paint estimate cell 0,0',exact:true});await first.click();await first.click();
+ const estimate=page.getByLabel('Surface cost estimate');assert.match(await estimate.innerText(),/1 selected · 1 changed · hypothetical cost \$4/);
+ await first.click({modifiers:['Shift']});assert.ok(Number((await estimate.innerText()).match(/^(\\d+) selected/)[1])>1);
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.finishes),undefined);
+ await page.getByLabel('Floor finish',{exact:true}).selectOption('oak');
+ assert.equal(await page.evaluate(()=>window.qa.state().draft.finishes.floor),'oak');
+ await page.getByRole('button',{name:'Undo',exact:true}).click();assert.equal(await page.evaluate(()=>window.qa.state().draft.finishes),undefined);
+ await page.getByRole('button',{name:'Redo',exact:true}).click();assert.equal(await page.evaluate(()=>window.qa.state().draft.finishes.floor),'oak');
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
+ await page.getByLabel('Furniture catalog',{exact:true}).selectOption('side-table');
+ await page.getByText('Item details & catalog inspector',{exact:true}).click();
+ await page.getByLabel('Selected catalog model and swatch').getByText('Existing TGG authored procedural renderer',{exact:true}).waitFor();
+ const thumb=page.getByRole('img',{name:'Selected swatch preview'});const a=await thumb.getAttribute('src');
+ await page.getByRole('button',{name:'Meridian teal',exact:true}).click();await page.waitForTimeout(150);
+ assert.notEqual(await thumb.getAttribute('src'),a);
+ await page.getByRole('button',{name:'Apply layout',exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.qa.state().cash),before);
+ assert.equal(await page.evaluate(()=>window.qa.state().room.finishes.floor),'oak');
+ assert.deepEqual(errors,[]);console.log('PASS existing surface review grid, duplicate click, Shift fill, separate whole-unit finish undo/redo and actual canonical swatch preview with unchanged cash');
+}finally{await browser.close();}
