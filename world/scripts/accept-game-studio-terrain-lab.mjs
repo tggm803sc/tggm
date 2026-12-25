@@ -37,7 +37,7 @@ try{
  const length=bytes.readUInt32LE(12),gltf=JSON.parse(bytes.toString('utf8',20,20+length));
  assert.equal(gltf.meshes[0].primitives.length,2);assert.ok(gltf.materials.length>=2);
  await page.screenshot({path:out+'/terrain-lab-real-webgl.png'});
- await dlg.getByRole('button',{name:'Close terrain draft'}).click();assert.equal(await page.locator('#tgg-terrain-review-dialog canvas').count(),0);
+ await dlg.getByRole('button',{name:'Close terrain draft'}).click();await page.locator('#tgg-terrain-review-dialog').waitFor({state:'detached'});assert.equal(await page.locator('#tgg-terrain-review-dialog canvas').count(),0);
  assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)),before);
  assert.deepEqual(errors,[]);console.log('PASS actual Game Studio route, local WebGL terrain, template, coordinate and pointer sculpt, undo/redo, PBR paint, weather/light, scoped JSON and valid two-material GLB, no save changes');
 }finally{await browser.close();}
