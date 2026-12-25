@@ -205,15 +205,15 @@ void ATGGRebootCharacter::BeginPlay()
             FPlatformMisc::RequestExit(false);
             return;
         }
-        USkeletalMeshComponent* Mesh = GetMesh();
-        Mesh->SetSkeletalMeshAsset(Human);
-        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Mesh->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Bottom));
-        Mesh->SetRelativeRotation(FRotator::ZeroRotator);
-        Mesh->SetVisibility(true);
-        Mesh->SetHiddenInGame(false);
-        Mesh->PlayAnimation(Walk, true);
-        if (UAnimSingleNodeInstance* Anim = Mesh->GetSingleNodeInstance())
+        USkeletalMeshComponent* HumanMesh = GetMesh();
+        HumanMesh->SetSkeletalMeshAsset(Human);
+        HumanMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        HumanMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Bottom));
+        HumanMesh->SetRelativeRotation(FRotator::ZeroRotator);
+        HumanMesh->SetVisibility(true);
+        HumanMesh->SetHiddenInGame(false);
+        HumanMesh->PlayAnimation(Walk, true);
+        if (UAnimSingleNodeInstance* Anim = HumanMesh->GetSingleNodeInstance())
         {
             Anim->SetPosition(0.0f, false);
             Anim->SetPlaying(false);
@@ -229,7 +229,7 @@ void ATGGRebootCharacter::BeginPlay()
             Primitive->SetVisibility(false, true);
             Primitive->SetHiddenInGame(true, true);
         }
-        UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: MESH_BOUND height=%.2f bottom=%.2f materials=%d bones=%d WALK_READY"), Height, Bottom, Mesh->GetNumMaterials(), Mesh->GetNumBones());
+        UE_LOG(LogTemp, Display, TEXT("TGG_HUMAN_QA: MESH_BOUND height=%.2f bottom=%.2f materials=%d bones=%d WALK_READY"), Height, Bottom, HumanMesh->GetNumMaterials(), HumanMesh->GetNumBones());
     }
 
     UMaterialInterface* BasicMaterial = LoadObject<UMaterialInterface>(
