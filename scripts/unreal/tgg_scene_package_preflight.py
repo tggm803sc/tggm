@@ -30,7 +30,13 @@ def number(value):
 def read_json(path, limit):
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= limit, "Missing or oversized regular JSON file")
     raw = path.read_bytes()
-    return raw, json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Non-finite JSON")))
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "Duplicate JSON key")
+            result[key] = value
+        return result
+    return raw, json.loads(raw, object_pairs_hook=unique_pairs, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Non-finite JSON")))
 
 
 def preflight(package, receipt, project, run_id, expected_sha256, target_map, *, confirm):
@@ -64,6 +70,21 @@ def preflight(package, receipt, project, run_id, expected_sha256, target_map, *,
     budget = data["budget"]
     require(type(budget) is dict and set(budget) == {"kind","starting","catalog_total","remaining"} and budget["kind"] == "disposable_fresh_purchase_estimate", "Invalid budget metadata")
     require(all(type(budget[k]) is int and 0 <= budget[k] <= 100000000 for k in ("starting","catalog_total","remaining")) and budget["starting"] - budget["catalog_total"] == budget["remaining"], "Invalid disposable budget arithmetic")
+    def vec(v):
+        return type(v) is list and len(v) == 3 and all(number(n) for n in v)
+
+    bounds = data["bounds_cm"]
+    require(type(bounds) is dict and set(bounds) == {"min", "max"} and vec(bounds["min"]) and vec(bounds["max"]), "Invalid lot bounds")
+    low, high = bounds["min"], bounds["max"]
+    require(low[2] == high[2] == 0 and all(-100000 <= low[i] < high[i] <= 100000 for i in (0, 1)), "Lot footprint bounds invalid")
+    zones = data["furnishing_zones"]
+    require(type(zones) is list and 1 <= len(zones) <= 32 and all(type(z) is dict and set(z) == {"id","min_cm","max_cm"} for z in zones), "Invalid furnishing zones")
+    for zone in zones:
+        require(type(zone["id"]) is str and 1 <= len(zone["id"]) <= 100 and vec(zone["min_cm"]) and vec(zone["max_cm"]), "Invalid zone identity/bounds")
+        require(zone["min_cm"][2] == zone["max_cm"][2] == 0 and all(low[i] <= zone["min_cm"][i] < zone["max_cm"][i] <= high[i] for i in (0, 1)), "Zone outside lot footprint")
+    require(len(set(z["id"] for z in zones)) == len(zones), "Duplicate furnishing zone")
+    finishes = data["whole_unit_finishes"]
+    require(type(finishes) is dict and set(finishes) == {"wall","floor"} and finishes["wall"] in ("original","limestone","sage","brick","plum","warm-white") and finishes["floor"] in ("original","oak","carpet","tile","charcoal-carpet","pattern-tile"), "Invalid finish metadata")
     actors = data["actors"]
     require(type(actors) is list and len(actors) <= 8, "Invalid actor count")
     for idx, actor in enumerate(actors, 1):
@@ -72,12 +93,21 @@ def preflight(package, receipt, project, run_id, expected_sha256, target_map, *,
         require(all(type(actor[k]) is str and 1 <= len(actor[k]) <= 128 for k in ("item_id","swatch_id")), "Invalid source identity")
         require(actor["source_mapping"] == {"kind":"tgg_authored_procedural","renderer":"makeFurnitureVisual","catalog_id":actor["item_id"],"source_module":"world/src/world/game/apartment-furniture.js"}, "Unknown source mapping")
         trans = actor["transform"]
-        require(type(trans) is dict and set(trans) == {"location_cm","rotation_deg","scale"} and trans["scale"] == [1,1,1], "Invalid actor transform")
+        require(type(trans) is dict and set(trans) == {"location_cm","rotation_deg","scale"} and vec(trans["scale"]) and trans["scale"] == [1,1,1], "Invalid actor transform")
         require(all(type(v) is list and len(v) == 3 and all(number(n) for n in v) for v in (trans["location_cm"], trans["rotation_deg"], actor["dimensions_cm"])) and all(n > 0 for n in actor["dimensions_cm"]), "Invalid transform numbers")
+        require(all(low[i] <= trans["location_cm"][i] <= high[i] for i in (0, 1)), "Actor is outside lot bounds")
         require(trans["rotation_deg"][0] == trans["rotation_deg"][2] == 0 and -360 < trans["rotation_deg"][1] <= 0, "Unexpected rotation")
     edges=data["wall_segments"]
     require(type(edges) is list and len(edges)<=256 and all(type(e) is dict and set(e)=={"a_cm","b_cm","kind"} and e["kind"]=="review_edge_not_physical_wall" for e in edges), "Wall evidence must remain review-only")
     require(all(type(e[k]) is list and len(e[k])==3 and all(number(n) for n in e[k]) and e[k][2]==0 for e in edges for k in ("a_cm","b_cm")), "Invalid edge points")
+    seen = set()
+    for e in edges:
+        a,b=e["a_cm"],e["b_cm"]
+        require(((a[0]==b[0]) and (a[1]<b[1])) or ((a[1]==b[1]) and (a[0]<b[0])), "Noncanonical review edge")
+        require(all(low[i] <= p[i] <= high[i] for p in (a,b) for i in (0,1)), "Review edge outside lot bounds")
+        key=(tuple(a),tuple(b))
+        require(key not in seen, "Duplicate review edge")
+        seen.add(key)
     return {"schema":"tgg.scene.preflight.v1","status":"HOLD_NO_NATIVE_IMPORT","sha256":actual,"actor_count":len(actors),"review_edge_count":len(edges),"target_map":target_map,"mutations":0,"native_editor_launched":False}
 
 
