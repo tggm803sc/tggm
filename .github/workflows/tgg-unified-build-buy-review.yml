@@ -1,0 +1,36 @@
+name: TGG Unified Build Buy Review
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/ui/tgg-unified-review.js'
+      - 'world/src/world/ui/furniture-build.js'
+      - 'world/test/tgg-unified-review.test.js'
+      - 'world/scripts/accept-build-buy-unified-review.mjs'
+      - '.github/workflows/tgg-unified-build-buy-review.yml'
+permissions:
+  contents: read
+jobs:
+  unified:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Combined existing editor, live and native-review contracts
+        run: node --test test/tgg-unified-review.test.js test/tgg-live-mode-review.test.js test/tgg-scene-package.test.js test/tgg-architecture-radar.test.js test/tgg-architecture-review.test.js test/tgg-surface-review.test.js test/tgg-lot-review.test.js test/tgg-build-buy-meta.test.js test/tgg-catalog-search.test.js test/chester-build-buy-motion.test.js test/world-furniture-preview.test.js test/world-build-buy-pro.test.js
+      - name: All six existing editor browser smokes
+        run: |
+          ./node_modules/.bin/vite --host 127.0.0.1 --port 43982 >/tmp/tgg-unified-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html >/dev/null && break; sleep 1; done
+          export TGG_CHROME="$(command -v google-chrome)"
+          for smoke in taxonomy lot-review surface-review architecture-review architecture-radar unified-review; do
+            node "scripts/accept-build-buy-${smoke}.mjs" http://127.0.0.1:43982/scripts/build-buy-taxonomy-fixture.html
+          done
