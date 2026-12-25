@@ -1,4 +1,5 @@
 import { mountUnrealExport } from './unreal-export.js';
+import { mountUnifiedReview } from './tgg-unified-review.js';
 import * as roomStyles from '../life/furniture-room.js';
 import { furnitureAdvertisements, suggestFurnitureAction } from '../life/furniture-advertisements.js';
 import { readNeeds } from '../life/needs.js';
@@ -622,7 +623,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   const q=r.report.quote;archReport.textContent=r.report.uniqueEdges+' unique edges · '+r.report.rooms.length+' enclosed rooms · '+r.report.traversalLinks.length+' door/arch traversal links · build '+money(q.buildCost)+' · demolition '+money(q.demolitionCost)+' · hypothetical total '+money(q.total)+' · no live charge';
   drawRadar();return r;
  }
- function setArch(value){reviewEdges=value;archText.value=JSON.stringify(reviewEdges,null,2);showArch();}
+ function setArch(value){reviewEdges=value;archText.value=JSON.stringify(reviewEdges,null,2);showArch();unifiedReview.refresh();}
  function changeEdge(remove=false){
   const g=surfaceReviewGrid(unit,archZone.value),candidate={x:Number(archX.value),z:Number(archZ.value),side:archSide.value,kind:archKind.value};
   const edge=g&&canonicalEdge(g,candidate);if(!edge){archReport.textContent='Invalid or out-of-bounds wall edge.';return;}
@@ -647,6 +648,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
    if(!result.ok){presetStatus.textContent=result.reason;return;}
    stage(result.room);presetStatus.textContent='Preset validated: '+result.added.length+' additions · '+money(result.quote.additionalCost)+' additional cost · Apply remains required.';
   }),presetStatus);
+ const unifiedReview=mountUnifiedReview(()=>({room:draft,options,save,needs,zoneId:archZone.value,edges:reviewEdges,propertyId:storefrontIdFromUnit(unit)}));
  const tabs=['All',...TGG_CATALOG_SECTIONS];
  // Preserve named legacy controls for existing layouts and verified tests.
  for(const label of [...tabs,'Electronics & Studio 808','Walls & Floors']){
@@ -827,7 +829,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
   snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
   undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
-  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();if(architecture.open&&!yard)showArch();
+  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();if(architecture.open&&!yard)showArch();unifiedReview.refresh();
   const p=showCandidate?proposed():null,item=p?.items.at(-1);
   const valid=p?validateRoom(p,options):null;
   presentHover(item,item?footprint(item):null,valid);
@@ -942,7 +944,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  });
  gridExpand.setAttribute('aria-pressed','false');
  floor.append(planHeading,planHint,coords,gridExpand,grid,snapControl,angle);
- shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,architecture,finishPanel,cameraBar,note,browse,
+ shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,architecture,unifiedReview.panel,finishPanel,cameraBar,note,browse,
   ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
   floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
   ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),
@@ -963,7 +965,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
- dialog.addEventListener('close',()=>{disposed=true;assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ dialog.addEventListener('close',()=>{disposed=true;unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.
