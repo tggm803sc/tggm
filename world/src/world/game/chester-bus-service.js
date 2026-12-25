@@ -62,6 +62,20 @@ const path = [
   [line(CHESTER_BUS_STOPS[5],{x:RIGHT}),turn(RIGHT,1),line({x:RIGHT,z:14.7},CHESTER_BUS_STOPS[0])],
 ];
 
+// Main/Pine turn conflict zones are in Chester's local street frame. They
+// reserve entry only; all real vehicle/pedestrian collider boxes stay intact.
+export const CHESTER_BUS_TURN_RESERVATIONS = Object.freeze({
+  pine:Object.freeze({minX:-106,maxX:-89,minZ:7,maxZ:25,tag:'chester-local-turn-reservation'}),
+  seventh:Object.freeze({minX:-11,maxX:5,minZ:6,maxZ:18,tag:'chester-local-turn-reservation'}),
+});
+
+function turnReservation(routeId,stopId,{x,z}) {
+  if(routeId!=='chester-local')return null;
+  if(stopId==='springsteen-transfer'&&x>=-100.5&&x<=-89&&z>=7&&z<=44)return 'pine';
+  if(stopId==='family-block')return 'seventh';
+  return null;
+}
+
 const CHESTER_ROUTE = Object.freeze({ id:'chester-local',label:'Chester Local',stops:CHESTER_BUS_STOPS,legs:path });
 
 function routeBusPose({ parts, length }, distance = 0, offset = 0) {
@@ -85,10 +99,36 @@ export function chesterBusPose(index, distance = 0, offset = 0) {
   return routeBusPose(packLeg(path[index]),distance,offset);
 }
 
-export function chesterBusBody({ x, z, heading, routeId = 'chester-local' }) {
+export function chesterBusBody({ x, z, heading, routeId = 'chester-local', turnReservation = null }) {
   const dx = Math.abs(Math.sin(heading)) * 3.1 + Math.abs(Math.cos(heading)) * 1.1;
   const dz = Math.abs(Math.cos(heading)) * 3.1 + Math.abs(Math.sin(heading)) * 1.1;
-  return { minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz, minY: 0, maxY: 3.05, tag: routeId+'-bus' };
+  return { minX: x - dx, maxX: x + dx, minZ: z - dz, maxZ: z + dz, minY: 0, maxY: 3.05, tag: routeId+'-bus',...(turnReservation?{turnReservation}:{}) };
+}
+
+const overlapArea=(a,b)=>Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX))
+  * Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));
+const FOLLOWING_MARGIN=1.45;
+
+function forwardEnvelope(pose) {
+  const box=chesterBusBody(pose),s=Math.sin(pose.heading),c=Math.cos(pose.heading);
+  return {...box,minX:box.minX+Math.min(0,s)*FOLLOWING_MARGIN,
+    maxX:box.maxX+Math.max(0,s)*FOLLOWING_MARGIN,
+    minZ:box.minZ+Math.min(0,c)*FOLLOWING_MARGIN,
+    maxZ:box.maxZ+Math.max(0,c)*FOLLOWING_MARGIN};
+}
+
+// A guided local bus must not nose right up to an NPC's rear quarter: a
+// car pivoting at Pine or School needs room to rotate its full chassis.
+// Apply clearance only to ambient vehicle bodies while on a straight leg;
+// actual bus collision with all road users and railroad gates is unchanged.
+// Existing overlap is permitted only to decrease, never to deepen.
+export function chesterBusTrafficClear(pose,current,trafficBoxes=[]) {
+  const body=chesterBusBody(pose),old=chesterBusBody(current);
+  if(trafficBoxes.some(other=>overlapArea(body,other)>overlapArea(old,other)+.0001))return false;
+  if(current.routeId!=='chester-local'||
+    Math.min(Math.abs(Math.sin(current.heading)),Math.abs(Math.cos(current.heading)))>=.05)return true;
+  const forward=forwardEnvelope(pose),earlier=forwardEnvelope(current);
+  return !trafficBoxes.some(other=>overlapArea(forward,other)>overlapArea(earlier,other)+.0001);
 }
 
 const clamp = n => Math.min(1, Math.max(0, Number(n) || 0));
@@ -102,7 +142,11 @@ export function makeGroundBusService(route, offset = 0) {
   if (stops.length<2 || path.length!==stops.length || path.some(leg=>!(leg.length>0))) {
     throw new RangeError('Bus route needs one nonempty leg per stop');
   }
-  const pose=(leg,position=0)=>({...routeBusPose(path[leg],position,offset),routeId:route.id});
+  const pose=(leg,position=0)=>{
+    const raw=routeBusPose(path[leg],position);
+    const reservation=turnReservation(route.id,stops[leg].id,raw);
+    return {...raw,z:raw.z+offset,routeId:route.id,...(reservation?{turnReservation:reservation}:{})};
+  };
   let stopIndex = 0, distance = 0, dwell = DWELL, speed = 0, role = null;
   let request = false, legs = 0, started = false;
   const curb = (i = stopIndex) => ({ ...stops[i].curb, z: stops[i].curb.z + offset });

@@ -13,7 +13,7 @@ import { boardRockHillReturn, carryRockHillReturn, stepRockHillReturn } from './
 import { advanceExpress, boardExpress, commitExpressHandoff, disembarkExpress, expressCoachBounds,
   EXPRESS_CHARLOTTE, EXPRESS_LINE, EXPRESS_ROCK_HILL, preflightExpressArrival, requestExpressStop } from './carolinas-express-road.js';
 import { localBusRouteForScene } from './carolinas-bus-routes.js';
-import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, makeChesterBusService, makeGroundBusService } from './chester-bus-service.js';
+import { CHESTER_BUS_FARE, CHESTER_BUS_DRIVER_PAY, chesterBusBody, chesterBusTrafficClear, makeChesterBusService, makeGroundBusService } from './chester-bus-service.js';
 import { mountChesterBus } from './chester-bus-visual.js';
 import { EXTENDED_CAST_PILOTS, EXTENDED_CAST_PILOT_REGISTRY, extendedPilotPlan, extendedPilotProgress, extendedPilotView } from './extended-carolinas-cast-pilot.js';
 import { CAROLINAS_CAST_PILOT, pilotCastCheckpointAt, pilotCastPlacements, pilotCastProgress, pilotCastView, pilotKickIndex } from './carolinas-cast-pilot.js';
@@ -13717,7 +13717,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           if(INTERSECTIONS.some(j=>contains(body,j)&&!contains(old,j)&&
               crossings.find(signal=>signal.id===j.id)?.[axis]==='red')) return false;
         }
-        return !boxes.some(other=>overlap(body,other)>overlap(old,other)+.0001);
+        return chesterBusTrafficClear(pose,current,trafficBoxes)&&
+          !boxes.some(other=>overlap(body,other)>overlap(old,other)+.0001);
       },
     });
     localBusView?.sync(state, delta);
