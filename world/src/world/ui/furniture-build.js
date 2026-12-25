@@ -10,7 +10,7 @@ import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
 import { BUILD_KITS, BUILD_THEMES, BUILD_CATEGORIES } from '../life/build-kits.js';
 import { createCatalogSearch } from '../life/tgg-catalog-search.js';
-import { canonicalEdge, reviewArchitecture, perimeterPlan, ARCHITECTURE_PRESETS, reviewFurnishingPreset } from '../life/tgg-architecture-review.js';
+import { canonicalEdge, reviewArchitecture, reviewArchitectureRadar, perimeterPlan, ARCHITECTURE_PRESETS, reviewFurnishingPreset } from '../life/tgg-architecture-review.js';
 import { surfaceReviewGrid, planSurfaceReview, stageWholeUnitFinish } from '../life/tgg-surface-review.js';
 import { resolveCatalogAsset, createPreviewHydrator } from './tgg-catalog-asset-map.js';
 import { evaluateLotReview, exportLotReview, importLotReview } from '../life/tgg-lot-review.js';
@@ -572,15 +572,55 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const archX=make('input');archX.type='number';archX.min='0';archX.value='0';archX.setAttribute('aria-label','Review edge x');
  const archZ=make('input');archZ.type='number';archZ.min='0';archZ.value='0';archZ.setAttribute('aria-label','Review edge z');
  const archSide=facetSelect('Review edge side','Side',['N','E','S','W'].map(id=>({id,label:id})));archSide.options[0].remove();
- const archKind=facetSelect('Review edge type','Type',['wall','door','archway'].map(id=>({id,label:id})));archKind.options[0].remove();
+ const archKind=facetSelect('Review edge type','Type',['wall','door','archway','window'].map(id=>({id,label:id})));archKind.options[0].remove();
  const archText=make('textarea');archText.rows=5;archText.maxLength=120000;archText.setAttribute('aria-label','Architecture review edges JSON');
  const archReport=make('p');archReport.setAttribute('aria-label','Architecture sketch report');
  let referenceEdges=[],reviewEdges=[];
+ const radar=make('div');radar.setAttribute('aria-label','Architecture review radar');radar.className='w-build-room-radar';
+ const radarInfo=make('p');radarInfo.setAttribute('aria-label','Radar room score');
+ let heatmap=false,selectedZone='';
+ const radarToggle=btn('Show room score heatmap',()=>{heatmap=!heatmap;radarToggle.textContent=heatmap?'Show room zoning':'Show room score heatmap';showArch();});
+ const svgNode=(tag,attrs={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
+ function drawRadar(){
+  const result=reviewArchitectureRadar({unit,zoneId:archZone.value,after:reviewEdges,room:draft,options});
+  if(!result.ok){radar.replaceChildren(make('p',result.reason));return;}
+  const r=result.report,step=12,colors=['#43695f','#755c47','#43617e','#77618c','#788257'];
+  const svg=svgNode('svg',{viewBox:'-3 -3 '+(r.grid.cols*step+6)+' '+(r.grid.rows*step+6),role:'img','aria-label':'Draft floorplan room zoning radar',width:'100%'});
+  svg.style.maxHeight='220px';svg.style.background='#14191f';
+  const heat=new Map(r.heat.map(row=>[row.id,row]));
+  const roomOrder=new Map(r.rooms.map((room,i)=>[room.id,i]));
+  const showRoom=id=>{
+   const row=heat.get(id);selectedZone=id;
+   radarInfo.textContent=row?id+' · '+row.items.length+' existing furnishings · review score '+row.score+'/100 · '+Object.entries(row.ratings).map(([k,v])=>k+' '+v).join(' · '):'Exterior or unenclosed sketch cell; no enclosed-room score.';
+  };
+  for(let z=0;z<r.grid.rows;z++)for(let x=0;x<r.grid.cols;x++){
+   const id=r.cells[z][x],value=heat.get(id)?.score??0;
+   const fill=id==='outside'?'#242b31':heatmap?'hsl('+Math.round(value*1.2)+' 58% '+(23+value*.17)+'%)':colors[roomOrder.get(id)%colors.length];
+   const tile=svgNode('rect',{x:x*step,y:z*step,width:step,height:step,fill,stroke:'#33404a','stroke-width':'.4','data-room':id,'data-score':value});
+   const title=svgNode('title');title.textContent=id+' score '+value+'/100';tile.append(title);tile.addEventListener('click',()=>showRoom(id));svg.append(tile);
+  }
+  for(const edge of r.edges){
+   const c=edge.kind==='window'?'#52c9f2':edge.kind==='door'?(edge.open?'#6be7a7':'#efad64'):edge.kind==='archway'?'#d5a4ff':'#f5da91';
+   const line=svgNode('line',{x1:edge.x*step,y1:edge.z*step,x2:(edge.x+(edge.axis==='H'?1:0))*step,y2:(edge.z+(edge.axis==='V'?1:0))*step,stroke:c,'stroke-width':edge.kind==='wall'?2.3:3,'data-opening':edge.kind,'data-open':edge.open??true});
+   if(edge.kind==='window'||edge.kind==='door'&&edge.open)line.setAttribute('stroke-dasharray','4 2');
+   const title=svgNode('title');title.textContent=edge.kind+(edge.open!==undefined?' '+(edge.open?'open':'closed'):'');line.append(title);svg.append(line);
+  }
+  radar.replaceChildren(svg,make('p','Gold walls · Green open door · Amber closed door · Blue window · Violet archway. Sketch only; window never connects walk traversal.'));
+  if(selectedZone)showRoom(selectedZone);else radarInfo.textContent=r.rooms.length+' enclosed review zones · select a tile for existing furnishing score.';
+ }
+ function toggleOpening(){
+  const g=surfaceReviewGrid(unit,archZone.value);
+  const probe=g&&canonicalEdge(g,{x:Number(archX.value),z:Number(archZ.value),side:archSide.value,kind:archKind.value});
+  if(!probe){archReport.textContent='Invalid or out-of-bounds wall edge.';return;}
+  const previous=reviewEdges.find(v=>canonicalEdge(g,v)?.key===probe.key),edge=previous&&canonicalEdge(g,previous);
+  if(!edge||!['door','window'].includes(edge.kind)){archReport.textContent='Select an existing door or window review edge.';return;}
+  setArch(reviewEdges.map(v=>canonicalEdge(g,v)?.key===probe.key?{...v,open:!edge.open}:v));
+ }
  function showArch(){
   const r=reviewArchitecture({unit,zoneId:archZone.value,before:referenceEdges,after:reviewEdges});
-  if(!r.ok){archReport.textContent=r.reason;return r;}
+  if(!r.ok){archReport.textContent=r.reason;radar.replaceChildren();return r;}
   const q=r.report.quote;archReport.textContent=r.report.uniqueEdges+' unique edges · '+r.report.rooms.length+' enclosed rooms · '+r.report.traversalLinks.length+' door/arch traversal links · build '+money(q.buildCost)+' · demolition '+money(q.demolitionCost)+' · hypothetical total '+money(q.total)+' · no live charge';
-  return r;
+  drawRadar();return r;
  }
  function setArch(value){reviewEdges=value;archText.value=JSON.stringify(reviewEdges,null,2);showArch();}
  function changeEdge(remove=false){
@@ -595,9 +635,9 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  archZone.addEventListener('change',()=>{referenceEdges=[];setArch([]);});
  architecture.addEventListener('toggle',()=>{if(architecture.open)showArch();});
  if(!yard)architecture.append(archZone,archX,archZ,archSide,archKind,
-  btn('Add or replace review edge',()=>changeEdge()),btn('Remove review edge',()=>changeEdge(true)),btn('Sketch enclosing perimeter',()=>setArch(perimeterPlan(unit,archZone.value))),
+  btn('Add or replace review edge',()=>changeEdge()),btn('Remove review edge',()=>changeEdge(true)),btn('Toggle selected door/window (review)',toggleOpening),btn('Sketch enclosing perimeter',()=>setArch(perimeterPlan(unit,archZone.value))),
   btn('Set sketch as estimate reference',()=>{referenceEdges=structuredClone(reviewEdges);showArch();}),btn('Clear sketch only',()=>setArch([])),
-  archText,btn('Validate structural review JSON',validateArchText),archReport);
+  archText,btn('Validate structural review JSON',validateArchText),archReport,radarToggle,radar,radarInfo);
  const presetChoice=facetSelect('Furnishing preset','Select preset',ARCHITECTURE_PRESETS);presetChoice.options[0].remove();
  const presetBudget=make('input');presetBudget.type='number';presetBudget.min='0';presetBudget.max='1000000';presetBudget.step='1';presetBudget.value='2000';presetBudget.setAttribute('aria-label','Furnishing preset budget');
  const presetStatus=make('p');presetStatus.setAttribute('role','status');
@@ -787,7 +827,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   snapControl.textContent=snap?'Grid snapping: On':'Free-placement: On';
   snapControl.setAttribute('aria-pressed',String(snap));angle.value=String(rotation);
   undo.disabled=!history.canUndo;redo.disabled=!history.canRedo;eyedropper.disabled=!draft.items.length;
-  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();
+  renderSwatches();showMetadata();showInventory();showLotReview();if(paint.open)quotePaint();if(architecture.open&&!yard)showArch();
   const p=showCandidate?proposed():null,item=p?.items.at(-1);
   const valid=p?validateRoom(p,options):null;
   presentHover(item,item?footprint(item):null,valid);
