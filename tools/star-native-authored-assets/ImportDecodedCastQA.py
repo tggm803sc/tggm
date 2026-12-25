@@ -6,7 +6,7 @@ EXPECTED={
 "denise-household-decoded":"49bc221d273d0a13852cfcd876f31b4b7ced91ef4267c083883e4df7d0cce944",
 "ray-household-decoded":"0675174e1cdd99a7552e181879e308d287d3896a2bceed29fc7701fc358629af",
 "nia-household-decoded":"f62e07115680ef717f82047a5185e0056b93fea92c7948e8ce1977654375a5b9",
-"city-suit-candidate-decoded":"aa63194cb90cd7e3a31de49d236d1d5138365996fb5e673c4ce55d49049a5c"}
+"city-suit-candidate-decoded":"aa63194cb90cd7e3a31de49d236d1d5138365996fb6b5e673c4ce55d49049a5c"}
 RUN=os.environ.get("TGG_CAST_QA_RUN","")
 def require(expr,msg):
  if not expr:raise RuntimeError(msg)
