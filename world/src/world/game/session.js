@@ -318,7 +318,7 @@ import {
 import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '../opportunities.js';
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
-import { mountSequencer } from './sequencer.js';
+import { mountSequencer,validFirstTakeProof } from './sequencer.js';
 import { KEON_VAULT,SKYLINE_GUIDE,SKYLINE_PICKUP,completedSkylineAudition } from './keon-skyline-hook.js';
 import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
 import { PACHINO_REFERENCES,completedPachinoAudition } from './pachino-master-print.js';
@@ -8337,14 +8337,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return result;
   }
 
-  function finishMission(rewards) {
+  function finishMission(rewards, firstTakeReceipt = null) {
     // Capture this before the callback records the clear: a replay is still a
     // completion, but the rewards were paid the first time round.
-    const alreadyPaid = Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
+    const alreadyPaid = firstTakeReceipt ? firstTakeReceipt.already : Boolean(save?.progress?.missionsCompleted?.includes(currentMissionId));
     completed = true;
     hud.setPrompt(null);
     audio.success();
-    const updated = callbacks.onMissionComplete?.({
+    const updated = firstTakeReceipt ? firstTakeReceipt.save : callbacks.onMissionComplete?.({
       missionId: currentMissionId,
       rewards,
       run,
@@ -13184,6 +13184,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     sequencerOpen = true;
     const activeRun = run;
     const activeScene = currentSceneId;
+    const firstTake=currentMissionId===MAYA_TAKE_MISSION_ID&&!live&&!venue;
     const previous = save.releases?.[save.releases.length - 1];
     // The console belongs to the room you are standing in, not to Studio 808 or
     // to whichever name happens to be the default. In the street scene the room
@@ -13209,12 +13210,32 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       defaultTitle: room ? `${roomName} — ${live ? 'Live Set' : 'Take 1'}` : live ? 'Neon Room — Live Set' : 'Room 808 — Take 1',
       reviewLabel: live ? 'Play to the room' : `Play it for ${hostName}`,
       reviewer: hostName,
+      firstTake,
       saveLabel: live ? 'Close the set' : room ? 'Save the set' : 'Save session',
       onSave: (payload) => {
-        sequencerOpen = false;
         // The set belongs to the room and mission it was opened in. A restart
         // or a door swap must not bank a release or a beat into the new one.
-        if (!stillLive(activeRun, activeScene)) return;
+        if (!stillLive(activeRun, activeScene)) return {ok:false,reason:'Return to the active studio session.'};
+        if(firstTake){
+          if(!validFirstTakeProof(payload)||currentMissionId!==MAYA_TAKE_MISSION_ID||
+             mode!=='foot'||distance(player,sceneInfo.console)>sceneInfo.console.radius)
+            return {ok:false,reason:'Complete and review the current loop at the console.'};
+          // Run the existing authored transitions locally, but settle the
+          // master and reward together before committing any runtime progress.
+          let next=run,result;
+          for(const type of ['loop-built','loop-played','session-saved']){
+            result=dispatchMissionEvent(next,{type,elapsed:missionElapsed,at:Date.now()});
+            if(!result.ok)return {ok:false,reason:result.reason};
+            next=result.run;
+          }
+          if(!result?.complete)return {ok:false,reason:'The First Take steps are not complete.'};
+          const receipt=callbacks.onFirstTakeComplete?.({payload,run:next});
+          if(!receipt?.ok)return receipt||{ok:false,reason:'Could not save First Take.'};
+          run=next;hud.setMission(mission,run);placeRings();sequencerOpen=false;
+          finishMission(result.rewards,receipt);
+          return receipt;
+        }
+        sequencerOpen = false;
         callbacks.onRelease?.(live ? { ...payload, title: payload.title || 'Neon Room — Live Set' } : payload);
         if (onSaved) {
           onSaved(payload);
