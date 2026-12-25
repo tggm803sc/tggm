@@ -142,8 +142,9 @@ try {
   assert.equal(startMission(receipt,MAYA_TAKE_MISSION_ID).ok,true);
   await page.screenshot({path:out+'/maya-confirmed.jpg',type:'jpeg',quality:70});
   console.log('Completed live Maya conversation and verified confirmed producer receipt');
-  await page.reload({waitUntil:'domcontentloaded'});
-  await resume();
+  // Continue directly in the actual Studio 808 scene; the predecessor #1246
+  // separately verified Maya reload. This scene is not a supported positional
+  // save checkpoint, so no fake interior teleport or re-entry is used.
   const continued=await read();
   assert.deepEqual(continued.progress.missionsCompleted,receipt.progress.missionsCompleted);
   assert.equal(continued.world.story.flags['maya-terms-producer'],true);
@@ -218,11 +219,11 @@ try {
   await writeFile(out+'/legacy-campaign-tracker.json',JSON.stringify({
     visibleCanonicalChapters:13, canonicalCast:20, nativeMission:maya,
     actualSyntheticXbox:true,controllerCancellationTwice:true,controllerDpadTermsAndFinish:true,walkPath:path,
-    firstTakeLockedUntilConfirmed:true,firstTakeAvailableAfterReload:true,walletBefore:wallet,walletAfter:continued.profile.cash,
+    firstTakeLockedUntilConfirmed:true,firstTakeAvailableAfterConfirmation:true,walletBefore:wallet,walletAfter:continued.profile.cash,
     storyAudioNotPlayed:true,firstTakeCompleted:true,firstTakeCancellationNoReward:true,firstTakeEditInvalidatedApproval:true,
     firstTakeCashBefore:takeCash,firstTakeCashAfter:finalTake.profile.cash,masterCountBefore:takeReleases,masterCountAfter:finalTake.releases.length,
     from:'Routed from real Missions tracker to the Studio 808 entrance', nativeChoice:'terms-producer',
-    ordinaryContinue:true, seeded:'Previously completed freight, facing the exterior entrance',
+    ordinaryContinue:true, positionContinuityNotClaimed:true, seeded:'Previously completed freight, facing the exterior entrance',
     untouchedRegularCareer:true,
   },null,2));
   console.log('PASS native Xbox Maya and First Take gate, cancellation, stale review invalidation, saved master and ordinary Continue '+JSON.stringify({path,walletBefore:wallet,walletAfter:continued.profile.cash,firstTakeCashBefore:takeCash,firstTakeCashAfter:finalTake.profile.cash,masterCountBefore:takeReleases,masterCountAfter:finalTake.releases.length}));
