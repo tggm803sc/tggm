@@ -7,6 +7,7 @@ import { buildChesterNpcVehicle, syncChesterNpcLamps } from './chester-traffic-f
 import { BUS_STOP, CHESTER_BLOCK, STREETS, TOWN_EXIT } from '../life/neighborhood.js';
 
 import { crossingBrakeGap, stopSignReady } from './street-right-of-way.js';
+import { CHESTER_BUS_TURN_RESERVATIONS } from './chester-bus-service.js';
 
 const START = CHESTER_BLOCK.west - 10, END = TOWN_EXIT.to.x + 12, PAD = 0.45;
 const WEST_LANE = 14.35, EAST_LANE = 9.55;
@@ -56,7 +57,8 @@ function footprint(x,z,heading,halfLength,halfWidth,tag,height){
 function volume(actor,x=actor.x) {
   return footprint(x,actor.z,actor.heading??actor.dir*Math.PI/2,actor.halfLength,actor.halfWidth,actor.id,actor.height);
 }
-// Expose the exact same physical footprint used by the live traffic scene.
+const active=actor=>actor.x>=CHESTER_BLOCK.west&&actor.x<=TOWN_EXIT.to.x&&actor.z<=branch.to.z;
+export const chesterTrafficObstacleBoxes=actors=>actors.filter(active).map(actor=>volume(actor));
 export { volume as chesterTrafficBody };
 function vehicleVolume(v) {
   return footprint(v.x,v.z,v.heading,v.halfLength||2.45,v.halfWidth||1.15,'player-car',v.height||1.75);
@@ -167,6 +169,11 @@ function approachGap(actor,blockers) {
   let gap=Infinity,tag=null;
   for(const b of blockers){
     if(b.tag===actor.id||b.maxX<=own.minX-PAD||b.minX>=own.maxX+PAD||b.minZ>=own.maxZ)continue;
+    // Sensing padding is not a solid car. A local bus directly alongside
+    // the Pine sedan can block its turn if the sedan stops for pad alone.
+    // Permit forward clearance ONLY when the actual bodies are disjoint.
+    if(b.tag==='chester-local-bus'&&b.maxZ>own.minZ&&b.minZ<own.maxZ&&
+      (b.maxX<=own.minX+1e-7||b.minX>=own.maxX-1e-7))continue;
     const dist=own.minZ-b.maxZ-PAD;
     if(dist<gap){gap=dist;tag=b.tag;}
   }
@@ -240,6 +247,15 @@ export function advanceChesterTraffic(actors, seconds, {vehicle,player,previousV
   for(const person of pedestrians)if(validPosition(person))blockers.push({...playerVolume(person),tag:'crosswalk-pedestrian'});
   for(const actor of actors){
     const occupied=[...blockers,...actors.map(other=>volume(other))];
+    const turnZone=localBus?.tag==='chester-local-bus'
+      ?CHESTER_BUS_TURN_RESERVATIONS[localBus.turnReservation]:null;
+    if(turnZone&&actor.phase==='main'){
+      const own=volume(actor);
+      // Only hold entrants. A car already inside may finish so a committed
+      // bus never traps it in the very intersection we are reserving.
+      if((actor.dir>0&&own.maxX<=turnZone.minX)||(actor.dir<0&&own.minX>=turnZone.maxX))
+        occupied.push(turnZone);
+    }
     if(actor.phase==='main')stepMain(actor,occupied,dt,clock.signal,crossing,mergeEnvelope);
     else stepSchool(actor,occupied,dt,clock.signal);
     actor.lightsOn=Boolean(night);
@@ -420,7 +436,6 @@ export function buildChesterTraffic(root) {
   });
   for(const actor of actors)root.add(actor.mesh);
   const showSignal=buildTrafficSignal(root);
-  const active=actor=>actor.x>=CHESTER_BLOCK.west&&actor.x<=TOWN_EXIT.to.x&&actor.z<=branch.to.z;
   let previousVehicle,previousPlayer;
   function sync(){
     const phase=getTrafficClock(actors).signal;
@@ -440,7 +455,7 @@ export function buildChesterTraffic(root) {
   sync();
   return {
     bus:actors.find(actor=>actor.kind==='bus')?.mesh,
-    obstacleBoxes:()=>actors.filter(active).map(actor=>volume(actor)),
+    obstacleBoxes:()=>chesterTrafficObstacleBoxes(actors),
     signal:()=>({...getTrafficClock(actors).signal}),
     snapshot:()=>actors.filter(active).map(({
       id,kind,x,z,speed,reason,served,braking,lightsOn,indicator,blinkOn,heading,hornCount,phase,
