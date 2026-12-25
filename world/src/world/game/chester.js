@@ -1,5 +1,6 @@
 import { mountSodiumLenses } from './street-sodium.js';
 import { buildChesterCivicLandmarks,CHESTER_BURR_ROCK,markChesterCourthouse } from './chester-civic-landmarks.js';
+import { buildOperaExteriorApproach } from './chester-opera-exterior-approach.js';
 import { buildChesterHeritageVenues } from './chester-heritage-venues.js';
 import { buildWalnutRailroad,WALNUT_CROSSING } from './chester-walnut-railroad.js';
 import { buildChesterWalkInShop } from './chester-shop-interiors.js';
@@ -1033,6 +1034,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
       colliders.push({minX:x-w,maxX:x+w,minZ:z-d,maxZ:z+d,minY:0,maxY:1.94,tag:posed.id});
   }
   colliders.push(...eastChester.colliders);
+  const operaApproach=buildOperaExteriorApproach({roads:[...STREETS,...downtown.roads,...stateParkLink.roads,...bypass.roads,...streetLinks.roads,...eastChester.roads,...lowrys.roads,...sc72.roads],colliders});
+  root.add(operaApproach.root);
   const coverPanels = [
     streetSigns.chartCover,
     ...[-1,1].map(side => ({
@@ -1115,7 +1118,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
       id:'aaron-burr-rock',...CHESTER_BURR_ROCK.approach,radius:CHESTER_BURR_ROCK.radius,
       action:'Read the Aaron Burr Rock marker',
       text:'Aaron Burr Rock · Local tradition says Burr stood on this stone while passing through Chester under guard. Chester marked the site in 1938.',
-    },...heritage.places]},
+    },...heritage.places,...operaApproach.places]},
     chesterArchitecture:{residential:{lots:architectureResidential.lots.length,trees:architectureResidential.trees?.length},recordsDoor:CHESTER_RECORDS_DOOR,studioDoor:architectureDowntown.studioDoor,
       downtown:{storefronts:architectureDowntown.plan.rows.length,streetlamps:architectureDowntown.plan.lamps.length,parked:architectureDowntown.plan.parked.length},bypass:architectureBypass.stats},
     motorsYard:bypassMotors,chesterBarber:bypass.landmarks.find(spot=>spot.id==='chester-barbershop')?.entrance,
@@ -1167,7 +1170,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
         ...statePark.trail.filter(row=>row.id==='park-trailhead'||row.id==='park-lookout')
           .map(row=>({x:row.x,z:row.z,r:row.radius,label:row.label})),
         {x:chesterFuelBay.x,z:chesterFuelBay.z,r:3,label:chesterFuelBay.label},
-        ...eastChester.zones,...stateParkLink.zones,...civic.zones,...heritage.zones,
+        ...eastChester.zones,...stateParkLink.zones,...civic.zones,...heritage.zones,...operaApproach.zones,
         {x:WALNUT_CROSSING.x,z:WALNUT_CROSSING.z,r:3,label:'Walnut Street Railroad Crossing'},
         ...(architectureDowntown.studioDoor?[{...architectureDowntown.studioDoor,r:1.25,label:'Studio 808 · Chester Annex'}]:[]),
         ...bypass.landmarks.map(spot=>({...spot.entrance,r:spot.entrance.radius,label:spot.name})),
