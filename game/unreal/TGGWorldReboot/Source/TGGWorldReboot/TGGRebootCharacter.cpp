@@ -1,5 +1,6 @@
 #include "TGGRebootCharacter.h"
 #include "TGGNativeQAPolicy.h"
+#include "TGGHouseDoorQA.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -495,6 +496,11 @@ void ATGGRebootCharacter::BeginPlay()
 void ATGGRebootCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
     Super::SetupPlayerInputComponent(PlayerInputComponent);
+    if(TGGHouseDoorQA::Enabled(*this))
+    {
+        PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ATGGRebootCharacter::InteractWithQADoor);
+        PlayerInputComponent->BindKey(EKeys::Gamepad_FaceButton_Left, IE_Pressed, this, &ATGGRebootCharacter::InteractWithQADoor);
+    }
 
     PlayerInputComponent->BindAxis(TEXT("MoveForward"), this, &ATGGRebootCharacter::MoveForward);
     PlayerInputComponent->BindAxis(TEXT("MoveRight"), this, &ATGGRebootCharacter::MoveRight);
@@ -659,6 +665,12 @@ void ATGGRebootCharacter::QuitToDesktop()
 void ATGGRebootCharacter::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if(!bTGGDoorAuditRan && TGGHouseDoorQA::Enabled(*this) && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorAutoQA")))
+    {
+        bTGGDoorAuditRan=true;
+        TGGHouseDoorQA::RunAudit(*this);
+        return;
+    }
     const bool bDeniseReview=TGGNativeQA::IsHouseWalkEnabled()&&!bTGGMovementQAEnabled
         &&FParse::Param(FCommandLine::Get(),TEXT("TGGDenisePreviewQA"))
         &&GetWorld()&&TGGNativeQA::IsHouseWalkMap(GetWorld()->GetOutermost()->GetName());
@@ -824,6 +836,57 @@ void ATGGRebootCharacter::Tick(float DeltaSeconds)
             }
         }
     }
+    // Visible opt-in demonstration: actual player movement handler, no desktop input injection.
+    if(bKeyboardReview && TGGHouseDoorQA::Enabled(*this) && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorLoopQA")))
+    {
+        TickHouseTour(DeltaSeconds);
+        return;
+    }
+
+    const bool bDoorShowcase = bKeyboardReview && TGGHouseDoorQA::Enabled(*this)
+        && FParse::Param(FCommandLine::Get(),TEXT("TGGDoorShowcaseQA"));
+    if(bDoorShowcase)
+    {
+        if(bTGGShowcaseFinished) return;
+        if(!bTGGShowcaseStarted)
+        {
+            bTGGShowcaseStarted=true;
+            TGGShowcaseStart=GetActorLocation();
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,3.f,FColor::Yellow,TEXT("TGG AI: Preparing the bedroom door"));
+        }
+        TGGShowcaseElapsed+=DeltaSeconds;
+        if(!bTGGShowcaseDoorOpened && TGGShowcaseElapsed>=3.f)
+        {
+            bTGGShowcaseDoorOpened=TGGHouseDoorQA::Toggle(*this);
+            if(!bTGGShowcaseDoorOpened){
+                TGGNativeQA::WriteReceipt(TEXT("{\"schema\":\"tgg.house.visible-showcase.v1\",\"status\":\"FAIL_DOOR_OPEN\",\"physical_keyboard_verified\":false}"),TEXT("door-showcase-qa.json"));
+                bTGGShowcaseFinished=true;
+                if(GEngine)GEngine->AddOnScreenDebugMessage(-1,15.f,FColor::Red,TEXT("TGG AI: Door check held safely"));
+                return;
+            }
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,2.f,FColor::Green,TEXT("TGG AI: Bedroom door opened"));
+        }
+        if(TGGShowcaseElapsed<4.5f)return;
+        bTGGShowcaseGrounded &= GetCharacterMovement()->IsMovingOnGround();
+        const FVector End=GetActorLocation();
+        const bool bReached=End.X>-155.f && FMath::Abs(End.Y-TGGShowcaseStart.Y)<25.f
+            && FMath::Abs(End.Z-TGGShowcaseStart.Z)<20.f&&GetCharacterMovement()->IsMovingOnGround();
+        if(bReached || TGGShowcaseElapsed>15.f)
+        {
+            GetCharacterMovement()->StopMovementImmediately();
+            const bool bPass=bReached&&bTGGShowcaseGrounded&&FVector::Dist2D(End,TGGShowcaseStart)>390.f;
+            const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.visible-showcase.v1\",\"status\":\"%s\",\"mode\":\"visible_simulated_character_movement_handler\",\"door_opened\":true,\"grounded\":%s,\"start\":[%.3f,%.3f,%.3f],\"end\":[%.3f,%.3f,%.3f],\"distance_cm\":%.3f,\"physical_keyboard_verified\":false}"),bPass?TEXT("PASS"):TEXT("FAIL"),bTGGShowcaseGrounded?TEXT("true"):TEXT("false"),TGGShowcaseStart.X,TGGShowcaseStart.Y,TGGShowcaseStart.Z,End.X,End.Y,End.Z,FVector::Dist2D(End,TGGShowcaseStart));
+            TGGNativeQA::WriteReceipt(Json,TEXT("door-showcase-qa.json"));
+            UE_LOG(LogTemp,Display,TEXT("TGG_VISIBLE_SHOWCASE %s"),*Json);
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,8.f,bPass?FColor::Green:FColor::Red,bPass?TEXT("TGG AI: Walkthrough complete"):TEXT("TGG AI: Walkthrough held safely"));
+            const FString Shot=TGGNativeQA::ReceiptPath(TEXT("door-showcase-hallway.png"));
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false);
+            bTGGShowcaseFinished=true;return;
+        }
+        MoveForward(0.55f);
+        return;
+    }
+
     if(bKeyboardReview && FParse::Param(FCommandLine::Get(),TEXT("TGGJordanKeyboardSmokeQA")))
     {
         TGGMovementQAElapsed+=DeltaSeconds;
@@ -962,4 +1025,107 @@ void ATGGRebootCharacter::WriteMovementQAReceipt(const TCHAR* Status, float Dist
     const bool bSaved = FFileHelper::SaveStringToFile(Json, *Path);
     UE_LOG(LogTemp, Display, TEXT("TGG_MOVEMENT_QA: %s distance_cm=%.1f receipt=%s saved=%d"),
            Status, DistanceCm, *Path, bSaved ? 1 : 0);
+}
+
+void ATGGRebootCharacter::InteractWithQADoor()
+{
+    TGGHouseDoorQA::Toggle(*this);
+}
+
+
+bool ATGGRebootCharacter::ValidateTourRoute(const TArray<FVector>& Points) const
+{
+    if(Points.Num()<2||!GetWorld()||!GetCapsuleComponent())return false;
+    const UCapsuleComponent* C=GetCapsuleComponent();
+    const float R=C->GetScaledCapsuleRadius(),H=C->GetScaledCapsuleHalfHeight();
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(TGGHouseTour),false,this);
+    for(int32 I=1;I<Points.Num();++I)
+    {
+        FHitResult Hit;
+        FVector A=Points[I-1]+FVector(0,0,3), B=Points[I]+FVector(0,0,3);
+        if(GetWorld()->SweepSingleByChannel(Hit,A,B,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(R,H),Params))return false;
+        const int32 N=FMath::Max(1,FMath::CeilToInt(FVector::Dist2D(A,B)/65.f));
+        for(int32 J=0;J<=N;++J)
+        {
+            const FVector P=FMath::Lerp(A,B,float(J)/N);
+            FHitResult Floor;
+            if(!GetWorld()->LineTraceSingleByChannel(Floor,P,P-FVector(0,0,H+35),ECC_Pawn,Params)
+               || Floor.ImpactNormal.Z<0.65f||P.Z-Floor.ImpactPoint.Z<H-15||P.Z-Floor.ImpactPoint.Z>H+20)return false;
+        }
+    }
+    return true;
+}
+void ATGGRebootCharacter::HoldTour(const TCHAR* Reason)
+{
+    bTGGLoopHeld=true;
+    GetCharacterMovement()->StopMovementImmediately();
+    const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.loop-tour.v1\",\"status\":\"HOLD\",\"reason\":\"%s\",\"completed_laps\":%d,\"physical_keyboard_verified\":false}"),Reason,TGGLoopLaps);
+    TGGNativeQA::WriteReceipt(Json,TEXT("door-loop-hold.json"));
+    UE_LOG(LogTemp,Warning,TEXT("TGG_LOOP_TOUR %s"),*Json);
+    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,12.f,FColor::Red,FString::Printf(TEXT("TGG AI tour paused safely: %s"),Reason));
+}
+void ATGGRebootCharacter::TickHouseTour(float DeltaSeconds)
+{
+    if(bTGGLoopHeld)return;
+    TGGLoopElapsed+=DeltaSeconds;
+    if(!bTGGLoopReady)
+    {
+        if(TGGLoopElapsed<3.f||!Controller){if(TGGLoopElapsed>12.f)HoldTour(TEXT("CONTROLLER_MISSING"));return;}
+        TGGLoopOrigin=GetActorLocation();
+        if(FVector::Dist2D(TGGLoopOrigin,FVector(-560,-300,0))>35.f||!TGGHouseDoorQA::Toggle(*this)){HoldTour(TEXT("DOOR_OR_SPAWN"));return;}
+        const float Z=TGGLoopOrigin.Z;
+        const FVector Hall(-160,-300,Z),HallTurn(-160,180,Z),LivingEntry(-160,480,Z),LivingLeft(-320,480,Z),LivingView(-320,530,Z),LivingReturn(-160,530,Z);
+        TArray<FVector> Full={TGGLoopOrigin,Hall,HallTurn,LivingEntry,LivingLeft,LivingView,LivingReturn,LivingEntry,HallTurn,Hall,TGGLoopOrigin};
+        TArray<FVector> Short={TGGLoopOrigin,Hall,TGGLoopOrigin};
+        bTGGLoopExpanded=ValidateTourRoute(Full);
+        TGGLoopRoute=bTGGLoopExpanded?Full:Short;
+        if(!bTGGLoopExpanded&&!ValidateTourRoute(Short)){HoldTour(TEXT("ROUTE_SWEEP_BLOCKED"));return;}
+        bTGGLoopReady=true;TGGLoopIndex=1;TGGLoopPause=1.3f;TGGLoopPrevious=GetActorLocation();
+        if(GEngine)GEngine->AddOnScreenDebugMessage(-1,8.f,FColor::Green,bTGGLoopExpanded?TEXT("TGG AI: Bedroom > hallway > living room > repeat"):TEXT("TGG AI: Verified bedroom and hallway loop"));
+        UE_LOG(LogTemp,Display,TEXT("TGG_LOOP_ROUTE_PREFLIGHT expanded=%d waypoints=%d"),bTGGLoopExpanded?1:0,TGGLoopRoute.Num());
+        return;
+    }
+    if(!GetCharacterMovement()->IsMovingOnGround()){HoldTour(TEXT("LOST_GROUND"));return;}
+    const FVector P=GetActorLocation();
+    TGGLoopDistance += FVector::Dist2D(P,TGGLoopPrevious);
+    TGGLoopPrevious=P;
+    if(TGGLoopPause>0.f){TGGLoopPause-=DeltaSeconds;return;}
+    if(!Controller||!TGGLoopRoute.IsValidIndex(TGGLoopIndex)){HoldTour(TEXT("ROUTE_STATE"));return;}
+    const FVector Goal=TGGLoopRoute[TGGLoopIndex];
+    const float Dist=FVector::Dist2D(P,Goal);
+    if(FMath::Abs(P.Z-TGGLoopOrigin.Z)>22.f){HoldTour(TEXT("HEIGHT_DRIFT"));return;}
+    if(Dist<18.f)
+    {
+        GetCharacterMovement()->StopMovementImmediately();
+        TGGLoopPause=1.0f;TGGLoopLegElapsed=0.f;TGGLoopStallSeconds=0.f;TGGLoopLastDistance=0.f;
+        ++TGGLoopIndex;
+        if(TGGLoopIndex>=TGGLoopRoute.Num())
+        {
+            ++TGGLoopLaps;
+            const FString Json=FString::Printf(TEXT("{\"schema\":\"tgg.house.loop-tour.v1\",\"status\":\"PASS\",\"mode\":\"visible_autonomous_character_movement\",\"expanded_living_room_route\":%s,\"completed_laps\":%d,\"grounded\":true,\"distance_cm\":%.3f,\"physical_keyboard_verified\":false}"),bTGGLoopExpanded?TEXT("true"):TEXT("false"),TGGLoopLaps,TGGLoopDistance);
+            if(TGGLoopLaps<=2)TGGNativeQA::WriteReceipt(Json,TGGLoopLaps==1?TEXT("door-loop-first-lap.json"):TEXT("door-loop-repeated.json"));
+            UE_LOG(LogTemp,Display,TEXT("TGG_LOOP_TOUR %s"),*Json);
+            if(GEngine)GEngine->AddOnScreenDebugMessage(-1,3.f,FColor::Green,FString::Printf(TEXT("TGG AI: Tour %d complete - continuing"),TGGLoopLaps));
+            TGGLoopIndex=1;TGGLoopPause=2.f;
+        }
+        else if(bTGGLoopExpanded&&TGGLoopIndex==4&&!FScreenshotRequest::IsScreenshotRequested()&&TGGLoopLaps==0)
+        {
+            FScreenshotRequest::RequestScreenshot(TGGNativeQA::ReceiptPath(TEXT("loop-living-room.png")),false,false);
+        }
+        return;
+    }
+    TGGLoopLegElapsed+=DeltaSeconds;
+    if(TGGLoopLegElapsed>18.f){HoldTour(TEXT("LEG_TIMEOUT"));return;}
+    const FVector Direction=FVector(Goal.X-P.X,Goal.Y-P.Y,0).GetSafeNormal();
+    const float Desired=Direction.Rotation().Yaw;
+    FRotator Rotation=Controller->GetControlRotation();
+    const float DeltaYaw=FMath::FindDeltaAngleDegrees(Rotation.Yaw,Desired);
+    Rotation.Yaw=FMath::UnwindDegrees(Rotation.Yaw+FMath::Clamp(DeltaYaw,-130.f*DeltaSeconds,130.f*DeltaSeconds));
+    Controller->SetControlRotation(Rotation);
+    if(FMath::Abs(DeltaYaw)>12.f){GetCharacterMovement()->StopMovementImmediately();return;}
+    if(TGGLoopLastDistance>0.f&&TGGLoopLastDistance-Dist<0.5f*DeltaSeconds)TGGLoopStallSeconds+=DeltaSeconds;
+    else TGGLoopStallSeconds=0.f;
+    TGGLoopLastDistance=Dist;
+    if(TGGLoopStallSeconds>2.5f){HoldTour(TEXT("OBSTRUCTION"));return;}
+    AddMovementInput(Direction,FMath::Clamp(Dist/130.f,0.18f,0.55f));
 }

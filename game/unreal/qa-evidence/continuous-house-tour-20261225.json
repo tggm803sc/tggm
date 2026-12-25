@@ -1,0 +1,74 @@
+{
+  "schema": "tgg.native.house.continuous-tour.evidence.v1",
+  "scope": "isolated opt-in visible QA only",
+  "run": "F2E01FF0468A39BB7EC62B9E2B0603C9",
+  "ubt_exit_code": 0,
+  "route": {
+    "waypoints": 11,
+    "rooms": [
+      "bedroom",
+      "hall",
+      "living"
+    ],
+    "capsule_sweeps": "PASS",
+    "sampled_floor_probes": "PASS",
+    "repeat": "until user exits or a safe hold triggers"
+  },
+  "first": {
+    "schema": "tgg.house.loop-tour.v1",
+    "status": "PASS",
+    "mode": "visible_autonomous_character_movement",
+    "expanded_living_room_route": true,
+    "completed_laps": 1,
+    "grounded": true,
+    "distance_cm": 2657.646,
+    "physical_keyboard_verified": false
+  },
+  "second": {
+    "schema": "tgg.house.loop-tour.v1",
+    "status": "PASS",
+    "mode": "visible_autonomous_character_movement",
+    "expanded_living_room_route": true,
+    "completed_laps": 2,
+    "grounded": true,
+    "distance_cm": 5297.055,
+    "physical_keyboard_verified": false
+  },
+  "hashes": [
+    {
+      "name": "TGGRebootCharacter.cpp",
+      "sha256": "584852224813156B4498955428BE65AEAF3CB50018427EAF22782B6EF80171AE"
+    },
+    {
+      "name": "TGGRebootCharacter.h",
+      "sha256": "4B037324E89E82F5F566F3B2B3CF092CFDDCBCEE82CCA884D8EB8F3DAD066E95"
+    },
+    {
+      "name": "UnrealEditor-TGGWorldReboot.dll",
+      "sha256": "B0F2D41E8B8DC570683D65E68D3A5FA9D6867751707701740F8ECDD9C73B4BC4"
+    },
+    {
+      "name": "door-loop-repeated.json",
+      "sha256": "3003A0320602AFA6565AE391EF984CC609E631A9C088C99C25F570B0D5C47B07"
+    },
+    {
+      "name": "door-loop-first-lap.json",
+      "sha256": "5965D3D950693C2956BC79D954A143EA15A77179A984EE1FA96CA8D46947FDD1"
+    },
+    {
+      "name": "loop-living-room.png",
+      "sha256": "8C3895D633A50C384F0E3801F064386280F43E3E12CE4478079FDCCE121EFD96"
+    }
+  ],
+  "target_map_sha256": "EC2AF197083A14B318309DBBD58FAC76958F4E1FCF4C95796921517182F18B76",
+  "previous_preview_dll_sha256": "2F673DC504A86C03D13F4C5F3AE21AB5F16F943352684E80CAEAC68E7C319DFF",
+  "target_qa_saves": "absent",
+  "original_qa_save_entries": 0,
+  "running_after_second_lap": true,
+  "remaining": [
+    "kitchen, bathroom, parents rooms, garage",
+    "driving",
+    "isolated save and continue",
+    "physical device verification"
+  ]
+}
