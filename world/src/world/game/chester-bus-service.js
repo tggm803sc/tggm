@@ -17,6 +17,10 @@ const DWELL = 9;
 const CRUISE = 8;
 const ACCEL = 3;
 const BRAKE = 4;
+// Look ahead along the authored route, not a straight ray across a sidewalk.
+// A stopped bus needs room for an already committed turning chassis to clear.
+const CHESTER_HEADWAY = 1.8;
+const CHESTER_PROBE_STEP = .35;
 const LANE_CENTER = 12;
 const TURN_RADIUS = 2.7;
 // Keep the eastern turn west of the private drive, even while the bus is
@@ -105,16 +109,20 @@ export function makeGroundBusService(route, offset = 0) {
   const pose=(leg,position=0)=>({...routeBusPose(path[leg],position,offset),routeId:route.id});
   let stopIndex = 0, distance = 0, dwell = DWELL, speed = 0, role = null;
   let request = false, legs = 0, started = false;
+  let holdSeconds=0, trafficClearance=null;
+  const chester=route.id==='chester-local';
   const curb = (i = stopIndex) => ({ ...stops[i].curb, z: stops[i].curb.z + offset });
   const read = () => ({
     ...pose(stopIndex,distance),
     stop:stops[stopIndex], next:stops[(stopIndex+1)%path.length],
     curb: curb(), atStop: dwell > 0, dwell, speed, role, request, legs, started,
+    ...(chester?{trafficHold:holdSeconds>0?{reason:'physical-clearance',seconds:holdSeconds,safeAdvanceM:trafficClearance}:null}:{}),
   });
   const arrive = () => {
     stopIndex = (stopIndex + 1) % path.length;
     distance = speed = 0;
     dwell = DWELL;
+    holdSeconds=0;trafficClearance=null;
     if (role) legs++;
   };
 
@@ -140,6 +148,7 @@ export function makeGroundBusService(route, offset = 0) {
     step(seconds, { gas = 0, brake = 0, clear = () => true } = {}) {
       const dt = Math.min(.1, Math.max(0, Number(seconds) || 0));
       if (dwell > 0) {
+        holdSeconds=0;trafficClearance=null;
         if (request || role === 'driver' && (!gas || dwell > DWELL - 1.3)) {
           // Keep doors open until safe curb exit succeeds. Drivers must dwell
           // long enough for riders before holding the throttle to depart.
@@ -154,13 +163,40 @@ export function makeGroundBusService(route, offset = 0) {
       const available = Math.sqrt(2 * BRAKE * remaining);
       // Guided service: throttle/brake are analog; the bus follows road lanes
       // and serves every stop rather than allowing off-route shortcuts.
-      const target = Math.min(CRUISE * (role === 'driver' ? clamp(gas) * (1 - clamp(brake)) : 1), available);
-      const nextSpeed = speed + Math.max(-BRAKE * dt, Math.min(ACCEL * dt, target - speed));
-      const change = Math.min(remaining, nextSpeed * dt);
-      if (!clear(pose(stopIndex,distance+change), read())) {
-        speed = 0; return read();
+      const current=read();
+      let clearance=Infinity;
+      if(chester&&remaining>0&&dt>0){
+        // The existing clear() reads one immutable frame of solid traffic,
+        // pedestrian, waiting vehicle and railroad boxes. At Pine the old
+        // contact-only brake let the bus close up to a turning sedan. Its
+        // next arc pose then intersected the bus, while the bus could not
+        // move past that same sedan. Keeping braking distance plus a modest
+        // headway lets the committed turn clear, without ignoring a body.
+        const horizon=Math.min(remaining,Math.max(5,speed*speed/(2*BRAKE)+CHESTER_HEADWAY+1.6));
+        const samples=Math.max(1,Math.ceil(horizon/CHESTER_PROBE_STEP));
+        const ds=horizon/samples;
+        for(let i=1;i<=samples;i++){
+          if(!clear(pose(stopIndex,distance+ds*i),current)){
+            clearance=Math.max(0,ds*(i-1)-CHESTER_HEADWAY);break;
+          }
+        }
       }
-      speed = nextSpeed;
+      const target = Math.min(CRUISE * (role === 'driver' ? clamp(gas) * (1 - clamp(brake)) : 1), available,Math.sqrt(2*BRAKE*clearance));
+      const nextSpeed = speed + Math.max(-BRAKE * dt, Math.min(ACCEL * dt, target - speed));
+      const change = Math.min(remaining, nextSpeed * dt,clearance);
+      // The forward scan is a brake cue, NEVER a replacement for the exact
+      // candidate body clearance check. No lateral bypass, teleport or push.
+      if (!clear(pose(stopIndex,distance+change), current)) {
+        speed = 0;
+        if(chester){holdSeconds+=dt;trafficClearance=0;}
+        return read();
+      }
+      speed = chester&&dt>0?Math.min(nextSpeed,change/dt):nextSpeed;
+      if(chester){
+        const held=Number.isFinite(clearance)&&change<.00001;
+        holdSeconds=held?holdSeconds+dt:0;
+        trafficClearance=held?Number(clearance.toFixed(3)):null;
+      }
       distance += change;
       if (distance > 0) started = true;
       if (remaining - change < .025) arrive();

@@ -56,6 +56,8 @@ function footprint(x,z,heading,halfLength,halfWidth,tag,height){
 function volume(actor,x=actor.x) {
   return footprint(x,actor.z,actor.heading??actor.dir*Math.PI/2,actor.halfLength,actor.halfWidth,actor.id,actor.height);
 }
+// Expose the exact same physical footprint used by the live traffic scene.
+export { volume as chesterTrafficBody };
 function vehicleVolume(v) {
   return footprint(v.x,v.z,v.heading,v.halfLength||2.45,v.halfWidth||1.15,'player-car',v.height||1.75);
 }
