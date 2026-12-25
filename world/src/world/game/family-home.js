@@ -22,6 +22,7 @@ import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
+import {buildFamilyTvRemote} from './seated-tv-remote.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
@@ -523,6 +524,8 @@ function living(root, colliders, withLight) {
     roundedProp(root, 'sofa-arm', [0.24, 0.49, 0.87], 0.06, fabric, [x, 0.44, 4.6]);
     for (const z of [4.25, 4.95]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, z]));
   }
+  // Original physical remote rests on the right arm; the seated presentation moves this same prop.
+  root.add(buildFamilyTvRemote());
   // Key difference from widening toward the coffee table: both original seat
   // approaches still clear the walking capsule. The chaise extends to the
   // wall side of the sofa, not into either seat approach.
