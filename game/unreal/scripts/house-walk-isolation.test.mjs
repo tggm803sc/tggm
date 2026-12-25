@@ -55,3 +55,12 @@ test('rendered captures are explicit, settled, bounded, and use only the per-run
   assert.match(c,/FScreenshotRequest::RequestScreenshot\(TGGHouseEndShot, false, false\)/);
   assert.match(c,/family-house-render-qa.json/);
 });
+
+test('compact interior camera is scoped to house QA and retains collision probing',()=>{
+  const c=read('TGGRebootCharacter.cpp');
+  const begin=c.slice(c.indexOf('void ATGGRebootCharacter::BeginPlay'),c.indexOf('void ATGGRebootCharacter::SetupPlayerInputComponent'));
+  assert.match(begin,/if \(TGGNativeQA::IsHouseWalkEnabled\(\)\)\s*\{\s*CameraBoom->TargetArmLength = 225.0f;/);
+  assert.match(begin,/SetRelativeLocation\(FVector\(0.0f, 0.0f, 55.0f\)\)/);
+  assert.match(begin,/CameraLagMaxDistance = 60.0f/);
+  assert.match(c,/CameraBoom->bDoCollisionTest = true/);
+});
