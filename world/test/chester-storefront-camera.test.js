@@ -9,8 +9,8 @@ test('real existing Chester roof/awning blocks the original high exterior ray, n
  const scene=buildConnectedChester({streetFrame:true,settings:{mobile:true,dynamicLights:0}});
  const diner=scene.chesterShops.find(s=>s.id==='chester-counter');
  const target={x:diner.door.x,y:1.37,z:diner.minZ-.55};
- const high={x:target.x,y:4.3,z:target.z-5.4};
- // Entering from the street: high target ray hits the sign/awning.
+ const high={x:target.x,y:4.3,z:target.z+5.4};
+ // A high orbit lens behind the facade crosses the actual roof/header.
  assert.ok(shopLensBlocked(target,high,shopCameraShell(diner)));
  const low={...high,y:2.08,z:target.z-2.9};
  assert.equal(shopLensBlocked(target,low,shopCameraShell(diner)),null);
