@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ARCHITECTURAL_MATERIAL_PRESET_IDS,
+  MAX_ARCHITECTURAL_MATERIAL_SEED,
+  materialVariantFromPreset,
   MATERIAL_PRESETS,
   MATERIAL_PRESET_IDS,
   applyMaterialToRecord,
@@ -101,4 +104,65 @@ test('describeMaterial states the finish, the surface type and any glow', () => 
   assert.match(neon, /emissive/);
   const glass = describeMaterial(materialFromPreset('glass'));
   assert.match(glass, /% opaque/);
+});
+
+test('eight distinct Chester presets extend rather than replace the existing palette', () => {
+  assert.deepEqual(MATERIAL_PRESET_IDS.slice(0, 9), [
+    'skin','fabric','denim','leather','metal-polished','metal-brushed','concrete','glass','neon',
+  ]);
+  assert.equal(ARCHITECTURAL_MATERIAL_PRESET_IDS.length, 8);
+  assert.equal(new Set(MATERIAL_PRESET_IDS).size, MATERIAL_PRESET_IDS.length);
+  assert.ok(ARCHITECTURAL_MATERIAL_PRESET_IDS.every(id => MATERIAL_PRESET_IDS.includes(id)));
+  assert.equal(materialFromPreset('chester-rail-steel').metalness, 1);
+  assert.equal(materialFromPreset('chester-wet-asphalt').metalness, 0);
+  assert.ok(materialFromPreset('chester-wet-asphalt').roughness < materialFromPreset('chester-dry-asphalt').roughness);
+  assert.ok(materialFromPreset('chester-storefront-glass').opacity < 1);
+});
+
+test('seeded finishes are repeatable, not random or cumulative, and bounded', () => {
+  for (const id of ARCHITECTURAL_MATERIAL_PRESET_IDS) {
+    const base = materialFromPreset(id);
+    const variants = [];
+    for (const seed of [1, 2, 3, 12, 123, 9998, MAX_ARCHITECTURAL_MATERIAL_SEED]) {
+      const first = materialVariantFromPreset(id, seed);
+      variants.push(first);
+      assert.deepEqual(first, materialVariantFromPreset(id, seed));
+      assert.equal(validateMaterial(first).ok, true);
+      assert.deepEqual(first, normaliseMaterial(first));
+      assert.equal(first.id, base.id);
+      assert.equal(first.metalness, base.metalness);
+      assert.equal(first.opacity, base.opacity);
+      assert.equal(first.emissive, base.emissive);
+      assert.equal(first.emissiveIntensity, base.emissiveIntensity);
+      assert.ok(Math.abs(first.roughness - base.roughness) <= 0.056);
+      for (const i of [1, 3, 5]) {
+        assert.ok(Math.abs(parseInt(first.baseColor.slice(i, i+2), 16) - parseInt(base.baseColor.slice(i, i+2), 16)) <= 14);
+      }
+      assert.deepEqual(base, materialFromPreset(id));
+      assert.equal(Object.keys(first).length, 8);
+    }
+    assert.ok(new Set(variants.map(v => JSON.stringify([v.baseColor, v.roughness]))).size > 1);
+  }
+});
+
+test('variant authoring rejects unsupported IDs and invalid seeds without introducing a fallback surface', () => {
+  for (const id of ['skin','custom','unknown','__proto__', 'constructor', null, {}]) {
+    assert.equal(materialVariantFromPreset(id, 1), null);
+  }
+  for (const seed of [0,-1,1.5,10000,Infinity,NaN,'1',null,undefined]) {
+    assert.equal(materialVariantFromPreset('chester-red-brick', seed), null);
+  }
+});
+
+test('material variation saves only the unchanged PBR slot contract and preserves the record metadata', () => {
+  const record = { id: 'wall-1', version: 4, provenance: { creator: 'Tester' }, materials: ['wall'] };
+  const copy = JSON.stringify(record);
+  const variant = materialVariantFromPreset('chester-red-brick', 215);
+  const updated = applyMaterialToRecord(record, variant);
+  assert.equal(JSON.stringify(record), copy);
+  assert.equal(updated.version, record.version);
+  assert.equal(updated.provenance, record.provenance);
+  assert.deepEqual(JSON.parse(JSON.stringify(updated.material)), variant);
+  assert.equal('seed' in updated.material, false);
+  assert.equal('textures' in updated.material, false);
 });
