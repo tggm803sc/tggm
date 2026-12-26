@@ -93,19 +93,19 @@ try{
    await press(0,id=>!document.querySelector('.w-phone:not([hidden])')&&window.__TGG_WORLD__.session.debugPose().navigation.target==='chester-career:'+id,id);
  }
  const walked=[];
- async function walk(id,x,z,radius=.35){
-   const point=await page.evaluate(async({id,x:tx,z:tz,radius})=>{
+ async function walk(id,x,z,radius=.35,tight=false){
+   const point=await page.evaluate(async({id,x:tx,z:tz,radius,tight})=>{
      const session=window.__TGG_WORLD__.session,pad=window.__localSetPad,start=performance.now();let distance=0,prev=session.debugPose().player;
      try{for(;;){
        const cur=session.debugPose().player,dx=tx-cur.x,dz=tz-cur.z,range=Math.hypot(dx,dz);distance+=Math.hypot(cur.x-prev.x,cur.z-prev.z);prev=cur;
        if(range<radius)return {id,x:cur.x,z:cur.z,y:cur.y,distance};
-       if(performance.now()-start>95000)throw Error('Actual walk blocked '+id+' '+JSON.stringify({cur,target:[tx,tz],range,distance}));
+       if(performance.now()-start>95000)throw Error('Actual walk blocked '+id+' '+JSON.stringify({cur,target:[tx,tz],range,distance,nearby:session.debugColliders.filter(b=>b.minX<cur.x+2&&b.maxX>cur.x-2&&b.minZ<cur.z+2&&b.maxZ>cur.z-2)}));
        const angle=Math.atan2(dx,dz)-cur.yaw-cur.orbitYaw,error=Math.atan2(Math.sin(angle),Math.cos(angle));
-       pad.axes[0]=Math.abs(error)>.09?Math.max(-.9,Math.min(.9,-error*1.55)):0;
-       pad.axes[1]=Math.abs(error)<.12?-Math.min(1,Math.max(.38,range*.55)):0;
+       pad.axes[0]=Math.abs(error)>(tight ? .055 : .09)?-Math.sign(error)*Math.min(.9,Math.max(.18,Math.abs(error)*1.55)):0;
+       pad.axes[1]=Math.abs(error)<(tight ? .075 : .12)?-Math.min(tight ? .65 : 1,Math.max(.33,range*.55)):0;
        await new Promise(requestAnimationFrame);
      }}finally{pad.axes[0]=pad.axes[1]=0;}
-   },{id,x,z,radius});walked.push(point);console.log('WALK '+JSON.stringify(point));
+   },{id,x,z,radius,tight});walked.push(point);console.log('WALK '+JSON.stringify(point));
  }
 
  const readRoute=()=>page.evaluate(()=>window.__TGG_WORLD__.save.world.chesterCareerRoute?.receipts||{});
@@ -134,7 +134,10 @@ try{
  },MAIN_CROSSING,{timeout:95000});
  await walk('main-zebra-crossing',MAIN_CROSSING.x,MAIN_CROSSING.farZ,.4);
  // Stay in Main Street's established southern sidewalk corridor.
- for(const x of [12,18,24,30,35,40.3])await walk('main-south-'+x,x,18.42,.4);
+ await walk('market-curb-entry',9,16.9,.2,true);
+ for(const x of [10.5,13,16,19,20.9])await walk('market-curb-'+x,x,16.9,.22,true);
+ await walk('market-curb-exit',21.1,18.4,.35);
+ for(const x of [24,30,35,40.3])await walk('main-south-'+x,x,18.15,.35,true);
  await walk('Second Spin frontage',spinPoint.x,spinPoint.z,.35);
  assert.equal((await pose()).scene,sceneId);assert.equal((await pose()).mode,'foot');
  assert.equal((await readRoute())[spin.id],undefined);assert.equal((await read()).profile.cash,wallet);
