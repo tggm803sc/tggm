@@ -90,6 +90,10 @@ export function mountSequencer({
   let firstTakeEdited = false;
   let mixId = practice?.mixes?.some(mix=>mix.id===initial?.mixId) ? initial.mixId : practice?.mixes?.[0]?.id;
   const fixedGuide=Boolean(practice?.referenceOnly||practice?.editStep);
+  // An optional reference-only learning marker is not an instrument note.
+  const markerTarget=practice?.referenceOnly&&Number.isInteger(practice.pickupMarker)&&practice.pickupMarker>=0&&practice.pickupMarker<STEPS?practice.pickupMarker:null;
+  let pickedMarker=null;
+  const markerPads=[];
   const laneGain = lane => practice?.mixes?.find(mix=>mix.id===mixId)?.gain[lane] ?? 1;
 
   const pads = {};
@@ -188,6 +192,16 @@ export function mountSequencer({
     }
   });
 
+  if(markerTarget!==null){
+    const row=h('div',{class:'w-seq-row'},h('span',{class:'w-seq-label',text:'Pickup marker'}));
+    for(let step=0;step<STEPS;step++){
+      const button=h('button',{type:'button',class:'w-pad','aria-label':'Pickup marker step '+(step+1),
+        'aria-pressed':'false',disabled:true,text:String(step+1),style:{'--pad':'#dfc679'},
+        onclick:()=>{if(!auditioned)return;pickedMarker=step;updatePractice();}});
+      markerPads.push(button);row.append(button);
+    }
+    grid.append(row);
+  }
   const reviewHost = h('div', { class: 'w-seq-review', 'aria-live': 'polite' });
   const titleInput = h('input', {
     class: 'w-input',
@@ -242,8 +256,14 @@ export function mountSequencer({
   function updatePractice(message) {
     if(!practice)return;
     const hasLayers=TRACKS.filter(track=>pattern[track.id].some(Boolean)).length>=2;
-    saveBtn.disabled=!auditioned||!hasLayers;
-    auditionHint.textContent=message||(auditioned&&hasLayers?(practice.referenceOnly?'Full reference loop auditioned. Confirm to continue.':'Full loop auditioned. Your private take is ready.'):
+    markerPads.forEach((pad,index)=>{
+      pad.disabled=!auditioned;pad.classList.toggle('on',pickedMarker===index);
+      pad.setAttribute('aria-pressed',String(pickedMarker===index));
+    });
+    saveBtn.disabled=!auditioned||!hasLayers||(markerTarget!==null&&pickedMarker!==markerTarget);
+    const markerHint=markerTarget!==null&&auditioned?(pickedMarker===null?'Mark the pickup just before the next downbeat.':
+      pickedMarker===markerTarget?'Pickup marked · confirm the guide.':'That marker is not before the next downbeat. Try again.'):null;
+    auditionHint.textContent=message||markerHint||(auditioned&&hasLayers?(practice.referenceOnly?'Full reference loop auditioned. Confirm to continue.':'Full loop auditioned. Your private take is ready.'):
       hasLayers?(practice.referenceOnly?'Play one full loop to unlock Confirm audition.':('Play one full loop to unlock '+saveLabel+'.')):'Activate steps in at least two instruments.');
   }
 
@@ -260,6 +280,7 @@ export function mountSequencer({
   }
   function invalidateAudition(){
     auditioned=false;
+    if(markerTarget!==null)pickedMarker=null;
     if(firstTake){reviewed=false;updateReview();}
     // Editing while running starts a new loop only when Play is pressed again.
     // Do not count a mixed/editing pass as a complete audition.
@@ -315,7 +336,7 @@ export function mountSequencer({
 
   function start() {
     if (playing || closed) return;
-    if(practice){auditioned=false;audio.unlock?.();updatePractice('Audition running · one loop…');}
+    if(practice){auditioned=false;if(markerTarget!==null)pickedMarker=null;audio.unlock?.();updatePractice('Audition running · one loop…');}
     if(firstTake){auditioned=false;reviewed=false;updateReview();audio.unlock?.();updateFirstTake('Playing one full eight-step loop…');}
     playing = true;
     playBtn.textContent = '■ Stop';
@@ -359,7 +380,7 @@ export function mountSequencer({
       const receipt=onSave?.(proof);
       if(receipt?.ok!==true){updateFirstTake(receipt?.reason||'Session could not be saved. Try again.');return;}
     }else if(practice){
-      const receipt=onSave?.({...payload,mixId,auditioned});
+      const receipt=onSave?.({...payload,mixId,auditioned,...(markerTarget!==null?{pickupMarker:pickedMarker}:{})});
       if(receipt?.ok!==true){updatePractice(receipt?.reason||'Practice was not saved. Try again.');return;}
     }else{
       onSave?.(payload);

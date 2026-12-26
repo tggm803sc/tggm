@@ -321,6 +321,7 @@ import { activeOpportunityAt, availableOpportunityAt, opportunityBoard } from '.
 import { hostGreeting } from '../relationships.js';
 import { avatarOutfitId } from '../avatar-config.js';
 import { mountSequencer,validFirstTakeProof } from './sequencer.js';
+import { NYCE_PICKUP,validNycePickupProof } from './nyce-pickup-guide.js';
 import { KEON_VAULT,SKYLINE_GUIDE,SKYLINE_PICKUP,completedSkylineAudition } from './keon-skyline-hook.js';
 import { TREY_TAKES,completedTreyAudition,treyCheckpoint } from './trey-two-take.js';
 import { PACHINO_REFERENCES,completedPachinoAudition } from './pachino-master-print.js';
@@ -11726,7 +11727,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(npc.id==='tasha-barber'?'Mirror Check complete · comparison recorded.':plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':'field plan')+' saved.',4);
+      hud.showToast(npc.id==='tasha-barber'?'Mirror Check complete · comparison recorded.':plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':npc.id===NYCE_PICKUP.actor?'pickup guide':'field plan')+' saved.',4);
     }
     return true;
   }
@@ -11771,6 +11772,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(!commitCarolinasCast(npc,'checkpoint',{checkpoint:KEON_VAULT.checkpoints[1]}))
           return {ok:false,reason:'The rehearsal could not be saved. Try again.'};
         hud.showToast('Pickup auditioned · return to Keon for your stage cue card.',4);
+        return {ok:true};
+      },
+      onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
+    });
+  }
+
+  function openNycePickup(npc,step,desk,shop){
+    const activeScene=sceneInfo,activeRun=run;
+    const live=()=>{
+      const active=pilotCastProgress(save).active;
+      return !destroyed&&sceneInfo===activeScene&&stillLive(activeRun,CHESTER_ARCH_RECORDS)&&mode==='foot'&&
+        footState.grounded&&distance(player,desk)<=desk.radius&&chesterShopInfo(shop,{hour:cityHour,day:cityDay})?.open&&
+        active?.id===NYCE_PICKUP.id&&active.step===step;
+    };
+    if(!NYCE_PICKUP.checkpoints[step]||sequencerOpen||!live())return;
+    sequencerOpen=true;
+    mountSequencer({
+      root:hud.overlayRoot||container,audio,venue:'SECOND SPIN · BEFORE THE DOWNBEAT',
+      heading:'Before the Downbeat',defaultTitle:'Second Spin — Reference',
+      saveLabel:step===0?'Confirm cue':'Confirm pickup marker',
+      practice:{referenceOnly:true,...(step===1?{pickupMarker:NYCE_PICKUP.marker}:{}),
+        instructions:step===0?'Play the existing original reference through one full loop, then confirm the cue.':
+          'Play the existing reference through one full loop. Mark the step immediately before the next downbeat (Step 1). No instrument notes change.'},
+      onSave:payload=>{
+        if(!live()||!validNycePickupProof(step,payload)||!commitCarolinasCast(npc,'checkpoint',{checkpoint:NYCE_PICKUP.checkpoints[step]}))
+          return {ok:false,reason:'Finish the requested cue at the open Second Spin practice desk.'};
+        if(step===0)hud.showToast('Practice deck cued · open the pickup marker at the desk.',3.5);
         return {ok:true};
       },
       onClose:()=>{sequencerOpen=false;engine.renderer.domElement.focus?.();},
@@ -11967,7 +11995,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':npc.id===KEON_VAULT.actor?'Read your Skyline stage cue card':npc.id==='tasha-barber'?'Review your mirror check':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':npc.id===KEON_VAULT.actor?'Read your Skyline stage cue card':npc.id==='tasha-barber'?'Review your mirror check':npc.id===NYCE_PICKUP.actor?'Review your pickup guide':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
@@ -11979,6 +12007,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         'The guide is in the pocket. Want to mark this pickup on the stage cue card?'][active.step];
       const cancel={id:'cancel',label:'Cancel the Skyline rehearsal'};
       choices=active.step===2?[{id:'skyline-card',label:'Keep the Skyline stage cue'},cancel]:[cancel];
+    } else if(personal&&npc.id===NYCE_PICKUP.actor){
+      detail=active.step===0?'Cue the original reference at the Second Spin practice desk.':'Return to the practice desk and place the marker just before the downbeat.';
+      choices=[{id:'cancel',label:'Cancel this practice'}];
     } else if(personal&&npc.id==='tasha-barber'){
       detail=npc.encounter.objective||'Open the posted style card and compare two previews.';
       choices=[{id:'mirror-preview',label:'Open style preview'},{id:'cancel',label:'Cancel this practice'}];
@@ -12109,6 +12140,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const info=chesterShopInfo(shop,{hour:cityHour,day:cityDay});
         if(!info?.open){setPrompt('Service closed · Second Spin Practice Desk · '+(info?.hours||'shop hours'));return true;}
         const cast=pilotCastProgress(save).active;
+        const nyce=cast?.id===NYCE_PICKUP.id?npcs.find(row=>row.data.pilotNpc?.id===NYCE_PICKUP.actor)?.data.pilotNpc:null;
+        if(nyce){
+          setPrompt(cast.step===0?'Press E · Cue Nyce’s practice deck':'Press E · Place your pickup marker');
+          if(interactPressed){interactPressed=false;clearCultureInput();openNycePickup(nyce,cast.step,interior.practice,shop);}
+          return true;
+        }
         const pachino=cast?.id==='tgg-cast-1086:pachino'?
           npcs.find(row=>row.data.pilotNpc?.id==='pachino')?.data.pilotNpc:null;
         if(pachino&&cast.step!==2){

@@ -81,12 +81,12 @@ jobs:
           const baseline=candidate.replace(anchor+line,anchor);
           assert.equal(baseline.replace(anchor,anchor+line),candidate,'reverse only the exact desk suspend line');
           writeFileSync('baseline/'+session,baseline);
-          assert.equal(git('baseline','hash-object',session),'4da818bfcab9f139fc63a515116e65e1640eb942','restores exact prior session with TV and QA observer retained');
+          assert.equal(git('baseline','hash-object',session),'611d75d4a476aabecb7b8b3ecfe2c54b776746a8','restores exact prior session with TV and QA observer retained');
           const expected=[family,controls,session].sort();
           const states=['baseline','candidate'].map(lane=>({lane,head:git(lane,'rev-parse','HEAD'),familyBlob:git(lane,'hash-object',family),controlsBlob:git(lane,'hash-object',controls),sessionBlob:git(lane,'hash-object',session),deskBlob:git(lane,'hash-object',desk),trackedChanges:git(lane,'diff','--name-only','HEAD').split('\n').filter(Boolean).sort()}));
           assert.equal(states[0].head,states[1].head);assert.equal(states[0].deskBlob,states[1].deskBlob);
           assert.deepEqual(states[0].trackedChanges,expected);assert.deepEqual(states[1].trackedChanges,[]);
-          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',priorIntegratedSession:'4da818bfcab9f139fc63a515116e65e1640eb942',states},null,2));
+          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',priorIntegratedSession:'611d75d4a476aabecb7b8b3ecfe2c54b776746a8',states},null,2));
           JS
       - name: Actual desk physical controls and same-candidate pre-desk baseline
         env:
@@ -123,18 +123,42 @@ jobs:
           node --input-type=module -e "
             import assert from 'node:assert/strict';
             import {readFileSync,writeFileSync} from 'node:fs';
+            import {compareCapture} from './candidate/world/scripts/storefront-frame-oracle.mjs';
             const root=process.env.RUNNER_TEMP+'/desk-proof';
             const before=JSON.parse(readFileSync(root+'/before/baseline.json','utf8')),after=JSON.parse(readFileSync(root+'/after/candidate.json','utf8'));
-            for(const [r,p] of [[after.offRender,before.render],[after.onRender,before.render],[after.checkedRender,before.rightRender]]){
-              assert.deepEqual(r.view,p.view,'same fixed camera and target');
-              for(const frame of r.frames){assert.equal(frame.profile,p.frames[0].profile);assert.ok(Math.hypot(frame.pose.x-p.frames[0].pose.x,frame.pose.z-p.frames[0].pose.z)<.28,'same real standing pose range');}
-              assert.ok(r.calls<=p.calls+6,'existing two panels, bounded extra 3D draws');
-              assert.ok(r.triangles<=p.triangles+1024,'same monitor geometry');
-            }
             const provenance=JSON.parse(readFileSync(root+'/variant-provenance.json','utf8'));
             assert.equal(provenance.states[0].head,provenance.states[1].head);
-            assert.equal(provenance.states[0].sessionBlob,'4da818bfcab9f139fc63a515116e65e1640eb942');
-            writeFileSync(root+'/comparison.json',JSON.stringify({before,after,sourceProvenance:provenance},null,2));
+            assert.equal(provenance.states[0].sessionBlob,'611d75d4a476aabecb7b8b3ecfe2c54b776746a8');
+            const report={status:'HOLD until all comparisons pass',before,after,sourceProvenance:provenance,strictCaps:{extraCalls:6,extraTriangles:1024},stages:[]};
+            const save=()=>writeFileSync(root+'/comparison.json',JSON.stringify(report,null,2));save();
+            const strict=(b,a,label)=>{
+              assert.ok(a.calls<=b.calls+6,label+' existing two panels, bounded extra 3D draws');
+              assert.ok(a.triangles<=b.triangles+1024,label+' same monitor geometry');
+            };
+            const bracket=(r,i)=>({...r.series,beforeScreenshot:r.sync[i].before,afterScreenshot:r.sync[i].after,screenshotInterval:{firstSerial:r.sync[i].before.serial,lastSerial:r.sync[i].after.serial,exactMetricFrame:false}});
+            const observed=r=>[...r.series.samples,...r.sync.flatMap(x=>[x.before,x.frame,x.after])];
+            const maxima=rows=>({calls:Math.max(...rows.map(s=>s.calls)),triangles:Math.max(...rows.map(s=>s.triangles))});
+            for(const [label,r,p] of [['off',after.offRender,before.render],['on',after.onRender,before.render],['checked',after.checkedRender,before.rightRender]]){
+              assert.deepEqual(r.view,p.view,'same fixed camera and target');
+              for(const frame of r.frames){assert.equal(frame.profile,p.frames[0].profile);assert.ok(Math.hypot(frame.pose.x-p.frames[0].pose.x,frame.pose.z-p.frames[0].pose.z)<.28,'same real standing pose range');}
+              strict(p,r,label+' original three sync maxima');
+              const matched=compareCapture(p.series,r.series,label+' natural and outer screenshot bracket');
+              const stage={label,matched,sync:[],allObservedMaxBefore:maxima(observed(p)),allObservedMaxAfter:maxima(observed(r))};report.stages.push(stage);save();
+              for(const pair of matched.pairs)strict(pair.before,pair.after,label+' matched completed pair '+pair.index);
+              for(const t of matched.transition)if(t.matched)strict(t.before,t.after,label+' matched transient '+t.index);
+              strict(matched.beforeMax,matched.afterMax,label+' stage maxima');
+              for(let i=0;i<3;i++){
+                const syncMatched=compareCapture(bracket(p,i),bracket(r,i),label+' exact synchronous capture '+i);
+                stage.sync.push({index:i,matched:syncMatched,before:p.sync[i],after:r.sync[i]});save();
+                for(const pair of syncMatched.pairs)strict(pair.before,pair.after,label+' sync bracket pair '+i+'/'+pair.index);
+                strict(p.sync[i].frame,r.sync[i].frame,label+' actual synchronous camera render '+i);
+              }
+              // Preserve unmatched transient counts too. No high observed
+              // candidate frame can be silently excluded by state matching.
+              strict(stage.allObservedMaxBefore,stage.allObservedMaxAfter,label+' all observed frame maxima including unmatched transitions');
+            }
+            report.status='PASS';save();
+
           "
       - uses: actions/upload-artifact@v4
         if: always()
