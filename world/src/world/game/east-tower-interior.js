@@ -59,7 +59,8 @@ export function buildEastTower({ settings = {} } = {}) {
     });
   }
 
-  wall(-20, -20, 20, -20, GLASS_DARK, wallH, 'wall');
+  wall(-20, -20, -0.95, -20, GLASS_DARK, wallH, 'wall');
+  wall(0.95, -20, 20, -20, GLASS_DARK, wallH, 'wall');
   wall(-20, 20, 20, 20, plaster, wallH, 'wall');
   wall(-20, -20, -20, 20, plaster, wallH, 'wall');
   wall(20, -20, 20, 20, plaster, wallH, 'wall');
@@ -145,6 +146,7 @@ root.add(sign);
       from: 'scene-east-tower',
       to: 'scene-district',
       axis: 'z',
+      direction: -1,
       z: -20,
       minX: -0.95,
       maxX: 0.95,
