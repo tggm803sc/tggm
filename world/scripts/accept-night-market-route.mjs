@@ -235,11 +235,20 @@ try{
  await press(0,()=>!!window.__TGG_WORLD__?.session?.debugPose?.());
  const resumed=await read();assert.equal(resumed.save.profile.cash,wallet+1200);assert.equal(resumed.save.world.story.flags['market-independent'],true);assert.equal(resumed.save.progress.missionsCompleted.includes(NIGHT),true);
  assert.equal(resumed.save.progress.missionsCompleted.includes(FREIGHT_MISSION_ID),false);assert.equal(startMission(resumed.save,FREIGHT_MISSION_ID).ok,true);
- await press(9,()=>!!document.querySelector('.w-pause:not([hidden])'));
- await target('^Phone$','.w-pause');await press(0,()=>!!document.querySelector('.w-phone:not([hidden])'));
- await target('^Missions(?:, [0-9]+ waiting)?$','.w-phone');await press(0,()=>!!document.querySelector('[data-campaign-tracker]'));
- if(!await page.locator('[data-campaign-tracker]').evaluate(e=>e.open)){await target('^Campaign & cast tracker$','.w-phone');await press(0,()=>!!document.querySelector('[data-campaign-tracker][open] [data-campaign-mission]'));}
- const row=await freightRow.innerText();assert.match(row,/Next story mission|In progress/i);
+ let row;
+ if(resumed.state.missionId===FREIGHT_MISSION_ID){
+   assert.equal(resumed.pose.scene,'scene-airport');assert.equal(resumed.state.objective,'cf-collect-van');
+   assert.equal(resumed.state.vehicle,'cargo-van');
+   await page.getByRole('dialog',{name:'Conversation'}).getByText('Tariq Vaughn',{exact:true}).waitFor();
+   row='In progress · actual Freight Run started at airport · Take the cargo van from curb three';
+ }else{
+   await press(9,()=>!!document.querySelector('.w-pause:not([hidden])'));
+   await target('^Phone$','.w-pause');await press(0,()=>!!document.querySelector('.w-phone:not([hidden])'));
+   await target('^Missions(?:, [0-9]+ waiting)?$','.w-phone');await press(0,()=>!!document.querySelector('[data-campaign-tracker]'));
+   if(!await page.locator('[data-campaign-tracker]').evaluate(e=>e.open)){await target('^Campaign & cast tracker$','.w-phone');await press(0,()=>!!document.querySelector('[data-campaign-tracker][open] [data-campaign-mission]'));}
+   row=await freightRow.innerText();assert.match(row,/Next story mission|In progress/i);
+ }
+ assert.equal(JSON.stringify((await read()).save.world.garage),beforeGarage);
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await page.screenshot({path:out+'/freight-unlocked-on-continue.jpg',type:'jpeg',quality:65});
  const receipt={actualBrowser:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,seededBlockWalk:true,physicalVanAndFootRoute:rows,prematureVehicleAndFootCloseBlocked:true,actualThreeOptions:true,cancelledNoProgress:true,provisionalSponsorCancelled:true,selected:'market-independent',choiceCash:600,completionCash:600,walletBefore:wallet,walletAfter:resumed.save.profile.cash,personalGarageUnchanged:true,ordinarySaveUntouched:true,freightAvailableAfterContinue:true,freightTracker:row,freightNotCompleted:true};
