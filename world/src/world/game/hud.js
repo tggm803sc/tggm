@@ -209,11 +209,18 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       h('div',{class:'w-tv-program-info'},homeTvTitle,homeTvProgram,homeTvClock,homeTvCaption,homeTvHint),
       h('div',{class:'w-tv-remote-actions'},homeTvPower,homeTvStand,homeTvSpeak),homeTvVoiceStatus,homeTvGuide),homeTvNext);
   const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, homeTvRemote, subtitles, toast);
+  function syncTvPromptDock() {
+    const docked=touch&&center.classList.contains('w-tv-prompt-active');
+    prompt.classList.toggle('w-tv-prompt-docked',docked);
+    if(docked&&prompt.parentNode!==hud)hud.append(prompt);
+    else if(!docked&&prompt.parentNode===hud)center.insertBefore(prompt,homeTvRemote.parentNode===center?homeTvRemote:subtitles.parentNode===center?subtitles:null);
+  }
   function syncHomeTvDock() {
     const docked=touch&&!homeTvRemote.hidden;
     hud.classList.toggle('w-tv-remote-docked',docked);
     if(docked&&homeTvRemote.parentNode!==hud)hud.append(homeTvRemote);
     else if(!docked&&homeTvRemote.parentNode!==center)center.insertBefore(homeTvRemote,subtitles.parentNode===center?subtitles:null);
+    syncTvPromptDock();
   }
   function setHomeTvRemote(channel=null,onDial=null,{controller=false,onPower,onStand,onSpeak}={}){
     homeTvDial=channel?onDial:null;
@@ -764,6 +771,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
 
   function setPrompt(text, progress = null, controller = null) {
     center.classList.toggle('w-tv-prompt-active',typeof text==='string'&&/\bswitch (?:on|off) the TV\b/i.test(text));
+    syncTvPromptDock();
     if (!text) {
       prompt.classList.add('hidden');
       promptFill.style.width = '0%';

@@ -45,16 +45,13 @@
   position:absolute;bottom:100%;left:0;right:0;max-height:min(112px,24dvh);
   overflow:auto;overscroll-behavior:contain;z-index:2;border:1px solid #a88a54;
 }
-#world-root .w-hud--touch .w-center-stack.w-tv-prompt-active{
-  left:0;right:0;transform:none;width:100%;align-items:center;
-  padding-bottom:48px;bottom:var(--tv-dock-bottom);
+#world-root .w-hud--touch > .w-prompt.w-tv-prompt-docked{
+  position:absolute;left:50%;right:auto;top:auto;bottom:var(--tv-dock-bottom);
+  transform:translateX(-50%);min-height:44px;max-width:calc(100% - 28px);
+  touch-action:manipulation;z-index:10;pointer-events:auto;
 }
-#world-root .w-hud--touch.w-tv-remote-docked .w-center-stack.w-tv-prompt-active{
+#world-root .w-hud--touch.w-tv-remote-docked > .w-prompt.w-tv-prompt-docked{
   bottom:calc(var(--tv-dock-bottom) + var(--tv-dock-height) + 8px);
-}
-#world-root .w-hud--touch .w-center-stack.w-tv-prompt-active .w-prompt{
-  position:absolute;left:50%;bottom:0;transform:translateX(-50%);min-height:44px;
-  max-width:calc(100% - 28px);touch-action:manipulation;
 }
 @media (orientation:landscape) and (max-height:520px){
   #world-root .w-hud--touch{--tv-dock-bottom:max(8px,env(safe-area-inset-bottom));--tv-dock-height:min(176px,45dvh);--tv-dock-width:min(340px,48%);}

@@ -66,7 +66,13 @@ async function pressPad(button,expected=null){
 }
 async function act(name){
   const prompt=page.getByRole('button',{name});await prompt.waitFor({state:'visible'});
-  if(touch)await prompt.tap();else if(pad)await pressPad(0,/off/i.test(String(name))?'off':'on');else await page.keyboard.press('e');
+  if(touch){
+    const geometry=await prompt.evaluate(p=>{const b=p.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2,hit=document.elementFromPoint(x,y);const r=document.querySelector('.w-home-tv-remote:not([hidden])')?.getBoundingClientRect();return {prompt:[b.x,b.y,b.width,b.height],remote:r?[r.x,r.y,r.width,r.height]:null,hit:hit===p||p.contains(hit),target:hit?.className};});
+    console.log('TV POWER TARGET '+JSON.stringify(geometry));
+    assert.equal(geometry.hit,true,'Actual touch power target must be reachable');
+    if(geometry.remote)assert.ok(geometry.prompt[1]+geometry.prompt[3]<=geometry.remote[1]+2,'TV power prompt overlaps remote');
+    await prompt.tap();
+  }else if(pad)await pressPad(0,/off/i.test(String(name))?'off':'on');else await page.keyboard.press('e');
 }
 async function dial(direction){
   if(touch){
