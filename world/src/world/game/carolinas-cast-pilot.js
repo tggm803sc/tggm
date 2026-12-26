@@ -33,6 +33,9 @@ const pilot = [
   {id:'lord-g',sceneId:LORD_G_RUN.startScene,venueId:LORD_G_RUN.venue,anchorId:'dispatch-apron',
     position:LORD_G_RUN.dispatch,groundTag:LORD_G_RUN.bayTag,
     note:'Midnight Run receipt: reference checked in at the South End curb, off the rail tracks.'},
+  {id:'tasha-barber',sceneId:'scene-neighborhood',venueId:'chester-barbershop',anchorId:'storefront-sidewalk',
+    position:{x:806.2,z:23.5,heading:-1.107},groundTag:'chester-barbershop-frontage',
+    note:'Mirror Check · Compare two posted styles without requiring a purchase.'},
 ].map(row=>Object.freeze({...row,position:Object.freeze(row.position),markers:Object.freeze((row.markers||[]).map(Object.freeze))}));
 export const CAROLINAS_CAST_PILOT=Object.freeze(pilot);
 const byId=new Map(pilot.map(row=>[row.id,row]));
