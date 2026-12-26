@@ -1126,8 +1126,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   function renderDripControls() {
     const selected = normalizeDrip(preview.drip);
-    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).filter(([slot])=>!mirrorOnly||slot==='hair').map(([slot, allItems]) => { const items=mirrorOnly?allItems.filter(item=>mirrorStyles.has(item.id)):allItems; return
-      h('fieldset', { class: 'w-drip-slot' },
+    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).filter(([slot])=>!mirrorOnly||slot==='hair').map(([slot, allItems]) => { const items=mirrorOnly?allItems.filter(item=>mirrorStyles.has(item.id)):allItems; return h('fieldset', { class: 'w-drip-slot' },
         h('legend', { text: DRIP_LABELS[slot] }),
         ...items.map(item => h('button', {
           type: 'button', class: 'w-drip-choice', 'aria-pressed': String(selected[slot] === item.id),
