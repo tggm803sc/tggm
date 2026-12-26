@@ -799,7 +799,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
   // An authored airport fleet vehicle is not the player's selected garage car.
-  let freightLoan=false;
+  let freightLoan=false; // Temporary story fleet vehicle (freight or Night Market).
   // The Credit keeps its uncommitted side local until the authored review and confirmed credit.
   let producerSide=null;
   let vanState = createVehicleState();
@@ -1822,7 +1822,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       activeVehicleType=isVehicleType(activeVehicleId(save))?activeVehicleId(save):VEHICLE_TYPES.FAMILY_SEDAN;
       freightLoan=false;
     }
-    freightLoan=!freeRoam&&sceneId==='scene-airport'&&missionId===FREIGHT_MISSION_ID;
+    freightLoan=!freeRoam&&((sceneId==='scene-airport'&&missionId===FREIGHT_MISSION_ID)||(sceneId==='scene-district'&&missionId==='m5-02-night-market'));
     if(freightLoan)activeVehicleType=VEHICLE_TYPES.CARGO_VAN;
     frameSamples.length = 0;
     completed = false;
@@ -8136,6 +8136,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     const flatsTerms = isFlatsTerms(activeRun);
+    const marketTerms=activeRun.missionId==='m5-02-night-market'&&beat.objectiveId==='sl-vendor-terms';
     const options = !flatsTerms ? beat.branch?.options : [
       ...beat.branch.options, { id: 'leave-flats-terms', label: 'Not yet', response: 'The run stays on hold. Radio Nia again when you are ready.' },
     ];
@@ -8145,8 +8146,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         ? { id: `${currentMissionId}-${beat.objectiveId}`, prompt: beat.branch.prompt, options }
         : null,
       speakerFor: speakerName,
+      controllerChoice:marketTerms,
     });
     if (!stillLive(activeRun, activeScene)) return;
+    if(marketTerms&&(!options?.some(option=>option.id===choice)||!dispatch({type:'choose',choiceId:choice}).ok))return;
+    if(marketTerms){completeBeat(beat);return;}
     if (flatsTerms && !flatsTermsAccepted(choice)) return;
     if (act4DecisionOptions(activeRun)) {
       // Closing the choice leaves this objective exactly where it was. Do not
@@ -8249,6 +8253,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ambientNpcTalk();
       return;
     }
+    const market=currentMissionId==='m5-02-night-market';
+    if(market&&mode==='vehicle'&&playerSeatId!=='driver'){
+      setPrompt('Take the driver’s seat to continue');
+      if(Math.abs(vanState.speed)<1.5&&interactPressed){interactPressed=false;exitVehicle();}
+      return;
+    }
     const flatsDriver = currentMissionId === FLATS_INVITE_ID && mode === 'vehicle' && playerSeatId === 'driver';
     const flatsTarget = flatsDriver && flatsInvitePoint(step, sceneInfo, vanState, true);
     if (flatsTarget && isFlatsTerms(run) && withinRadius(vanState, flatsTarget, flatsTarget.radius)) {
@@ -8269,7 +8279,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Any street beat that asks for the van mounts it, not just the Flats run.
     if (beat.point === 'van' || beat.objectiveId === 'reach-flats') {
       if (mode === 'vehicle') {
-        dispatch({ type: 'enter-vehicle' });
+        if(!market||(!seatEntry&&playerSeatId==='driver'))dispatch({ type: 'enter-vehicle' });
         return;
       }
       if (vanState && distance(player, vanState) <= 4.6) {
@@ -8277,7 +8287,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         setPrompt(flats ? beat.prompt : 'Press E to take the van');
         if (interactPressed) {
           const boarded = enterVehicle();
-          if (boarded || !flats) {
+          if ((boarded || !flats)&&!market) {
             dispatch({ type: 'enter-vehicle' });
             if (beat.tutorial) hud.showTutorial(beat.tutorial, 7);
           }
@@ -8292,6 +8302,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!target) return;
     if (mode === 'vehicle') {
       const arrived = withinRadius(vanState, target, target.radius);
+      if(market){
+        if(!arrived){setPrompt(`${beat.prompt} · ${Math.round(distance(vanState,target))} m`);return;}
+        if(Math.abs(vanState.speed)>=1.5){setPrompt('Stop at the market marker');return;}
+        if(step==='sl-vendor-terms'){
+          setPrompt('Press E to hear Marisol’s permit and choose the market terms');
+          if(interactPressed){interactPressed=false;void runBeatDialogue(beat);}
+          return;
+        }
+        completeBeat(beat);return;
+      }
       setPrompt(arrived ? null : `${beat.prompt} · ${Math.round(distance(vanState, target))} m`);
       if (!arrived) return;
       if (beat.lines && beat.branch && !beatDialogueShown.has(beat.objectiveId)) {
@@ -14646,6 +14666,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return { pending: 'gate9-call' };
         }
       }
+      if(inPlace&&missionId==='m5-02-night-market'&&currentSceneId==='scene-district'&&(mode!=='foot'||!sceneInfo?.vanSpawn)){
+        hud.showToast('Meet Marisol on foot before collecting the market van.',4);return {blocked:true,reason:'Collect the market van on foot.'};
+      }
       const persisted = callbacks.onMissionStart?.({ missionId, save });
       if (persisted) {
         save = persisted;
@@ -14657,7 +14680,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The same physical scene, clock and player survive mission entry.
       // Freight alone borrows the dedicated authored fleet van at curb three;
       // the selected personal garage vehicle is not changed or charged.
-      if(missionId===FREIGHT_MISSION_ID&&currentSceneId==='scene-airport'){
+      if((missionId===FREIGHT_MISSION_ID&&currentSceneId==='scene-airport')||(missionId==='m5-02-night-market'&&currentSceneId==='scene-district')){
         if(mode!=='foot'||!sceneInfo?.vanSpawn)return {blocked:true,reason:'Meet Tariq on foot at curb three.'};
         if(vanMesh)disposeVehicle(engine,vanMesh);
         vanMesh=null;freightLoan=true;vanDistance=0;
