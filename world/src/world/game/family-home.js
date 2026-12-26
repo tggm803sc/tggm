@@ -36,6 +36,7 @@ import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './f
 import { buildChesterThresholdView } from './chester.js';
 import { buildFamilyWindowLight } from './family-window-light.js';
 import { buildHomeFloorPalette } from './home-interior-finishes.js';
+import { createHomeDeskComputer,HOME_DESK_PANEL_MESH,HOME_DESK_SCREENS } from './home-desk-computer.js';
 import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, CHESTER_WARDROBE, markHomeCircuit } from './home-physical-controls.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
 
@@ -282,14 +283,22 @@ function bedroom(root, colliders, withLight) {
   router.add(box(.23,.13,.16,screenFrame,[0,.065,0]));
   for(const x of [-.061,-.029,.003])router.add(box(.012,.012,.008,screenLed,[x,.076,.081]));
   root.add(router);
+  const deskPanelGeometries=[];
   [-4.48, -3.88].forEach((x, i) => {
     root.add(box(0.24, 0.018, 0.17, deskMetal, [x, 0.818, -6.076]));
     root.add(box(0.048, 0.17, 0.053, deskMetal, [x, 0.886, -6.09]));
     roundedProp(root, 'studio-monitor-frame', [0.52, 0.30, 0.06], 0.018, screenFrame, [x, 1.105, -6.05]);
-    root.add(dressResidentialMesh(root, box(0.467, 0.252, 0.007, null, [x, 1.105, -6.016]),
-      'display', i === 0 ? 'arrangement' : 'mix'));
+    // Exact original panel dimensions and position; each occupies its own half of one atlas.
+    const panel=new THREE.BoxGeometry(.467,.252,.007).translate(x,1.105,-6.016);
+    const uv=panel.getAttribute('uv');
+    for(let v=0;v<uv.count;v++)uv.setX(v,(i*256+.5+uv.getX(v)*255)/512);
+    deskPanelGeometries.push(panel);
     root.add(box(0.012, 0.007, 0.006, screenLed, [x + 0.213, 0.964, -6.014]));
   });
+  const deskPanels=new THREE.Mesh(mergeGeometries(deskPanelGeometries,true),new THREE.MeshBasicMaterial({color:'#111820',toneMapped:false}));
+  deskPanelGeometries.forEach(g=>g.dispose());deskPanels.name=HOME_DESK_PANEL_MESH;
+  deskPanels.userData.keep=true;deskPanels.userData.dynamic=true;deskPanels.userData.screenNames=[...HOME_DESK_SCREENS];
+  root.add(deskPanels);
   const consoleMat = pbrMaterial('steel-dark', { color: '#65777c' });
   roundedProp(root, 'studio-mix-console', [0.36, 0.032, 0.15], 0.008, screenFrame, [-4.08, 0.824, -5.75]);
   for (let i = 0; i < 6; i++) {
@@ -1494,7 +1503,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   root.add(daylight.mesh);
 
   const wardrobe=buildSlidingHomeWardrobe(root,colliders,CHESTER_WARDROBE);
-  const homePhysicalControls=buildHomePhysicalControls(root,CHESTER_SWITCHES,wardrobe);
+  const homePhysicalControls=buildHomePhysicalControls(root,CHESTER_SWITCHES,wardrobe,createHomeDeskComputer(root));
 
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.

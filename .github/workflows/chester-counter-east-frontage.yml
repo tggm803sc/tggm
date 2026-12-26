@@ -1,0 +1,82 @@
+name: TGG Chester Counter east-mouth level connector
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-shop-frontage.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/game/session.js'
+      - 'world/scripts/accept-chester-counter-east-frontage.mjs'
+      - 'world/test/chester-counter-east-frontage.test.js'
+      - '.github/workflows/chester-counter-east-frontage.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-counter-east-frontage.test.js test/chester-walk-in-shops.test.js test/chester-bus-service.test.js test/chester-connected-world.test.js test/foot-physics.test.js 
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          BASE=97175931bc40dd8b1a7185bdc225f38c0f1b6cc2
+          git fetch --no-tags --depth=1 origin "$BASE"
+          MODULE=world/src/world/game/chester-shop-frontage.js
+          LOCAL=src/world/game/chester-shop-frontage.js
+          candidate_head=$(git rev-parse HEAD)
+          sha_before=$(git rev-parse "$BASE:$MODULE")
+          sha_after=$(git hash-object "$LOCAL")
+          test "$sha_before" = '59b9ad7cf34fdc317e76094d776eef5773dceb1e'
+          test "$sha_after" = '9258006620e7c0b074c857b87e88450fcb51efaf'
+          test -z "$(git diff --name-only HEAD)"
+          git show "$BASE:$MODULE" > "$LOCAL"
+          test "$(git hash-object "$LOCAL")" = "$sha_before"
+          baseline_diff=$(git diff --name-only HEAD)
+          test "$baseline_diff" = "$MODULE"
+          mkdir -p /tmp/counter-east-proof
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43078 > /tmp/counter-east-before.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43078/world.html -o /dev/null
+          node scripts/accept-chester-counter-east-frontage.mjs 'http://127.0.0.1:43078/world.html?qa=family-house' /tmp/counter-east-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          test "$(git diff --name-only HEAD)" = "$MODULE"
+          git checkout -- "$LOCAL"
+          test "$(git rev-parse HEAD)" = "$candidate_head"
+          test "$(git hash-object "$LOCAL")" = "$sha_after"
+          test -z "$(git diff --name-only HEAD)"
+          node --input-type=module -e 'import {writeFileSync} from "node:fs"; const [head,originalCommit,beforeBlob,afterBlob,baselineOnlyTrackedChange]=process.argv.slice(1);writeFileSync("/tmp/counter-east-proof/variant-provenance.json",JSON.stringify({candidateHead:head,baselineHead:head,originalCommit,beforeBlob,afterBlob,baselineOnlyTrackedChange,candidateTrackedChanges:[],scope:"One candidate checkout; substitute only pinned pre-frontage module and restore exact candidate blob; all other tracked files identical."},null,2))' "$candidate_head" "$BASE" "$sha_before" "$sha_after" "$baseline_diff"
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43078 > /tmp/counter-east-after.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43078/world.html -o /dev/null
+          node scripts/accept-chester-counter-east-frontage.mjs 'http://127.0.0.1:43078/world.html?qa=family-house' /tmp/counter-east-proof after
+          node scripts/accept-chester-counter-east-frontage.mjs compare /tmp/counter-east-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-counter-east-frontage-evidence
+          path: /tmp/counter-east-proof
