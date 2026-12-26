@@ -17,7 +17,7 @@ const sofa=HOME_FURNITURE_SEATS.find(s=>s.id===FAMILY_TV_REMOTE_SEAT);
 const sentinel='isolated-seated-tv-qa-ordinary-save-protected';
 const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'Jordan QA'}),backgroundId:'graft',careerId:'producer',now:10}).profile;
 let save=skipMovingDay(createCareerSave({profile:{...profile,cash:6500},now:20}).save,21).save;
-save={...save,world:{...save.world,hour:10,day:3}};
+save={...save,world:{...save.world,hour:9,day:3}};
 save=withWorldPosition(save,{version:1,sceneId:'scene-family-home',mode:'foot',player:{x:sofa.approachX,y:0,z:sofa.approachZ,heading:Math.PI},vehicle:null,seatId:null});
 const data=new Map();assert.ok(writeSave(save,{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)}).ok);
 await mkdir(out,{recursive:true});
