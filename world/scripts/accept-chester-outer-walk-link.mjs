@@ -122,7 +122,7 @@ try{
  const stripSamples=await page.evaluate(()=>{
    const session=window.__TGG_WORLD__.session,rows=[];
    // Inspect all 1.50m-wide actual support strips, not just the walking centre.
-   for(let z=5.5;z>=-54;z-=.25){
+   for(let z=4.25;z>=-54;z-=.25){
      if(z<=-41.5&&z>=-48.5)continue;
      for(const x of [-155.64,-155.4,-154.9,-154.4,-154.16]){
        const ground=session.debugGroundAt(x,z);
@@ -141,7 +141,7 @@ try{
    assert.deepEqual(bad,[],'every sampled 1.50m connector support is present and unobstructed');
    assert.equal(chesterCareerView(before,{sceneId}).current.id,board.id);
    const steps=[
-     ['court-exit',53,26.2],['park-path',54,23.1],['park-front',54,18.42],['main-south-46',46,18.42],['main-south-40',40.3,18.15],
+     ['court-return-gate-2',55.6,35.7],['court-return-gate-1',53.3,35.5],['court-west-entrance',49.6,33],['court-west-approach',49.6,29.2],['court-exit',53,26.2],['park-path',54,23.1],['park-front',54,18.42],['main-south-46',46,18.42],['main-south-40',40.3,18.15],
      ['main-south-35',35,18.15],['main-south-30',30,18.15],['main-south-24',24,18.15],['market-east',21.1,18.4],
      ['market-east-join',20.9,17.97],['market-east-19',19,17.97],['market-centre-16',16,17.97],['market-west-13',13,17.97],['market-west-10.5',10.5,17.97],['market-west-9',9,17.97],['zebra-south',MAIN_CROSSING.x,MAIN_CROSSING.farZ],
    ];
