@@ -144,7 +144,15 @@ try{
  }
  const go=async marks=>{for(const [id,x,z,r] of marks)await driveTo(id,x,z,r);};
 
- await go([['studio-row-east',-8,-96],['avenue-north',0,-96],['avenue-south',0,-23],['eighth-street',21,-23],['Marisol-forecourt',40,-25,2.2]]);
+ async function green(id,axis){
+   await page.waitForFunction(({id,axis})=>window.__TGG_WORLD__.session.debugState.signals.some(row=>row.id===id&&row[axis]==='green'),{id,axis},{timeout:95000});
+ }
+ await go([['studio-stop-line',-16,-96,.6]]);
+ await green('studio-meridian','x');await go([['studio-junction',0,-96,2]]);
+ await go([['avenue-stop-line',0,-34,.7]]);
+ await green('eighth-meridian','z');await go([['eighth-junction',0,-23,2],['eighth-street',21,-23],['Marisol-forecourt',40,-25,2.2]]);
+ console.log('MARKET ARRIVAL '+JSON.stringify({cash:(await read()).save.profile.cash,violations:(await read()).state.violations}));
+ assert.equal((await read()).state.violations,0);
  await page.waitForFunction(()=>/hear Marisol/.test(document.querySelector('.w-prompt-label')?.textContent||''));
  const scoped=page.locator('.w-dialogue[data-pad-choice]:not([hidden])');
  const close=()=>!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])');
@@ -154,12 +162,20 @@ try{
    for(const flag of ['market-independent','market-sponsored','market-city-backed'])assert.equal(Boolean(x.save.world.story.flags[flag]),false);
  }
  async function open(){
-   await press(2,()=>!!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])'));
+   await press(0,()=>!!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])'));
    await page.locator('.w-dialogue[data-pad-ready]:not([hidden])').waitFor();
  }
  async function advance(){
    const old=await scoped.innerText();
-   await press(0,old=>document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])')?.innerText!==old,old);
+   await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const button=window.__menuProofPad.buttons[0];let timer;
+      const release=()=>{Object.assign(button,{pressed:false,value:0,touched:false});clearTimeout(timer);document.removeEventListener('click',observed,true);};
+      const observed=e=>{if(e.target.closest('.w-dialogue')){release();resolve();}};
+      document.addEventListener('click',observed,true);timer=setTimeout(()=>{release();reject(Error('No controller dialogue click'));},15000);
+      Object.assign(button,{pressed:true,value:1,touched:true});
+   }));
+   await page.waitForFunction(old=>document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])')?.innerText!==old,old);
+   await neutral();
  }
  async function options(){
    await open();await advance();await advance();
@@ -178,7 +194,7 @@ try{
  assert.equal(startMission(chosen.save,FREIGHT_MISSION_ID).ok,false);
  await go([['market-west',19.2,-26],['market-north',19.2,-39],['close-gate',19.2,-52,2]]);
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.progress.missionsCompleted.includes(id),NIGHT);
- const done=await read();assert.equal(done.save.profile.cash,wallet+1200);assert.equal(JSON.stringify(done.save.world.garage),beforeGarage);
+ const done=await read();assert.equal(done.save.profile.cash,wallet+1200);assert.equal(done.state.violations,0);assert.equal(JSON.stringify(done.save.world.garage),beforeGarage);
  assert.equal(startMission(done.save,FREIGHT_MISSION_ID).ok,true);
  await page.screenshot({path:out+'/night-market-gate-closed.jpg',type:'jpeg',quality:65});
  await page.reload({waitUntil:'domcontentloaded'});
