@@ -187,7 +187,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const subtitles = h('div', { class: 'w-subtitles hidden', 'aria-live': 'polite' }, subtitleSpeaker, subtitleLine);
   const toast = h('div', { class: 'w-toast hidden', 'aria-live': 'polite' });
   const tutorial = h('div', { class: 'w-tutorial hidden' });
-  let homeTvDial=null,homeTvPowerAction=null,homeTvStandAction=null,homeTvSpeechAction=null;
+  let homeTvDial=null,homeTvPowerAction=null,homeTvStandAction=null,homeTvSpeechAction=null,homeTvAutoVoiceAction=null;
   const homeTvTitle=h('strong',{class:'w-tv-channel-title','aria-live':'polite'});
   const homeTvHint=h('small',{class:'w-tv-channel-hint'});
   const homeTvProgram=h('small',{class:'w-tv-channel-program'});
@@ -201,13 +201,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const homeTvSpeak=h('button',{type:'button','aria-label':'Speak TV caption with local voice',text:'Speak',onclick:()=>{
     const result=homeTvSpeechAction?.();if(result)homeTvVoiceStatus.textContent=result.status;
   }});
+  const homeTvAuto=h('button',{type:'button','aria-label':'Toggle automatic local TV dialogue','aria-pressed':'false',text:'Auto off',hidden:true,onclick:()=>{const result=homeTvAutoVoiceAction?.();if(result)homeTvVoiceStatus.textContent=result.status;}});
   const homeTvPrevious=h('button',{type:'button','aria-label':'Previous TV channel',text:'‹ CH−',onclick:()=>homeTvDial?.(-1)});
   const homeTvNext=h('button',{type:'button','aria-label':'Next TV channel',text:'CH+ ›',onclick:()=>homeTvDial?.(1)});
-  let homeTvGuideKey='',homeTvVoiceKey='';
+  let homeTvGuideKey='',homeTvVoiceKey='',homeTvAutoStatusKey='';
   const homeTvRemote=h('div',{class:'w-home-tv-remote',role:'group','aria-label':'TGG TV channel remote',hidden:true},
     homeTvPrevious,h('div',{class:'w-tv-channel-status'},
       h('div',{class:'w-tv-program-info'},homeTvTitle,homeTvProgram,homeTvClock,homeTvCaption,homeTvHint),
-      h('div',{class:'w-tv-remote-actions'},homeTvPower,homeTvStand,homeTvSpeak),homeTvVoiceStatus,homeTvGuide),homeTvNext);
+      h('div',{class:'w-tv-remote-actions'},homeTvPower,homeTvStand,homeTvSpeak,homeTvAuto),homeTvVoiceStatus,homeTvGuide),homeTvNext);
   const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, homeTvRemote, subtitles, toast);
   function syncTvPromptDock() {
     const docked=touch&&center.classList.contains('w-tv-prompt-active');
@@ -222,17 +223,21 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     else if(!docked&&homeTvRemote.parentNode!==center)center.insertBefore(homeTvRemote,subtitles.parentNode===center?subtitles:null);
     syncTvPromptDock();
   }
-  function setHomeTvRemote(channel=null,onDial=null,{controller=false,onPower,onStand,onSpeak}={}){
+  function setHomeTvRemote(channel=null,onDial=null,{controller=false,onPower,onStand,onSpeak,onAutoVoice,autoVoice}={}){
     homeTvDial=channel?onDial:null;
     homeTvPowerAction=channel?.seated?onPower:null;homeTvStandAction=channel?.seated?onStand:null;
     homeTvSpeechAction=channel?.powered?onSpeak:null;
+    homeTvAutoVoiceAction=channel?.powered&&channel.seated&&[4,5,6].includes(channel.channel)?onAutoVoice:null;
     homeTvRemote.hidden=!channel;
     syncHomeTvDock();
-    if(!channel){homeTvGuide.open=false;homeTvVoiceStatus.textContent='';homeTvVoiceKey='';return;}
+    if(!channel){homeTvGuide.open=false;homeTvVoiceStatus.textContent='';homeTvVoiceKey='';homeTvAutoStatusKey='';homeTvAuto.hidden=true;homeTvAuto.setAttribute('aria-pressed','false');return;}
     const powered=channel.powered!==false;
     homeTvPrevious.disabled=homeTvNext.disabled=!powered;
     homeTvPower.hidden=homeTvStand.hidden=!channel.seated;
-    homeTvSpeak.hidden=!powered;homeTvGuide.hidden=!powered;
+    homeTvSpeak.hidden=!powered;homeTvGuide.hidden=!powered;homeTvAuto.hidden=!(powered&&channel.seated&&[4,5,6].includes(channel.channel));
+    const autoOn=autoVoice?.enabled===true;
+    if(homeTvAuto.getAttribute('aria-pressed')!==String(autoOn))homeTvAuto.setAttribute('aria-pressed',String(autoOn));
+    const autoLabel=autoOn?'Auto on':'Auto off';if(homeTvAuto.textContent!==autoLabel)homeTvAuto.textContent=autoLabel;
     const title=powered?'CH '+channel.channel+' · '+channel.title:'TV OFF · remote held';
     const hint=powered?((controller?'D-pad ← / →':touch?'Select CH− / CH+':'[ / ] to tune')+(channel.manual?' · tuned':' · rotating')):'Power on from the sofa';
     if(homeTvTitle.textContent!==title)homeTvTitle.textContent=title;
@@ -245,7 +250,8 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     const caption=p?.dialogue?'Caption: '+p.dialogue:'';
     if(homeTvCaption.textContent!==caption)homeTvCaption.textContent=caption;
     const voiceKey=String(channel.channel);
-    if(homeTvVoiceKey!==voiceKey){homeTvVoiceKey=voiceKey;homeTvVoiceStatus.textContent='';}
+    if(homeTvVoiceKey!==voiceKey){homeTvVoiceKey=voiceKey;homeTvVoiceStatus.textContent='';homeTvAutoStatusKey='';}
+    const autoStatus=autoVoice?.status||'';if(autoStatus!==homeTvAutoStatusKey){homeTvAutoStatusKey=autoStatus;if(autoStatus!=='Auto voice off')homeTvVoiceStatus.textContent=autoStatus;else if(!autoOn)homeTvVoiceStatus.textContent='';}
     const powerText=powered?'Power off':'Power on';
     if(homeTvPower.textContent!==powerText)homeTvPower.textContent=powerText;
     const guide=Array.isArray(channel.guide)?channel.guide:[];

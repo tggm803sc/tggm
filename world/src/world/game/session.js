@@ -4684,9 +4684,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
   function refreshTvRemote(channel=homeTvRemoteState()){
-    hud.setHomeTvRemote?.(channel,tuneHomeTv,{controller:!!liveController,onPower:powerSeatedTv,onStand:standFromTvRemote,onSpeak:speakTvCaption});
+    const autoVoice=tvCaptionVoice.update(channel);
+    hud.setHomeTvRemote?.(channel,tuneHomeTv,{controller:!!liveController,onPower:powerSeatedTv,onStand:standFromTvRemote,onSpeak:speakTvCaption,onAutoVoice:toggleAutoTvVoice,autoVoice});
   }
-  function speakTvCaption(){const channel=homeTvRemoteState();return channel?.powered?tvCaptionVoice.speak(channel.program?.dialogue):{ok:false,status:'Switch on the TV first'};}
+  function toggleAutoTvVoice(){const result=tvCaptionVoice.toggle(homeTvRemoteState());refreshTvRemote();return result;}
+  function speakTvCaption(){const channel=homeTvRemoteState();return channel?.powered?tvCaptionVoice.speak(channel.program?.dialogue,{name:channel.name,channel:channel.channel}):{ok:false,status:'Switch on the TV first'};}
   function toggleFamilyTelevision(){
     const screen=sceneInfo?.root?.getObjectByName(CHESTER_TV_SCREEN);if(!screen?.material?.color)return false;
     familyTvManual=true;familyTv=familyTv?null:{remaining:FAMILY_TV.watchSeconds,done:false};
