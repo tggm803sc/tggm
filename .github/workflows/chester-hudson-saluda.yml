@@ -1,0 +1,76 @@
+name: TGG Chester Hudson Saluda roadside connection
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-hudson-saluda.mjs'
+      - 'world/scripts/accept-chester-hudson-camera-budget.mjs'
+      - 'world/src/world/game/chester-hudson-saluda.js'
+      - 'world/src/world/game/chester-church-gadsden-crossings.js'
+      - 'world/src/world/game/chester-connected-streets.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/test/chester-hudson-saluda.test.js'
+      - '.github/workflows/chester-hudson-saluda.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-hudson-saluda.test.js test/chester-church-gadsden-crossings.test.js test/chester-church-east-walk.test.js test/chester-outer-walk-link.test.js test/chester-career-route.test.js test/foot-physics.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          git fetch --no-tags --depth=1 origin 78867c9487984017f2ef2fb3127bb101b2c73201
+          git show 78867c9487984017f2ef2fb3127bb101b2c73201:world/src/world/game/chester.js > src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42873 > /tmp/chester-hudson-base.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42873/world.html -o /dev/null
+          node scripts/accept-chester-hudson-saluda.mjs 'http://127.0.0.1:42873/world.html?qa=family-house' /tmp/chester-hudson-proof before
+          node scripts/accept-chester-hudson-camera-budget.mjs 'http://127.0.0.1:42873/world.html?qa=family-house' /tmp/chester-hudson-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42873 > /tmp/chester-hudson-head.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42873/world.html -o /dev/null
+          node scripts/accept-chester-hudson-saluda.mjs 'http://127.0.0.1:42873/world.html?qa=family-house' /tmp/chester-hudson-proof after
+          node scripts/accept-chester-hudson-camera-budget.mjs 'http://127.0.0.1:42873/world.html?qa=family-house' /tmp/chester-hudson-proof after
+          node --input-type=module -e '
+            import assert from "node:assert/strict";import fs from "node:fs";
+            const read=p=>JSON.parse(fs.readFileSync("/tmp/chester-hudson-proof/"+p+".json")),a=read("before-audit"),b=read("after-audit");
+            assert.equal(a.roadHash,b.roadHash,"all authored road map unchanged");assert.deepEqual(a.boxes,b.boxes,"all original colliders unchanged");
+            assert.deepEqual(a.result,b.result,"all actual sampled surfaces/solid distances unchanged");assert.equal(a.roadMargin,b.roadMargin);
+            const fa=read("before-fixed-camera"),fb=read("after-fixed-camera");assert.equal(fa.views.length,5);assert.equal(fb.views.length,5);
+            for(let i=0;i<fa.views.length;i++){
+              const av=fa.views[i],bv=fb.views[i];assert.deepEqual(av.view,bv.view);assert.equal(av.samples.length,12);assert.equal(bv.samples.length,12);
+              for(let j=0;j<12;j++){
+                const x=av.samples[j],y=bv.samples[j];assert.equal(x.phase,y.phase);assert.equal(x.ordinal,y.ordinal);assert.equal(x.timeOfDay,y.timeOfDay);
+                assert.deepEqual(x.pose.player,y.pose.player,"identical fixed player pose");
+                assert.ok(Math.hypot(x.pose.camera.x-y.pose.camera.x,x.pose.camera.y-y.pose.camera.y,x.pose.camera.z-y.pose.camera.z)<.02,"identical fixed camera");
+                assert.deepEqual([x.qualityStep,x.drawScale,x.shadowMapSize],[y.qualityStep,y.drawScale,y.shadowMapSize]);
+                assert.equal(x.pose.colliders,y.pose.colliders);assert.equal(x.pose.surfaces,y.pose.surfaces);
+                const [low,high]=x.phase==="crew-off"?[16.30,16.45]:[16.55,16.70];
+                assert.ok(x.hour>=low&&x.hour<=high&&y.hour>=low&&y.hour<=high);
+                assert.ok(y.calls-x.calls<=3,"existing mobile low draw budget");assert.ok(y.triangles-x.triangles<=400,"existing mobile low triangle budget");
+                console.log("HUDSON MATCHED FIXED FRAME "+JSON.stringify({id:av.view.id,phase:x.phase,ordinal:x.ordinal,drawDelta:y.calls-x.calls,triangleDelta:y.triangles-x.triangles}));
+              }
+            }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-hudson-saluda-evidence
+          path: /tmp/chester-hudson-proof
