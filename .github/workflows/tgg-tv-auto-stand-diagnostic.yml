@@ -1,0 +1,34 @@
+name: TGG local voice stand count diagnostic
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/diagnose-tv-auto-stand.mjs'
+      - '.github/workflows/tgg-tv-auto-stand-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  keyboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Exact candidate
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: npm run build
+      - name: Unmodified real route with passive voice history logging
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/diagnose-tv-auto-stand.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/voice-stand" keyboard
