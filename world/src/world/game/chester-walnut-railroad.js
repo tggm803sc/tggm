@@ -8,6 +8,12 @@ export const WALNUT_CROSSING = Object.freeze({
   roadWidth:7.2, gauge:1.435, gateOffset:5.9, crossingY:.096, period:80,
 });
 const C=WALNUT_CROSSING;
+// These are the existing connected-street sidewalks (half road + 1.34m,
+// half walk .97m). No new crossing, pavement or train/road footprint.
+export const WALNUT_PEDESTRIAN_WALKS=Object.freeze([-1,1].map(side=>{
+  const center=C.x+side*(C.roadWidth/2+1.34);
+  return Object.freeze({side,minX:center-.97,maxX:center+.97});
+}));
 const PHASES=Object.freeze({ warning:21, lowering:25, freight:28, raising:51, open:54 });
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const phase=(v,n)=>((v%n)+n)%n;
@@ -110,6 +116,7 @@ export function buildWalnutRailroad({mobile=false}={}){
     [x,.47,C.z,.31,.83,2.2],[x,.36,C.z-.64,.69,.61,.22],[x,.36,C.z+.64,.69,.61,.22],
   ]),dark);
   const colliders=[], gates=[], lights=[];
+  const pedestrianArms=[],pedestrianApproaches=[];
   const barrierBoxes=[];
   for(const side of [-1,1]){
     // Each right-running approach receives its own mast and striped arm.
@@ -146,6 +153,22 @@ export function buildWalnutRailroad({mobile=false}={}){
     barrierBoxes.push({minX:C.x-C.roadWidth/2,maxX:C.x+C.roadWidth/2,minZ:z-.21,maxZ:z+.21,minY:0,maxY:1.5,
       side,tag:'walnut-closed-crossing-gate'});
   }
+  // Separate short visible pedestrian arms use the same existing train phase.
+  // Their posts sit beyond the outer walk edge; they introduce no permanent
+  // obstacle or collision into the open pedestrian or vehicle route.
+  const posts=[];
+  for(const walk of WALNUT_PEDESTRIAN_WALKS)for(const side of [-1,1]){
+    const z=C.z+side*C.gateOffset,dir=-walk.side,hingeX=walk.side<0?walk.minX:walk.maxX;
+    const length=walk.maxX-walk.minX;
+    const arm=new THREE.Group();arm.name='walnut-pedestrian-arm-'+walk.side+'-'+side;
+    arm.position.set(hingeX,1.04,z);root.add(arm);
+    posts.push([hingeX-dir*.055,.54,z,.11,1.08,.12]);
+    batch(arm,'walnut-pedestrian-gate-base',[[dir*length/2,0,0,length,.10,.10]],white);
+    batch(arm,'walnut-pedestrian-gate-red-reflectors',Array.from({length:4},(_,i)=>[dir*(.22+i*.46),0,0,.22,.105,.108]),red);
+    pedestrianArms.push({arm,dir});
+    pedestrianApproaches.push({walk,side,box:{minX:walk.minX,maxX:walk.maxX,minZ:z-.21,maxZ:z+.21,minY:0,maxY:1.35,tag:'walnut-closed-pedestrian-gate'}});
+  }
+  batch(root,'walnut-pedestrian-gate-posts',posts,metal);
   const units=[];
   const paint=['#3c675f','#926145','#447289','#aa8751'];
   const unitCount=mobile?3:MAX_UNITS;
@@ -190,6 +213,7 @@ export function buildWalnutRailroad({mobile=false}={}){
     snapshot=walnutRailroadState(elapsed);
     blockedVehicle=context.vehicle??context.player??null;
     for(const {arm,side} of gates)arm.rotation.z=side*(1-snapshot.down)*Math.PI*.48;
+    for(const {arm,dir} of pedestrianArms)arm.rotation.z=dir*(1-snapshot.down)*Math.PI*.48;
     for(const pair of lights)pair.forEach((mesh,i)=>{
       const lit=snapshot.lamp===i;
       mesh.material.emissiveIntensity=lit?4.1:0;
@@ -226,6 +250,17 @@ export function buildWalnutRailroad({mobile=false}={}){
     }
     return boxes;
   }
+  // Foot collision only: vehicle and bus obstacleBoxes() stay byte-for-byte
+  // the same. A person already between the gates may leave by the nearer
+  // approach even as arms lower. The existing solid freight stays in force.
+  function pedestrianObstacleBoxes(player){
+    if(!snapshot.blocked)return [];
+    return pedestrianApproaches.filter(({walk,side})=>{
+      const inside=player&&player.x>walk.minX-.42&&player.x<walk.maxX+.42&&Math.abs(player.z-C.z)<C.gateOffset+.21;
+      const exitSide=inside?(player.z>=C.z?1:-1):0;
+      return side!==exitSide;
+    }).map(({box})=>({...box}));
+  }
   sample(0);
-  return {root,clearings,colliders,update:sample,obstacleBoxes,snapshot:()=>({...snapshot,carXs:units.map(u=>u.position),units:units.map(u=>({index:u.index,x:u.car.position.x,z:u.car.position.z,visible:u.car.visible,len:u.len,minX:u.car.position.x-u.len/2,maxX:u.car.position.x+u.len/2}))})};
+  return {root,clearings,colliders,update:sample,obstacleBoxes,pedestrianObstacleBoxes,snapshot:()=>({...snapshot,carXs:units.map(u=>u.position),units:units.map(u=>({index:u.index,x:u.car.position.x,z:u.car.position.z,visible:u.car.visible,len:u.len,minX:u.car.position.x-u.len/2,maxX:u.car.position.x+u.len/2}))})};
 }
