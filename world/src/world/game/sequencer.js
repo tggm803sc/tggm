@@ -53,6 +53,15 @@ export function reviewPattern(pattern, bpm, { reviewer = 'Maya' } = {}) {
   return { density, notes, verdict, approved: density.percent >= 30 && kick >= 2 && bass >= 2 };
 }
 
+/** Only a confirmed, completed first-take audition of the current four-lane
+ * game pattern can settle the existing story mission. No sound file is needed. */
+export function validFirstTakeProof(payload){
+ const p=payload?.pattern;
+ return payload?.firstTakeProof?.edited===true&&payload.firstTakeProof.steps===STEPS&&
+   payload.reviewed===true&&payload.approved===true&&Number.isInteger(payload.bpm)&&payload.bpm>=78&&payload.bpm<=112&&
+   !!p&&TRACKS.every(track=>Array.isArray(p[track.id])&&p[track.id].length===STEPS&&
+      p[track.id].every(v=>typeof v==='boolean')&&p[track.id].some(Boolean))&&reviewPattern(p,payload.bpm).approved;
+}
 export function mountSequencer({
   root,
   audio,
@@ -66,6 +75,7 @@ export function mountSequencer({
   reviewer = 'Maya',
   saveLabel = 'Save session',
   practice = null,
+  firstTake = false,
 }) {
   const overlay = h('div', { class: 'w-overlay w-sequencer', role: 'dialog', 'aria-modal': 'true', 'data-pad-choice': '', 'aria-label': `${heading} session` });
   const pattern = initial?.pattern ? JSON.parse(JSON.stringify(initial.pattern)) : defaultPattern();
@@ -77,6 +87,7 @@ export function mountSequencer({
   let saved = false;
   let closed = false;
   let auditioned = false;
+  let firstTakeEdited = false;
   let mixId = practice?.mixes?.some(mix=>mix.id===initial?.mixId) ? initial.mixId : practice?.mixes?.[0]?.id;
   const fixedGuide=Boolean(practice?.referenceOnly||practice?.editStep);
   const laneGain = lane => practice?.mixes?.find(mix=>mix.id===mixId)?.gain[lane] ?? 1;
@@ -109,7 +120,7 @@ export function mountSequencer({
     oninput: (event) => {
       bpm = Number(event.target.value);
       bpmLabel.textContent = `${bpm} BPM`;
-      if(practice)invalidateAudition();
+      if(practice||firstTake)invalidateAudition();
       if (playing) restart();
     },
   });
@@ -124,7 +135,8 @@ export function mountSequencer({
         syncPads(track.id);
       });
       reviewed = false;
-      if(practice)invalidateAudition();
+      if(firstTake)firstTakeEdited=true;
+      if(practice||firstTake)invalidateAudition();
       updateReview();
     },
   });
@@ -155,7 +167,8 @@ export function mountSequencer({
           pattern[track.id][step] = !pattern[track.id][step];
           pad.classList.toggle('on', pattern[track.id][step]);
           pad.setAttribute('aria-pressed',String(!!pattern[track.id][step]));
-          if(practice)invalidateAudition();
+          if(firstTake)firstTakeEdited=true;
+          if(practice||firstTake)invalidateAudition();
           else if (playing) audio.step(track.id, step);
           reviewed = false;
           updateReview();
@@ -190,7 +203,7 @@ export function mountSequencer({
     text: saveLabel,
     onclick: () => save(),
   });
-  const auditionHint=practice?h('p',{class:'w-seq-hint','aria-live':'polite',text:''}):null;
+  const auditionHint=(practice||firstTake)?h('p',{class:'w-seq-hint','aria-live':'polite',text:''}):null;
   const playForMaya = h('button', {
     class: 'w-btn accent',
     type: 'button',
@@ -234,17 +247,30 @@ export function mountSequencer({
       hasLayers?(practice.referenceOnly?'Play one full loop to unlock Confirm audition.':('Play one full loop to unlock '+saveLabel+'.')):'Activate steps in at least two instruments.');
   }
 
+  function updateFirstTake(message){
+    if(!firstTake)return;
+    const hasAll=TRACKS.every(track=>pattern[track.id].some(Boolean));
+    const ready=firstTakeEdited&&hasAll&&auditioned;
+    const approved=reviewed&&reviewPattern(pattern,bpm,{reviewer}).approved;
+    playForMaya.disabled=!ready;
+    saveBtn.disabled=!(ready&&approved);
+    auditionHint.textContent=message||(saveBtn.disabled?(ready?'Full loop played · ask Maya to review this exact arrangement.':
+      !firstTakeEdited?'Edit a step to build your loop.':!hasAll?'Program at least one step in all four instruments.':
+      'Play a complete eight-step loop before asking Maya for review.'):'Maya approved this loop · save the session.');
+  }
   function invalidateAudition(){
     auditioned=false;
+    if(firstTake){reviewed=false;updateReview();}
     // Editing while running starts a new loop only when Play is pressed again.
     // Do not count a mixed/editing pass as a complete audition.
     if(playing)stop();
-    updatePractice();
+    updatePractice();updateFirstTake();
   }
 
   function updateReview() {
     if (!reviewed) {
       reviewHost.innerHTML = '';
+      if(firstTake){playForMaya.textContent=reviewLabel;delete playForMaya.dataset.approved;updateFirstTake();}
       return;
     }
     const result = reviewPattern(pattern, bpm, { reviewer });
@@ -254,9 +280,11 @@ export function mountSequencer({
     reviewHost.append(density, list, h('p', { class: 'w-seq-verdict', text: result.verdict }));
     playForMaya.textContent = result.approved ? 'Approved — save it' : `Play again: ${reviewLabel.toLowerCase()}`;
     playForMaya.dataset.approved = result.approved ? '1' : '0';
+    updateFirstTake();
   }
 
   function review() {
+    if(firstTake&&playForMaya.disabled)return;
     if (playing) stop();
     reviewed = true;
     updateReview();
@@ -268,10 +296,10 @@ export function mountSequencer({
   }
 
   function tick() {
-    if(practice&&stepIndex===STEPS){
+    if((practice||firstTake)&&stepIndex===STEPS){
       auditioned=true;
       stop();
-      updatePractice();
+      updatePractice();updateFirstTake();
       return;
     }
     const step = stepIndex % STEPS;
@@ -288,6 +316,7 @@ export function mountSequencer({
   function start() {
     if (playing || closed) return;
     if(practice){auditioned=false;audio.unlock?.();updatePractice('Audition running · one loop…');}
+    if(firstTake){auditioned=false;reviewed=false;updateReview();audio.unlock?.();updateFirstTake('Playing one full eight-step loop…');}
     playing = true;
     playBtn.textContent = '■ Stop';
     stepIndex = 0;
@@ -309,7 +338,7 @@ export function mountSequencer({
   }
 
   function togglePlay() {
-    if (playing) {stop();updatePractice();}
+    if (playing) {stop();updatePractice();updateFirstTake();}
     else start();
   }
 
@@ -324,7 +353,12 @@ export function mountSequencer({
       approved: result.approved,
       reviewed,
     };
-    if(practice){
+    if(firstTake){
+      const proof={...payload,firstTakeProof:{edited:firstTakeEdited,steps:auditioned?STEPS:0}};
+      if(!validFirstTakeProof(proof))return;
+      const receipt=onSave?.(proof);
+      if(receipt?.ok!==true){updateFirstTake(receipt?.reason||'Session could not be saved. Try again.');return;}
+    }else if(practice){
       const receipt=onSave?.({...payload,mixId,auditioned});
       if(receipt?.ok!==true){updatePractice(receipt?.reason||'Practice was not saved. Try again.');return;}
     }else{
@@ -356,9 +390,9 @@ export function mountSequencer({
   let onReview = null;
   updateReview();
   window.addEventListener('keydown',interruptPractice,true);
-  if(practice){
+  if(practice||firstTake){
     document.addEventListener('visibilitychange',interruptPractice);
-    updatePractice();
+    updatePractice();updateFirstTake();
   }
   playBtn.focus();
 
