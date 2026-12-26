@@ -2322,12 +2322,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null, pedestrian = false } = {}) {
     const worldSolids=southboundStandby
       ? [...(sceneInfo?.colliders||[]),chesterBusBody({...ROCK_RETURN_CHARLOTTE.coach,routeId:'southbound-standby'})]
       : sceneInfo?.colliders||[];
     const baseWorld=placedColliders.size ? mergeColliders(worldSolids,placedColliders.values()) : worldSolids;
-    const railroad = sceneInfo?.walnutRailroad?.obstacleBoxes() || [];
+    const railTraffic = sceneInfo?.walnutRailroad?.obstacleBoxes() || [];
+    const railFoot = pedestrian ? sceneInfo?.walnutRailroad?.pedestrianObstacleBoxes?.(player) || [] : [];
+    const railroad = railFoot.length ? [...railTraffic,...railFoot] : railTraffic;
     const base = railroad.length ? [...baseWorld,...railroad] : baseWorld;
     if (!doors) return base;
     const leaves = [...doorPanels(interiorDoors.filter((door) => door.kind !== 'overhead')),
@@ -9232,7 +9234,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
     // Keep the capsule and visible player together even when a door or a car
     // pushes a stationary player. A boundary clamp also belongs to both states.
-    const solids = solidColliders();
+    const solids = solidColliders({pedestrian:true});
     const tick = stepFoot(
       footState,
       { dirX: moveX, dirZ: moveZ, speed: player.speed },
@@ -11724,7 +11726,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':npc.id==='tasha-barber'?'barber preview favorite':'field plan')+' saved.',4);
+      hud.showToast(npc.id==='tasha-barber'?'Mirror Check complete · comparison recorded.':plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':'field plan')+' saved.',4);
     }
     return true;
   }

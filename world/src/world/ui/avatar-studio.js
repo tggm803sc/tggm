@@ -745,7 +745,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       overlay.dataset.mirrorRendered=frame.style;
       overlay.dataset.mirrorFrame=String(frame.selection);
       const progress=barberPreview.onRendered?.(frame);
-      if(progress)mirrorProgress.textContent=progress.complete?'Mirror Check complete. Preview favorite saved. Your hairstyle is unchanged.':progress.count+' of 2 styles compared.';
+      if(progress)mirrorProgress.textContent=progress.complete?'Mirror Check complete. Two styles compared. Your saved hairstyle is unchanged.':progress.count+' of 2 styles compared.';
     }
   }
 

@@ -181,6 +181,13 @@ try {
  await renderLook('Short loc cleanup','short-locs','preview-short-locs');
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.world.life?.carolinasCast1086?.redeemed?.[id]===true,encounter);
  const earned=await read();invariant(earned,before);assert.deepEqual(state(earned),{active:null,completed:{[encounter]:true},redeemed:{[encounter]:true}});
+ const completionLabel='Mirror Check complete. Two styles compared. Your saved hairstyle is unchanged.';
+ await page.locator(studio).getByText(completionLabel,{exact:true}).waitFor({state:'visible'});
+ const completionCopy=await page.locator(studio).innerText();
+ assert.ok(completionCopy.includes(completionLabel));
+ assert.doesNotMatch(completionCopy,/preview favorite saved|barber preview favorite/i);
+ report.actualCompletionCopy=completionLabel;
+ report.falseFavoriteClaimAbsent=true;
  await closeMirror();
  await openMenu();assert.equal(await page.getByRole('button',{name:'Compare two looks',exact:true}).count(),0);
  await choose('^Review your mirror check$');assert.deepEqual(state(await read()),state(earned));
