@@ -20,7 +20,7 @@ import { SUITES } from './suites/index.mjs';
 import { chromiumExecutable } from './src/runtime.mjs';
 
 function parseArgs(argv) {
-  const args = { base: 'https://tggm803sc.github.io/tggm/world', suite: 'living-city', evidence: 'artifacts/browser-runs', only: null, headful: false, video: false, label: null };
+  const args = { base: 'https://tggm803sc.github.io/tggm/world', suite: 'living-city', evidence: 'artifacts/browser-runs', only: null, headful: false, windowViewport: false, video: false, label: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--base') args.base = argv[++index];
@@ -29,9 +29,10 @@ function parseArgs(argv) {
     else if (arg === '--only') args.only = argv[++index].split(',').map((entry) => entry.trim()).filter(Boolean);
     else if (arg === '--label') args.label = argv[++index];
     else if (arg === '--headful') args.headful = true;
+    else if (arg === '--window-viewport') args.windowViewport = true;
     else if (arg === '--video') args.video = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: run.mjs [--base URL] [--suite name] [--evidence DIR] [--only task,task] [--label text] [--headful] [--video]');
+      console.log('Usage: run.mjs [--base URL] [--suite name] [--evidence DIR] [--only task,task] [--label text] [--headful] [--window-viewport] [--video]');
       process.exit(0);
     }
   }
@@ -50,7 +51,7 @@ const evidenceDir = resolve(join(args.evidence, runId));
 await mkdir(evidenceDir, { recursive: true });
 
 const adapters = await probeAdapters();
-const engine = await createEngine({ evidenceDir, headless: !args.headful });
+const engine = await createEngine({ evidenceDir, headless: !args.headful, windowViewport: args.windowViewport });
 const report = new EvidenceReport({
   title: suite.title,
   baseURL: args.base,
@@ -60,6 +61,7 @@ const report = new EvidenceReport({
     chromium: chromiumExecutable(),
     node: process.version,
     suite: args.suite,
+    viewportMode: args.windowViewport ? 'native-window (desktop sessions)' : 'fixed profiles',
     adapters: adapters.map((adapter) => `${adapter.id}:${adapter.available ? 'available' : 'absent'}`).join(','),
   },
 });
