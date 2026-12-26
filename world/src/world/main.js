@@ -295,7 +295,7 @@ const RUNTIME = {
 import { recordMayaTerms, MAYA_TAKE_MISSION_ID } from './maya-story.js';
 import { validFirstTakeProof } from './game/sequencer.js';
 import { CHAPTER_EIGHT_DECISIONS, CHAPTER_EIGHT_PRODUCER_MISSION, PRODUCER_CREDIT_CHOICES, recordChapterEightChoice } from './chapter-eight.js';
-import { CHAPTER_NINE_DECISIONS, recordChapterNineChoice } from './chapter-nine.js';
+import { CHAPTER_NINE_DECISIONS, CHAPTER_NINE_PRODUCER_MISSION, EXECUTIVE_ROOM_CHOICES, recordChapterNineChoice } from './chapter-nine.js';
 import { publishConsoleMaster } from './releases.js';
 import { settleSurrealVideo } from './surreal-video.js';
 import { saveStudioSession } from './studio-sessions.js';
@@ -3171,8 +3171,9 @@ function startGame(missionId, options = {}) {
         return next;
       },
       onProducerCreditComplete: ({payload,run,choiceId}) => {
-        const previous=RUNTIME.save,mission=missionById(CHAPTER_EIGHT_PRODUCER_MISSION);
-        const choice=PRODUCER_CREDIT_CHOICES.find(row=>row.id===choiceId);
+        const previous=RUNTIME.save,executive=run?.missionId===CHAPTER_NINE_PRODUCER_MISSION;
+        const mission=missionById(executive?CHAPTER_NINE_PRODUCER_MISSION:CHAPTER_EIGHT_PRODUCER_MISSION);
+        const choice=(executive?EXECUTIVE_ROOM_CHOICES:PRODUCER_CREDIT_CHOICES).find(row=>row.id===choiceId);
         if(!choice||!validFirstTakeProof(payload)||RUNTIME.session?.debugState?.missionId!==mission.id||
            run?.missionId!==mission.id||run.status!=='complete'||run.choiceId!==choiceId||
            !mission.objectives.every(step=>run.completed?.includes(step.id))||
@@ -3181,12 +3182,13 @@ function startGame(missionId, options = {}) {
         if(previous.progress.missionsCompleted.includes(mission.id))return {ok:true,already:true,save:previous};
         // Keep the existing private master and producer-credit flags, with the
         // original authored mission payout in one durable transaction.
-        const signed=recordChapterEightChoice(previous,choiceId);
+        const signed=executive?recordChapterNineChoice(previous,choiceId):recordChapterEightChoice(previous,choiceId);
+        if(!signed.world?.story?.flags?.[choice.flag||choice.id])return {ok:false,reason:'The selected story decision could not be recorded.'};
         const master=addRelease(signed,payload);
         if(!master.ok)return {ok:false,reason:master.message||'Side could not be saved.'};
         const applied=applyMissionResult(master.save,{missionId:mission.id,rewards:{...mission.rewards,unlocks:mission.unlocks||[]}});
         if(!applied.ok)return {ok:false,reason:applied.message||'Credit could not be recorded.'};
-        const choiceAlert=pushAlert(applied.save,{kind:'mission',title:'Name on It · '+choice.label,body:choice.line,section:'missions'});
+        const choiceAlert=pushAlert(applied.save,{kind:'mission',title:(executive?'The Headline':'Name on It')+' · '+choice.label,body:choice.line,section:'missions'});
         const next=pushAlert(choiceAlert,{kind:'mission',title:mission.title+' complete',
           body:'Paid $'+mission.rewards.cash+' · private side master saved.',section:'missions'});
         RUNTIME.save=syncMayaThread(recordStoryCompletion(next,mission.id));
