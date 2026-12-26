@@ -1,0 +1,100 @@
+name: Chester Market 1.50m sidewalk redesign
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/life/neighborhood.js'
+      - 'world/test/chester-market-world.test.js'
+      - 'world/scripts/accept-market-sidewalk-redesign.mjs'
+      - '.github/workflows/market-sidewalk-redesign.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-market-world.test.js test/chester-market.test.js test/chester-walk-in-shops.test.js test/chester-threshold-view.test.js test/foot-physics.test.js test/chester-connected-streets.test.js
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: test-source
+          sparse-checkout: world/scripts/accept-market-sidewalk-redesign.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 54c50753688809074797d19b9e000862ca77e72d
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: baseline/world
+        run: |
+          cp ../../test-source/world/scripts/accept-market-sidewalk-redesign.mjs scripts/
+          npm ci
+          node --input-type=module -e "import {buildFamilyHome} from './src/world/game/family-home.js'; const h=buildFamilyHome({settings:{mobile:true,detail:'low',quality:'low',dynamicLights:0}}); let total=0,preview=0;h.root.traverse(n=>{if(n.isMesh)total++});h.root.getObjectByName('chester-threshold-preview').traverse(n=>{if(n.isMesh)preview++});console.log('PINNED BASE EXISTING REMOTE ACCOUNTING', JSON.stringify({total,preview,batch:h.batching.after,remote:h.root.getObjectByName('family-tv-remote')?.isMesh===true}));"
+          # Preserve and explicitly reproduce the old pinned regression.
+          # The candidate test separately accounts for the already-existing remote.
+          mkdir -p /tmp/market-baseline-proof
+          set +e
+          node --test test/chester-threshold-view.test.js > /tmp/market-baseline-proof/pinned-original-threshold-test.txt 2>&1
+          status=$?
+          set -e
+          cat /tmp/market-baseline-proof/pinned-original-threshold-test.txt
+          test "$status" -ne 0
+          grep -F '249 !== 248' /tmp/market-baseline-proof/pinned-original-threshold-test.txt
+          grep -F '# fail 1' /tmp/market-baseline-proof/pinned-original-threshold-test.txt
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: baseline/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/market-baseline-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-market-sidewalk-redesign.mjs http://127.0.0.1:42864/world.html /tmp/market-baseline-proof baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: market-redesign-baseline-proof
+          path: /tmp/market-baseline-proof
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/market-fixed-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-market-sidewalk-redesign.mjs http://127.0.0.1:42864/world.html /tmp/market-fixed-proof fixed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: market-redesign-fixed-proof
+          path: /tmp/market-fixed-proof
