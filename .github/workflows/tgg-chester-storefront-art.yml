@@ -1,0 +1,91 @@
+name: TGG Chester storefront art comparison
+on:
+  push:
+    branches: ['dot/chester-storefront-art-polish-20261225','dot/tgg-chester-art-errand-integration-20261225']
+    paths: ['world/**','.github/workflows/tgg-chester-storefront-art.yml']
+  pull_request:
+    paths: ['world/src/world/game/chester-shop-interiors.js','world/src/world/game/chester-storefront-art.js','world/test/chester-storefront-art.test.js','world/src/world/life/chester-main-street-errand.js','world/src/world/game/session.js','world/src/world/main.js']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Original route and bounded art tests
+        run: node --test test/chester-walk-in-shops.test.js test/chester-storefront-art.test.js
+      - name: Compare exact physical local fixtures to verified base
+        run: |
+          git fetch --depth=1 origin 4007c4f4e0700f08c1825266db6f73bad369166e
+          git show 4007c4f4e0700f08c1825266db6f73bad369166e:world/src/world/game/chester-shop-interiors.js > src/world/game/chester-shop-interiors-baseline.fixture.js
+          node --input-type=module <<'JS'
+          import * as T from 'three';
+          import assert from 'node:assert/strict';
+          import {STORES} from './src/world/life/neighborhood.js';
+          import {buildChesterWalkInShop as next} from './src/world/game/chester-shop-interiors.js';
+          import {buildChesterWalkInShop as base} from './src/world/game/chester-shop-interiors-baseline.fixture.js';
+          for(const row of STORES.filter(s=>['chester-counter','eastside-hardware'].includes(s.id))){
+            const run=fn=>{let root=new T.Group(),colliders=[];let result=fn(root,colliders,row,{settings:{mobile:true,dynamicLights:0}});return {root,colliders,result}};
+            const a=run(base),b=run(next);
+            assert.deepEqual(a.colliders,b.colliders);
+            for(const key of ['site','floor','roof','room']) assert.deepEqual(a.result[key],b.result[key]);
+            for(const key of ['id','x','z','width','height','open','solidLeaf','hingeX','hingeZ'])assert.equal(a.result.door[key],b.result.door[key]);
+            let ma=0,mb=0;a.root.traverse(n=>{if(n.isMesh)ma++});b.root.traverse(n=>{if(n.isMesh)mb++});
+            assert.equal(mb,ma+1);
+            console.log('EXACT PHYSICAL BASE MATCH',row.id,JSON.stringify({colliders:a.colliders.length,baseMeshes:ma,polishedMeshes:mb}));
+          }
+          JS
+          rm src/world/game/chester-shop-interiors-baseline.fixture.js
+      - name: Render candidate and exact base using original playable game
+        run: |
+          mkdir -p /tmp/tgg-storefront-proof
+          export TGG_CHROME="$(command -v google-chrome)"
+          render() {
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 --strictPort >/tmp/chester-art-server.log 2>&1 &
+            local pid=$!
+            for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+            node scripts/accept-chester-storefront-art.mjs http://127.0.0.1:42864/world.html "/tmp/tgg-storefront-proof/$1" || { kill "$pid" || true; return 1; }
+            kill "$pid" || true
+            wait "$pid" || true
+          }
+          render after
+          cp src/world/game/chester-shop-interiors.js /tmp/tgg-polished-source.js
+          trap 'cp /tmp/tgg-polished-source.js src/world/game/chester-shop-interiors.js' EXIT
+          git show 4007c4f4e0700f08c1825266db6f73bad369166e:world/src/world/game/chester-shop-interiors.js > src/world/game/chester-shop-interiors.js
+          render before
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const where='/tmp/tgg-storefront-proof';
+          const read=async p=>JSON.parse(await readFile(where+'/'+p+'/chester-business-frontage.json','utf8'));
+          const before=await read('before'),after=await read('after');
+          assert(before.regularSaveUntouched&&after.regularSaveUntouched);
+          assert(before.normalSyntheticXbox&&after.normalSyntheticXbox);
+          assert.equal(before.renders.length,4);assert.equal(after.renders.length,4);
+          const renders=after.renders.map(r=>{const previous=before.renders.find(p=>p.id===r.id&&p.stage===r.stage);
+            assert(previous);assert.notEqual(previous.sha256,r.sha256);
+            assert(r.calls<=previous.calls+Math.max(40,previous.calls*.1),'frame draw-call increase exceeds bounded software tolerance');
+            assert(r.triangles<=previous.triangles+Math.max(6000,previous.triangles*.1),'frame triangles increase exceeds bounded software tolerance');
+            return {id:r.id,stage:r.stage,before:previous,after:r,deltaCalls:r.calls-previous.calls,deltaTriangles:r.triangles-previous.triangles};
+          });
+          const report={schema:'tgg.chester-storefront-art-review.v1',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,baselineScope:'Pinned original storefront source only; all other combined game modules identical in both renders',softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
+          console.log('STOREFRONT ART RECEIPT '+JSON.stringify(report));
+          await writeFile(where+'/comparison.json',JSON.stringify(report,null,2));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-chester-storefront-before-after
+          path: /tmp/tgg-storefront-proof
+          retention-days: 7
+          if-no-files-found: warn

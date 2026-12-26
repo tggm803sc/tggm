@@ -85,6 +85,26 @@ export function gameplayPad(pad, deadzone = 0.16) {
 
 const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden]), .w-dialogue[data-pad-choice][aria-modal="true"]:not([hidden]), .w-sequencer[data-pad-choice][aria-modal="true"]:not([hidden])';
+const PHONE_PAUSE_SCOPE='.w-pause:not([hidden]), .w-phone:not([hidden])';
+
+/** Existing narrow dialogs retain priority. Otherwise use the current phone
+ * or pause surface; no open overlay means ordinary world menu behavior. */
+export function scopedControllerModal(doc){
+  return doc?.querySelector?.(playtestDialog)||doc?.querySelector?.(SCOPED_MODAL)||
+    doc?.querySelector?.(PHONE_PAUSE_SCOPE)||null;
+}
+
+/** Chromium can report a layout rect for input controls inside a collapsed
+ * details element. They cannot receive focus; only that details' first
+ * summary (including its descendants) is available while closed. */
+export function hiddenByClosedDetails(element){
+  for(let parent=element?.parentElement;parent;parent=parent.parentElement){
+    if(parent.tagName!=='DETAILS'||parent.open)continue;
+    const summary=Array.from(parent.children||[]).find(child=>child.tagName==='SUMMARY');
+    if(!summary?.contains?.(element))return true;
+  }
+  return false;
+}
 
 export function stickDirection(axes = [], deadzone = 0.55) {
   const x = Number(axes[0]) || 0;
@@ -106,7 +126,7 @@ export function visibleControls(root = typeof document !== 'undefined' ? documen
   if (!root?.querySelectorAll) return [];
   return [...root.querySelectorAll(FOCUSABLE)].filter((element) => {
     if (element.disabled || element.getAttribute('aria-hidden') === 'true') return false;
-    if (element.closest('[hidden]')) return false;
+    if (element.closest('[hidden]')||hiddenByClosedDetails(element)) return false;
     const style = typeof getComputedStyle === 'function' ? getComputedStyle(element) : null;
     if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
     return element.getClientRects?.().length > 0 || style == null;
@@ -194,7 +214,7 @@ export function installController({
   }
 
   // World-owned modals keep focus out of the open game's HUD.
-  const activeScopedModal = () => doc.querySelector(playtestDialog) || doc.querySelector(SCOPED_MODAL);
+  const activeScopedModal = () => scopedControllerModal(doc);
 
   function move(direction, scope = doc) {
     const controls = visibleControls(scope);
