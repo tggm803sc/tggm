@@ -31,6 +31,7 @@ if(pad)await ctx.addInitScript(()=>{
 await ctx.addInitScript(()=>{
  const local={lang:'en-US',localService:true},online={lang:'en-US',localService:false};
  const records=[];const cancels=[];const trace=[];let voiceMode='online',owned=null;window.__voiceTrace=trace;
+ document.addEventListener('click',e=>{const button=e.target?.closest?.('button');if(button?.getAttribute('aria-label')==='Toggle automatic local TV dialogue')trace.push({action:'trusted-ui-click',trusted:e.isTrusted,pressed:button.getAttribute('aria-pressed'),program:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.programId,quarter:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.score?.quarter});},true);
  window.__tvVoiceRecords=records;window.__tvVoiceCancels=cancels;window.__tvVoiceMode=mode=>{voiceMode=mode;};
  class Utterance{constructor(text){this.text=text;}}
  const synth={speaking:false,pending:false,getVoices:()=>voiceMode==='local'?[online,local]:[online],
@@ -147,7 +148,7 @@ try{
  // Real manual tune cancels the owned voice and disarms, even between eligible stations.
  const beforeTune=await records();await tuneTo(6);await assertDisarmed(beforeTune);
  assert.equal(await auto.getAttribute('aria-pressed'),'false');
- const sports=await enableVoice();await realClick(auto);await assertDisarmed(sports);
+ const sports=await enableVoice();console.log('AUTO DIAG sports enabled',JSON.stringify({sports,state:await snap()}));await realClick(auto);console.log('AUTO DIAG sports clicked',JSON.stringify({records:await records(),pressed:await auto.getAttribute('aria-pressed'),state:await snap(),trace:await page.evaluate(()=>window.__voiceTrace)}));await assertDisarmed(sports);
  assert.equal(await auto.getAttribute('aria-pressed'),'false');
  // Explicit one-shot Speak remains available.
  const beforeManual=await records();
