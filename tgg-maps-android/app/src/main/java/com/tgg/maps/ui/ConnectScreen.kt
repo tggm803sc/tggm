@@ -102,6 +102,13 @@ fun ConnectScreen(vm: MapsViewModel, state: MapsUiState) {
                     style = MaterialTheme.typography.titleMedium,
                     color = if (overview.health.ok) TggOk else TggDanger,
                 )
+                TggKeyValue("Registry access", if (overview.registryVerified) "Verified" else "Not verified")
+                TggKeyValue("Task read access", if (overview.tasksVerified) "Verified" else "Not verified")
+                TggKeyValue("Maps adapter", when {
+                    overview.mapsAdapterReady -> "Registered · trip summary supported"
+                    overview.registryVerified -> "Missing adapter or capability"
+                    else -> "Not verified"
+                })
                 overview.error?.let {
                     Text(
                         text = it,
@@ -122,7 +129,7 @@ fun ConnectScreen(vm: MapsViewModel, state: MapsUiState) {
                 Spacer(Modifier.height(6.dp))
                 if (overview.adapters.isEmpty()) {
                     Text(
-                        text = "No adapter data. Check the token scope (registry:read).",
+                        text = if (overview.registryVerified) "No registered adapters." else "Registry access not verified. Check registry:read and the token.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TggDim,
                     )
@@ -141,7 +148,7 @@ fun ConnectScreen(vm: MapsViewModel, state: MapsUiState) {
                 Spacer(Modifier.height(6.dp))
                 if (overview.tasks.isEmpty()) {
                     Text(
-                        text = "The task ledger is empty or needs tasks:read.",
+                        text = if (overview.tasksVerified) "No recent tasks." else "Task access not verified. Check tasks:read and the token.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TggDim,
                     )
@@ -157,7 +164,7 @@ fun ConnectScreen(vm: MapsViewModel, state: MapsUiState) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "1. Start the free local relay: node tgg-connect/server.mjs with TGG_CONNECT_TOKEN set.\n" +
-                    "2. On an emulator use http://10.0.2.2:10050. On a phone use the relay's LAN or HTTPS address.\n" +
+                    "2. On an emulator use http://10.0.2.2:10050. On a phone prefer the private Tailscale HTTPS address.\n" +
                     "3. Register the adapter once with POST /v1/adapters: adapter_id tgg-maps-2027, capability maps.trip.summary.\n" +
                     "4. Create a scoped token for tgg-maps-2027 with registry:read, tasks:read and tasks:write for project tgg-maps-android, then paste it in Settings.\n" +
                     "5. The trip summary task targets tgg-maps-2027. The relay holds it as blocked until an operator approves it.",
