@@ -14064,6 +14064,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       arcadeWasPadX=Boolean(connectedPad?.buttons?.[PAD.X]?.pressed);
     }
     if (blocked||photoMode||cinematicPlayer?.active) hideChesterRoute();
+    if (sceneInfo?.homePhysicalControls?.suspendDesk&&(padBlocked||document.hidden||mode!=='foot'||isMenuSurfaceOpen())) sceneInfo.homePhysicalControls.suspendDesk();
     if(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'){
       if(kitchenActive())stopKitchenCooking('Another activity took over');
       if(furnitureApproach?.meal==='supper')furnitureApproach=null;

@@ -36,6 +36,7 @@ import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './f
 import { buildChesterThresholdView } from './chester.js';
 import { buildFamilyWindowLight } from './family-window-light.js';
 import { buildHomeFloorPalette } from './home-interior-finishes.js';
+import { createHomeDeskComputer,HOME_DESK_SCREENS } from './home-desk-computer.js';
 import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, CHESTER_WARDROBE, markHomeCircuit } from './home-physical-controls.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
 
@@ -286,8 +287,9 @@ function bedroom(root, colliders, withLight) {
     root.add(box(0.24, 0.018, 0.17, deskMetal, [x, 0.818, -6.076]));
     root.add(box(0.048, 0.17, 0.053, deskMetal, [x, 0.886, -6.09]));
     roundedProp(root, 'studio-monitor-frame', [0.52, 0.30, 0.06], 0.018, screenFrame, [x, 1.105, -6.05]);
-    root.add(dressResidentialMesh(root, box(0.467, 0.252, 0.007, null, [x, 1.105, -6.016]),
-      'display', i === 0 ? 'arrangement' : 'mix'));
+    // Original physical screen panel and geometry, now independently mutable.
+    const monitor=box(0.467, 0.252, 0.007, new THREE.MeshBasicMaterial({color:'#111820',toneMapped:false}), [x, 1.105, -6.016]);
+    monitor.name=HOME_DESK_SCREENS[i];monitor.userData.keep=true;monitor.userData.dynamic=true;root.add(monitor);
     root.add(box(0.012, 0.007, 0.006, screenLed, [x + 0.213, 0.964, -6.014]));
   });
   const consoleMat = pbrMaterial('steel-dark', { color: '#65777c' });
@@ -1494,7 +1496,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   root.add(daylight.mesh);
 
   const wardrobe=buildSlidingHomeWardrobe(root,colliders,CHESTER_WARDROBE);
-  const homePhysicalControls=buildHomePhysicalControls(root,CHESTER_SWITCHES,wardrobe);
+  const homePhysicalControls=buildHomePhysicalControls(root,CHESTER_SWITCHES,wardrobe,createHomeDeskComputer(root));
 
   // Merge the loose static decoration: a house of 405 single-box props costs
   // a draw call each, and most of them only exist to be looked at.

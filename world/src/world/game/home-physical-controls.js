@@ -120,7 +120,7 @@ function compactSwitchGeometry(){
 
 /** One instanced draw for plates and one for rockers across all rooms, with
  * no new light sources and no change to the global renderer light budget. */
-export function buildHomePhysicalControls(root,rows,wardrobe=null){
+export function buildHomePhysicalControls(root,rows,wardrobe=null,desk=null){
   if(!root?.isObject3D||!rows.length)return null;
   const plates=new InstancedMesh(compactSwitchGeometry(),new MeshStandardMaterial({
     vertexColors:true,roughness:.52,
@@ -166,9 +166,10 @@ export function buildHomePhysicalControls(root,rows,wardrobe=null){
       const look=nextHomeOutfit(outfit);
       return {kind:'wardrobe-wear',id:wardrobe.id,outfit:look.id,prompt:'Press E to wear '+look.label+' and close the wardrobe'};
     }
-    return null;
+    return desk?.interaction(localPlayer)??null;
   }
   function act(action){
+    if(action?.kind?.startsWith('desk-'))return desk?.act(action)??false;
     if(action.kind==='switch'){
       const f=fixtures.find(row=>row.spec.id===action.id);
       if(!f)return false;
@@ -180,6 +181,7 @@ export function buildHomePhysicalControls(root,rows,wardrobe=null){
     return false;
   }
   function update(dt,localPlayer,reduced=false){
+    desk?.update(localPlayer);
     if(wardrobeAim&&(!localPlayer||!within(localPlayer,wardrobe.anchor,1.50)))wardrobeAim=0;
     const t=reduced?1:clamp((Number(dt)||0)*8);
     let moved=false;
@@ -201,7 +203,8 @@ export function buildHomePhysicalControls(root,rows,wardrobe=null){
       wardrobe.leaf.position.x=wardrobe.leafRest+wardrobe.travel*wardrobeOpen;
     }
   }
-  return {interaction,act,update,snapshot:()=>({
+  return {interaction,act,update,suspendDesk:desk?()=>desk.reset():undefined,snapshot:()=>({
+    desk:desk?.snapshot()??null,
     switches:Object.fromEntries(fixtures.map(f=>[f.spec.id,{
       on:f.on,rocker:f.rocker,lights:f.points.map(([node])=>node.intensity),
       glow:f.shades.map(([node])=>node.material.emissiveIntensity),approach:{...f.anchor},
