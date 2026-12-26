@@ -17,6 +17,34 @@ export const VIEWPORTS = {
   pixel7: { ...devices['Pixel 7'] },
 };
 
+// Use Chromium's real client-area dimensions for a visible playtest. Do not
+// emulate mobile metrics or a fixed desktop viewport in this mode. A context
+// survives ordinary document reloads, so no game/career storage is involved.
+export function resolveViewportProfile(viewport = 'desktop', { windowViewport = false } = {}) {
+  const nativeWindow = viewport === 'window' ||
+    (windowViewport && (viewport === 'desktop' || viewport === 'laptop'));
+  return nativeWindow
+    ? { profile: { viewport: null }, label: 'window' }
+    : { profile: typeof viewport === 'string' ? VIEWPORTS[viewport] || VIEWPORTS.desktop : viewport, label: viewport };
+}
+
+// Vision actions use CSS coordinates, measured afresh for every screenshot.
+function validViewport(viewport) {
+  return !!viewport && Number.isSafeInteger(viewport.width) && viewport.width > 0 &&
+    Number.isSafeInteger(viewport.height) && viewport.height > 0;
+}
+
+export function sameViewport(first, second) {
+  return validViewport(first) && validViewport(second) &&
+    first.width === second.width && first.height === second.height;
+}
+
+export async function readPageViewport(page) {
+  const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  if (!validViewport(viewport)) throw new Error('Game viewport has no valid visible dimensions. No input sent.');
+  return viewport;
+}
+
 export class Session {
   constructor({ name, context, page, evidenceDir, viewport }) {
     this.name = name;
@@ -161,15 +189,16 @@ export class Session {
 }
 
 export class BrowserEngine {
-  constructor(browser, { evidenceDir }) {
+  constructor(browser, { evidenceDir, windowViewport = false }) {
     this.browser = browser;
     this.evidenceDir = evidenceDir;
     this.sessions = [];
+    this.windowViewport = windowViewport;
   }
 
   async session({ name = 'session', viewport = 'desktop', video = false, storageState } = {}) {
     await mkdir(this.evidenceDir, { recursive: true });
-    const profile = typeof viewport === 'string' ? VIEWPORTS[viewport] || VIEWPORTS.desktop : viewport;
+    const { profile, label } = resolveViewportProfile(viewport, { windowViewport: this.windowViewport });
     const context = await this.browser.newContext({
       ...profile,
       storageState,
@@ -177,7 +206,7 @@ export class BrowserEngine {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
-    const session = new Session({ name, context, page, evidenceDir: this.evidenceDir, viewport });
+    const session = new Session({ name, context, page, evidenceDir: this.evidenceDir, viewport: label });
     this.sessions.push(session);
     return session;
   }
@@ -187,13 +216,13 @@ export class BrowserEngine {
   }
 }
 
-export async function createEngine({ evidenceDir, headless = true, executablePath } = {}) {
+export async function createEngine({ evidenceDir, headless = true, executablePath, windowViewport = false } = {}) {
   prepareRuntime();
   const browser = await chromium.launch({
     headless,
     executablePath: executablePath || chromiumExecutable(),
-    args: chromiumArgs(),
+    args: !headless && windowViewport ? [...chromiumArgs(), '--start-maximized'] : chromiumArgs(),
     env: launchEnv(),
   });
-  return new BrowserEngine(browser, { evidenceDir });
+  return new BrowserEngine(browser, { evidenceDir, windowViewport });
 }

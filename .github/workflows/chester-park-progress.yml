@@ -1,0 +1,44 @@
+name: TGG Chester State Park checkpoint HUD
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-career-route-visual.js'
+      - 'world/src/world/game/chester-career-route.css'
+      - 'world/scripts/accept-chester-park-progress.mjs'
+      - 'world/test/chester-park-progress.test.js'
+      - '.github/workflows/chester-park-progress.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [xbox, mobile, mobile360, desktop, tv]
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-park-progress.test.js test/chester-career-route.test.js test/chester-state-park-trail.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+          DEVICE: ${{ matrix.device }}
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43040 > /tmp/chester-park-progress-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43040/world.html -o /dev/null
+          node scripts/accept-chester-park-progress.mjs 'http://127.0.0.1:43040/world.html?qa=family-house' /tmp/chester-park-progress "$DEVICE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-park-progress-${{ matrix.device }}
+          path: /tmp/chester-park-progress
