@@ -62,7 +62,11 @@ try{
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(95000);
  await page.goto(entry,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose?.().scene==='scene-neighborhood'&&window.__TGG_WORLD__.loading?.().finished&&window.__TGG_GEO_REPORT__?.some(r=>r.slug==='chester'&&r.ok));
- await page.waitForFunction(()=>{const s=window.__TGG_WORLD__.session,f=s.debugRenderAudit({frameEvidence:true});return f.player?.speed===0&&f.player.bodyRole==='idle'&&f.player.animation?.weight>=.95&&f.quality?.qualityStep===5;},null,{timeout:120000});
+ // A desktop viewport can override a saved preference. Select the actual
+ // existing mobile-low profile explicitly (same as the verified shop QA),
+ // and measure only its naturally settled renderer state, never PC output.
+ await page.evaluate(()=>window.__TGG_WORLD__.session.applyProfile('mobile-low'));
+ await page.waitForFunction(()=>{const s=window.__TGG_WORLD__.session,f=s.debugRenderAudit({frameEvidence:true});return f.player?.speed===0&&f.player.bodyRole==='idle'&&f.player.animation?.weight>=.95&&f.quality?.profile==='mobile-low'&&f.quality.qualityStep===5;},null,{timeout:120000});
  // Same QA lens on the existing public sidewalk, no movement or hidden scene;
  // actual cue-to-court journey is independently run by the original test.
  const frames=await page.evaluate(async({settle,measure})=>{
