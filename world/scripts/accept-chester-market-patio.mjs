@@ -136,11 +136,7 @@ try {
   if(!desktopAudit)return press(2,predicate);
   await page.keyboard.press('e');await page.waitForFunction(predicate);await neutral();
  }
- async function measureHUD(phase){
-  if(!hudAudit)return;
-  await page.waitForFunction(()=>{const p=document.querySelector('.w-hud--chester-foot .w-prompt');return p&&getComputedStyle(p).opacity==='1';});
-  await neutral();
-  const result=await page.evaluate(()=>{
+ function snapshotFootHUD(){
    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
    const visible=e=>{if(!e||e.closest('[hidden]')||e.classList.contains('hidden'))return false;const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)>0&&e.getClientRects().length>0;};
    const overlap=(a,b)=>({left:Math.max(a.left,b.left),right:Math.min(a.right,b.right),top:Math.max(a.top,b.top),bottom:Math.min(a.bottom,b.bottom)});
@@ -156,7 +152,53 @@ try {
    });
    return {viewport:[innerWidth,innerHeight],hud:hud.className,display:document.body.dataset.worldDisplay,controller:document.body.classList.contains('w-controller'),stack:rect(stack),bottom:getComputedStyle(stack).bottom,
     buttons:buttons.map(b=>{const r=rect(b);return {label:b.getAttribute('aria-label'),rect:r,centerHitsSelf:b.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2))}}),labels};
+ }
+ let resolveImmediateFrame;
+ const immediateFrame=new Promise(resolve=>{resolveImmediateFrame=resolve;});
+ if(hudAudit){
+  await context.addInitScript({content:'window.__tggFootSnapshot = '+snapshotFootHUD.toString()});
+  // This callback requests the actual screenshot as soon as the naturally
+  // visible, settled toast and prompt are observed in the page. It never
+  // changes the toast, clocks, animation, or gameplay.
+  await page.exposeBinding('__tggFootObservationReady',async(_source)=>{
+   try{
+    await page.screenshot({path:out+'/foot-hud-caught-up.png'});
+    const stillVisible=await page.evaluate(()=>{const t=document.querySelector('.w-center-stack .w-toast');return !!t&&!t.classList.contains('hidden')&&/Caught up with Ray/.test(t.textContent??'');});
+    resolveImmediateFrame({captured:true,toastStillVisibleAfterCapture:stillVisible});
+   }catch(error){resolveImmediateFrame({captured:false,reason:String(error)});}
   });
+ }
+ async function armCaughtUp(){
+  if(!hudAudit)return;
+  await page.evaluate(()=>{
+   if(typeof window.__tggFootSnapshot!=='function')throw Error('Missing read-only HUD probe');
+   const stack=document.querySelector('.w-hud--chester-foot .w-center-stack');
+   if(!stack)throw Error('Missing actual Chester stack');
+   const marker={result:null,failure:null};window.__tggFootCaughtUp=marker;
+   let frame=0,timer=0,observer=null,done=false;
+   const finish=()=>{done=true;observer?.disconnect();cancelAnimationFrame(frame);clearTimeout(timer);};
+   function sample(){
+    if(done)return;
+    const toast=stack.querySelector('.w-toast'),prompt=stack.querySelector('.w-prompt');
+    if(!toast||!prompt||toast.hidden||toast.classList.contains('hidden')||prompt.hidden||prompt.classList.contains('hidden'))return;
+    if(!/Caught up with Ray at Chester Market patio/i.test(toast.textContent??'')||!/stand up/i.test(prompt.textContent??''))return;
+    if(Number(getComputedStyle(toast).opacity)<.999||Number(getComputedStyle(prompt).opacity)<.999)return;
+    const result=window.__tggFootSnapshot();
+    if(!result.labels.some(x=>x.kind==='w-toast'&&/Caught up with Ray/.test(x.copy)))return;
+    marker.result=result;finish();
+    // Observation only, triggers a normal screenshot request without touching TTL.
+    void window.__tggFootObservationReady();
+   }
+   observer=new MutationObserver(sample);observer.observe(stack,{subtree:true,childList:true,attributes:true,characterData:true});
+   const loop=()=>{sample();if(!done)frame=requestAnimationFrame(loop);};
+   frame=requestAnimationFrame(loop);
+   timer=setTimeout(()=>{marker.failure='No settled actual Catch up toast observed during its native lifetime';finish();},95000);
+  });
+ }
+ async function measureHUD(phase,preCaptured=null){
+  if(!hudAudit)return;
+  if(!preCaptured){await page.waitForFunction(()=>{const p=document.querySelector('.w-hud--chester-foot .w-prompt');return p&&getComputedStyle(p).opacity==='1';});await neutral();}
+  const result=preCaptured??await page.evaluate(()=>window.__tggFootSnapshot());
   assert.deepEqual(result.viewport,[width,height]);assert.notEqual(result.display,'tv');
   assert.equal(result.controller,!desktopAudit,'actual keyboard versus controller input mode');
   assert.equal(result.buttons.length,2);assert.ok(result.buttons.every(b=>b.centerHitsSelf),'Phone and Pause remain hit targets');
@@ -175,7 +217,7 @@ try {
    assert.ok(toast.hits.some(x=>x.topmostIsHudButton&&x.textOccludedArea>0),'baseline actual text occlusion and wrong hit target must be reproduced');
   }
   layout.push({phase,...result});console.log('FOOT_HUD '+JSON.stringify({phase,profile:hudProfile,version:hudAudit,stackBottom:result.stack.bottom,gap:result.gap,labels:result.labels.map(x=>({kind:x.kind,copy:x.copy,hits:x.hits}))}));
-  await page.screenshot({path:out+'/foot-hud-'+phase+'.png'});
+  if(!preCaptured)await page.screenshot({path:out+'/foot-hud-'+phase+'.png'});
  }
 
  const plan=async()=>readCrewHangout(await read());
@@ -289,11 +331,19 @@ try {
  // Actual standing/arrival alone did not settle; explicit seated Catch up is required.
  assert.equal((await read()).world.lastCrewHangout??null,null);invariant(await read(),before);
  await prompt('Catch up with Ray');await measureHUD('seated');await page.screenshot({path:out+'/actual-ray-seated.png'});
+ await armCaughtUp();
  await worldAct(()=>window.__TGG_WORLD__.save.world.lastCrewHangout?.contactId==='ray-stackhouse');
  const done=await read(),receipt=done.world.lastCrewHangout;
  assert.equal(receipt.kind,'chester');assert.equal(receipt.id,second.id);assert.equal(receipt.contactId,contactId);assert.equal(await plan(),null);
  invariant(done,before);report.receipt=receipt;report.seated=seated.player;
- await measureHUD('caught-up');await page.screenshot({path:out+'/actual-catchup-complete.png'});
+ if(hudAudit){
+  await page.waitForFunction(()=>window.__tggFootCaughtUp?.result||window.__tggFootCaughtUp?.failure,null,{timeout:95000});
+  const observed=await page.evaluate(()=>window.__tggFootCaughtUp);
+  assert.equal(observed.failure,null);assert.ok(observed.result);
+  await measureHUD('caught-up',observed.result);
+  report.caughtUpFrame=await Promise.race([immediateFrame,new Promise(resolve=>setTimeout(()=>resolve({captured:false,reason:'Immediate frame capture still pending'}),30000))]);
+ }else await measureHUD('caught-up');
+ await page.screenshot({path:out+'/actual-catchup-complete.png'});
  await prompt('stand up');await worldAct(()=>window.__TGG_WORLD__.session.debugSeating().player===null);
  const stood=(await pose()).player;assert.ok(near(stood,playerSeat.approach,.65));
  assert.deepEqual((await read()).world.lastCrewHangout,receipt);
