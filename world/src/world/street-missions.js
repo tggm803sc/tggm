@@ -74,7 +74,7 @@ export const STREET_LIFE_STORY_MISSIONS = [
     objectives: [
       OBJECTIVE('sl-setup-market', 'Bring the van to the market gate', 'drive', 'Marisol is at the gate with the permit.'),
       OBJECTIVE('sl-vendor-terms', 'Hear the vendors’ terms', 'dialogue', 'Eleven stalls, one generator, no sponsor yet.'),
-      OBJECTIVE('sl-close-market', 'Close the night at the gate', 'drive', 'The gate closes when the last stall does.'),
+      OBJECTIVE('sl-close-market', 'Close the night at the gate', 'interact', 'Park safely nearby, then walk to the gate after the last stall closes.'),
     ],
     branches: ['market-independent', 'market-sponsored', 'market-city-backed'],
     rewards: { cash: 600, reputation: 8, xp: 260 },
@@ -86,7 +86,7 @@ export const STREET_LIFE_STORY_MISSIONS = [
     implementation: {
       sceneId: 'scene-district',
       vehicle: 'cargo-van',
-      beats: ['drive:sl-setup-market', 'drive:sl-vendor-terms', 'drive:sl-close-market'],
+      beats: ['drive:sl-setup-market', 'drive:sl-vendor-terms', 'walk:sl-close-market'],
       consequences: ['Market decision stored in world.story.decisions'],
     },
   },
@@ -219,9 +219,9 @@ export const STREET_LIFE_PLAYABLE_MISSIONS = [
       {
         objectiveId: 'sl-close-market',
         event: 'route-complete',
-        kind: 'drive',
+        kind: 'walk',
         point: 'booth',
-        prompt: 'Close the night at the gate',
+        prompt: 'Walk to the gate and close the night',
         away: 'The gate closes when the last stall does',
         tutorial: 'The last stall is packed. The gate closes on a market the block still owns.',
       },
