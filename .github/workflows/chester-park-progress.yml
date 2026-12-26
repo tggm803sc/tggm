@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'world/src/world/game/chester-career-route-visual.js'
+      - 'world/src/world/game/chester-career-route.css'
       - 'world/scripts/accept-chester-park-progress.mjs'
       - 'world/test/chester-park-progress.test.js'
       - '.github/workflows/chester-park-progress.yml'
@@ -15,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [xbox, mobile, desktop, tv]
+        device: [xbox, mobile, mobile360, desktop, tv]
     defaults:
       run:
         working-directory: world

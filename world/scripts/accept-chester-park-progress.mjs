@@ -12,8 +12,8 @@ import {CHESTER_STATE_PARK_TRAIL} from '../src/world/game/chester-state-park-tra
 
 const [entry,out,device='xbox']=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.equal(url.searchParams.get('qa'),'family-house');
-assert.ok(['xbox','mobile','desktop','tv'].includes(device));await mkdir(out,{recursive:true});
-const mobile=device==='mobile',xbox=device==='xbox',tv=device==='tv';
+assert.ok(['xbox','mobile','mobile360','desktop','tv'].includes(device));await mkdir(out,{recursive:true});
+const mobile=device.startsWith('mobile'),xbox=device==='xbox',tv=device==='tv';
 const {profile}=createPlayerProfile({avatar:defaultAvatarConfig({name:'Park Progress QA'}),backgroundId:'graft',careerId:'producer',now:10});
 let save=skipMovingDay(createCareerSave({profile,now:20}).save,21).save;
 save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedMission:null,stage:'chester'};
@@ -37,7 +37,7 @@ const report={device,fixtureOnlyEarlierShow:true,earlierReceipts:5,movement:'nor
 let page;
 try{
  const context=await browser.newContext({
-   viewport:mobile?{width:390,height:844}:tv?{width:1280,height:720}:{width:970,height:690},
+   viewport:mobile?{width:device==='mobile360'?360:390,height:device==='mobile360'?800:844}:tv?{width:1280,height:720}:{width:970,height:690},
    ...(mobile?{hasTouch:true,isMobile:true,deviceScaleFactor:1,userAgent:'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'}:{}),
    ...(tv?{userAgent:'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/5.0 Chrome/108.0.0.0 TV Safari/537.36'}:{}),
    reducedMotion:'reduce',serviceWorkers:'block',
@@ -72,6 +72,7 @@ try{
  report.prompt={label:await page.locator('.w-prompt-label').innerText(),hint:await page.locator('.w-prompt-hint').innerText()};
  assert.match(report.prompt.label,/Start State Park lookout walk/);
  assert.ok(await card.getByRole('button',{name:'Start State Park lookout walk'}).isEnabled());
+ report.startLayout=await assertLayout();
  await page.screenshot({path:out+'/start.png'});
  async function activate(){
    if(xbox){
@@ -86,6 +87,7 @@ try{
    await neutral();
  }
  await activate();
+ report.activeLayout=await assertLayout();
  let touchCDP=null,stickBox=null;
  if(mobile){touchCDP=await context.newCDPSession(page);const stick=page.locator('.w-stick');await stick.waitFor();stickBox=await stick.boundingBox();assert.ok(stickBox.width>20&&stickBox.height>20);}
  const held=new Set();
@@ -134,14 +136,7 @@ try{
    }
    await neutral();assert.ok(trace.maxY<.35);report.walks.push({id:point.id,...trace});return trace;
  }
- async function validateDistant(i,next){
-   const cur=await pose(),range=Math.hypot(cur.x-next.x,cur.z-next.z);
-   assert.ok(range>10,'must actually be beyond old visibility cutoff');
-   await card.waitFor({state:'visible'});
-   assert.equal(await card.getAttribute('data-active'),'yes');
-   assert.match(await card.innerText(),new RegExp('Checkpoint '+i+'/4'));
-   assert.equal(await card.locator('button').isVisible(),false);
-   assert.equal(await card.locator('button').isDisabled(),true);
+ async function assertLayout(){
    const layout=await page.evaluate(()=>{
      const element=document.querySelector('.w-chester-route-card'),r=element.getBoundingClientRect();
      const inside=r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
@@ -156,6 +151,17 @@ try{
    });
    assert.ok(layout.inside&&layout.pointerEvents==='none',JSON.stringify(layout));
    if(mobile)assert.deepEqual(layout.blockers,[],JSON.stringify(layout));
+   return layout;
+ }
+ async function validateDistant(i,next){
+   const cur=await pose(),range=Math.hypot(cur.x-next.x,cur.z-next.z);
+   assert.ok(range>10,'must actually be beyond old visibility cutoff');
+   await card.waitFor({state:'visible'});
+   assert.equal(await card.getAttribute('data-active'),'yes');
+   assert.match(await card.innerText(),new RegExp('Checkpoint '+i+'/4'));
+   assert.equal(await card.locator('button').isVisible(),false);
+   assert.equal(await card.locator('button').isDisabled(),true);
+   const layout=await assertLayout();
    report.distant.push({checkpoint:i,range,copy:await card.innerText(),layout});
    invariant(await read(),before);
    assert.equal((await read()).world.chesterCareerRoute.receipts['state-park-trail'],undefined);
@@ -170,10 +176,10 @@ try{
  await page.waitForFunction(()=>Boolean(window.__TGG_WORLD__.save.world.chesterCareerRoute.receipts['state-park-trail']));
  const final=await read();invariant(final,before);
  const receipt=final.world.chesterCareerRoute.receipts['state-park-trail'];assert.equal(receipt.count,4);assert.equal(receipt.cash,0);assert.equal(receipt.rep,0);
- report.receipt=receipt;assert.equal(report.distant.length,3);assert.equal(await card.isVisible(),false);
+ report.receipt=receipt;assert.equal(report.distant.length,3);await card.waitFor({state:'hidden'});assert.equal(await card.isVisible(),false);
  await page.screenshot({path:out+'/earned.png'});
  await page.reload({waitUntil:'domcontentloaded'});await resume();let restored=await read();invariant(restored,before);assert.deepEqual(restored.world.chesterCareerRoute,final.world.chesterCareerRoute);
- assert.equal(await card.isVisible(),false);assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
+ await card.waitFor({state:'hidden'});assert.equal(await card.isVisible(),false);assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  assert.deepEqual(report.errors,[]);assert.deepEqual(report.external,[]);
  report.continuePreserved=true;report.regularSaveUntouched=true;
  await page.screenshot({path:out+'/continued.png'});
