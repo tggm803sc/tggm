@@ -18,6 +18,13 @@ const limits={minX:22.625,maxX:25.025,minZ:19.62,maxZ:21.455};
 const patio=CHESTER_SOCIAL_SITES.find(site=>site.id==='market-patio');
 if(mode==='compare'){
  const base=JSON.parse(await readFile(entry+'/receipt.json','utf8')),candidate=JSON.parse(await readFile(out+'/receipt.json','utf8'));
+ const sourceProvenance=JSON.parse(await readFile(variant.replace(/[^/]+$/,'variant-provenance.json'),'utf8'));
+ assert.equal(sourceProvenance.baselineHead,sourceProvenance.candidateHead);
+ assert.equal(sourceProvenance.originalModuleCommit,'97175931bc40dd8b1a7185bdc225f38c0f1b6cc2');
+ assert.equal(sourceProvenance.originalBlob,'17b6dea42cdf7771d3fd5c887b5c9d791d02ecba');
+ assert.equal(sourceProvenance.candidateBlob,'b5194d86834bab692caa0ee937744b35a617d4ca');
+ assert.equal(sourceProvenance.baselineOnlyTrackedChange,'world/src/world/game/chester-social-seats.js');
+ assert.deepEqual(sourceProvenance.candidateTrackedChanges,[]);
  for(const name of Object.keys(base.static.hashes))assert.equal(candidate.static.hashes[name],base.static.hashes[name],name+' unchanged');
  assert.equal(base.static.meshes,candidate.static.meshes,'no new patio draw mesh');
  assert.equal(candidate.static.triangles-base.static.triangles,12,'one extra box, twelve triangles');
@@ -33,7 +40,7 @@ if(mode==='compare'){
  const pairs=base.runtime.frames.flatMap(b=>candidate.runtime.frames.filter(c=>c.drawCalls===b.drawCalls&&c.triangles===b.triangles+12).map(c=>({before:b,after:c})));
  // Street vehicles and ordinary NPC phase can change total render counts;
  // geometry budget is exact even when no globally matched frame is observed.
- const proof={status:'PASS',baseline:base,candidate,geometryDelta:{meshes:0,triangles:12},matchingRenderSamples:pairs.length,matchedRenderPair:pairs[0]??null,gradeUnchanged:true,accessibilityCertified:false};
+ const proof={status:'PASS',sourceProvenance,baseline:base,candidate,geometryDelta:{meshes:0,triangles:12},matchingRenderSamples:pairs.length,matchedRenderPair:pairs[0]??null,gradeUnchanged:true,accessibilityCertified:false};
  await writeFile(variant,JSON.stringify(proof,null,2));
  console.log('PASS MARKET PATIO MATCHED A/B '+JSON.stringify({groundSamples:base.runtime.ground.length,geometryDelta:proof.geometryDelta,matchingRenderSamples:pairs.length,matchedRenderPair:proof.matchedRenderPair,baseline:base.screenshot,candidate:candidate.screenshot}));process.exit(0);
 }

@@ -29,8 +29,13 @@ jobs:
           path: candidate
       - uses: actions/checkout@v4
         with:
-          ref: 97175931bc40dd8b1a7185bdc225f38c0f1b6cc2
           path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: 97175931bc40dd8b1a7185bdc225f38c0f1b6cc2
+          path: original-paving-source
+          sparse-checkout: world/src/world/game/chester-social-seats.js
+          sparse-checkout-cone-mode: false
       - uses: actions/checkout@v4
         with:
           ref: bc3ef16ab1854cae062a2b53366870513094fdee
@@ -43,8 +48,24 @@ jobs:
       - run: |
           set -euo pipefail
           mkdir -p /tmp/chester-market-patio-paving
-          cp candidate/world/scripts/accept-market-patio-paving.mjs baseline/world/scripts/
-          cp original-ray-test/world/scripts/accept-chester-market-patio.mjs candidate/world/scripts/
+          # Same exact combined checkout in both lanes; replace only the original
+          # pre-patio visual module in baseline. Keep all later independent work.
+          path=world/src/world/game/chester-social-seats.js
+          base_head="$(git -C baseline rev-parse HEAD)"
+          candidate_head="$(git -C candidate rev-parse HEAD)"
+          test "$base_head" = "$candidate_head"
+          test "$(git -C original-paving-source rev-parse HEAD)" = 97175931bc40dd8b1a7185bdc225f38c0f1b6cc2
+          original_blob="$(git hash-object "original-paving-source/$path")"
+          candidate_blob="$(git hash-object "candidate/$path")"
+          test "$original_blob" = 17b6dea42cdf7771d3fd5c887b5c9d791d02ecba
+          test "$candidate_blob" = b5194d86834bab692caa0ee937744b35a617d4ca
+          cp "original-paving-source/$path" "baseline/$path"
+          test "$(git hash-object "baseline/$path")" = "$original_blob"
+          test "$(git -C baseline diff --name-only)" = "$path"
+          test -z "$(git -C candidate diff --name-only)"
+          cmp baseline/world/scripts/accept-market-patio-paving.mjs candidate/world/scripts/accept-market-patio-paving.mjs
+          cp original-ray-test/world/scripts/accept-chester-market-patio.mjs candidate/world/scripts/accept-chester-market-patio-pinned.mjs
+          node --input-type=module -e 'import {writeFileSync} from "node:fs";const [baselineHead,candidateHead,path,originalBlob,candidateBlob]=process.argv.slice(1);writeFileSync("/tmp/chester-market-patio-paving/variant-provenance.json",JSON.stringify({baselineHead,candidateHead,originalModuleCommit:"97175931bc40dd8b1a7185bdc225f38c0f1b6cc2",originalBlob,candidateBlob,baselineOnlyTrackedChange:path,candidateTrackedChanges:[],scope:"Exact candidate tree in both lanes; only original pre-patio module substituted in baseline."},null,2))' "$base_head" "$candidate_head" "$path" "$original_blob" "$candidate_blob"
           # Exact incumbent physical world, controller, data and route implementation.
           for file in world/src/world/game/chester.js world/src/world/game/session.js world/src/world/life/neighborhood.js world/src/world/game/foot-physics.js world/src/world/chester-crew.js world/src/world/crew-hangouts.js; do
             cmp "baseline/$file" "candidate/$file"
@@ -79,7 +100,7 @@ jobs:
           node scripts/accept-market-patio-paving.mjs compare /tmp/chester-market-patio-paving/baseline /tmp/chester-market-patio-paving/candidate /tmp/chester-market-patio-paving/comparison.json
           # Replay the independently verified original test-only #1307 Ray route
           # without copying any unrelated source or modifying the committed test.
-          node scripts/accept-chester-market-patio.mjs 'http://127.0.0.1:43611/world.html?qa=family-house' /tmp/chester-market-patio-paving/actual-ray-route
+          node scripts/accept-chester-market-patio-pinned.mjs 'http://127.0.0.1:43611/world.html?qa=family-house' /tmp/chester-market-patio-paving/actual-ray-route
       - uses: actions/upload-artifact@v4
         if: always()
         with:
