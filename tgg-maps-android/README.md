@@ -189,8 +189,13 @@ install. Do not use it for production.
   (screenshots, crash log, test XML, emulator log). The job runs on `ubuntu-24.04`
   with KVM.
 
-The Phase 3 run details are in [receipts/ci-run.txt](receipts/ci-run.txt); the local
-stable-signed APK hash is in [receipts/apk-sha256.txt](receipts/apk-sha256.txt).
+Phase 3 run [51999024131](https://github.com/tggm803sc/tggm/actions/runs/51999024131)
+on commit `8518e9e` completed success: build job success (82 unit tests, debug APK
+built and verified), emulator job success (6/6 instrumentation tests, 13/13 steps).
+Artifacts: `tgg-maps-2027-debug-apk`, `tgg-maps-2027-emulator-receipts`,
+`tgg-maps-2027-unit-tests`. Full details are in
+[receipts/ci-run.txt](receipts/ci-run.txt); the local stable-signed APK hash is in
+[receipts/apk-sha256.txt](receipts/apk-sha256.txt).
 CI debug artifacts are rebuilt and signed with the runner debug key when the optional
 stable signing secrets are absent, so their SHA-256 and signature differ from the
 local stable-signed APK. Debug APKs are not bit-reproducible; compare against the sha
