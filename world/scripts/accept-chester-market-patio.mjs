@@ -156,7 +156,32 @@ try {
  const before=await read(),initial=(await pose()).player;
  assert.ok(near(initial,start));assert.equal(Object.keys(before.world.chesterCareerRoute.receipts).length,5);
  assert.equal(await plan(),null);assert.equal(before.world.lastCrewHangout??null,null);
- await openRay();const call=await callRay(),first=await book();
+ await openRay();
+ // Preserve the intentional relationship schema: Ray has no industry card
+ // and the exact authored fallback, whereas Maya's real standing remains visible.
+ async function contactPresentation() {
+  return page.evaluate(()=>{
+   const detail=document.querySelector('.w-phone:not([hidden]) .w-contact-detail');
+   const standing=detail.querySelector('.w-rel-card');
+   return {name:detail.querySelector('.w-thread-head strong')?.textContent,
+     literalNullNodes:[...detail.childNodes].filter(n=>n.nodeType===3&&n.textContent.trim()==='null').length,
+     biography:detail.querySelector('.w-contact-bio')?.textContent,
+     standing:standing?.querySelector('.w-rel-head')?.textContent??null,
+     standingVisible:Boolean(standing&&standing.getClientRects().length&&getComputedStyle(standing).visibility!=='hidden'&&getComputedStyle(standing).display!=='none')};
+  });
+ }
+ const rayContact=await contactPresentation();assert.equal(rayContact.name,'Ray Stackhouse');
+ assert.equal(rayContact.literalNullNodes,0);assert.equal(rayContact.standing,null);assert.equal(rayContact.standingVisible,false);assert.equal(rayContact.biography,'No notes yet.');
+ await page.screenshot({path:out+'/ray-contact-no-null.png'});
+ await target('^Back to contacts$',phone);await press(0,()=>!!document.querySelector('.w-phone:not([hidden]) .w-contact'));
+ await target('^(?:MO)?Maya Osei',phone);await press(0,()=>document.querySelector('.w-phone:not([hidden]) .w-contact-detail .w-thread-head strong')?.textContent==='Maya Osei');
+ const mayaContact=await contactPresentation();assert.equal(mayaContact.name,'Maya Osei');assert.equal(mayaContact.literalNullNodes,0);assert.equal(mayaContact.standingVisible,true);assert.ok(mayaContact.standing?.includes('trust'),JSON.stringify(mayaContact));
+ await page.screenshot({path:out+'/maya-contact-standing.png'});
+ await target('^Back to contacts$',phone);await press(0,()=>!!document.querySelector('.w-phone:not([hidden]) .w-contact'));
+ await target('^(?:RS)?Ray Stackhouse',phone);await press(0,()=>document.querySelector('.w-phone:not([hidden]) .w-contact-detail .w-thread-head strong')?.textContent==='Ray Stackhouse');
+ assert.deepEqual(await contactPresentation(),rayContact);assert.deepEqual(await callHistory(),before.world.phone?.calls??[]);
+ report.contactPresentation={ray:rayContact,maya:mayaContact};
+ const call=await callRay(),first=await book();
  await page.screenshot({path:out+'/fictional-phone-booking.png'});
  await target('^Cancel meetup$',phone);await press(0,()=>!window.__TGG_WORLD__.save.world.crewHangout);
  invariant(await read(),before);assert.equal((await read()).world.lastCrewHangout??null,null);assert.equal(await plan(),null);
