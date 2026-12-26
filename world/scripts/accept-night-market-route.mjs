@@ -194,7 +194,38 @@ try{
  assert.equal(chosen.save.world.story.flags['market-independent'],true);assert.equal(chosen.save.progress.missionsCompleted.includes(NIGHT),false);
  assert.equal(startMission(chosen.save,FREIGHT_MISSION_ID).ok,false);
  console.log('MARKET INDEPENDENT CONFIRMED '+JSON.stringify({cash:chosen.save.profile.cash,objective:chosen.state.objective,decision:chosen.save.world.story.decisions[NIGHT]}));
- await go([['market-pull-out',42,-16,1.5],['eighth-westbound',27,-16,1.5],['market-aisle-entry',19.2,-20,1.5],['market-north',19.2,-39,1.4],['close-gate',19.2,-52,2]]);
+ await go([['market-forecourt-parking',39,-30,1.6]]);
+ assert.equal((await read()).state.objective,'sl-close-market');
+ // The original booth lives under a pedestrian arcade. A from the nearby
+ // parked borrowed van cannot close the market; actually exit and walk.
+ await page.evaluate(()=>Object.assign(window.__menuProofPad.buttons[0],{pressed:true,value:1,touched:true}));
+ await neutral();await page.evaluate(()=>Object.assign(window.__menuProofPad.buttons[0],{pressed:false,value:0,touched:false}));await neutral();
+ assert.equal((await read()).state.objective,'sl-close-market');
+ await press(1,()=>window.__TGG_WORLD__.session.debugDriveState().mode==='foot',null,45000);
+ await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugDriveState().exiting);
+ const parked=await read();assert.equal(parked.save.profile.cash,wallet+600);assert.equal(startMission(parked.save,FREIGHT_MISSION_ID).ok,false);
+ await page.evaluate(()=>Object.assign(window.__menuProofPad.buttons[2],{pressed:true,value:1,touched:true}));
+ await neutral();await page.evaluate(()=>Object.assign(window.__menuProofPad.buttons[2],{pressed:false,value:0,touched:false}));await neutral();
+ assert.equal((await read()).state.objective,'sl-close-market');
+ async function walk(id,x,z){
+   const point=await page.evaluate(async({id,x:tx,z:tz})=>{
+     const session=window.__TGG_WORLD__.session,pad=window.__menuProofPad,start=performance.now();let distance=0,prev=session.debugPose().player;
+     try{for(;;){
+       const cur=session.debugPose().player,dx=tx-cur.x,dz=tz-cur.z,range=Math.hypot(dx,dz);distance+=Math.hypot(cur.x-prev.x,cur.z-prev.z);prev=cur;
+       if(range<.35)return {id,x:cur.x,z:cur.z,distance};
+       if(performance.now()-start>95000)throw Error('Actual walk blocked '+id+' '+JSON.stringify({cur,target:[tx,tz],range,distance}));
+       const angle=Math.atan2(dx,dz)-cur.yaw-cur.orbitYaw,error=Math.atan2(Math.sin(angle),Math.cos(angle));
+       pad.axes[0]=Math.abs(error)>.09?Math.max(-.8,Math.min(.8,-error*1.55)):0;
+       pad.axes[1]=Math.abs(error)<.12?-Math.min(.8,Math.max(.35,range*.55)):0;
+       await new Promise(requestAnimationFrame);
+     }}finally{pad.axes[0]=pad.axes[1]=0;}
+   },{id,x,z});rows.push({type:'walk',...point});console.log('WALK '+JSON.stringify(point));
+ }
+ await walk('forecourt-west',27,-32);await walk('arcade-entry',20.9,-35);
+ await walk('arcade-lane',20.9,-43);await walk('close-gate',20.9,-52);
+ await page.waitForFunction(()=>/close the Night Market gate/.test(document.querySelector('.w-prompt-label')?.textContent||''));
+ assert.equal((await read()).save.profile.cash,wallet+600);assert.equal(startMission((await read()).save,FREIGHT_MISSION_ID).ok,false);
+ await press(2,id=>window.__TGG_WORLD__.save.progress.missionsCompleted.includes(id),NIGHT,95000);
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.progress.missionsCompleted.includes(id),NIGHT);
  const done=await read();assert.equal(done.save.profile.cash,wallet+1200);assert.equal(done.state.violations,0);assert.equal(JSON.stringify(done.save.world.garage),beforeGarage);
  assert.equal(startMission(done.save,FREIGHT_MISSION_ID).ok,true);
@@ -211,6 +242,6 @@ try{
  const row=await freightRow.innerText();assert.match(row,/Next story mission|In progress/i);
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await page.screenshot({path:out+'/freight-unlocked-on-continue.jpg',type:'jpeg',quality:65});
- const receipt={actualBrowser:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,seededBlockWalk:true,physicalVanRoute:rows,actualThreeOptions:true,cancelledNoProgress:true,provisionalSponsorCancelled:true,selected:'market-independent',choiceCash:600,completionCash:600,walletBefore:wallet,walletAfter:resumed.save.profile.cash,personalGarageUnchanged:true,ordinarySaveUntouched:true,freightAvailableAfterContinue:true,freightTracker:row,freightNotCompleted:true};
+ const receipt={actualBrowser:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,seededBlockWalk:true,physicalVanAndFootRoute:rows,prematureVehicleAndFootCloseBlocked:true,actualThreeOptions:true,cancelledNoProgress:true,provisionalSponsorCancelled:true,selected:'market-independent',choiceCash:600,completionCash:600,walletBefore:wallet,walletAfter:resumed.save.profile.cash,personalGarageUnchanged:true,ordinarySaveUntouched:true,freightAvailableAfterContinue:true,freightTracker:row,freightNotCompleted:true};
  await writeFile(out+'/night-market-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS Night Market '+JSON.stringify(receipt));
 }finally{await browser.close();}
