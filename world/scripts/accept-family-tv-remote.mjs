@@ -31,6 +31,18 @@ if(pad)await ctx.addInitScript(()=>{
   window.__tggTvTestPad=values=>{buttons=values;};
   Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{index:0,mapping:'standard',connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:buttons.includes(i),touched:buttons.includes(i),value:buttons.includes(i)?1:0}))}]});
 });
+if(touch)await ctx.addInitScript(()=>{
+  // Observe the trusted browser click before the button callback: auto-rotation
+  // can advance from the test's earlier snapshot while Playwright waits.
+  window.__tvTrustedDial=[];
+  window.addEventListener('click',e=>{
+    const b=e.target?.closest?.('button');const label=b?.getAttribute('aria-label');
+    if(!['Previous TV channel','Next TV channel'].includes(label))return;
+    const tv=window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv;
+    const hit=document.elementFromPoint(e.clientX,e.clientY);
+    window.__tvTrustedDial.push({trusted:e.isTrusted,direction:label==='Next TV channel'?1:-1,channel:tv?.channel,manual:tv?.manual,hit:hit===b||b.contains(hit)});
+  },{capture:true,passive:true});
+});
 const page=await ctx.newPage();page.setDefaultTimeout(110000);
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
 const channels=['STUDIO 808','CHESTER LIVE','TGG HIGHLIGHTS','TGG MOVIES','TGG NEWS','TGG SPORTS'];
@@ -54,10 +66,25 @@ async function pressPad(button,expected=null){
 }
 async function act(name){
   const prompt=page.getByRole('button',{name});await prompt.waitFor({state:'visible'});
-  if(touch)await prompt.tap();else if(pad)await pressPad(0,/off/i.test(String(name))?'off':'on');else await page.keyboard.press('e');
+  if(touch){
+    const geometry=await prompt.evaluate(p=>{const b=p.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2,hit=document.elementFromPoint(x,y);const r=document.querySelector('.w-home-tv-remote:not([hidden])')?.getBoundingClientRect();return {prompt:[b.x,b.y,b.width,b.height],remote:r?[r.x,r.y,r.width,r.height]:null,hit:hit===p||p.contains(hit),target:hit?.className};});
+    console.log('TV POWER TARGET '+JSON.stringify(geometry));
+    assert.equal(geometry.hit,true,'Actual touch power target must be reachable');
+    if(geometry.remote)assert.ok(geometry.prompt[1]+geometry.prompt[3]<=geometry.remote[1]+2,'TV power prompt overlaps remote');
+    await prompt.tap();
+  }else if(pad)await pressPad(0,/off/i.test(String(name))?'off':'on');else await page.keyboard.press('e');
 }
 async function dial(direction){
-  if(touch)await remote.getByRole('button',{name:direction>0?'Next TV channel':'Previous TV channel'}).tap();
+  if(touch){
+    const count=await page.evaluate(()=>window.__tvTrustedDial.length);
+    await remote.getByRole('button',{name:direction>0?'Next TV channel':'Previous TV channel'}).tap();
+    await page.waitForFunction(n=>window.__tvTrustedDial.length>n,count,{timeout:20000});
+    const trace=await page.evaluate(n=>window.__tvTrustedDial.slice(n),count);
+    assert.equal(trace.length,1,'One trusted click per requested touch dial');
+    assert.equal(trace[0].trusted,true);assert.equal(trace[0].direction,direction);assert.equal(trace[0].hit,true);
+    assert.ok(Number.isInteger(trace[0].channel)&&trace[0].channel>=1&&trace[0].channel<=channels.length);
+    return trace[0];
+  }
   else if(pad)await pressPad(direction>0?15:14,wrap((await snap()).channel,direction));
   else await page.keyboard.press(direction>0?']':'[');
 }
@@ -84,15 +111,28 @@ try{
   await stage(FAMILY_TV);tvNetworkWatch=true;await act(/switch on the TV/i);
   await remote.waitFor({state:'visible'});
   assert.equal((await snap()).guide.length,6);
+  const touchGeometry=async()=>remote.evaluate(el=>{
+    const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+    return {viewport:[innerWidth,innerHeight],remote:rect(el),previous:rect(el.querySelector('[aria-label="Previous TV channel"]')),next:rect(el.querySelector('[aria-label="Next TV channel"]')),guide:rect(el.querySelector('summary'))};
+  });
+  const stableGeometry=(a,b)=>{
+    for(const key of ['remote','previous','next','guide'])for(const dim of ['x','y','w','h'])assert.ok(Math.abs(a[key][dim]-b[key][dim])<=2,'TV control drift: '+key+' '+dim+' '+JSON.stringify([a,b]));
+    for(const key of ['remote','previous','next','guide']){const r=b[key];assert.ok(r.x>=-1&&r.y>=-1&&r.x+r.w<=b.viewport[0]+1&&r.y+r.h<=b.viewport[1]+1,'TV control outside viewport: '+key+' '+JSON.stringify(b));}
+  };
+  const touchBefore=touch?await touchGeometry():null;
   if(!pad){if(touch)await remote.locator('.w-tv-guide summary').tap();else await remote.locator('.w-tv-guide summary').click();
+    assert.equal(await remote.locator('.w-tv-guide').evaluate(n=>n.open),true);
     assert.equal(await remote.locator('.w-tv-guide-list li').count(),6);
     assert.match(await remote.locator('.w-tv-guide-list').innerText(),/TGG NEWS/);
-    if(touch)await remote.locator('.w-tv-guide summary').tap();else await remote.locator('.w-tv-guide summary').click();}
+    if(touch)stableGeometry(touchBefore,await touchGeometry());
+    if(touch)await remote.locator('.w-tv-guide summary').tap();else await remote.locator('.w-tv-guide summary').click();
+    assert.equal(await remote.locator('.w-tv-guide').evaluate(n=>n.open),false);
+    if(touch){stableGeometry(touchBefore,await touchGeometry());console.log('PASS stable touch TV guide controls '+JSON.stringify(touchBefore));}}
   let n=(await snap()).channel;
-  await dial(-1);n=wrap(n,-1);await waitChannel(n);
+  const firstDial=await dial(-1);n=wrap(firstDial?.channel??n,-1);await waitChannel(n);
   assert.equal((await snap()).manual,true);
-  for(let i=0;i<channels.length;i++){await dial(1);n=wrap(n,1);await waitChannel(n);}
-  for(let i=0;i<channels.length;i++){await dial(-1);n=wrap(n,-1);await waitChannel(n);}
+  for(let i=0;i<channels.length;i++){const observed=await dial(1);if(touch){assert.equal(observed.channel,n);assert.equal(observed.manual,true);}n=wrap(n,1);await waitChannel(n);}
+  for(let i=0;i<channels.length;i++){const observed=await dial(-1);if(touch){assert.equal(observed.channel,n);assert.equal(observed.manual,true);}n=wrap(n,-1);await waitChannel(n);}
   // Real simulation time (no debug clock jumps) advances all three new program formats.
   await tune(4);let movie=(await snap()).program;assert.match(movie.source,/FICTIONAL/);
   const movieLater=await waitProgramChange(movie.detail,'detail');assert.notEqual(movieLater.clock,movie.clock);
@@ -132,7 +172,7 @@ try{
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
   assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),before);
   assert.deepEqual(errors,[]);assert.deepEqual(foreignMedia,[]);
-  const receipt={input,actualBrowser:true,stagedApproach:true,realInputs:true,channelWrap:true,pinned:true,localAnimation:!pad,reducedStill:pad,rangeGate:true,powerCleanup:true,ordinarySaveUnchanged:true,dailyRewardSeen:input==='keyboard',renderDrawCalls:photo.calls,stations:channels,guide:true,movieLive:{from:movie.clock,to:movieLater.clock},newsLive:{from:news.programId,to:newsLater.programId},sportsLive:{from:sports.score,to:sportsLater.score},fictional:true,externalMediaRequests:foreignMedia.length};
+  const receipt={input,touchGuideGeometryStable:touch?true:null,touchTrustedDialCount:touch?await page.evaluate(()=>window.__tvTrustedDial.length):null,actualBrowser:true,stagedApproach:true,realInputs:true,channelWrap:true,pinned:true,localAnimation:!pad,reducedStill:pad,rangeGate:true,powerCleanup:true,ordinarySaveUnchanged:true,dailyRewardSeen:input==='keyboard',renderDrawCalls:photo.calls,stations:channels,guide:true,movieLive:{from:movie.clock,to:movieLater.clock},newsLive:{from:news.programId,to:newsLater.programId},sportsLive:{from:sports.score,to:sportsLater.score},fictional:true,externalMediaRequests:foreignMedia.length};
   await writeFile(out+'/'+input+'-family-tv.json',JSON.stringify(receipt,null,2));
   console.log('PASS TGG live fictional programming',JSON.stringify(receipt));
 }catch(error){
