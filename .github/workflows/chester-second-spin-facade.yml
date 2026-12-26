@@ -1,0 +1,121 @@
+name: TGG Chester Second Spin facade art
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-second-spin-art.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/scripts/accept-second-spin-facade.mjs'
+      - 'world/test/chester-second-spin-art.test.mjs'
+      - '.github/workflows/chester-second-spin-facade.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-second-spin-art.test.mjs test/chester-career-route.test.js test/chester-market-world.test.js test/chester-social-seating.test.js test/foot-physics.test.js
+  browser-ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: ba628e30e65fca8d3eb90fc3c329643f0885ca91
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ef49648bf724d8ed21f8fc3764966821fc8e4a14
+          path: verified-qa-observer
+          sparse-checkout: |
+            world/src/world/game/session.js
+            world/scripts/storefront-frame-oracle.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: candidate/world
+        run: |
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: candidate/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          # Actual original route on the exact uninstrumented candidate source.
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43615 >/tmp/second-spin-route.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43615/world.html -o /dev/null
+          node scripts/accept-chester-early-local-set-continuity.mjs 'http://127.0.0.1:43615/world.html?qa=family-house' /tmp/chester-second-spin-facade/actual-original-route
+      - name: Verify and isolate identical read-only QA observer on both visual builds
+        run: |
+          mkdir -p /tmp/chester-second-spin-facade
+          cmp baseline/world/src/world/game/session.js candidate/world/src/world/game/session.js
+          cmp baseline/world/src/world/chester-career-route.js candidate/world/src/world/chester-career-route.js
+          cmp baseline/world/src/world/life/neighborhood.js candidate/world/src/world/life/neighborhood.js
+          cmp baseline/world/scripts/accept-chester-early-local-set-continuity.mjs candidate/world/scripts/accept-chester-early-local-set-continuity.mjs
+          cp candidate/world/scripts/accept-second-spin-facade.mjs baseline/world/scripts/
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const hash=s=>createHash('sha256').update(s).digest('hex');
+          const approved=readFileSync('verified-qa-observer/world/src/world/game/session.js','utf8');
+          const oracle=readFileSync('verified-qa-observer/world/scripts/storefront-frame-oracle.mjs','utf8');
+          const start=approved.indexOf('    debugRenderAudit(options = {}) {'),end=approved.indexOf('      const groups = {',start);
+          assert(start>=0&&end>start);const hook=approved.slice(start,end);
+          assert.equal(hash(hook),'67b7385b0b6d6f850a3e80884257ae34cab911988069fb260b76b8ed6d8eb669');
+          assert.equal(hash(oracle),'7ce7b08f172add7c039489cd149175d1b379a8c3a1ec66ced0901fa6a5d8e647');
+          const old='    debugRenderAudit() {\n      if (!sceneInfo?.root) return { meshes: 0 };\n';
+          const hashes=[];
+          for(const lane of ['baseline','candidate']){
+            const f=lane+'/world/src/world/game/session.js',source=readFileSync(f,'utf8');
+            assert.equal(source.split(old).length,2);const patched=source.replace(old,hook);
+            assert.equal(patched.replace(hook,old),source,'only approved read-only hook');
+            writeFileSync(f,patched);writeFileSync(lane+'/world/scripts/storefront-frame-oracle.mjs',oracle);
+            hashes.push({lane,original:hash(source),qaOnly:hash(patched)});
+          }
+          assert.equal(hashes[0].original,hashes[1].original);assert.equal(hashes[0].qaOnly,hashes[1].qaOnly);
+          writeFileSync('/tmp/chester-second-spin-facade/qa-observer-provenance.json',JSON.stringify({source:'ef49648bf724d8ed21f8fc3764966821fc8e4a14',hookSha256:hash(hook),oracleSha256:hash(oracle),hashes,scope:'Ephemeral visual proof runner only; actual original route tested exact uninstrumented candidate above'},null,2));
+          JS
+      - working-directory: baseline/world
+        run: |
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: candidate/world
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: baseline/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43616 >/tmp/second-spin-baseline.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43616/world.html -o /dev/null
+          node scripts/accept-second-spin-facade.mjs capture 'http://127.0.0.1:43616/world.html?qa=family-house' /tmp/chester-second-spin-facade/baseline baseline
+      - working-directory: candidate/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43617 >/tmp/second-spin-candidate.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43617/world.html -o /dev/null
+          node scripts/accept-second-spin-facade.mjs capture 'http://127.0.0.1:43617/world.html?qa=family-house' /tmp/chester-second-spin-facade/candidate candidate
+          node scripts/accept-second-spin-facade.mjs compare /tmp/chester-second-spin-facade/baseline /tmp/chester-second-spin-facade/candidate /tmp/chester-second-spin-facade/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-second-spin-facade-proof
+          path: /tmp/chester-second-spin-facade

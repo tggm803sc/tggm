@@ -28,6 +28,7 @@ import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterMarketStock } from './chester-market-fixtures.js';
+import { dressSecondSpinFacade } from './chester-second-spin-art.js';
 import { CHESTER_COURT, buildStreetballCourt, streetballCourtPerimeter } from './streetball-venues.js';
 import { createCoverArtLayer } from './act2-cover-art.js';
 import { buildExit65Preview,exit65PreviewClearing } from './exit65-interchange.js';
@@ -209,7 +210,8 @@ function store(root, colliders, row) {
   root.add(body);
   root.add(box(row.w + 0.6, 0.5, row.d + 0.6, STORE_TRIM, [row.x, 3.35, row.z]));
   // Window band and door.
-  root.add(box(row.w - 1.4, 1.3, 0.08, STORE_GLASS, [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]));
+  const display=box(row.w - 1.4, 1.3, 0.08, STORE_GLASS, [row.x - 0.4, 1.65, row.z - row.d / 2 - 0.03]);
+  root.add(display);
   root.add(box(1.1, 2.1, 0.1, STORE_DOOR, [row.x + row.w / 2 - 1.2, 1.05, row.z - row.d / 2 - 0.04]));
   // Awning.
   const awningColor = pbrColor('#b8543f');
@@ -223,6 +225,7 @@ function store(root, colliders, row) {
   root.add(box(row.w - 2.2, 0.431, 0.16, STORE_TRIM, [row.x, 2.726, fasciaZ + 0.067]));
   plaque(root, row.id, row.label, { x: row.x, y: 2.726, z: fasciaZ - 0.019, w: row.w - 2.30, h: 0.364, rotation: Math.PI,
     bg: row.id === 'chester-counter' ? '#71412f' : '#202d36' });
+  if(row.id==='second-spin')dressSecondSpinFacade(root,row,body,display);
   collider(colliders, { x: row.x, z: row.z, w: row.w, d: row.d, tag: row.kind });
 }
 
