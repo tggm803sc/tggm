@@ -49,6 +49,9 @@ import { buildChesterStateParkTrail } from './chester-state-park-trail.js';
 import { buildChesterSc72, SC72_LIMITS } from './chester-sc72-saluda.js';
 import { buildLowrysApproach, LOWRYS_SCOPE } from './chester-us321-lowrys.js';
 import { buildChesterConnectedStreets } from './chester-connected-streets.js';
+import { buildChesterOuterWalk } from './chester-outer-walk-link.js';
+import { buildChesterChurchEastWalk } from './chester-church-east-walk.js';
+import { mountChesterChurchGadsdenCrossings } from './chester-church-gadsden-crossings.js';
 import { buildEastChesterHeritage } from './chester-east-heritage.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
@@ -225,7 +228,7 @@ function store(root, colliders, row) {
 // Keep its published Main Street door, then fit a standalone, enterable
 // building on the original west half instead of rendering the two together.
 const MARKET = Object.freeze({
-  minX: 11, maxX: 20.25, minZ: 17.5, maxZ: 26.5, doorX: 18,
+  minX: 11, maxX: 20.25, minZ: 18.72, maxZ: 26.5, doorX: 18,
   checkout: { id: 'market', label: 'Chester Market checkout', prompt: 'Shop at the checkout', x: 18, z: 21.15, radius: 1.15 },
   clerk: { id: 'chester-market-clerk', castId: 'nia-bellamy', position: { x: 18.2, z: 23.55 }, heading: Math.PI,
     label: 'Renee Carter', name: 'Renee Carter', role: 'Grocery clerk',
@@ -259,7 +262,10 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
     floor.name = 'chester-market-floor';
     root.add(floor);
   }
-  slab(root, { x:doorX, z:17.12, w:2.2, d:0.88, y:0.065, color:'#958d7a', name:'chester-market-entry-apron' });
+  // The existing sidewalk now reaches the recessed facade. A short threshold
+  // at its exact height carries pedestrians through the inward-swinging leaf.
+  const entryFloor={minX:doorX-.90,maxX:doorX+.90,minZ:minZ-.04,maxZ:minZ+.29,top:.12,y:.12,tag:'chester-market-entry-apron'};
+  slab(root, { x:doorX, z:minZ+.125, w:1.8, d:.33, y:.08, color:'#958d7a', name:'chester-market-entry-apron' });
   prop('roof', w + 0.30, 0.18, d + 0.34, STORE_TRIM, cx, 3.20, cz);
   if (!facadeOnly) prop('ceiling', w - 0.24, 0.10, d - 0.24, warm, cx, 3.04, cz);
   solidMarket('wall-west', 0.23, 3.11, d, green, minX + 0.115, cz);
@@ -279,10 +285,10 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
   prop('awning', w + 0.12, 0.22, 1.65, STORE_AWNING, cx, 2.58, minZ - 0.64).rotation.x = -0.10;
   plaque(root, row.id, row.label.toUpperCase(), { x:cx, y:2.772, z:minZ - 1.534,
     w:w - 0.88, h:0.352, rotation:Math.PI, bg:'#234b36' });
-  plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ - 0.02, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
+  plaque(root, 'market-hours', 'OPEN 7 AM – 9 PM', { x:17.45, y:1.60, z:minZ + 0.005, w:0.61, h:0.17, rotation:Math.PI, bg:'#234b36' });
   const trim = [...mullions, { x:cx, y:2.772, z:minZ-1.428, w:w-.78, h:.422, d:.193 }];
   for (const [x, width] of [[(minX + left) / 2, left - minX - 0.46], [(right + maxX) / 2, maxX - right - 0.35]]) {
-    for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ - 0.02, w: width, h: 0.075, d: 0.09 });
+    for (const y of [0.76, 2.23]) trim.push({ x, y, z: minZ + 0.05, w: width, h: 0.075, d: 0.09 });
   }
   trim.push({ x: cx, y: 3.095, z: minZ - 0.065, w: w + 0.14, h: 0.06, d: 0.15 });
   root.add(instancedBoxes(darkSteel, trim, 'chester-market-storefront-trim'));
@@ -338,7 +344,9 @@ function buildMarket(root, colliders, row, settings, { facadeOnly = false } = {}
   prop('checkout-counter-plinth', 2.00, 0.088, 0.69, darkSteel, 18.15, 0.048, 22.32);
   plaque(root, 'market-checkout', 'CHECKOUT', { x:18.05, y:2.41, z:22.39, w:1.55, h:0.32, rotation:Math.PI, bg:'#234b36' });
   return {
-    door: buildPassageDoor({ id:'chester-market-entry', x:left, z:minZ + 0.11, width:1.8, hingeSide:-1, color:'#48684e' }),
+    door: buildPassageDoor({ id:'chester-market-entry', x:left, z:minZ + 0.11, width:1.8, hingeSide:1, color:'#48684e' }),
+    floor:{minX,maxX,minZ,maxZ,top:.065,y:.065,tag:'chester-market-floor'},
+    entryFloor,
     roof: roofVolume('chester-market', cx, cz, w, d, 3.29),
     footprint: { x:cx, z:cz, w, d, label:row.label },
   };
@@ -464,7 +472,7 @@ function streetDressing(root,colliders=null) {
     hydrants.push({ x, y: 0.68, z, w: 0.34, h: 0.1, d: 0.34 });
     hydrants.push({ x: x + 0.2, y: 0.48, z, w: 0.14, h: 0.16, d: 0.16 });
   }
-  for (const [x, z] of [[15.2, southEdge + 0.95], [-44.5, southEdge + 0.95]]) {
+  for (const [x, z] of [[21.7, 24.7], [-44.5, southEdge + 0.95]]) {
     bins.push({ x, y: 0.46, z, w: 0.62, h: 0.92, d: 0.62 });
     bins.push({ x, y: 0.95, z, w: 0.7, h: 0.08, d: 0.7 });
   }
@@ -682,9 +690,19 @@ function buildStreetSurfaces(root, roadMat) {
       const spans = streetSpans(street, across - 1.2, across + 1.2, 0.35,
         street.id === 'main' ? [...mainDrivewayGaps(side),...(side<0?[[-164.4,-155.6]]:[]),[-170,-165.8]] : []);
       for (const [from, to] of spans) {
-        const along = (from + to) / 2;
-        sidewalkPieces.push({ x: horizontal ? along : across, y: 0.06, z: horizontal ? across : along,
-          w: horizontal ? to - from : 2.4, h: 0.12, d: horizontal ? 2.4 : to - from });
+        // Recess the approved Market facade; do not paint through its interior.
+        // The original planted verge and road stay exactly where they were.
+        const marketSide=street.id==='main'&&side>0;
+        const cuts=[from,...(marketSide?[MARKET.minX,MARKET.maxX].filter(x=>x>from&&x<to):[]),to];
+        for(let i=1;i<cuts.length;i++){
+          const a=cuts[i-1],b=cuts[i],along=(a+b)/2;
+          const marketSpan=marketSide&&along>=MARKET.minX&&along<=MARKET.maxX;
+          const inner=across-1.2;
+          const depth=marketSpan?MARKET.minZ-inner:2.4;
+          const center=marketSpan?inner+depth/2:across;
+          sidewalkPieces.push({x:horizontal?along:across,y:.06,z:horizontal?center:along,
+            w:horizontal?b-a:2.4,h:.12,d:horizontal?depth:b-a});
+        }
       }
     }
   }
@@ -978,6 +996,11 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   root.add(rural.root);
   const streetLinks=buildChesterConnectedStreets({roadMat,roads:[...STREETS,...downtown.roads,...stateParkLink.roads,...bypass.roads],colliders});
   root.add(streetLinks.root);
+  const outerWalk=buildChesterOuterWalk();
+  root.add(outerWalk.root);
+  const churchEastWalk=buildChesterChurchEastWalk();
+  root.add(churchEastWalk.root);
+  mountChesterChurchGadsdenCrossings({churchEastRoot:churchEastWalk.root,downtownRoot:downtownFinish.root});
   const sc72=buildChesterSc72(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
   root.add(sc72.root);colliders.push(...sc72.colliders);
   const lowrys=buildLowrysApproach(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
@@ -1132,7 +1155,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     chesterShops: walkIns.map(shop=>shop.site),
     weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof),...eastChester.rooms],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room),...eastChester.rooms],
-    grounds: [...eastChester.grounds,...grounds,...walkIns.map(shop=>shop.floor), ...shopFrontage, ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    grounds: [...eastChester.grounds,...grounds,market.floor,market.entryFloor,...walkIns.map(shop=>shop.floor), ...shopFrontage, ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...outerWalk.grounds, ...churchEastWalk.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,

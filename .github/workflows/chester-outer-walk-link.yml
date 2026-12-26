@@ -1,0 +1,53 @@
+name: TGG Chester outer Local Set footway
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-outer-walk-link.mjs'
+      - 'world/src/world/game/chester-outer-walk-link.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/game/chester-connected-streets.js'
+      - 'world/test/chester-outer-walk-link.test.js'
+      - '.github/workflows/chester-outer-walk-link.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-outer-walk-link.test.js test/chester-career-route.test.js test/chester-state-park-trail.test.js test/foot-physics.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          git fetch --no-tags --depth=1 origin 486497a8acf1ff0363a6ec73224399b71a7f437f
+          git show 486497a8acf1ff0363a6ec73224399b71a7f437f:world/src/world/game/chester.js > src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42867 > /tmp/chester-outer-base-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42867/world.html -o /dev/null
+          node scripts/accept-chester-outer-walk-link.mjs 'http://127.0.0.1:42867/world.html?qa=family-house' /tmp/chester-outer-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42867 > /tmp/chester-outer-server.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42867/world.html -o /dev/null
+          node scripts/accept-chester-outer-walk-link.mjs 'http://127.0.0.1:42867/world.html?qa=family-house' /tmp/chester-outer-proof after
+          node scripts/accept-chester-outer-walk-link.mjs 'http://127.0.0.1:42867/world.html?qa=family-house' /tmp/chester-outer-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-outer-walk-link-evidence
+          path: /tmp/chester-outer-proof
