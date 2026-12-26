@@ -179,6 +179,21 @@ function courtyard(site) {
   // Recessed fascia dentils under front pediment.
   for(let i=0;i<20;i++) box('masonry',0xe4dac8,.144,.167,.25,-5.69+i*.599,9.76,3.91);
   box('pavers',0x9b7874,21,.061,1.0,0,.028,3.86);
+  // Extend only the visual finish of the existing brick promenade into the
+  // civic soundcheck landing. Existing downtown floor already supports all
+  // these points; keep this flush below the gameplay ring at ground+.025.
+  // The lateral edge touches the authored promenade, not its cypher center.
+  // Nothing here is an entrance, raised curb, collider, or new ground.
+  const landing = {x:3.18,z:9.12,w:4.22,d:6.10};
+  box('pavers',0xa68d80,landing.w,.012,landing.d,landing.x,.010,landing.z);
+  // Broad pale stone coping, flush with the existing floor. Distinct local
+  // edge bands are batched into the existing stone/pavers draw groups.
+  for(const x of [landing.x-landing.w/2+.18,landing.x+landing.w/2-.18])
+    box('stone',0xc9bca3,.36,.012,landing.d,x,.014,landing.z);
+  for(const z of [landing.z-landing.d/2+.18,landing.z+landing.d/2-.18])
+    box('stone',0xc9bca3,landing.w-.72,.012,.36,landing.x,.014,z);
+  for(const z of [landing.z-landing.d/2+.73,landing.z+landing.d/2-.73])
+    box('pavers',0x89685c,landing.w-.84,.004,.12,landing.x,.019,z);
   makeSign(site,'chester-county-courthouse','CHESTER COUNTY COURTHOUSE',0,9.51,3.809,10.25,.49,0x5f594c);
   B.commit();
 }

@@ -88,3 +88,41 @@ test('courthouse and Gadsden storefronts leave drivable lanes clear',async()=>{
    }
  }
 });
+
+test('new square landing is on the existing floor, below the soundcheck cue, and clear of roads',()=>{
+ const scene=buildNeighbourhood({settings:{mobile:true,detail:'low',dynamicLights:0}});
+ const house=scene.root.getObjectByName('chester-county-courthouse');
+ assert.ok(house);
+ const surfaces=buildSurfaceIndex(scene.grounds);
+ const a=1.78,c=Math.cos(a),sn=Math.sin(a);
+ const world=(u,v)=>({x:-208+c*u+sn*v,z:-171-sn*u+c*v});
+ const distance=(p,r)=>{
+  const dx=r.to.x-r.from.x,dz=r.to.z-r.from.z;
+  const t=Math.max(0,Math.min(1,((p.x-r.from.x)*dx+(p.z-r.from.z)*dz)/(dx*dx+dz*dz)));
+  return Math.hypot(p.x-r.from.x-t*dx,p.z-r.from.z-t*dz)-r.width/2;
+ };
+ const roads=planChesterDowntown();
+ // All extents remain on the original downtown support, not road surface,
+ // stairs, colliders or a fabricated additional physical ground.
+ for(const u of [1.07,2,3.18,4,5.29])for(const v of [6.07,7,9.12,11,12.17]){
+  const p=world(u,v);
+  assert.ok(roads.every(r=>distance(p,r)>1.4),'clear existing road '+JSON.stringify(p));
+  assert.equal(groundAt(surfaces,p.x,p.z,{feetY:Infinity}).top,0);
+  assert.ok(!blockedByCapsule(scene.colliders,p.x,p.z,0),'walkable existing support '+JSON.stringify(p));
+ }
+ const p={x:-199.5,z:-175.9};
+ assert.equal(groundAt(surfaces,p.x,p.z,{feetY:Infinity}).top,0);
+ assert.ok(!blockedByCapsule(scene.colliders,p.x,p.z,0));
+ assert.equal(scene.grounds.some(g=>/square-landing/.test(g.tag||'')),false);
+ const parts=['chester-historic-pavers','chester-historic-stone'].map(n=>house.getObjectByName(n));
+ for(const mesh of parts)assert.ok(mesh?.geometry?.attributes?.position);
+ let narrow=0,high=-Infinity;
+ for(const mesh of parts){
+  const a=mesh.geometry.attributes.position;
+  for(let i=0;i<a.count;i++){
+   if(a.getX(i)>1.06&&a.getX(i)<5.30&&a.getZ(i)>6.06&&a.getZ(i)<12.18){narrow++;high=Math.max(high,a.getY(i));}
+  }
+ }
+ assert.ok(narrow>100,'real landing geometry');
+ assert.ok(high<.025,'cue visible above flush decoration');
+});
