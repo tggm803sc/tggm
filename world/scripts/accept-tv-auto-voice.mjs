@@ -30,12 +30,14 @@ if(pad)await ctx.addInitScript(()=>{
 // Synthetic local voice fixture only. No audible speech, network provider or real audio.
 await ctx.addInitScript(()=>{
  const local={lang:'en-US',localService:true},online={lang:'en-US',localService:false};
- const records=[];const cancels=[];let voiceMode='online',owned=null;
+ const records=[];const cancels=[];const cancelIds=[];const clickTrace=[];let voiceMode='online',owned=null;
+ window.__tvVoiceCancelIds=cancelIds;window.__tvAutoClickTrace=clickTrace;
+ document.addEventListener('click',e=>{const button=e.target?.closest?.('button');if(button?.getAttribute('aria-label')==='Toggle automatic local TV dialogue')clickTrace.push({trusted:e.isTrusted,pressed:button.getAttribute('aria-pressed'),calls:[...records],cancels:[...cancels],cancelIds:[...cancelIds],ownedId:owned?.__qaId,program:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.programId,quarter:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.score?.quarter});},true);
  window.__tvVoiceRecords=records;window.__tvVoiceCancels=cancels;window.__tvVoiceMode=mode=>{voiceMode=mode;};
  class Utterance{constructor(text){this.text=text;}}
  const synth={speaking:false,pending:false,getVoices:()=>voiceMode==='local'?[online,local]:[online],
-  speak(u){records.push({text:u.text,liveCaption:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.dialogue,local:u.voice?.localService===true,rate:u.rate});owned=u;this.speaking=true;u.onstart?.();},
-  cancel(){if(owned){cancels.push(owned.text);const u=owned;owned=null;this.speaking=false;u.onend?.();}},
+  speak(u){u.__qaId=records.length+1;records.push({id:u.__qaId,text:u.text,liveCaption:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.dialogue,local:u.voice?.localService===true,rate:u.rate});owned=u;this.speaking=true;u.onstart?.();},
+  cancel(){if(owned){cancelIds.push(owned.__qaId);cancels.push(owned.text);const u=owned;owned=null;this.speaking=false;u.onend?.();}},
   addEventListener(){},removeEventListener(){}};
  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:synth});Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:Utterance});
 });
@@ -92,7 +94,7 @@ async function remoteGeometry(){
  return geometry;
 }
 const auto=remote.getByRole('button',{name:'Toggle automatic local TV dialogue'});
-const records=()=>page.evaluate(()=>({calls:window.__tvVoiceRecords,cancels:window.__tvVoiceCancels}));
+const records=()=>page.evaluate(()=>({calls:window.__tvVoiceRecords,cancels:window.__tvVoiceCancels,cancelIds:window.__tvVoiceCancelIds}));
 async function realClick(locator){if(touch)await locator.tap();else await locator.click();}
 async function tuneTo(n){
  let current=(await snap()).tv.channel;for(let i=0;i<6&&current!==n;i++)current=await dial(current);assert.equal(current,n);
@@ -107,6 +109,7 @@ async function enableVoice(){
 async function assertDisarmed(before){
  await page.waitForFunction(n=>window.__tvVoiceCancels.length===n+1,before.cancels.length);
  const after=await records();assert.equal(after.calls.length,before.calls.length);
+ assert.equal(after.cancelIds.at(-1),before.ownedId??before.calls.at(-1).id,'cancel exactly the utterance owned at the action boundary');
 }
 try{
  assert.ok((await page.goto(url.href,{waitUntil:'load'}))?.ok());
@@ -147,7 +150,9 @@ try{
  // Real manual tune cancels the owned voice and disarms, even between eligible stations.
  const beforeTune=await records();await tuneTo(6);await assertDisarmed(beforeTune);
  assert.equal(await auto.getAttribute('aria-pressed'),'false');
- const sports=await enableVoice();await realClick(auto);await assertDisarmed(sports);
+ await enableVoice();await realClick(auto);
+ const action=await page.evaluate(()=>window.__tvAutoClickTrace.at(-1));assert.equal(action.trusted,true);assert.equal(action.pressed,'true');assert.ok(action.ownedId);
+ await assertDisarmed(action);
  assert.equal(await auto.getAttribute('aria-pressed'),'false');
  // Explicit one-shot Speak remains available.
  const beforeManual=await records();
@@ -159,8 +164,7 @@ try{
  const movie=await enableVoice();await act(/switch off the TV/i,'off');await assertDisarmed(movie);
  await remote.getByText('TV OFF · remote held',{exact:true}).waitFor();
  assert.equal(await auto.isVisible(),false);
- await act(/switch on the TV/i,'on');await tuneTo(5);assert.equal(await auto.getAttribute('aria-pressed'),'false');
- const last=await enableVoice();
+ await act(/switch on the TV/i,'on');await tuneTo(4);assert.equal(await auto.getAttribute('aria-pressed'),'false');
  const photo=await page.evaluate(async()=>{
   const {session}=window.__TGG_WORLD__;
   session.debugObserve({x:-4.25,y:1.45,z:6.0,tx:-5.15,ty:.86,tz:4.72});
@@ -171,6 +175,7 @@ try{
  await writeFile(out+'/'+input+'-auto-voice.png',Buffer.from(photo.png.split(',')[1],'base64'));
  await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());
  assert.equal((await snap()).seat.phase,'seated');
+ const last=await enableVoice();
  // Stand while the opted-in voice is still active; do not inject a stop.
  if(touch){await remote.getByRole('button',{name:'Put remote down and stand'}).tap();}
  else if(pad){await page.evaluate(()=>window.__tvPad([],[0,-.8,0,0]));try{await wait('stand');}finally{await page.evaluate(()=>window.__tvPad([],[]));}}
@@ -181,6 +186,6 @@ try{
  assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),{cash:before.cash,entry:before.entry});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  assert.ok((await records()).calls.every(x=>x.text===x.liveCaption&&x.local&&x.rate===1));
- const receipt={input,actualBrowser:true,syntheticVoiceOnly:true,actualAudiblePlayback:false,offByDefault:true,networkOnlyRefused:true,originalNewsProgramTransition:true,manualSpeakPreserved:true,channelDisarm:true,explicitCancel:true,powerDisarm:true,standDisarm:true,records:await records(),initialGeometry,finalGeometry,physicalRemoteGripGap:grip.remote.gripGap,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,externalMediaRequests:0};
+ const receipt={input,actualBrowser:true,syntheticVoiceOnly:true,actualAudiblePlayback:false,offByDefault:true,networkOnlyRefused:true,originalNewsProgramTransition:true,manualSpeakPreserved:true,channelDisarm:true,explicitCancel:true,powerDisarm:true,standDisarm:true,records:await records(),trustedAutoClicks:await page.evaluate(()=>window.__tvAutoClickTrace),initialGeometry,finalGeometry,physicalRemoteGripGap:grip.remote.gripGap,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,externalMediaRequests:0};
  await writeFile(out+'/'+input+'-auto-voice.json',JSON.stringify(receipt,null,2));console.log('PASS TGG local auto voice',JSON.stringify(receipt));
-}catch(error){console.error(await snap().catch(()=>null));console.error('prompt',await page.locator('.w-prompt').innerText().catch(()=>null));throw error;}finally{await browser.close();}
+}catch(error){console.error('VOICE ACTION TRACE',JSON.stringify({records:await records().catch(()=>null),clicks:await page.evaluate(()=>window.__tvAutoClickTrace).catch(()=>null)}));console.error(await snap().catch(()=>null));console.error('prompt',await page.locator('.w-prompt').innerText().catch(()=>null));throw error;}finally{await browser.close();}
