@@ -42,7 +42,39 @@ jobs:
           cache-dependency-path: world/package-lock.json
       - run: npm ci
         working-directory: world
-      - run: node --test world/test/playtest-venue-repair.test.js
+      - run: node --test world/test/playtest-venue-repair.test.js world/test/door-exits.test.js
+  actual-venue-return:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Build disposable venue test
+        working-directory: world
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Real keyboard entrance and north-door return
+        working-directory: world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 --strictPort >/tmp/venue-return.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
+          node scripts/accept-playtest-venue-return.mjs http://127.0.0.1:42864/world.html /tmp/venue-return-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-venue-return-proof
+          path: /tmp/venue-return-proof
+          if-no-files-found: warn
+          retention-days: 7
   scorecard:
     # Playwright 1.56.1 does not support Chromium installation on Ubuntu 26.04.
     runs-on: ubuntu-24.04
