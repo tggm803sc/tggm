@@ -1,0 +1,87 @@
+name: TGG Chester Market patio paving
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-social-seats.js'
+      - 'world/scripts/accept-market-patio-paving.mjs'
+      - '.github/workflows/chester-market-patio-paving.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-social-seating.test.js test/chester-crew-session.test.js test/chester-market-world.test.js test/chester-market.test.js test/foot-physics.test.js
+  browser-ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: 97175931bc40dd8b1a7185bdc225f38c0f1b6cc2
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: bc3ef16ab1854cae062a2b53366870513094fdee
+          path: original-ray-test
+          sparse-checkout: world/scripts/accept-chester-market-patio.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          mkdir -p /tmp/chester-market-patio-paving
+          cp candidate/world/scripts/accept-market-patio-paving.mjs baseline/world/scripts/
+          cp original-ray-test/world/scripts/accept-chester-market-patio.mjs candidate/world/scripts/
+          # Exact incumbent physical world, controller, data and route implementation.
+          for file in world/src/world/game/chester.js world/src/world/game/session.js world/src/world/life/neighborhood.js world/src/world/game/foot-physics.js world/src/world/chester-crew.js world/src/world/crew-hangouts.js; do
+            cmp "baseline/$file" "candidate/$file"
+            sha256sum "candidate/$file"
+          done | tee /tmp/chester-market-patio-paving/preserved-source-sha256.txt
+      - working-directory: baseline/world
+        run: |
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: candidate/world
+        run: |
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: baseline/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43610 >/tmp/market-patio-base.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43610/world.html -o /dev/null
+          node scripts/accept-market-patio-paving.mjs capture 'http://127.0.0.1:43610/world.html?qa=family-house' /tmp/chester-market-patio-paving/baseline baseline
+      - working-directory: candidate/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43611 >/tmp/market-patio-candidate.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43611/world.html -o /dev/null
+          node scripts/accept-market-patio-paving.mjs capture 'http://127.0.0.1:43611/world.html?qa=family-house' /tmp/chester-market-patio-paving/candidate candidate
+          node scripts/accept-market-patio-paving.mjs compare /tmp/chester-market-patio-paving/baseline /tmp/chester-market-patio-paving/candidate /tmp/chester-market-patio-paving/comparison.json
+          # Replay the independently verified original test-only #1307 Ray route
+          # without copying any unrelated source or modifying the committed test.
+          node scripts/accept-chester-market-patio.mjs 'http://127.0.0.1:43611/world.html?qa=family-house' /tmp/chester-market-patio-paving/actual-ray-route
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-market-patio-paving-proof
+          path: /tmp/chester-market-patio-paving

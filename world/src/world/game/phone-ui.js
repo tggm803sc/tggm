@@ -782,7 +782,12 @@ function renderContactDetail({ data, contactId, act, nav }) {
       h('div', {}, h('strong', { text: contact.name }), h('span', { class: 'w-phone-sub', text: contact.role })),
     ),
     h('div', { class: 'w-contact-card' }, h('span', { class: 'w-avatar big', text: initials(contact.name) }), h('span', { class: 'w-contact-number', text: contact.number })),
-    relationshipBlock(contact.relationship),
+  );
+  // Native append coerces null into a visible text node. Non-host contacts
+  // intentionally do not have an industry standing card.
+  const standing = relationshipBlock(contact.relationship);
+  if (standing) wrap.append(standing);
+  wrap.append(
     h('p', { class: 'w-contact-bio', text: contact.bio || contact.hint || 'No notes yet.' }),
     h(
       'div',
