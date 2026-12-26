@@ -8,6 +8,7 @@
 import { missionById } from './data/story.js';
 import { FLATS_INVITE_ID, flatsTermsAccepted, isFlatsTerms } from './story/flats-invite-route.js';
 import { day4Beat } from './day4-missions.js';
+import { isChapterFiveStreetMission } from './street-missions.js';
 
 export const MISSION_EVENTS = {
   // Chapter 5 street missions (src/world/street-missions.js).
@@ -263,7 +264,7 @@ export function dispatchMissionEvent(run, event) {
   }
 
   const act4 = missionById(run.missionId)?.chapterId?.startsWith('ch-a4-');
-  const market=run.missionId==='m5-02-night-market';
+  const market=isChapterFiveStreetMission(run.missionId);
   const options = act4 ? act4DecisionOptions(run) : market ? day4Beat(run.missionId,step.objectiveId)?.branch?.options||null : null;
   if (event.type === 'choose') {
     if (run.missionId === FLATS_INVITE_ID && !isFlatsTerms(run)) {
