@@ -45,11 +45,13 @@ async function walk(target){
 const PAD={A:0,B:1,X:2,UP:12,DOWN:13,LEFT:14,RIGHT:15};
 const read=()=>page.evaluate(()=>window.__oscEvidence.slice());
 const set=(button,pressed)=>page.evaluate(([i,v])=>Object.assign(window.__soundPad.buttons[i],{pressed:v,touched:v,value:v?1:0}),[button,pressed]);
-async function tap(button,wait){
+const neutralFrames=[];
+const neutral=async(allow=[])=>{const proof=await page.evaluate(allow=>new Promise((resolve,reject)=>{const start=performance.now();let ticks=0;const tick=now=>{if([0,1,2,12,13,14,15].some(i=>!allow.includes(i)&&window.__soundPad.buttons[i].pressed)){reject(Error('expected neutral pad between presses'));return;}ticks++;if(now-start>=160&&ticks>=3)resolve({ticks,elapsed:now-start});else requestAnimationFrame(tick);};requestAnimationFrame(tick);}),allow);neutralFrames.push({...proof,allow});};
+async function tap(button,wait,allow=[]){
  await set(button,true);
  try{if(wait)await wait();else await page.waitForTimeout(180);}
  finally{await set(button,false);}
- await page.evaluate(()=>new Promise(resolve=>{const start=performance.now();let ticks=0;const tick=now=>{ticks++;if(now-start>=160&&ticks>=2)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
+ await neutral(allow);
 }
 async function focusTo(locator,max=65){
  for(let i=0;i<max;i++){
@@ -69,7 +71,7 @@ const enable=()=>page.getByRole('button',{name:'Enable keys'});
 const key=name=>page.getByRole('button',{name:'Play '+name,exact:true});
 const exactKey=async name=>assert.equal(await key(name).evaluate(el=>document.activeElement===el),true);
 const noteHold=async name=>{await set(PAD.A,true);await waitNote(name,true);const arr=await starts();return arr.at(-1);};
-const noteRelease=async(name,id)=>{await set(PAD.A,false);await waitNote(name,false);await waitEnded(id);await page.waitForTimeout(150);};
+const noteRelease=async(name,id)=>{await set(PAD.A,false);await waitNote(name,false);await waitEnded(id);await neutral();};
 try{
  assert.ok((await page.goto(url.href,{waitUntil:'domcontentloaded'}))?.ok());
  const continueBtn=page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first();
@@ -114,26 +116,26 @@ try{
   await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Play C♯4'));await exactKey('C♯4');
   const expiry=await noteHold('C♯4');await waitNote('C♯4',false);await waitEnded(expiry.id);
   assert.ok((await read()).some(e=>e.kind==='stop'&&e.id===expiry.id&&Math.abs(e.at-expiry.at-2.005)<.02));
-  await page.waitForTimeout(250);assert.equal((await starts()).length,base+2,'held expired A cannot retrigger');await set(PAD.A,false);
+  await page.waitForTimeout(250);assert.equal((await starts()).length,base+2,'held expired A cannot retrigger');await set(PAD.A,false);await neutral();
   // Moving focus while holding A releases the old pitch and never starts a new one.
-  const held=await noteHold('C♯4');await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Play D4'));await exactKey('D4');await waitNote('C♯4',false);await waitEnded(held.id);
+  const held=await noteHold('C♯4');await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Play D4'),[PAD.A]);await exactKey('D4');await waitNote('C♯4',false);await waitEnded(held.id);
   assert.equal(await key('D4').getAttribute('aria-pressed'),'false');assert.equal((await starts()).length,base+3);
-  await set(PAD.A,false);await page.waitForTimeout(180);
+  await set(PAD.A,false);await neutral();
   const unplug=await noteHold('D4');
   await page.evaluate(()=>{window.__soundPad.connected=false;});await waitOff();await waitNote('D4',false);
   assert.ok((await read()).some(e=>e.kind==='stop'&&e.id===unplug.id&&e.at===null),'disconnect stopped owned oscillator');
   await page.evaluate(()=>{window.__soundPad.connected=true;});await page.waitForTimeout(300);
   assert.equal(await page.locator('[data-tgg-keys-rack]').getAttribute('data-keys-enabled'),'false');
-  assert.equal((await starts()).length,base+4);await set(PAD.A,false);await ready();
+  assert.equal((await starts()).length,base+4);await set(PAD.A,false);await neutral();await ready();
   await focusTo(enable());await tap(PAD.A,waitEnabled);await focusTo(key('C4'));
   await page.screenshot({path:out+'/gamepad-keys.png'});const closing=await noteHold('C4');
-  await tap(PAD.B,()=>page.locator('.w-console').waitFor({state:'detached'}));
-  await set(PAD.A,false);
+  await tap(PAD.B,()=>page.locator('.w-console').waitFor({state:'detached'}),[PAD.A]);
+  await set(PAD.A,false);await neutral();
   assert.ok((await read()).some(e=>e.kind==='stop'&&e.id===closing.id&&e.at===null),'B close stopped owned oscillator');
   assert.equal(await scene(),'scene-chester-studio-808-annex');
   const after=await snapshot();assert.equal(after.cash,before.cash);assert.deepEqual(after.music,before.music);assert.deepEqual(after.career,before.career);
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  const receipt={policy,zeroPointer:true,actualAudiblePlayback:false,mutedChromium:true,browserActivation,normalDoor:true,normalWalk:{entrance,consolePose},neutralOpening:true,normalConsole:true,explicitPadOptIn:true,preset:'pulse',volume:.4,starts:[c,expiry,held,unplug,closing],holdRelease:true,heldExpiryNoRetrigger:true,focusMoveRelease:true,disconnectRelease:true,closeRelease:true,ordinarySaveUntouched:true,careerUntouched:true,errors,external};
+  const receipt={policy,zeroPointer:true,actualAudiblePlayback:false,mutedChromium:true,browserActivation,normalDoor:true,normalWalk:{entrance,consolePose},neutralOpening:true,neutralFrames,normalConsole:true,explicitPadOptIn:true,preset:'pulse',volume:.4,starts:[c,expiry,held,unplug,closing],holdRelease:true,heldExpiryNoRetrigger:true,focusMoveRelease:true,disconnectRelease:true,closeRelease:true,ordinarySaveUntouched:true,careerUntouched:true,errors,external};
   await writeFile(out+'/receipt.json',JSON.stringify(receipt,null,2));
   console.log('PASS zero-pointer standard gamepad Sound Lab '+JSON.stringify(receipt));
  }
