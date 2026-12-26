@@ -62,10 +62,18 @@ test('curb poles have aligned physical bases while through vehicles and an SC-9 
   const regular=town.colliders.filter(box=>box.tag==='chester-streetlight-post');
   assert.equal(regular.length,24);
   assert.ok(regular.every(box=>box.maxZ<7.5||box.minZ>16.5),'bases entirely on their verges');
+  // Two recessed posts leave the business frontage sidewalk clear.
+  const recessed=new Map([[-34.8,19.1],[-27.5,19.15]]);
   for(const box of regular){
-    const {z}=centre(box);
+    const {x,z}=centre(box);
+    if(recessed.has(x)){
+      assert.ok(Math.abs(z-recessed.get(x))<1e-7,'frontage post stays in its setback');
+      recessed.delete(x);
+      continue;
+    }
     assert.ok(Math.abs(Math.abs(z-12)-4.5-.8)<1e-7,'pole center set 0.80m beyond curb face');
   }
+  assert.equal(recessed.size,0);
   const nearTown=town.colliders.filter(box=>box.tag==='sc9-streetlight-post');
   const nearCorridor=corridor.colliders.filter(box=>box.tag==='sc9-streetlight-post');
   assert.equal(nearTown.length,4);
