@@ -8,6 +8,7 @@ import { skipMovingDay } from '../src/world/entry.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 import { normalizeDrip } from '../src/world/avatar/drip.js';
 import { readLife } from '../src/world/life/life-save.js';
+import { readNeeds } from '../src/world/life/needs.js';
 const [entry,out]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.equal(url.searchParams.get('qa'),'family-house');
 await mkdir(out,{recursive:true});
@@ -120,11 +121,34 @@ try {
  const menu='.w-dialogue:not([hidden])';
  const deck='.w-sequencer';
  const state=raw=>raw.world.life?.carolinasCast1086??{active:null,completed:{},redeemed:{}};
+ const passiveSamples=[];
  function invariant(now,base){
    assert.deepEqual(now.profile,base.profile);assert.deepEqual(now.progress,base.progress);
    for(const k of ['garage','entry','story','chesterCareerRoute','tracks','music','releases'])assert.deepEqual(now.world[k],base.world[k],k);
-   const omit=life=>Object.fromEntries(Object.entries(life??{}).filter(([k])=>!['carolinasCast1086','lastAction','createdAt'].includes(k)));
+   const omit=life=>Object.fromEntries(Object.entries(life??{}).filter(([k])=>!['carolinasCast1086','lastAction','createdAt','activities'].includes(k)));
    assert.deepEqual(omit(readLife(now)),omit(readLife(base)),'no other life/practice/release state changes');
+   // The ordinary clock flush may materialize an empty needs slice while we
+   // walk. Require every non-stat activity field to stay identical; prove the
+   // precise walking-only deltas instead of ignoring the entire activities slice.
+   const withoutStats=raw=>{
+     const activities=readLife(raw).activities??{history:[],last:null,count:0};
+     return Object.fromEntries(Object.entries(activities).filter(([k])=>k!=='stats'));
+   };
+   assert.deepEqual(withoutStats(now),withoutStats(base),'no activity receipt, history or count change');
+   assert.deepEqual(withoutStats(now),{history:[],last:null,count:0});
+   const start=readNeeds(base),actual=readNeeds(now),minutes=(start.hunger-actual.hunger)/.10;
+   const elapsed=((now.world.day-save.world.day)*24+now.world.hour-save.world.hour)*60;
+   assert.ok(Number.isFinite(elapsed)&&elapsed>=-1e-8,JSON.stringify({elapsed,hour:now.world.hour,day:now.world.day}));
+   assert.ok(minutes>=-1e-6&&minutes<=elapsed+.01,JSON.stringify({minutes,elapsed})); // .01 simulated minute clock tolerance
+   const walking=Math.max(0,minutes);
+   const expected={...start,energy:start.energy-walking*.07,comfort:start.comfort-walking*.09,
+     hunger:start.hunger-walking*.10,hygiene:start.hygiene-walking*.055,stress:start.stress+walking*.025};
+   for(const key of Object.keys(expected))assert.ok(Math.abs(actual[key]-Math.min(100,Math.max(0,expected[key])))<1e-6,
+     JSON.stringify({key,actual:actual[key],expected:expected[key],walking,elapsed}));
+   const storedStats=readLife(now).activities?.stats;
+   if(storedStats)assert.deepEqual(Object.keys(storedStats).sort(),Object.keys(expected).sort());
+   if(readLife(now).activities&&!readLife(base).activities)assert.ok(walking>0,'new empty slice must arise from positive clock time');
+   passiveSamples.push({unseatedActiveMinutes:walking,elapsedClockMinutes:elapsed,stats:actual,activityCount:withoutStats(now).count});
  }
  const noReceipt=raw=>{assert.notEqual(state(raw).completed?.[encounter],true);assert.notEqual(state(raw).redeemed?.[encounter],true);};
  async function enterRecords(){
@@ -230,7 +254,7 @@ try {
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  Object.assign(report,{geometry,walked,distance:walked.reduce((sum,w)=>sum+w.distance,0),receipt:state(final),beforeCash:before.profile.cash,afterCash:final.profile.cash,
    cancelled:true,closedBeforeAudition:true,invalidMarkerBlocked:true,correctMarker:8,originalReferenceOnly:true,noTrackOrRelease:true,duplicateBlocked:true,
-   returned,restored,continued:true,ordinarySaveUntouched:true,controllerFocus:trail,errors,external});
+   returned,restored,continued:true,ordinarySaveUntouched:true,passiveSamples,controllerFocus:trail,errors,external});
  await writeFile(out+'/receipt.json',JSON.stringify(report,null,2));console.log('PASS authored Nyce pickup marker '+JSON.stringify({distance:report.distance,cash:report.afterCash,receipt:report.receipt,continued:true}));
  await context.close();
 }catch(e){report.failure=String(e);if(pageFailure)await pageFailure.screenshot({path:out+'/failure.png'}).catch(()=>{});await writeFile(out+'/failure.json',JSON.stringify(report,null,2));throw e;}
