@@ -18,7 +18,7 @@ await mkdir(out,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:[...SWIFTSHADER_ARGS]});
 const receipts=[];
 const ordinary='ordinary-save-sentinel-venue-return';
-const pose=page=>page.evaluate(()=>{const w=window.__TGG_WORLD__,s=w.session;return {scene:s.debugState.sceneId,venue:s.debugState.venue,player:s.debugState.player,cash:w.save.profile.cash,garage:w.save.world.garage,entry:w.save.world.entry};});
+const pose=page=>page.evaluate(()=>{const w=window.__TGG_WORLD__,s=w.session;const observed=s.debugScene();return {scene:observed.sceneId,venue:observed.venue,player:s.debugPose().player,cash:w.save.profile.cash,garage:w.save.world.garage,entry:w.save.world.entry};});
 const nearest=(p,mark)=>Math.hypot(p.x-mark.x,p.z-mark.z);
 try {
  for(const id of ['east-lofts','east-tower','west-annex']){
@@ -38,14 +38,14 @@ try {
    const page=await context.newPage();page.setDefaultTimeout(90000);page.on('pageerror',e=>errors.push(e.message));
    await page.goto(url.href,{waitUntil:'domcontentloaded'});
    await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
-   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugState?.sceneId==='scene-district');
+   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugScene()?.sceneId==='scene-district');
    const before=await pose(page);
    assert.ok(nearest(before.player,spot)<0.6,'initial disposable Continue starts outside canonical entrance');
    const shots=[];
    const shot=async label=>{const bytes=await page.screenshot({animations:'disabled',timeout:60000});await writeFile(join(out,id+'-'+label+'.png'),bytes);shots.push({label,sha256:createHash('sha256').update(bytes).digest('hex')});};
    await shot('outside');
    await page.keyboard.press('e');
-   await page.waitForFunction(venueId=>window.__TGG_WORLD__?.session?.debugState?.sceneId===('scene-venue-'+venueId),id);
+   await page.waitForFunction(venueId=>window.__TGG_WORLD__?.session?.debugScene()?.sceneId===('scene-venue-'+venueId),id);
    const entered=await pose(page);
    assert.equal(entered.venue,id);
    assert.ok(nearest(entered.player,venue.spawn)<0.6,'authored spawn preserved');
@@ -54,10 +54,10 @@ try {
    await shot('inside');
    // Walk away from the north exit, then reverse naturally through its centreline.
    await page.keyboard.down('w');
-   try {await page.waitForFunction(z=>window.__TGG_WORLD__.session.debugState.player.z>z+0.75,venue.spawn.z,{timeout:45000});}finally{await page.keyboard.up('w');}
+   try {await page.waitForFunction(z=>window.__TGG_WORLD__.session.debugPose().player.z>z+0.75,venue.spawn.z,{timeout:45000});}finally{await page.keyboard.up('w');}
    const interior=await pose(page);assert.equal(interior.scene,'scene-venue-'+id);assert.ok(interior.player.z>venue.spawn.z+0.65);
    await page.keyboard.down('s');
-   try {await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.sceneId==='scene-district',undefined,{timeout:45000});}finally{await page.keyboard.up('s');}
+   try {await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugScene().sceneId==='scene-district',undefined,{timeout:45000});}finally{await page.keyboard.up('s');}
    const returned=await pose(page);assert.ok(nearest(returned.player,spot)<1.0,'return to matching venue street door');
    assert.equal(returned.cash,before.cash);assert.deepEqual(returned.garage,before.garage);assert.deepEqual(returned.entry,before.entry);
    assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),ordinary);
