@@ -30,12 +30,12 @@ if(pad)await ctx.addInitScript(()=>{
 // Synthetic local voice fixture only. No audible speech, network provider or real audio.
 await ctx.addInitScript(()=>{
  const local={lang:'en-US',localService:true},online={lang:'en-US',localService:false};
- const records=[];const cancels=[];let voiceMode='online',owned=null;
+ const records=[];const cancels=[];const trace=[];let voiceMode='online',owned=null;window.__voiceTrace=trace;
  window.__tvVoiceRecords=records;window.__tvVoiceCancels=cancels;window.__tvVoiceMode=mode=>{voiceMode=mode;};
  class Utterance{constructor(text){this.text=text;}}
  const synth={speaking:false,pending:false,getVoices:()=>voiceMode==='local'?[online,local]:[online],
-  speak(u){records.push({text:u.text,liveCaption:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.dialogue,local:u.voice?.localService===true,rate:u.rate});owned=u;this.speaking=true;u.onstart?.();},
-  cancel(){if(owned){cancels.push(owned.text);const u=owned;owned=null;this.speaking=false;u.onend?.();}},
+  speak(u){u.__qaId=records.length+1;trace.push({action:'speak',id:u.__qaId,text:u.text,program:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.programId});records.push({text:u.text,liveCaption:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.dialogue,local:u.voice?.localService===true,rate:u.rate});owned=u;this.speaking=true;u.onstart?.();},
+  cancel(){if(owned){trace.push({action:'cancel',id:owned.__qaId,text:owned.text,program:window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv?.program?.programId,seat:window.__TGG_WORLD__?.session?.debugSeating()?.player?.phase});cancels.push(owned.text);const u=owned;owned=null;this.speaking=false;u.onend?.();}},
   addEventListener(){},removeEventListener(){}};
  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:synth});Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:Utterance});
 });
@@ -175,7 +175,7 @@ try{
  if(touch){await remote.getByRole('button',{name:'Put remote down and stand'}).tap();}
  else if(pad){await page.evaluate(()=>window.__tvPad([],[0,-.8,0,0]));try{await wait('stand');}finally{await page.evaluate(()=>window.__tvPad([],[]));}}
  else {await page.keyboard.down('w');try{await wait('stand');}finally{await page.keyboard.up('w');}}
- await wait('stand');await remote.waitFor({state:'hidden'});console.log('AUTO DIAG stood',JSON.stringify({records:await records(),state:await snap()}));await assertDisarmed(last);
+ await wait('stand');await remote.waitFor({state:'hidden'});console.log('AUTO DIAG stood',JSON.stringify({records:await records(),state:await snap(),trace:await page.evaluate(()=>window.__voiceTrace)}));await assertDisarmed(last);
  assert.equal((await snap()).remote.phase,'idle');assert.equal((await snap()).remote.restored,true);
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),{cash:before.cash,entry:before.entry});
@@ -183,4 +183,4 @@ try{
  assert.ok((await records()).calls.every(x=>x.text===x.liveCaption&&x.local&&x.rate===1));
  const receipt={input,actualBrowser:true,syntheticVoiceOnly:true,actualAudiblePlayback:false,offByDefault:true,networkOnlyRefused:true,originalNewsProgramTransition:true,manualSpeakPreserved:true,channelDisarm:true,explicitCancel:true,powerDisarm:true,standDisarm:true,records:await records(),initialGeometry,finalGeometry,physicalRemoteGripGap:grip.remote.gripGap,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,externalMediaRequests:0};
  await writeFile(out+'/'+input+'-auto-voice.json',JSON.stringify(receipt,null,2));console.log('PASS TGG local auto voice',JSON.stringify(receipt));
-}catch(error){console.error('AUTO DIAG failure records',await records().catch(()=>null));console.error(await snap().catch(()=>null));console.error('prompt',await page.locator('.w-prompt').innerText().catch(()=>null));throw error;}finally{await browser.close();}
+}catch(error){console.error('AUTO DIAG failure records',JSON.stringify({records:await records().catch(()=>null),trace:await page.evaluate(()=>window.__voiceTrace).catch(()=>null)}));console.error(await snap().catch(()=>null));console.error('prompt',await page.locator('.w-prompt').innerText().catch(()=>null));throw error;}finally{await browser.close();}
