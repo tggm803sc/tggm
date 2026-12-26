@@ -178,8 +178,9 @@ try{
    await neutral();
  }
  async function options(){
-   await open();await advance();await advance();
+   await open();await advance();
    await scoped.getByRole('button',{name:'Run it independent',exact:true}).waitFor();
+   console.log('MARKET AUTHORED CHOICES '+await scoped.innerText());
    for(const label of ['Run it independent','Take the sponsor’s money','Take it to the city'])assert.equal(await scoped.getByRole('button',{name:label,exact:true}).count(),1);
  }
  await open();await press(1,close);await noChoice();
