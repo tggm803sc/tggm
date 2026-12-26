@@ -1,6 +1,7 @@
 /** Real browser proof: stage only safe sofa approach, then real sit, grip, TV, channel, stand. */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {chromium} from 'playwright';
 import {createCareerSave,SAVE_KEY,writeSave} from '../src/world/save.js';
 import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-config.js';
@@ -35,6 +36,18 @@ await ctx.addInitScript(()=>{
  const synth={speaking:false,pending:false,getVoices:()=>voices,speak(u){records.push({text:u.text,local:u.voice?.localService===true});this.speaking=true;setTimeout(()=>{this.speaking=false;u.onend?.();},50);},cancel(){this.speaking=false;},addEventListener(){},removeEventListener(){}};
  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:synth});Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:Utterance});
 });
+// Passive source-texture observation: the actual local TV painter writes this title to its CanvasTexture.
+// No drawing or control is replaced; capture the existing canvas after a complete game frame.
+await ctx.addInitScript(()=>{
+ const original=CanvasRenderingContext2D.prototype.fillText;
+ CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+  const result=original.call(this,text,...args);
+  if(text==='TGG NEWS'&&[160,256].includes(this.canvas.width)&&[90,144].includes(this.canvas.height)){
+   window.__tggNewsReviewCanvas=this.canvas;
+  }
+  return result;
+ };
+});
 const page=await ctx.newPage();page.setDefaultTimeout(80000);const errors=[],external=[];
 page.on('pageerror',e=>errors.push(e.message));
 let watching=false;page.on('request',r=>{if(watching&&/^https?:/.test(r.url())&&!r.url().startsWith(url.origin+'/')&&['media','xhr','fetch'].includes(r.resourceType()))external.push(r.url());});
@@ -67,6 +80,29 @@ async function dial(number){
  if(touch)await remote.getByRole('button',{name:'Next TV channel'}).tap();else if(pad)await padAction(15,expected);else await page.keyboard.press(']');
  await wait(expected);return expected;
 }
+async function captureNewsTexture(label){
+ const shot=await page.evaluate(()=>{
+  const tv=window.__TGG_WORLD__.session.debugHomeDetails().tv,canvas=window.__tggNewsReviewCanvas;
+  if(tv?.channel!==5||!canvas)return null;
+  const {width:w,height:h}=canvas,c=canvas.getContext('2d');
+  const x=Math.floor(.62*w),y=Math.floor(.22*h),rw=Math.ceil(.23*w),rh=Math.ceil(.34*h);
+  const data=c.getImageData(x,y,rw,rh);
+  return {frame:tv.frame,paintCount:tv.paintCount,channel:tv.channel,width:w,height:h,roi:[x,y,rw,rh],
+   pixels:Array.from(data.data),png:canvas.toDataURL('image/png'),program:tv.program.programId};
+ });
+ assert.ok(shot?.png?.startsWith('data:image/png;base64,'));
+ await writeFile(out+'/'+input+'-news-'+label+'.png',Buffer.from(shot.png.split(',')[1],'base64'));
+ return shot;
+}
+function pixelDifference(a,b){
+ assert.deepEqual(a.roi,b.roi);
+ let changed=0;
+ for(let i=0;i<a.pixels.length;i+=4){
+  if(Math.abs(a.pixels[i]-b.pixels[i])+Math.abs(a.pixels[i+1]-b.pixels[i+1])+Math.abs(a.pixels[i+2]-b.pixels[i+2])>12)changed++;
+ }
+ return changed;
+}
+const pixelHash=shot=>createHash('sha256').update(Buffer.from(shot.pixels)).digest('hex');
 try{
  assert.ok((await page.goto(url.href,{waitUntil:'load'}))?.ok());
  await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
@@ -90,6 +126,25 @@ try{
  let n=(await snap()).tv.channel;for(let i=0;i<6&&n!==5;i++)n=await dial(n);assert.equal(n,5);
  const p=(await snap()).tv.program;assert.match(p.dialogue,/TGG News/);
  await remote.locator('.w-tv-channel-caption').waitFor();assert.match(await remote.locator('.w-tv-channel-caption').innerText(),/Caption: TGG News/);
+ await page.waitForFunction(()=>!!window.__tggNewsReviewCanvas);
+ const firstNews=await captureNewsTexture('first');
+ const samples=[];
+ if(pad){await page.waitForTimeout(1000);samples.push(await captureNewsTexture('second'));}
+ else {
+  for(let i=1;i<=3;i++){
+   const lastFrame=(samples.at(-1)??firstNews).frame;
+   await page.waitForFunction(f=>window.__TGG_WORLD__.session.debugHomeDetails().tv?.frame>=f+5,lastFrame);
+   samples.push(await captureNewsTexture('sample-'+i));
+  }
+ }
+ const secondNews=samples.reduce((best,shot)=>pixelDifference(firstNews,shot)>pixelDifference(firstNews,best)?shot:best,samples[0]);
+ const changedNewsPixels=pixelDifference(firstNews,secondNews);
+ assert.equal(firstNews.width,160);assert.equal(firstNews.height,90);
+ if(pad){assert.equal(secondNews.frame,0);assert.equal(changedNewsPixels,0,'reduced motion keeps the illustrated pose still');}
+ else {assert.ok(secondNews.frame>firstNews.frame&&secondNews.paintCount>firstNews.paintCount);assert.ok(changedNewsPixels>=3,'actual presenter ROI changes across normal video frames');}
+ const newsTexture={width:firstNews.width,height:firstNews.height,roi:firstNews.roi,firstFrame:firstNews.frame,secondFrame:secondNews.frame,
+  firstPaintCount:firstNews.paintCount,secondPaintCount:secondNews.paintCount,changedPixels:changedNewsPixels,
+  firstHash:pixelHash(firstNews),secondHash:pixelHash(secondNews),reducedMotion:pad};
  await remote.getByRole('button',{name:'Speak TV caption with local voice'}).click();
  const voices=await page.evaluate(()=>window.__tvVoiceRecords);assert.ok(voices.length>=1&&voices.at(-1).local);assert.match(voices.at(-1).text,/TGG News/);
  const photo=await page.evaluate(async()=>{
@@ -112,6 +167,6 @@ try{
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),{cash:before.cash,entry:before.entry});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- const receipt={input,actualBrowser:true,stagedApproachOnly:true,realSeating:true,capsuleUnmovedWhileSeated:true,physicalRemoteGripGap:grip.remote.gripGap,seatedPowerCycle:true,channelChange:true,originalCaption:true,syntheticLocalVoiceSelection:true,normalStand:true,remoteRestored:true,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,externalMediaRequests:0};
+ const receipt={input,actualBrowser:true,stagedApproachOnly:true,realSeating:true,capsuleUnmovedWhileSeated:true,physicalRemoteGripGap:grip.remote.gripGap,seatedPowerCycle:true,channelChange:true,originalCaption:true,syntheticLocalVoiceSelection:true,normalStand:true,remoteRestored:true,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,newsTexture,externalMediaRequests:0};
  await writeFile(out+'/'+input+'-seat-tv.json',JSON.stringify(receipt,null,2));console.log('PASS TGG seated TV',JSON.stringify(receipt));
 }catch(error){console.error(await snap().catch(()=>null));console.error('prompt',await page.locator('.w-prompt').innerText().catch(()=>null));throw error;}finally{await browser.close();}
