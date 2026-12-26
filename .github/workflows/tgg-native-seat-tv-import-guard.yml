@@ -1,0 +1,22 @@
+name: TGG native seat TV disposable import guards
+on:
+  pull_request:
+    paths:
+      - 'game/unreal/scripts/native_seat_tv_import_guard.py'
+      - 'game/unreal/scripts/ue_seat_tv_guarded_import.py'
+      - 'game/unreal/scripts/test_native_seat_tv_import_guard.py'
+      - '.github/workflows/tgg-native-seat-tv-import-guard.yml'
+permissions:
+  contents: read
+jobs:
+  portable-guards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile game/unreal/scripts/native_seat_tv_import_guard.py game/unreal/scripts/ue_seat_tv_guarded_import.py
+      - run: python -m unittest discover -s game/unreal/scripts -p 'test_native_seat_tv_import_guard.py' -v
+      - run: python -m unittest discover -s game/unreal/scripts -p 'test_native_seat_tv_preflight.py' -v
