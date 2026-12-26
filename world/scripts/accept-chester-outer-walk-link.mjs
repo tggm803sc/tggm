@@ -132,10 +132,14 @@ try{
    }
    return rows;
  });
+ const drivewayHeights=await page.evaluate(()=>[-54,-138.5].map(x=>({x,z:5.58,ground:window.__TGG_WORLD__.session.debugGroundAt(x,5.58)})));
  if(probe){
    await page.screenshot({path:out+'/'+probe+'-connector.jpg',type:'jpeg',quality:85});
-   await writeFile(out+'/'+probe+'-samples.json',JSON.stringify({pose:await pose(),samples:stripSamples},null,2));
-   if(probe==='after')assert.ok(stripSamples.every(p=>p.ground?.kind==='sidewalk'&&p.ground.top>=.074&&p.ground.top<=.121&&!p.hit),'actual clear 1.50m sidewalk supports');
+   await writeFile(out+'/'+probe+'-samples.json',JSON.stringify({pose:await pose(),samples:stripSamples,drivewayHeights},null,2));
+   if(probe==='after'){
+     assert.ok(stripSamples.every(p=>p.ground?.kind==='sidewalk'&&p.ground.top>=.074&&p.ground.top<=.121&&!p.hit),'actual clear 1.50m sidewalk supports');
+     assert.ok(drivewayHeights.every(p=>p.ground?.kind==='driveway'&&Math.abs(p.ground.top-.0635)<1e-5),'existing concrete height after correction');
+   }else assert.ok(drivewayHeights.every(p=>p.ground&&p.ground.top===0),'baseline showed missing physical concrete supports');
  }else{
    const bad=stripSamples.filter(p=>p.ground?.kind!=='sidewalk'||p.ground.top<.074||p.ground.top>.121||p.hit);
    assert.deepEqual(bad,[],'every sampled 1.50m connector support is present and unobstructed');
@@ -161,10 +165,14 @@ try{
    // Actual driveways remain driveways; measure their existing pavement support.
    const drivewaySupport=await page.evaluate(()=>[-8.52,-8.3,-5.6,-2.9,-2.68,-56.42,-56.3,-54,-51.7,-51.58,-140.92,-140.8,-138.5,-136.2,-136.08].map(x=>({x,z:5.58,ground:window.__TGG_WORLD__.session.debugGroundAt(x,5.58)})));
    assert.ok(drivewaySupport.every(p=>p.ground&&p.ground.top>=0&&p.ground.top<=.121),'existing driveway support stays walkable');
+   assert.ok(drivewayHeights.every(p=>p.ground?.kind==='driveway'&&Math.abs(p.ground.top-.0635)<1e-5));
    let cursor=MAIN_CROSSING.x;
    for(const x of [0,-2.4,-5.6,-8.8,-20,-34,-48,-51.3,-54,-56.7,-70,-90,-110,-135.7,-138.5,-141.2,-150,-154.9]){
      const count=Math.ceil(Math.abs(x-cursor)/6);for(let j=1;j<=count;j++)await walk('main-north-'+(cursor+(x-cursor)*j/count).toFixed(2),cursor+(x-cursor)*j/count,5.58,.25,true);cursor=x;
    }
+   const drivenFootHeights=walked.filter(p=>['main-north--54.00','main-north--138.50'].includes(p.id));
+   assert.equal(drivenFootHeights.length,2);
+   assert.ok(drivenFootHeights.every(p=>Math.abs(p.y-.0635)<.012),'normal walker actually stands on existing concrete');
    await page.screenshot({path:out+'/main-connector-join.jpg',type:'jpeg',quality:70});
    for(const z of [0,-7,-14,-21,-28,-35,-40.4])await walk('outer-footway-'+z,-154.9,z,.24,true);
    // Existing Gadsden road, crossing mark, and lane are not a new road. There
@@ -181,8 +189,8 @@ try{
    await page.screenshot({path:out+'/outer-approach-stop.jpg',type:'jpeg',quality:75});
    await page.reload({waitUntil:'domcontentloaded'});await resume();const restored=await read();
    assert.deepEqual(restored.world.chesterCareerRoute,prior);assert.equal(restored.profile.cash,wallet);assert.equal(restored.profile.reputation,rep);assert.equal(JSON.stringify(restored.world.garage),garage);assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
-   const receipt={actualBrowser:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,initialFixture:'prior three Local Set receipts at native final court gate',noDebugTicks:true,actualContinuousWalk:true,stopBeforeDowntownJunction:true,notSaludaCompletion:true,walked,stripSamples,drivewaySupport,trafficProof,gdCrossing:gd,walletBefore:wallet,walletAfter:restored.profile.cash,repBefore:rep,repAfter:restored.profile.reputation,ordinarySaveUntouched:true,personalGarageUnchanged:true,storyAudioNotPlayed:true};
-   await writeFile(out+'/outer-walk-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS actual outer Chester walk '+JSON.stringify({distance:walked.reduce((n,p)=>n+p.distance,0),waypoints:walked.length,widthSamples:stripSamples.length,cash:wallet,rep,stop:arrived.player}));
+   const receipt={actualBrowser:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,initialFixture:'prior three Local Set receipts at native final court gate',noDebugTicks:true,actualContinuousWalk:true,stopBeforeDowntownJunction:true,notSaludaCompletion:true,walked,stripSamples,drivewaySupport,drivewayHeights,drivenFootHeights,trafficProof,gdCrossing:gd,walletBefore:wallet,walletAfter:restored.profile.cash,repBefore:rep,repAfter:restored.profile.reputation,ordinarySaveUntouched:true,personalGarageUnchanged:true,storyAudioNotPlayed:true};
+   await writeFile(out+'/outer-walk-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS actual outer Chester walk '+JSON.stringify({distance:walked.reduce((n,p)=>n+p.distance,0),waypoints:walked.length,widthSamples:stripSamples.length,cash:wallet,rep,drivewayHeights,drivenFootHeights,stop:arrived.player}));
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
 }finally{await browser.close();}
