@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createMissionRun,dispatchMissionEvent} from '../src/world/mission-state.js';
+import {applyDecision} from '../src/world/day4-missions.js';
+import {applyMissionResult} from '../src/world/save.js';
+const id='m5-01-block-walk';
+for(const [choice,rep,xp] of [['block-cover-pitch',8,90],['block-organise',10,110],['block-keep-moving',-4,40]])test('Block Walk requires '+choice+' and preserves original noncash reward',()=>{
+ let run=createMissionRun({missionId:id}).run;
+ assert.equal(dispatchMissionEvent(run,{type:'choose',choiceId:choice}).ok,false);
+ run=dispatchMissionEvent(run,{type:'enter-vehicle'}).run;
+ assert.equal(dispatchMissionEvent(run,{type:'arrive-pickup'}).ok,false);
+ assert.equal(dispatchMissionEvent(run,{type:'choose',choiceId:'market-independent'}).ok,false);
+ run=dispatchMissionEvent(run,{type:'choose',choiceId:choice}).run;
+ run=dispatchMissionEvent(run,{type:'arrive-pickup'}).run;
+ assert.equal(dispatchMissionEvent(run,{type:'choose',choiceId:choice}).ok,false);
+ const result=dispatchMissionEvent(run,{type:'route-complete'});assert.equal(result.complete,true);assert.equal(result.rewards.cash,0);assert.equal(result.rewards.reputation,6);assert.equal(result.rewards.xp,220);
+ const start={profile:{cash:1000,reputation:20,xp:100},progress:{missionsCompleted:[],missionsUnlocked:[],districtsUnlocked:[]},world:{story:{flags:{},decisions:{}}}};
+ const first=applyDecision(start,id,choice);assert.equal(first.profile.cash,1000);assert.equal(first.profile.reputation,20+rep);assert.equal(first.profile.xp,100+xp);
+ const replay=applyDecision(first,id,choice);assert.deepEqual(replay.profile,first.profile);
+ const closed=applyMissionResult(first,{missionId:id,rewards:result.rewards});assert.equal(closed.save.profile.cash,1000);assert.equal(closed.save.profile.reputation,20+rep+6);assert.equal(closed.save.profile.xp,100+xp+220);assert.ok(closed.save.progress.missionsCompleted.includes(id));
+ assert.deepEqual(applyMissionResult(closed.save,{missionId:id,rewards:result.rewards}).save.profile,closed.save.profile);
+});

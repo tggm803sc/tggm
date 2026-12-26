@@ -1,0 +1,54 @@
+name: TGG Chester Church and Gadsden pedestrian crossings
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-church-gadsden-crossings.mjs'
+      - 'world/src/world/game/chester-church-gadsden-crossings.js'
+      - 'world/src/world/game/chester-church-east-walk.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/test/chester-church-gadsden-crossings.test.js'
+      - '.github/workflows/chester-church-gadsden-crossings.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-church-gadsden-crossings.test.js test/chester-church-east-walk.test.js test/chester-outer-walk-link.test.js test/chester-career-route.test.js test/foot-physics.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          git fetch --no-tags --depth=1 origin 489e59abf1434a63b2035ece8d9659940178b8f1
+          git show 489e59abf1434a63b2035ece8d9659940178b8f1:world/src/world/game/chester.js > src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42871 > /tmp/chester-church-gadsden-base.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42871/world.html -o /dev/null
+          node scripts/accept-chester-church-gadsden-crossings.mjs 'http://127.0.0.1:42871/world.html?qa=family-house' /tmp/chester-crossings-proof before
+          node scripts/accept-chester-church-gadsden-crossings.mjs 'http://127.0.0.1:42871/world.html?qa=family-house' /tmp/chester-crossings-proof before-gadsden
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42871 > /tmp/chester-church-gadsden-head.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42871/world.html -o /dev/null
+          node scripts/accept-chester-church-gadsden-crossings.mjs 'http://127.0.0.1:42871/world.html?qa=family-house' /tmp/chester-crossings-proof after-gadsden
+          node scripts/accept-chester-church-gadsden-crossings.mjs 'http://127.0.0.1:42871/world.html?qa=family-house' /tmp/chester-crossings-proof after
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-church-gadsden-crossings-evidence
+          path: /tmp/chester-crossings-proof
