@@ -137,7 +137,7 @@ try {
   const isRay=await page.locator(phone+' .w-contact-detail .w-thread-head strong').textContent({timeout:500}).catch(()=>null)==='Ray Stackhouse';
   if(isRay)return;
   if(!isContacts){await target('^Contacts(?:, [0-9]+ waiting)?$',phone);await press(0,()=>!!document.querySelector('.w-phone:not([hidden]) .w-contact'));}
-  await target('^Ray Stackhouse',phone);
+  await target('^(?:RS)?Ray Stackhouse',phone); // contact accessible card includes its avatar initials
   await press(0,()=>Array.from(document.querySelectorAll('.w-phone:not([hidden]) .w-contact-detail .w-thread-head strong')).some(e=>/Ray Stackhouse/.test(e.textContent)));
  }
  async function callRay(){
