@@ -263,12 +263,13 @@ export function dispatchMissionEvent(run, event) {
   }
 
   const act4 = missionById(run.missionId)?.chapterId?.startsWith('ch-a4-');
-  const options = act4 ? act4DecisionOptions(run) : null;
+  const market=run.missionId==='m5-02-night-market';
+  const options = act4 ? act4DecisionOptions(run) : market ? day4Beat(run.missionId,step.objectiveId)?.branch?.options||null : null;
   if (event.type === 'choose') {
     if (run.missionId === FLATS_INVITE_ID && !isFlatsTerms(run)) {
       return { ok: false, reason: 'Reach Nia’s check-in before choosing your terms.', run };
     }
-    const allowed = new Set(act4 ? (options || []).map(option => option.id)
+    const allowed = new Set(act4 || market ? (options || []).map(option => option.id)
       : missionById(run.missionId)?.branches || []);
     if (!allowed.has(event.choiceId)) {
       return { ok: false, reason: `Unknown or unauthorized choice ${event.choiceId}.`, run };
@@ -294,7 +295,7 @@ export function dispatchMissionEvent(run, event) {
   }
 
   if (options && !options.some(option => option.id === run.choiceId)) {
-    return { ok: false, reason: 'Answer the current Act 4 decision before continuing.', run };
+    return { ok: false, reason: 'Answer the current decision before continuing.', run };
   }
   const nextIndex = run.stepIndex + 1;
   const completed = [...run.completed, step.objectiveId];
