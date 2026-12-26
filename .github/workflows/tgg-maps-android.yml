@@ -54,6 +54,26 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
+      - name: Optional stable test signing
+        env:
+          TGG_MAPS_KEYSTORE_BASE64: ${{ secrets.TGG_MAPS_KEYSTORE_BASE64 }}
+          TGG_MAPS_KEYSTORE_PASSWORD: ${{ secrets.TGG_MAPS_KEYSTORE_PASSWORD }}
+          TGG_MAPS_KEY_ALIAS: ${{ secrets.TGG_MAPS_KEY_ALIAS }}
+          TGG_MAPS_KEY_PASSWORD: ${{ secrets.TGG_MAPS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TGG_MAPS_KEYSTORE_BASE64" ]; then
+            echo "$TGG_MAPS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tgg-maps-test.keystore"
+            {
+              echo "TGG_MAPS_KEYSTORE=$RUNNER_TEMP/tgg-maps-test.keystore"
+              echo "TGG_MAPS_KEYSTORE_PASSWORD=$TGG_MAPS_KEYSTORE_PASSWORD"
+              echo "TGG_MAPS_KEY_ALIAS=${TGG_MAPS_KEY_ALIAS:-tggmaps-test}"
+              echo "TGG_MAPS_KEY_PASSWORD=${TGG_MAPS_KEY_PASSWORD:-$TGG_MAPS_KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "Stable test signing enabled from repository secrets."
+          else
+            echo "No stable signing secrets set; using default Android debug signing."
+          fi
+
       - name: Run unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 

@@ -12,14 +12,34 @@ android {
         applicationId = "com.tgg.maps"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "2027.1.0"
+        versionCode = 2
+        versionName = "2027.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Stable test signing for future APK updates. Keys are never committed:
+    // set TGG_MAPS_KEYSTORE (path), TGG_MAPS_KEYSTORE_PASSWORD,
+    // TGG_MAPS_KEY_ALIAS and TGG_MAPS_KEY_PASSWORD in the build environment.
+    val stableKeystore = System.getenv("TGG_MAPS_KEYSTORE")?.trim().orEmpty()
+    val useStableSigning = stableKeystore.isNotEmpty() && file(stableKeystore).isFile
+
+    signingConfigs {
+        if (useStableSigning) {
+            create("stableTest") {
+                storeFile = file(stableKeystore)
+                storePassword = System.getenv("TGG_MAPS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TGG_MAPS_KEY_ALIAS")?.trim().orEmpty().ifEmpty { "tggmaps-test" }
+                keyPassword = System.getenv("TGG_MAPS_KEY_PASSWORD") ?: System.getenv("TGG_MAPS_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
+            if (useStableSigning) {
+                signingConfig = signingConfigs.getByName("stableTest")
+            }
         }
         release {
             isMinifyEnabled = false
@@ -27,6 +47,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (useStableSigning) {
+                signingConfig = signingConfigs.getByName("stableTest")
+            }
         }
     }
 
@@ -72,6 +95,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.maplibre.gl:android-sdk:11.13.5")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.car.app:app:1.4.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 

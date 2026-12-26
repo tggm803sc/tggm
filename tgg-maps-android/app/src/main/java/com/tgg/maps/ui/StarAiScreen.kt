@@ -1,5 +1,10 @@
 package com.tgg.maps.ui
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -43,6 +48,20 @@ import com.tgg.maps.ui.theme.TggText
 @Composable
 fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
     var input by remember { mutableStateOf("") }
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) vm.askStar(spoken)
+        } else {
+            vm.askStar("Voice input returned no text. Type a command or try the mic again.")
+        }
+    }
 
     Column(
         Modifier
@@ -83,8 +102,10 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
             listOf(
                 "Summarize my route",
                 "How does offline work?",
-                "Reroute help",
-                "TGG Connect status",
+                "Avoid tolls",
+                "Save parking",
+                "Find gas",
+                "Walking mode",
             ).forEach { prompt ->
                 TggChip(text = prompt, onClick = { vm.askStar(prompt) })
             }
@@ -108,7 +129,18 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
                     unfocusedContainerColor = TggObsidian,
                 ),
             )
-            Spacer(Modifier.height(0.dp))
+            TggActionButton(
+                text = "Mic",
+                onClick = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a TGG Maps command")
+                    }
+                    runCatching { speechLauncher.launch(intent) }
+                        .onFailure { vm.askStar("Voice input is not available on this device. Type a command instead.") }
+                },
+                modifier = Modifier.padding(start = 8.dp),
+            )
             TggActionButton(
                 text = "Send",
                 onClick = {
@@ -154,8 +186,16 @@ private fun ChatBubble(message: ChatMessage) {
         ) {
             Column(Modifier.padding(11.dp)) {
                 if (!isUser && message.source != null) {
-                    val label = if (message.source == "ollama") "OLLAMA · LOCAL MODEL" else "OFFLINE STAR AI"
-                    val color: Color = if (message.source == "ollama") TggOk else TggGoldBright
+                    val label = when (message.source) {
+                        "ollama" -> "OLLAMA · LOCAL MODEL"
+                        "command" -> "HANDS-FREE COMMAND"
+                        else -> "OFFLINE STAR AI"
+                    }
+                    val color: Color = when (message.source) {
+                        "ollama" -> TggOk
+                        "command" -> TggGold
+                        else -> TggGoldBright
+                    }
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,

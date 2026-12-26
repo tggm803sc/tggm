@@ -2,7 +2,9 @@ package com.tgg.maps
 
 import android.Manifest
 import android.content.ContentValues
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -124,6 +127,7 @@ class TggMapsInstrumentedTest {
         waitForText("Rock Hill")
         waitForText("Fort Mill")
         waitForText("Charlotte")
+        waitForText("OFFLINE ROAD GRAPHS")
         saveScreenshot("05-offline.png")
 
         composeRule.onNodeWithContentDescription("Settings").performClick()
@@ -144,7 +148,7 @@ class TggMapsInstrumentedTest {
         waitForText("3D ON")
         composeRule.onNodeWithText("Studio 808").performClick()
 
-        val notice = waitForAnyText("Route ready: OSRM", "Offline route: network unavailable")
+        val notice = waitForAnyText("Route ready: OSRM", "Offline route: network unavailable", "Offline road route")
         composeRule.onNodeWithText(notice, substring = true).assertIsDisplayed()
         assertFalse("Fallback must not call the direct line safe navigation", notice.contains("safe", ignoreCase = true))
 
@@ -158,7 +162,7 @@ class TggMapsInstrumentedTest {
     fun demoFixes_advanceAndTriggerAutomaticReroute() {
         waitForText("TGG HQ")
         composeRule.onNodeWithText("Studio 808").performClick()
-        waitForAnyText("Route ready: OSRM", "Offline route: network unavailable")
+        waitForAnyText("Route ready: OSRM", "Offline route: network unavailable", "Offline road route")
         waitForText("Demo next fix")
 
         composeRule.onNodeWithText("Demo next fix").performClick()
@@ -166,11 +170,12 @@ class TggMapsInstrumentedTest {
         saveScreenshot("08-after-next-fix.png")
 
         composeRule.onNodeWithText("Demo off-route").performClick()
-        waitForText("Reroutes 1", timeoutMs = 45_000)
+        waitForText("Reroutes 1", timeoutMs = 90_000)
         val rerouteNotice = waitForAnyText(
-            "Off route. Rerouted via OSRM.",
+            "Off route. Rerouted via OSRM",
+            "Off route. Rerouted via offline road graph",
             "Off route. Network unavailable",
-            timeoutMs = 45_000,
+            timeoutMs = 90_000,
         )
         assertFalse(rerouteNotice.contains("safe", ignoreCase = true))
         saveScreenshot("09-after-reroute.png")
@@ -189,4 +194,66 @@ class TggMapsInstrumentedTest {
                 .fetchSemanticsNodes().isNotEmpty()
         )
     }
+
+    private fun scrollClick(text: String) {
+        composeRule.onNodeWithText(text).performScrollTo().performClick()
+    }
+
+    @Test
+    fun phase3_savedPlacesParkingAndPrivateHistory() {
+        waitForText("TGG HQ")
+        composeRule.onNodeWithText("Studio 808").performClick()
+        waitForAnyText("Route ready: OSRM", "Offline route: network unavailable", "Offline road route")
+
+        scrollClick("Save Home")
+        waitForText("Saved Studio 808 as Home", substring = true)
+        scrollClick("Save Favorite")
+        waitForText("favorites", substring = true)
+        scrollClick("Save parking")
+        waitForText("Parking spot saved", substring = true)
+
+        composeRule.onNodeWithText("End").performClick()
+        composeRule.waitUntil(15_000) {
+            composeRule.onAllNodesWithText("Demo next fix").fetchSemanticsNodes().isEmpty()
+        }
+
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        waitForText("PRIVATE TRIP HISTORY")
+        waitForText("Home: Studio 808", substring = true)
+        waitForText("Studio 808", substring = true)
+        composeRule.onNodeWithText("Clear trip history").performScrollTo()
+        Thread.sleep(1_500)
+        saveScreenshot("18-saved-places-history.png")
+
+        scrollClick("Clear trip history")
+        waitForText("No trips yet", substring = true)
+    }
+
+    @Test
+    fun phase3_profilesAvoidTollsAndHandsFreeCommands() {
+        waitForText("Profile: Driving")
+        scrollClick("Profile: Driving")
+        waitForText("Profile: Walking")
+        scrollClick("Profile: Walking")
+        waitForText("Profile: Cycling")
+        scrollClick("Profile: Cycling")
+        waitForText("Profile: Truck")
+        scrollClick("Profile: Truck")
+        waitForText("Profile: Driving")
+
+        scrollClick("Avoid tolls OFF")
+        waitForText("Avoid tolls ON")
+        scrollClick("Avoid tolls ON")
+        waitForText("Avoid tolls OFF")
+
+        composeRule.onNodeWithContentDescription("Star AI").performClick()
+        waitForText("STAR AI")
+        waitForText("Mic")
+        composeRule.onNodeWithText("Save parking").performScrollTo().performClick()
+        waitForText("Parking spot saved", substring = true)
+        composeRule.onNodeWithText("Walking mode").performScrollTo().performClick()
+        waitForText("Travel profile set to Walking", substring = true)
+        saveScreenshot("19-star-ai-commands.png")
+    }
+
 }

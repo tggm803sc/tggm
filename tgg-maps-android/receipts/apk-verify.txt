@@ -1,29 +1,8 @@
-== aapt2 dump badging ==
-package: name='com.tgg.maps' versionCode='1' versionName='2027.1.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+== aapt2 dump badging (first lines) ==
+package: name='com.tgg.maps' versionCode='2' versionName='2027.2.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
 sdkVersion:'26'
 targetSdkVersion:'35'
-uses-permission: name='android.permission.INTERNET'
-uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
-uses-permission: name='android.permission.ACCESS_FINE_LOCATION'
-uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'
-uses-permission: name='android.permission.ACCESS_WIFI_STATE'
-uses-permission: name='com.tgg.maps.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-application-label:'TGG Maps 2027'
-application-label-af:'TGG Maps 2027'
-application-label-am:'TGG Maps 2027'
-application-label-ar:'TGG Maps 2027'
-application-label-as:'TGG Maps 2027'
-application-label-az:'TGG Maps 2027'
-application-label-be:'TGG Maps 2027'
-application-label-bg:'TGG Maps 2027'
-application-label-bn:'TGG Maps 2027'
-application-label-bs:'TGG Maps 2027'
-application-label-ca:'TGG Maps 2027'
-application-label-cs:'TGG Maps 2027'
-application-label-da:'TGG Maps 2027'
-application-label-de:'TGG Maps 2027'
-application-label-el:'TGG Maps 2027'
-application-label-en-AU:'TGG Maps 2027'
+launchable-activity: name='com.tgg.maps.MainActivity'  label='' icon=''
 
 == apksigner verify --verbose --print-certs ==
 Verifies
@@ -34,12 +13,12 @@ Verified using v3.1 scheme (APK Signature Scheme v3.1): false
 Verified using v4 scheme (APK Signature Scheme v4): false
 Verified for SourceStamp: false
 Number of signers: 1
-Signer #1 certificate DN: C=US, O=Android, CN=Android Debug
-Signer #1 certificate SHA-256 digest: 6ef65fd304e0ebe41ee33ec3607f3fa9862528b46758cef5c508fa144cdaf1a9
-Signer #1 certificate SHA-1 digest: d01ed07f9012ca145fadfa55b8e29c266f8d56d8
-Signer #1 certificate MD5 digest: 778abaa24419a9ba7e554ab29ee61086
+Signer #1 certificate DN: CN=TGG Maps 2027 Test, OU=TGG Maps, O=TGG, L=Chester, ST=SC, C=US
+Signer #1 certificate SHA-256 digest: 69136cff51155d0ba1a1944983f86a79c62cabc324b3c36bd44b4773a13a962d
+Signer #1 certificate SHA-1 digest: d8841b63f575862562d12a3c3f53bf09a469e87b
+Signer #1 certificate MD5 digest: 41b1bd1f9cca1d952fed900da7520543
 Signer #1 key algorithm: RSA
-Signer #1 key size (bits): 2048
-Signer #1 public key SHA-256 digest: e13466933f75106b89e56125d04ac1742a726a9fca441470c3cc33134549e908
-Signer #1 public key SHA-1 digest: 1f1cce8b4b91c6d59e916ea623dc63845b13c9ac
-Signer #1 public key MD5 digest: 578b28f43b5bb255db126cd5390a153f
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: d2f26dcfbebb526ac472af11fbbd0cef7d74e5b5b91c1de8532b8ed1f3d7db8a
+Signer #1 public key SHA-1 digest: 87949dd6c3c6389247e5798907965fa1874828ec
+Signer #1 public key MD5 digest: 2a882257133ac1b4ec46871daa642823

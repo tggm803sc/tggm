@@ -41,13 +41,46 @@ object RouteParser {
                 } else {
                     points.first()
                 }
+                val maxspeed = s.optInt("maxspeed", 0).takeIf { it > 0 }
+                val intersections = s.optJSONArray("intersections")
+                val laneArray = if (intersections != null && intersections.length() > 0) {
+                    intersections.optJSONObject(0)?.optJSONArray("lanes")
+                } else {
+                    null
+                }
+                var laneCount: Int? = null
+                var laneHint: String? = null
+                if (laneArray != null && laneArray.length() > 0) {
+                    laneCount = laneArray.length()
+                    val parts = ArrayList<String>()
+                    for (li in 0 until laneArray.length()) {
+                        val lane = laneArray.optJSONObject(li) ?: continue
+                        val indications = lane.optJSONArray("indications")
+                        val first = indications?.optString(0).orEmpty()
+                        val label = when (first) {
+                            "left" -> "left"
+                            "right" -> "right"
+                            "slight left" -> "keep left"
+                            "slight right" -> "keep right"
+                            "straight" -> "straight"
+                            "uturn" -> "U-turn"
+                            else -> ""
+                        }
+                        if (label.isNotEmpty() && !parts.contains(label)) parts.add(label)
+                    }
+                    if (parts.isNotEmpty()) laneHint = "${laneArray.length()} lanes: " + parts.joinToString(", ")
+                }
                 steps.add(
                     RouteStep(
                         instruction = buildInstruction(type, modifier, name, maneuver?.optInt("exit", 0) ?: 0),
                         maneuver = if (type.isBlank()) "continue" else type,
                         distanceMeters = s.optDouble("distance", 0.0).let { if (it.isNaN()) 0.0 else it },
                         durationSeconds = s.optDouble("duration", 0.0).let { if (it.isNaN()) 0.0 else it },
-                        location = location
+                        location = location,
+                        roadName = name.ifEmpty { null },
+                        speedLimitKph = maxspeed,
+                        lanes = laneCount,
+                        laneHint = laneHint,
                     )
                 )
             }
@@ -55,12 +88,19 @@ object RouteParser {
 
         val distance = first.optDouble("distance", 0.0).let { if (it.isNaN() || it < 0) 0.0 else it }
         val duration = first.optDouble("duration", 0.0).let { if (it.isNaN() || it < 0) 0.0 else it }
+        val alternatives = ArrayList<Route>()
+        for (i in 1 until routes.length()) {
+            val altObj = routes.optJSONObject(i) ?: continue
+            val single = JSONObject().put("routes", JSONArray().put(altObj))
+            parseOsrm(single.toString())?.let { alternatives.add(it) }
+        }
         Route(
             points = points,
             steps = steps,
             distanceMeters = distance,
             durationSeconds = duration,
-            source = "osrm"
+            source = "osrm",
+            alternatives = alternatives,
         )
     }.getOrNull()
 

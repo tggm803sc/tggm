@@ -1,2 +1,4 @@
-e81c5adc1ab65e3634f5075bf1bb0f49af4465dca71bb72be08bfc3e422dce0d  app/build/outputs/apk/debug/app-debug.apk
--rw-r--r-- 1 fb1dde5a850df36aff409a23c0 freebuff 60603924 Dec 26 17:19 app/build/outputs/apk/debug/app-debug.apk
+sha256  size_bytes  version  path
+caa70af428e10caedb58abec82356654c7d1397ec6312e34de46b0685bec2804  62156454  2027.2.0 (versionCode 2)  app/build/outputs/apk/debug/app-debug.apk
+Signed with stable local test keystore (env TGG_MAPS_KEYSTORE etc.); certificate SHA-256 69136cff51155d0ba1a1944983f86a79c62cabc324b3c36bd44b4773a13a962d.
+Private keystore and password are outside the repository. CI debug artifact is rebuilt and debug-signed, so its hash differs.

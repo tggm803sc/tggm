@@ -14,7 +14,11 @@ data class RouteStep(
     val maneuver: String,
     val distanceMeters: Double,
     val durationSeconds: Double,
-    val location: GeoPoint
+    val location: GeoPoint,
+    val roadName: String? = null,
+    val speedLimitKph: Int? = null,
+    val lanes: Int? = null,
+    val laneHint: String? = null,
 )
 
 data class Route(
@@ -22,7 +26,10 @@ data class Route(
     val steps: List<RouteStep>,
     val distanceMeters: Double,
     val durationSeconds: Double,
-    val source: String = "osrm"
+    val source: String = "osrm",
+    val alternatives: List<Route> = emptyList(),
+    val profile: String = "driving",
+    val avoidsTolls: Boolean = false,
 )
 
 data class NavigationSnapshot(

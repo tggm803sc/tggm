@@ -52,8 +52,8 @@ fun OfflineScreen(vm: MapsViewModel, state: MapsUiState) {
             Text(
                 text = "Pick a region and download it while you have a network connection. " +
                     "MapLibre's offline database keeps the map on this device. " +
-                    "GPS, turn instructions and bundled places keep working without signal. " +
-                    "OSM search and OSRM routing need a network; otherwise TGG Maps falls back to bundled places and a direct offline route.",
+                    "Road graphs are real OpenStreetMap road data for offline turn-by-turn routing. " +
+                    "Without a road graph or network, TGG Maps shows a direct line and labels it honestly; it is not road navigation.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TggDim,
             )
@@ -93,6 +93,59 @@ fun OfflineScreen(vm: MapsViewModel, state: MapsUiState) {
                         onClick = { vm.downloadOfflinePreset(preset) },
                         primary = true,
                     )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text("OFFLINE ROAD GRAPHS", style = MaterialTheme.typography.labelSmall, color = TggGold)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Real OpenStreetMap road graphs for offline road routing. " +
+                "Stock URL: ${vm.getSettings().offlineGraphUrl} (change it in Settings).",
+            style = MaterialTheme.typography.bodySmall,
+            color = TggDim,
+        )
+        Spacer(Modifier.height(6.dp))
+        val graphs = state.offlineGraphs.ifEmpty {
+            MapConfig.OFFLINE_PRESETS.map {
+                OfflineGraphUi(it.id, it.name, false, 0L)
+            }
+        }
+        graphs.forEach { graph ->
+            TggPanel(
+                modifier = Modifier.padding(bottom = 8.dp),
+                borderColor = if (graph.installed) TggOk.copy(alpha = 0.5f) else TggLine,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(graph.name, style = MaterialTheme.typography.titleMedium, color = TggText)
+                        Text(
+                            text = if (graph.installed) {
+                                "Road graph installed · ${graph.sizeBytes / 1024} KB · real road routing offline"
+                            } else {
+                                "Road graph not installed"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (graph.installed) TggOk else TggDim,
+                        )
+                    }
+                    if (graph.installed) {
+                        TggActionButton(
+                            text = "Delete graph",
+                            onClick = { vm.deleteRoadGraph(graph.id) },
+                        )
+                    } else {
+                        TggActionButton(
+                            text = "Download graph",
+                            onClick = { vm.downloadRoadGraph(graph.id) },
+                            primary = true,
+                        )
+                    }
                 }
             }
         }

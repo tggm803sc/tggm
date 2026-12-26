@@ -1,6 +1,7 @@
 package com.tgg.maps
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
         setContent {
             TggMapsTheme {
                 TggMapsApp(
@@ -40,6 +42,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         ensureLocationPermission()
+    }
+
+    public override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Handles deep links from TGG World, TGG OS, TGG Phone and TGG Watch. */
+    private fun handleIntent(intent: Intent?) {
+        val uri = intent?.data?.toString() ?: return
+        vm.openDeepLink(uri)
     }
 
     private fun hasLocationPermission(): Boolean {

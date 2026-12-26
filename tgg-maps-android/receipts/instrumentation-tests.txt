@@ -1,7 +1,10 @@
 TGG Maps 2027 instrumentation tests (emulator)
-tests=4 failures=0 errors=0 skipped=0
-suite: com.tgg.maps.TggMapsInstrumentedTest
-  pass  quickStop_plansRoute_withHonestNotice  (22.294 s)
-  pass  mapScreen_showsCoreControls_andToggles3D  (14.443 s)
-  pass  demoFixes_advanceAndTriggerAutomaticReroute  (15.1 s)
-  pass  bottomTabs_openEveryScreen  (19.924 s)
+Device: Android 15 (API 35) x86_64 emulator tgg_maps_api35, lower-memory run (guest MemTotal 1,502,836 kB, SwapTotal 1,127,120 kB, 4 cores, KVM, SwiftShader)
+Emulator GPS seeded at Chester SC (-81.2143, 34.7049).
+tests=6 failures=0 errors=0 skipped=0
+  pass  quickStop_plansRoute_withHonestNotice  (18.962 s)
+  pass  mapScreen_showsCoreControls_andToggles3D  (16.595 s)
+  pass  demoFixes_advanceAndTriggerAutomaticReroute  (27.343 s)
+  pass  bottomTabs_openEveryScreen  (20.386 s)
+  pass  phase3_profilesAvoidTollsAndHandsFreeCommands  (10.870 s)
+  pass  phase3_savedPlacesParkingAndPrivateHistory  (11.663 s)

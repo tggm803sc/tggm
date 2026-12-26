@@ -40,8 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import android.content.Intent
+import com.tgg.maps.features.NearbyCategory
+import com.tgg.maps.features.TravelProfile
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tgg.maps.navigation.GeoMath
@@ -63,6 +68,8 @@ import com.tgg.maps.ui.theme.TggText
 @Composable
 fun MapScreen(vm: MapsViewModel, state: MapsUiState, onRequestLocation: () -> Unit) {
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     var searchFocused by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(TggBlack)) {
@@ -207,6 +214,87 @@ fun MapScreen(vm: MapsViewModel, state: MapsUiState, onRequestLocation: () -> Un
                     }
                 }
             }
+
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "TOOLS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TggGold,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                TggChip(
+                    text = "Profile: ${state.profile.label}",
+                    active = state.profile != TravelProfile.DRIVING,
+                    onClick = { vm.cycleProfile() },
+                )
+                TggChip(
+                    text = if (state.avoidTolls) "Avoid tolls ON" else "Avoid tolls OFF",
+                    active = state.avoidTolls,
+                    onClick = { vm.setAvoidTolls(!state.avoidTolls) },
+                )
+                TggChip(text = "Save Home", onClick = { vm.saveCurrentAsHome() })
+                TggChip(text = "Save Work", onClick = { vm.saveCurrentAsWork() })
+                TggChip(text = "Save Favorite", onClick = { vm.saveCurrentAsFavorite() })
+                TggChip(text = "Save parking", onClick = { vm.saveParkingSpot() })
+                if (state.home != null) TggChip(text = "Home", onClick = { vm.navigateHome() })
+                if (state.work != null) TggChip(text = "Work", onClick = { vm.navigateWork() })
+                if (state.parking != null) TggChip(text = "Parking", onClick = { vm.navigateParking() })
+                state.favorites.forEach { fav ->
+                    TggChip(text = "★ ${fav.name.take(16)}", onClick = { vm.navigateFavorite(fav.slot) })
+                }
+                TggChip(text = "Street view", onClick = {
+                    vm.refreshStreetImageryStatus()
+                    runCatching { uriHandler.openUri(vm.streetImageryUrl()) }
+                })
+                TggChip(text = "Share", onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, vm.buildShareText())
+                    }
+                    runCatching { context.startActivity(Intent.createChooser(send, "Share TGG Maps trip")) }
+                })
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "NEARBY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TggGold,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+                NearbyCategory.entries.forEach { category ->
+                    TggChip(text = category.label, onClick = { vm.searchNearby(category) })
+                }
+            }
+            state.toolsMessage?.let { message ->
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    color = TggObsidian.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TggGold.copy(alpha = 0.3f)),
+                ) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TggGoldBright,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
 
         Column(
@@ -307,13 +395,55 @@ private fun NavigationHud(vm: MapsViewModel, state: MapsUiState) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Step ${(snapshot.currentStepIndex + 1).coerceAtMost(route.steps.size.coerceAtLeast(1))} of ${route.steps.size.coerceAtLeast(1)} · ${route.source}",
+                        text = "Step ${(snapshot.currentStepIndex + 1).coerceAtMost(route.steps.size.coerceAtLeast(1))} of ${route.steps.size.coerceAtLeast(1)} · ${route.source} · ${route.profile}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TggDim,
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            val step = route.steps.getOrNull(snapshot.currentStepIndex)
+            val limitText = step?.speedLimitKph?.takeIf { it > 0 }?.let { "Limit $it km/h" }
+            val laneText = step?.laneHint?.takeIf { it.isNotBlank() }
+            if (limitText != null || laneText != null || step?.roadName != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    step?.roadName?.let {
+                        Text(
+                            text = "Road: $it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TggText,
+                        )
+                    }
+                    limitText?.let { TggPill(text = it, color = TggGoldBright) }
+                    laneText?.let { TggPill(text = "Lanes: $it", color = TggInfo) }
+                }
+            }
+            val alternatives = state.primaryRoute?.alternatives.orEmpty()
+            if (alternatives.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TggChip(
+                        text = "Primary · ${GeoMath.formatDistance(state.primaryRoute?.distanceMeters ?: route.distanceMeters)}",
+                        active = state.activeAlternativeIndex == 0,
+                        onClick = { vm.selectAlternative(0) },
+                    )
+                    alternatives.forEachIndexed { index, alt ->
+                        TggChip(
+                            text = "Alt ${index + 1} · ${GeoMath.formatDistance(alt.distanceMeters)}",
+                            active = state.activeAlternativeIndex == index + 1,
+                            onClick = { vm.selectAlternative(index + 1) },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { snapshot.progress },
                 modifier = Modifier.fillMaxWidth().height(6.dp),
@@ -341,6 +471,17 @@ private fun NavigationHud(vm: MapsViewModel, state: MapsUiState) {
                     color = TggDim,
                 )
             }
+            Text(
+                text = state.trafficStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = TggDim,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                text = "GPS: ${state.gpsPolicyLabel.ifBlank { "waiting" }}",
+                style = MaterialTheme.typography.bodySmall,
+                color = TggDim,
+            )
             if (snapshot.offRoute) {
                 Text(
                     text = "Off route by ${GeoMath.formatDistance(snapshot.distanceFromRouteMeters)}. Rerouting when confirmed.",

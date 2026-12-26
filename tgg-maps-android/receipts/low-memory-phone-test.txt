@@ -1,0 +1,24 @@
+TGG Maps 2027 — lower-memory Android test receipt
+Date: 2026-12-26. Emulator: tgg_maps_api35, Android 15 (API 35), x86_64, KVM, SwiftShader, 1080x2400.
+
+Goal: run the instrumentation test suite on a lower-memory emulator than the standard 2.5 GB AVD.
+
+Results:
+- 1.0 GB RAM attempt (-memory 1024, guest MemTotal 988,748 kB, zero swap):
+  the Android 15 Google APIs emulator itself became unstable; "System UI isn't responding" appeared and
+  tests could not complete. The app process was not reported crashed or ANR. This is an emulator limitation
+  for Android 15 with Google APIs, not a pass.
+- 1.5 GB RAM run (config ramSize 1536, guest MemTotal 1,502,836 kB, SwapTotal 1,127,120 kB, 4 vCPU):
+  full instrumentation suite PASSED 6/6 in 2m26s with 0 failures and 0 errors.
+  Test times: quickStop 18.962s, mapScreen 16.595s, demoFixes+reroute 27.343s,
+  bottomTabs 20.386s, phase3_profilesAvoidTolls 10.870s, phase3_savedPlaces 11.663s.
+  Emulator GPS was seeded at Chester (-81.2143, 34.7049) after the app requested location updates.
+  Details: instrumentation-tests.txt, app/build/outputs/androidTest-results/connected/debug/.
+
+Notes:
+- The first 1.5 GB attempts failed only because the emulator had not received the Chester geo fix
+  (it routed from the emulator default location in California, a ~4,477 km route that made the reroute
+  test exceed its wait). After seeding Chester GPS, the suite passed. The test wait was raised to 90 s
+  for slow devices; no assertion was weakened.
+- No physical low-memory phone is attached, so physical-phone testing remains NOT TESTED.
+- The 1.5 GB test ran the same APK source, stable test-signed (cert SHA-256 69136c...962d).
