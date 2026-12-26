@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHESTER_BUS_STOPS, chesterBusBody, chesterBusPose, makeChesterBusService,settleChesterBus } from '../src/world/game/chester-bus-service.js';
-import { BUS_STOP, STREETS, SIDEWALKS } from '../src/world/life/neighborhood.js';
+import { BUS_STOP, STREETS, SIDEWALKS, CHESTER_BLOCK, TOWN_EXIT } from '../src/world/life/neighborhood.js';
+import { createChesterTrafficState, advanceChesterTraffic, chesterTrafficBody } from '../src/world/game/chester-traffic.js';
+import { MAIN_CROSSING, crossingOccupied } from '../src/world/game/street-right-of-way.js';
 import { FAMILY_DRIVEWAY } from '../src/world/game/family-driveway-link.js';
 
 function runUntil(bus, predicate, inputs = {}) {
@@ -104,3 +106,95 @@ test('parked Local buses leave the full family driveway and the ambient 77X bert
   const mainStop=chesterBusBody(chesterBusPose(0));
   assert.ok(mainStop.maxX<BUS_STOP.x-4.95,'do not queue the 77X coach across the driveway');
 });
+
+/** Same increasing-overlap gate as the live session. Test positions use the
+ * actual traffic solver's chassis, never invented collision-free roads. */
+const overlapArea=(a,b)=>Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX))*
+  Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));
+const clearFrame=boxes=>(pose,old)=>!boxes.some(b=>overlapArea(chesterBusBody(pose),b)>overlapArea(chesterBusBody(old),b)+.0001);
+const activeAmbient=a=>a.x>=CHESTER_BLOCK.west&&a.x<=TOWN_EXIT.to.x&&a.z<=STREETS.find(s=>s.id==='school').to.z;
+
+test('physical forward clearance creates a gap behind a real stopped car and resumes, without bypassing it',()=>{
+  const bus=makeChesterBusService();
+  const obstruction={tag:'test-parked-car',minX:-24,maxX:-20,minZ:13.65,maxZ:15.75};
+  let held=0;
+  for(let i=0;i<400;i++){
+    const previous=bus.read(),view=bus.step(.05,{clear:clearFrame([obstruction])});
+    assert.ok(overlapArea(chesterBusBody(view),obstruction)<=overlapArea(chesterBusBody(previous),obstruction)+.0001);
+    if(view.trafficHold){assert.equal(view.trafficHold.reason,'physical-clearance');held++;}
+  }
+  const waiting=bus.read();
+  const distance=chesterBusBody(waiting).minX-obstruction.maxX;
+  assert.equal(waiting.speed,0);
+  assert.ok(held>30,'actual stationary hold, not a fake motion');
+  assert.ok(distance>=1.5&&distance<2.3,'real stopping headway '+distance);
+  assert.equal(waiting.trafficHold.seconds>1,true);
+  const resumed=runUntil(bus,v=>v.atStop&&v.stop.id==='chester-counter');
+  assert.equal(resumed.trafficHold,null);
+  assert.equal(resumed.x,CHESTER_BUS_STOPS[1].x);
+});
+
+/** Before the fix: e.g. at 60 Hz the bus stopped at x=-99.47 and a
+ * committed Pine sedan around x=-104.68 was blocked by chester-local-bus,
+ * and actual protected browser ride #1229 timed out at x=-98.65951377,z=14.7
+ * after 240 s with West Main→Springsteen passenger request pending,
+ * both stopped indefinitely. At slower ticks the return leg could similarly
+ * trap the Pine spawn. Exercise the actual bidirectional coupled solvers;
+ * the native sidewalk crossing clock is modelled with its real phase/dwell. */
+for(const [dt,prelude] of [[1/60,0],[1/30,0],[.05,0],[.1,0],[.05,9]]){
+  test('Chester Local and ambient traffic clear Pine on two full loops at step '+dt+' phase '+prelude,()=>{
+    const actors=createChesterTrafficState(),bus=makeChesterBusService();
+    for(let t=0;t<prelude;t+=dt)advanceChesterTraffic(actors,dt);
+    const zebra={phase:'curb',pause:5.5,z:MAIN_CROSSING.nearZ,dir:1,request:false};
+    const stops=[],visits=new Set(),seenMoving=new Set(),heldSamples=[];
+    let maxStuck=0,stuck=0,lastStop=null,trips=0,maximumOverlap=0,turns=0,pinePasses=0;
+    for(let t=0;t<310;t+=dt){
+      const before=bus.read(),visibleBoxes=actors.filter(activeAmbient).map(a=>chesterTrafficBody(a));
+      const boxes=visibleBoxes.slice();
+      if(zebra.phase==='crossing')boxes.push({tag:'pedestrian',minX:MAIN_CROSSING.x-.42,maxX:MAIN_CROSSING.x+.42,minZ:zebra.z-.42,maxZ:zebra.z+.42});
+      if(before.atStop&&before.stop.id==='west-main'&&!before.role)assert.ok(bus.board());
+      if(before.role&&!before.atStop&&before.speed>1&&!before.request)bus.requestStop();
+      let next=bus.step(dt,{clear:clearFrame(boxes)});
+      if(next.atStop&&next.stop.id!==lastStop){stops.push(next.stop.id);lastStop=next.stop.id;visits.add(next.stop.id);}
+      if(next.atStop&&next.request){assert.equal(next.stop.id,'springsteen-transfer');assert.equal(bus.leave().role,'passenger');trips++;next=bus.read();}
+      for(const box of boxes){
+        const actual=overlapArea(chesterBusBody(next),box);
+        maximumOverlap=Math.max(maximumOverlap,actual);
+        assert.ok(actual<=overlapArea(chesterBusBody(before),box)+.0001,'bus did not invade '+box.tag);
+      }
+      if(!next.atStop&&Math.hypot(before.x-next.x,before.z-next.z)<.00001){stuck+=dt;maxStuck=Math.max(stuck,maxStuck);}else stuck=0;
+      if(next.trafficHold)heldSamples.push(next.trafficHold.seconds);
+      if(next.stop.id==='west-main'&&next.x<=-98.65951377&&before.x>-98.65951377&&next.speed>0.5)pinePasses++;
+      zebra.pause=Math.max(0,zebra.pause-dt);
+      if(zebra.phase==='curb'){
+        zebra.request=zebra.pause<=0;
+        if(zebra.request&&!crossingOccupied(visibleBoxes))zebra.phase='crossing';
+      }else{
+        const end=zebra.dir>0?MAIN_CROSSING.farZ:MAIN_CROSSING.nearZ;
+        zebra.z+=zebra.dir*Math.min(Math.abs(end-zebra.z),dt*1.58);
+        if(Math.abs(end-zebra.z)<1e-5){zebra.dir*=-1;zebra.phase='curb';zebra.pause=12;zebra.request=false;}
+      }
+      advanceChesterTraffic(actors,dt,{localBus:chesterBusBody(next),crossing:zebra.request,
+        pedestrians:zebra.phase==='crossing'?[{x:MAIN_CROSSING.x,z:zebra.z}]:[]});
+      for(const a of actors)if(a.speed>1&&activeAmbient(a))seenMoving.add(a.id);
+      if(actors.some(a=>a.id==='chester-pine-stop-sedan'&&a.phase==='turn'&&a.speed>1))turns++;
+      // No traffic actor may drive into the bus, either. Spawn/stop bodies
+      // are kept; the bus is not allowed to phase through a queued car.
+      for(const a of actors.filter(activeAmbient)){
+        const actual=overlapArea(chesterBusBody(next),chesterTrafficBody(a));
+        maximumOverlap=Math.max(maximumOverlap,actual);
+        assert.ok(actual<.001,'ambient bus overlap '+a.id+' '+actual);
+      }
+      if(stuck>12)assert.fail('deadlock '+JSON.stringify({dt,next,actors:actors.map(({id,x,z,phase,speed,reason})=>({id,x,z,phase,speed,reason}))}));
+    }
+    const expected=CHESTER_BUS_STOPS.map(s=>s.id);
+    assert.deepEqual(stops.slice(0,12),[...expected,...expected]);
+    assert.equal(visits.size,6);assert.ok(trips>=2);assert.ok(pinePasses>=2,'passes actual observed stopped coordinate in motion');
+    assert.ok(seenMoving.size>=6,'ambient traffic remained truly moving');
+    assert.ok(turns>10,'Pine turn physically completed');
+    assert.ok(maxStuck<12&&maximumOverlap<.001);
+    console.log('TGG_CHESTER_FLOW '+JSON.stringify({dt,prelude,stopVisits:stops.length,passengerTrips:trips,
+      maxOffStopStationarySeconds:Number(maxStuck.toFixed(3)),maxOverlapM2:maximumOverlap,
+      movingAmbientIds:[...seenMoving],turnSamples:turns,pineObservedCoordinatePasses:pinePasses,holdSamples:heldSamples.length}));
+  });
+}

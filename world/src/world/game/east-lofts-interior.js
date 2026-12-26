@@ -67,7 +67,8 @@ export function buildEastLofts({ settings = {} } = {}) {
   }
 
   // Exterior brick face (south), plaster elsewhere.
-  wall(-15, -17, 15, -17, BRICK, wallH, 'wall');
+  wall(-15, -17, -0.95, -17, BRICK, wallH, 'wall');
+  wall(0.95, -17, 15, -17, BRICK, wallH, 'wall');
   wall(-15, 17, 15, 17, wallMat, wallH, 'wall');
   wall(-15, -17, -15, 17, wallMat, wallH, 'wall');
   wall(15, -17, 15, 17, wallMat, wallH, 'wall');
@@ -82,16 +83,13 @@ export function buildEastLofts({ settings = {} } = {}) {
   // Door leaf.
   const doorGroup = new THREE.Group();
   doorGroup.name = 'east-lofts-front-door';
-  doorGroup.position.set(0, 0, -17 + thick / 2);
+  doorGroup.position.set(-0.95, 0, -17 + thick / 2);
+  doorGroup.rotation.y = -Math.PI / 2;
   const doorLeaf = box(0.9, 2.2, thick, FRAME, [0.45, 1.1, 0]);
   doorLeaf.castShadow = true;
   doorGroup.add(doorLeaf);
   root.add(doorGroup);
 
-  colliders.push({
-    minX: -0.55, maxX: 0.55, minZ: -17 - thick, maxZ: -17 + thick,
-    top: wallH, y: 0, tag: 'door',
-  });
 
   // Kitchen: counter, sink, fridge, table.
   const kitchenX = -6, kitchenZ = -2;
@@ -199,11 +197,12 @@ root.add(sign);
       buildings: [{ x: 124, z: -61, w: 36, d: 46, label: 'East Lofts' }],
       zones: anchors.map((row) => ({ x: row.x, z: row.z, r: row.radius, label: row.label })),
     },
-    doors: [{ id: 'front-door', group: doorGroup }],
+    doors: [], // The narrow leaf stays open against the jamb; the opening is walkable.
     doorExit: defineDoorExit({
       from: 'scene-east-lofts',
       to: 'scene-district',
       axis: 'z',
+      direction: -1,
       z: -17,
       minX: -0.95,
       maxX: 0.95,

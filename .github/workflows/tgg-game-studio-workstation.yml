@@ -18,6 +18,10 @@ on:
       - 'world/src/world/game/chester.js'
       - 'world/src/world/game/chester-shop-*.js'
       - 'tools/tgg-studio-2027/**'
+      - 'world/tools/tgg-browser/**'
+      - 'world/scripts/tgg_vision_brain_player.mjs'
+      - 'world/scripts/accept-browser-window-viewport.mjs'
+      - 'world/test/tgg-browser-window-viewport.test.js'
       - '.github/workflows/tgg-game-studio-workstation.yml'
 permissions:
   contents: read
@@ -35,7 +39,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Existing Game Studio, unified review and status contracts
-        run: node --test game-studio/test/*.mjs test/tgg-unified-review.test.js test/tgg-scene-package.test.js test/tgg-live-mode-review.test.js test/tgg-vertical-review.test.js test/tgg-maps-chester-review.test.js test/family-house-furnishing-details.test.js test/chester-passenger-plaza.test.js test/chester-connected-world.test.js test/chester-bus-service.test.js test/chester-lane-clearance.test.js test/chester-walk-in-shops.test.js
+        run: node --test game-studio/test/*.mjs test/tgg-unified-review.test.js test/tgg-scene-package.test.js test/tgg-live-mode-review.test.js test/tgg-vertical-review.test.js test/tgg-maps-chester-review.test.js test/family-house-furnishing-details.test.js test/chester-passenger-plaza.test.js test/chester-connected-world.test.js test/chester-bus-service.test.js test/chester-lane-clearance.test.js test/chester-walk-in-shops.test.js test/tgg-browser-window-viewport.test.js
       - name: Windows launcher source parse only
         run: pwsh -NoProfile -NonInteractive -Command '$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "../tools/tgg-studio-2027/launch_studio_2027.ps1"),[ref]$t,[ref]$e)|Out-Null;if($e.Count){$e|Out-String|Write-Error;exit 1}'
       - name: Existing packaged game studio
@@ -56,6 +60,7 @@ jobs:
           node scripts/accept-game-studio-workstation.mjs http://127.0.0.1:4173/
           node scripts/accept-prompt-to-world.mjs http://127.0.0.1:4173/ "$RUNNER_TEMP/tgg-prompt-to-world-proof"
           node scripts/accept-creator-studio.mjs http://127.0.0.1:4173/game-studio/index.html "$RUNNER_TEMP/tgg-creator-proof"
+          node scripts/accept-browser-window-viewport.mjs http://127.0.0.1:4173/world.html
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

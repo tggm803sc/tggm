@@ -1,0 +1,60 @@
+name: TGG original TV opt-in local dialogue
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/tv-caption-voice.js'
+      - 'world/src/world/game/hud.js'
+      - 'world/src/world/game/session.js'
+      - 'world/test/tv-auto-voice.test.js'
+      - 'world/scripts/accept-tv-auto-voice.mjs'
+      - '.github/workflows/tgg-tv-auto-voice.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test test/tv-auto-voice.test.js test/seated-tv-remote.test.js
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [keyboard,touch,gamepad]
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Isolated actual game
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: npm run build
+      - name: Actual normal local voice controls with synthetic speech only
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/accept-tv-auto-voice.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/auto-voice" ${{ matrix.input }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-auto-voice-${{ matrix.input }}
+          path: ${{ runner.temp }}/auto-voice
+          retention-days: 7
