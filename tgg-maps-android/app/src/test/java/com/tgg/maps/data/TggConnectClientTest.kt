@@ -37,7 +37,7 @@ class TggConnectClientTest {
 
     @Test
     fun healthReadsRelayStatusWithoutAuth() = runTest {
-        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect"}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
         val health = client().health()
         assertTrue(health.ok)
         assertEquals("tgg-connect", health.service)
@@ -48,7 +48,7 @@ class TggConnectClientTest {
 
     @Test
     fun overviewSendsBearerAndParsesAdaptersAndTasks() = runTest {
-        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect"}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
         server.enqueue(
             MockResponse().setBody(
                 """{"ok":true,"adapters":[{"adapter_id":"freebuff","display_name":"FreeBuff","version":"1.0.0","status":"external","connected":false},{"adapter_id":"tgg-source","display_name":"TGG Source","version":"1.0.0","status":"active","connected":true}]}"""
@@ -61,6 +61,9 @@ class TggConnectClientTest {
         )
         val overview = client().overview()
         assertNull(overview.error)
+        assertTrue(overview.registryVerified)
+        assertTrue(overview.tasksVerified)
+        assertFalse(overview.mapsAdapterReady)
         assertEquals(2, overview.adapters.size)
         assertEquals("freebuff", overview.adapters[0].id)
         assertEquals("FreeBuff", overview.adapters[0].name)
@@ -81,12 +84,14 @@ class TggConnectClientTest {
 
     @Test
     fun overviewReportsAuthErrorWithoutLeakingToken() = runTest {
-        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect"}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
         server.enqueue(
             MockResponse().setResponseCode(401).setBody("""{"ok":false,"error":"connect_auth_required"}""")
         )
         val overview = client().overview()
-        assertFalse(overview.health.ok)
+        assertTrue(overview.health.ok)
+        assertFalse(overview.registryVerified)
+        assertFalse(overview.tasksVerified)
         assertNotNull(overview.error)
         assertTrue(overview.error!!.contains("HTTP 401: connect_auth_required"))
         assertFalse(overview.error!!.contains(token))
@@ -94,18 +99,67 @@ class TggConnectClientTest {
 
     @Test
     fun overviewRequiresToken() = runTest {
-        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect"}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
         val overview = client(tokenValue = "").overview()
         assertEquals("Token required", overview.error)
-        assertFalse(overview.health.ok)
+        assertTrue(overview.health.ok)
+        assertFalse(overview.registryVerified)
+        assertEquals(1, server.requestCount)
         assertTrue(overview.adapters.isEmpty())
     }
 
     @Test
+    fun wrongServiceNeverReceivesCredentials() = runTest {
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"ollama"}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":false}"""))
+        val overview = client().overview()
+        assertFalse(overview.health.ok)
+        assertEquals(1, server.requestCount)
+        try {
+            client().sendTripSummary("synthetic test")
+            throw AssertionError("Expected health failure")
+        } catch (e: IOException) {
+            assertTrue(e.message.orEmpty().contains("Relay not verified"))
+        }
+        assertEquals(2, server.requestCount)
+        repeat(2) {
+            val request = server.takeRequest()
+            assertEquals("/health", request.requestUrl?.encodedPath)
+            assertNull(request.getHeader("Authorization"))
+        }
+    }
+
+    @Test
+    fun taskScopeFailurePreservesRegistryEvidence() = runTest {
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
+        server.enqueue(MockResponse().setBody("""{"ok":true,"adapters":[{"adapter_id":"tgg-maps-2027","capabilities":["maps.trip.summary"]}]}"""))
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"ok":false,"error":"scope_forbidden"}"""))
+        val overview = client().overview()
+        assertTrue(overview.health.ok)
+        assertTrue(overview.registryVerified)
+        assertTrue(overview.mapsAdapterReady)
+        assertFalse(overview.tasksVerified)
+        assertEquals("HTTP 403: scope_forbidden", overview.error)
+    }
+
+    @Test
+    fun healthDoesNotFollowRedirects() = runTest {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", server.url("/unrelated")))
+        val overview = client().overview()
+        assertFalse(overview.health.ok)
+        assertEquals(1, server.requestCount)
+        assertNull(server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
     fun sendTripSummaryPostsTaskEnvelope() = runTest {
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
         server.enqueue(MockResponse().setResponseCode(201).setBody("""{"ok":true,"task":{"id":"task-42"}}"""))
         val id = client().sendTripSummary("From Chester to Rock Hill, 22 km")
         assertEquals("task-42", id)
+        val preflight = server.takeRequest()
+        assertEquals("/health", preflight.requestUrl?.encodedPath)
+        assertNull(preflight.getHeader("Authorization"))
         val request = server.takeRequest()
         assertEquals("POST", request.method)
         assertEquals("/v1/tasks", request.requestUrl?.encodedPath)
@@ -126,6 +180,7 @@ class TggConnectClientTest {
 
     @Test
     fun sendTripSummaryThrowsServerError() = runTest {
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect","auth_required":true}"""))
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"ok":false,"error":"scope_forbidden"}"""))
         var thrown: IOException? = null
         try {
