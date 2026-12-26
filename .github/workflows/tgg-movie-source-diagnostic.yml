@@ -1,0 +1,40 @@
+name: TGG Movies reduced scene source diagnostic
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/diagnose-movie-source.mjs'
+      - '.github/workflows/tgg-movie-source-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  actual-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Build exact movie candidate
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: npm run build
+      - name: Observe actual source paint and existing strict reduced-motion route
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/diagnose-movie-source.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/movie-source" gamepad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: movie-source-paint-diagnostic
+          path: ${{ runner.temp }}/movie-source
+          retention-days: 7
