@@ -7,6 +7,7 @@ import {createCareerSave,SAVE_KEY,writeSave} from '../src/world/save.js';
 import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-config.js';
 import {skipMovingDay,completeMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
+import {SETTLE_FRAMES,MEASURE_FRAMES,validateCapture} from './storefront-frame-oracle.mjs';
 const [entry,out,input='keyboard',variant='candidate']=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.ok(['keyboard','touch','gamepad'].includes(input));
 const touch=input==='touch',pad=input==='gamepad',baseline=variant==='baseline';
@@ -110,7 +111,59 @@ async function sourceCapture(page,label){
   return {name:x.name,hash:hash(Buffer.from(x.pixels)),width:x.width,height:x.height};
  }));
 }
+/** Keyboard A/B uses a predeclared naturally settled actual graphics state.
+ * Do not choose a cheaper render after seeing counts; preserve every observed
+ * transition, natural completed frame and the original three sync captures. */
+async function matchedPicture(page,label){
+ await page.waitForFunction(()=>{
+  const s=window.__TGG_WORLD__.session,f=s.debugRenderAudit({frameEvidence:true});
+  return f.player?.mode==='foot'&&f.player.speed===0&&f.player.bodyRole==='idle'&&f.player.animation?.weight>=.95&&f.quality?.profile==='mobile-low'&&f.quality.qualityStep===5;
+ },null,{timeout:80000});
+ try{
+  const result=await page.evaluate(async({settle,measure})=>{
+   const s=window.__TGG_WORLD__.session,read=()=>s.debugRenderAudit({frameEvidence:true});
+   const beforeSet=read(),view=s.debugObserve({x:-4.18,y:1.5,z:-4.15,tx:-4.18,ty:1.05,tz:-6.02}),afterSet=read();
+   const samples=[],sync=[];let serial=afterSet.serial,started=performance.now(),png=null;
+   while(samples.length<settle+measure){
+    await new Promise(requestAnimationFrame);const row=read();
+    if(row.serial>serial){samples.push(row);serial=row.serial;}
+    if(performance.now()-started>65000)return {beforeSet,afterSet,view,samples,sync,error:'completed frame deadline'};
+   }
+   // Keep the original three synchronous actual canvas renders, after the
+   // separately measured natural completed frames. Capture type matters:
+   // render counters can accumulate across this additional render.
+   for(let i=0;i<3;i++){
+    await new Promise(requestAnimationFrame);const before=read();
+    const captured=s.captureFrame(canvas=>({png:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height,frame:read()}));
+    if(!captured?.png)return {beforeSet,afterSet,view,samples,sync,error:'completed frame capture unavailable'};
+    const after=read();png=captured.png;
+    sync.push({before,frame:captured.frame,after,width:captured.width,height:captured.height});
+   }
+   const beforeScreenshot=sync[0].before,afterScreenshot=sync.at(-1).after;
+   return {png,view,series:{beforeSet,afterSet,samples,beforeScreenshot,afterScreenshot,screenshotInterval:{firstSerial:beforeScreenshot.serial,lastSerial:afterScreenshot.serial,exactMetricFrame:false}},sync,exactCanvasSerial:sync.at(-1).frame.serial};
+  },{settle:SETTLE_FRAMES,measure:MEASURE_FRAMES});
+  const png=result.png;delete result.png;
+  await writeFile(out+'/'+label+'-frame-evidence.json',JSON.stringify(result,null,2));
+  if(png?.startsWith('data:image/png;base64,'))await writeFile(out+'/'+label+'-context.png',Buffer.from(png.split(',')[1],'base64'));
+  assert.ok(!result.error,result.error);
+  assert.ok(png?.startsWith('data:image/png;base64,'));
+  validateCapture(result.series,label);
+  assert.equal(result.sync.length,3);
+  for(const [i,row] of result.sync.entries()){
+   assert.deepEqual(row.frame,row.after,label+' exact synchronous canvas render metadata '+i);
+   assert.ok(row.frame.serial>row.before.serial,label+' additional completed sync render');
+   assert.deepEqual({width:row.width,height:row.height},row.frame.quality.buffer,label+' actual canvas buffer size');
+   const bracket={...result.series,beforeScreenshot:row.before,afterScreenshot:row.after,screenshotInterval:{firstSerial:row.before.serial,lastSerial:row.after.serial,exactMetricFrame:false}};
+   validateCapture(bracket,label+' sync '+i);
+  }
+  const frames=result.sync.map(({frame})=>({calls:frame.calls,triangles:frame.triangles,pose:frame.player,profile:frame.quality.profile}));
+  const receipt={calls:Math.max(...frames.map(f=>f.calls)),triangles:Math.max(...frames.map(f=>f.triangles)),view:result.view,frames,series:result.series,sync:result.sync,exactCanvasSerial:result.exactCanvasSerial};
+  console.log('DESK MATCHED FRAME '+label+' '+JSON.stringify({calls:receipt.calls,triangles:receipt.triangles,view:receipt.view,quality:receipt.sync.at(-1).frame.quality,serial:receipt.exactCanvasSerial}));
+  return receipt;
+ }finally{await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());}
+}
 async function picture(page,label){
+ if(input==='keyboard')return matchedPicture(page,label);
  const result=await page.evaluate(async()=>{
   const s=window.__TGG_WORLD__.session,view=s.debugObserve({x:-4.18,y:1.5,z:-4.15,tx:-4.18,ty:1.05,tz:-6.02});
   const frames=[];let png;
