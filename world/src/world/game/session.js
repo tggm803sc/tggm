@@ -305,6 +305,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import { localPorch,porchVisualBoxes,porchLensSafe,porchOuterCorrection,courtScoreboardCorrection } from './chester-local-set-camera.js';
 import { dialogueGestures, liveDialogueShot } from './live-dialogue-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
 import { crossedDoorExit } from './door-exits.js';
@@ -10563,7 +10564,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       targetPoint.set(local.target.x,local.target.y,local.target.z);
       desired.set(local.desired.x,local.desired.y,local.desired.z);
     }
-    const solvedRig = resolveFootCamera({
+    const baseFootRig = resolveFootCamera({
       target: targetPoint,
       desired,
       heading,
@@ -10571,6 +10572,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       shoulder: footShoulder,
       side: footCameraSide,
     });
+    // The existing outer porch roof has a lower surface; the generic
+    // top-only solver can falsely report t=0 from entirely below it. Correct
+    // only this auto-eye at the outer apron, not the central foyer/bedroom.
+    const homeOffset=sceneInfo?.familyPlotOffsetZ??0;
+    const porchVisuals=onChesterLot()&&!shopCamera&&!localCameraRoom&&
+      localPorch(player,homeOffset)&&baseFootRig.collision.fallback==='eye'?
+      porchVisualBoxes(homeOffset):null;
+    const porchRepair=porchVisuals?porchOuterCorrection({
+      player,homeOffset,heading,autoRig:baseFootRig.collision,physical:cameraSolids,roofAndPosts:porchVisuals,
+    }):null;
+    const porchBoom=porchRepair?Math.hypot(porchRepair.position.x-player.x,porchRepair.position.z-player.z):0;
+    const courtSite=onChesterLot()&&!shopCamera&&!porchRepair&&Boolean(sceneInfo?.streetballCourtLife);
+    const courtStreetOffset=sceneInfo?.streetFrame?0:CHESTER_HOUSE_SETBACK;
+    // Shorten the desired chase first so smoothing converges to a stable lens;
+    // the final eased check below catches an orbit transition through the board.
+    const courtDesired=courtSite?courtScoreboardCorrection({player,streetOffset:courtStreetOffset,
+      aim:targetPoint,lens:baseFootRig.position,autoRig:baseFootRig.collision,physical:cameraSolids}):null;
+    const courtBoom=courtDesired?Math.hypot(courtDesired.position.x-player.x,courtDesired.position.z-player.z):0;
+    const solvedRig=porchRepair?{...baseFootRig,position:porchRepair.position,aim:porchRepair.aim,
+      shoulder:true,side:0,hideBody:false,fov:porchRepair.fov,tier:porchRepair.mode,
+      collision:{collided:true,fraction:Number(Math.min(1,porchBoom/Math.max(.001,distance)).toFixed(3)),
+        fallback:porchRepair.mode,boom:Number(porchBoom.toFixed(2)),
+        localGuard:{site:'outer-porch',reason:porchRepair.reason,sourceFallback:baseFootRig.collision.fallback,
+          sourceFraction:baseFootRig.collision.fraction}}}:courtDesired?{...baseFootRig,
+      position:courtDesired.position,aim:courtDesired.aim,hideBody:false,
+      collision:{...baseFootRig.collision,collided:true,
+        fraction:Number(Math.min(1,courtBoom/Math.max(.001,baseFootRig.collision.boom)).toFixed(3)),
+        boom:Number(courtBoom.toFixed(2)),localGuard:{site:'chester-court-scoreboard',
+          reason:courtDesired.reason,sourceBoom:baseFootRig.collision.boom}}}:baseFootRig;
     const sideJump = footCameraSide !== 0 && solvedRig.side !== 0 && footCameraSide !== solvedRig.side;
     footShoulder = solvedRig.shoulder;
     footCameraSide = solvedRig.side;
@@ -10624,11 +10654,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       cameraCollision={...cameraCollision,shopGuard:{site:shopCamera.id,corrected:shopGuard.corrected,
         reason:shopGuard.reason,occlusion:shopGuard.occlusion,eye:shopGuard.hideBody}};
     }
+    // The eased lens can still briefly enter an opaque post during orbit.
+    // Keep the checked shoulder only on this false-eye apron path.
+    if(porchRepair&&!porchLensSafe({player,lens:cameraPosition,physical:cameraSolids,roofAndPosts:porchVisuals})){
+      cameraPosition.set(porchRepair.position.x,porchRepair.position.y,porchRepair.position.z);
+      cameraTarget.set(porchRepair.aim.x,porchRepair.aim.y,porchRepair.aim.z);
+    }
+    // The court scoreboard is a raised visual board, not a foot barrier. The
+    // current world has only its posts in the ordinary solid list. Check the
+    // real eased chase ray here; clear side/under-board rays remain untouched.
+    const courtRepair=courtSite?
+      courtScoreboardCorrection({player,streetOffset:courtStreetOffset,
+        aim:targetPoint,lens:cameraPosition,autoRig:solvedRig.collision,physical:cameraSolids}):null;
+    if(courtRepair){
+      const beforeBoom=Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
+      cameraPosition.set(courtRepair.position.x,courtRepair.position.y,courtRepair.position.z);
+      cameraTarget.set(courtRepair.aim.x,courtRepair.aim.y,courtRepair.aim.z);
+      const boom=Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
+      cameraCollision={...cameraCollision,collided:true,
+        fraction:Number(Math.min(1,boom/Math.max(.001,beforeBoom)).toFixed(3)),boom:Number(boom.toFixed(2)),
+        localGuard:{site:'chester-court-scoreboard',reason:courtRepair.reason,sourceBoom:Number(beforeBoom.toFixed(2))}};
+    }
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (nearChesterPorch) footBodyHidden=false;
     if (shopGuard) footBodyHidden=shopGuard.hideBody;
+    if (porchRepair||courtRepair) footBodyHidden=false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);
