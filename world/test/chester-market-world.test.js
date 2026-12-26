@@ -54,6 +54,12 @@ test('rear parking has rendered pavement, and East 7th can reach it without movi
 
 
 test('approved 1.50m clear Market sidewalk preserves Main, parking, rear wall and inward door sweep',()=>{
+ // Actual street scene mounts its physical street surfaces; the threshold
+ // plus full-family scene has a different original ground arrangement.
+ const block=buildNeighbourhood({settings:{quality:'low'},includeStackhouse:false});
+ block.root.updateMatrixWorld(true);
+ const market=block.homeAnchors.find(({id})=>id==='market');
+ const marketDoor=block.doors.find(({id})=>id==='chester-market-entry');
  const shell=block.colliders.filter(b=>b.tag?.startsWith('chester-market-'));
  const frontage=shell.filter(b=>b.tag==='chester-market-front-glazing');
  assert.ok(frontage.length===2&&frontage.every(b=>b.minZ===18.72));

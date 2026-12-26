@@ -45,6 +45,7 @@ jobs:
         run: |
           cp ../../test-source/world/scripts/accept-market-sidewalk-redesign.mjs scripts/
           npm ci
+          node --input-type=module -e "import {buildFamilyHome} from './src/world/game/family-home.js'; const h=buildFamilyHome({settings:{mobile:true,detail:'low',quality:'low',dynamicLights:0}}); let total=0,preview=0;h.root.traverse(n=>{if(n.isMesh)total++});h.root.getObjectByName('chester-threshold-preview').traverse(n=>{if(n.isMesh)preview++});console.log('PINNED BASE EXISTING REMOTE ACCOUNTING', JSON.stringify({total,preview,batch:h.batching.after,remote:h.root.getObjectByName('family-tv-remote')?.isMesh===true}));"
           VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
       - working-directory: baseline/world
         env:

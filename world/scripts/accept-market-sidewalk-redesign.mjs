@@ -76,7 +76,7 @@ try{
    assert.ok(frontage.every(p=>p.y>.10&&p.y<.14&&p.z>=17.64&&p.z<=18.30&&p.maxY<.35));
    const east=await shot('sidewalk',{x:23,y:3.5,z:17.5,tx:15,ty:1,tz:18.7});
    await walk([{id:'door approach',x:18,z:17.97},{id:'inward door',x:18,z:19.65},{id:'checkout',x:18,z:21.15}]);
-   const inside=await shot('interior',{x:18,y:3.5,z:19.1,tx:18,ty:1,tz:22});
+   const inside=await shot('interior',{x:18.93,y:2.34,z:19.56,tx:18,ty:1.15,tz:22});
    await page.waitForFunction(()=>/shop at the checkout/i.test(document.querySelector('.w-prompt-label')?.textContent||''),null,{timeout:45000});
    // All walking is synthetic Xbox; use the actual existing E interaction
    // and a normal UI button click for checkout, not internal state methods.
