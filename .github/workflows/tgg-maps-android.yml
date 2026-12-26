@@ -162,41 +162,12 @@ jobs:
           disable-animations: true
           working-directory: tgg-maps-android
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            adb emu geo fix -81.2143 34.7049 || true
-            ./gradlew --no-daemon connectedDebugAndroidTest
-            python3 scripts/phase4_device_evidence.py --output receipts/phase4-device-evidence.json
-
-      - name: Collect screenshots, crash log and instrumentation report
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          mkdir -p receipts/screenshots receipts/instrumentation
-          timeout 15 adb root || true
-          timeout 30 adb pull /sdcard/Download/tgg-maps-screenshots/. receipts/screenshots/ || true
-          for f in receipts/screenshots/*.png; do
-            [ -e "$f" ] || continue
-            base=$(basename "$f")
-            clean=$(echo "$base" | sed -E 's/-[0-9]{13}\.png$/.png/')
-            mv "$f" "receipts/screenshots/$clean"
-          done
-          timeout 20 adb logcat -d -b crash > receipts/crash-logcat.txt || true
-          timeout 15 adb shell getprop > receipts/emulator-getprop.txt || true
-          cp emulator.log receipts/emulator.log || true
-          cp -r app/build/outputs/androidTest-results/connected/debug/* receipts/instrumentation/ 2>/dev/null || true
-          ls -la receipts/screenshots receipts/instrumentation
+          script: bash scripts/run_phase4_emulator_tests.sh
 
       - name: Upload emulator receipts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tgg-maps-2027-emulator-receipts
-          path: |
-            tgg-maps-android/receipts/screenshots/
-            tgg-maps-android/receipts/instrumentation/
-            tgg-maps-android/receipts/crash-logcat.txt
-            tgg-maps-android/receipts/emulator.log
-            tgg-maps-android/receipts/emulator-getprop.txt
-            tgg-maps-android/receipts/phase4-device-evidence.json
-          if-no-files-found: warn
+          path: ${{ runner.temp }}/tgg-maps-phase4-emulator/
+          if-no-files-found: error
