@@ -5,7 +5,10 @@
  * Tree-equivalent exact preview audit measured unchanged baseline at fixed
  * yaws 2.180 and 2.210: 182/227102 and 173/221384; corrected head: 184/227341
  * and 175/221623. The same old cap (+3 draw calls/+400 triangles) applies
- * independently at every identical settled frame; no runtime manipulation. */
+ * independently at every identical settled frame; no runtime manipulation.
+ * The original Motors car-meet crew naturally appears at 16.50 (four live
+ * instanced meshes, observed +4 draws/+1980 triangles). Match six frames
+ * on either side of that schedule boundary, never alter the game clock. */
 import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -93,14 +96,26 @@ try{
    await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().waitFor();
    await target('^Continue',null);await press(0,()=>!!window.__TGG_WORLD__?.session?.debugPose?.());
    await page.waitForFunction(()=>{try{return window.__TGG_WORLD__.session.debugPose().scene==='scene-neighborhood'&&window.__TGG_WORLD__.loading?.().finished&&window.__TGG_GEO_REPORT__?.some(r=>r.slug==='chester'&&r.ok&&r.parts?.some(p=>p.name==='census-rail-context'&&p.draws===2));}catch{return false;}},null,{timeout:95000});
-   const samples=await page.evaluate(()=>new Promise(resolve=>{let n=0;const result=[];const f=()=>{n++;if(n>=100&&n%10===0){const s=window.__TGG_WORLD__.session,render=s.debugRenderAudit(),state=s.debugState;result.push({frame:n,pose:s.debugPose(),calls:render.calls,triangles:render.triangles,meshes:render.meshes,qualityStep:state.perf.qualityStep,drawScale:state.perf.drawScale,shadowMapSize:state.perf.shadowMapSize,hour:state.hour});}if(n>=150)resolve(result);else requestAnimationFrame(f)};requestAnimationFrame(f)}));
-   assert.equal(samples.length,6);
+   const samples=await page.evaluate(()=>new Promise((resolve,reject)=>{
+    let n=0;const result=[],counts={'crew-off':0,'crew-on':0},started=performance.now();
+    const f=()=>{n++;const s=window.__TGG_WORLD__.session,state=s.debugState,hour=state.hour;
+     const phase=hour>=16.30&&hour<=16.45?'crew-off':hour>=16.55&&hour<=16.70?'crew-on':null;
+     if(n>=60&&phase&&counts[phase]<6){
+      const render=s.debugRenderAudit();result.push({phase,ordinal:++counts[phase],frame:n,pose:s.debugPose(),calls:render.calls,triangles:render.triangles,meshes:render.meshes,qualityStep:state.perf.qualityStep,drawScale:state.perf.drawScale,shadowMapSize:state.perf.shadowMapSize,hour,timeOfDay:state.timeOfDay});
+     }
+     if(counts['crew-off']===6&&counts['crew-on']===6)resolve(result);
+     else if(performance.now()-started>120000||hour>16.70)reject(Error('Natural stable game-clock phases not sampled: '+JSON.stringify({counts,hour,n})));
+     else requestAnimationFrame(f);
+    };requestAnimationFrame(f);
+   }));
+   assert.equal(samples.length,12);
+   for(const phase of ['crew-off','crew-on'])assert.equal(samples.filter(x=>x.phase===phase).length,6);
    for(const sample of samples){assert.equal(sample.pose.scene,'scene-neighborhood');assert.equal(sample.pose.mode,'foot');assert.ok(Math.hypot(sample.pose.player.x-view.x,sample.pose.player.z-view.z)<.02);assert.ok(Math.abs(sample.pose.player.y-view.y)<.015);assert.ok(Math.abs(sample.pose.player.yaw-view.heading)<.002);assert.equal(sample.pose.player.speed,0);assert.ok(sample.calls>0&&sample.triangles>0);}
    await page.screenshot({path:out+'/'+probe+'-fixed-'+view.id+'.png',type:'png'});
    assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
    captures.push({view,samples});
-   console.log('FIXED CAMERA '+JSON.stringify({probe,id:view.id,samples:samples.map(({frame,calls,triangles,qualityStep,hour})=>({frame,calls,triangles,qualityStep,hour}))}));
+   console.log('FIXED CAMERA '+JSON.stringify({probe,id:view.id,samples:samples.map(({phase,ordinal,frame,calls,triangles,qualityStep,hour,timeOfDay})=>({phase,ordinal,frame,calls,triangles,qualityStep,hour,timeOfDay}))}));
   }finally{await context.close();}
  }
  await writeFile(out+'/'+probe+'-fixed-camera.json',JSON.stringify({actualBrowser:true,fixtureOnly:true,normalXboxContinue:true,noPositionMutationAfterFixture:true,views:captures},null,2));
