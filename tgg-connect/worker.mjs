@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
@@ -12,7 +13,7 @@ const POLL_MS=Math.max(500,Math.min(30000,Number(process.env.TGG_CONNECT_POLL_MS
 const GIT_BRIDGE=path.join(path.dirname(fileURLToPath(import.meta.url)),'git-bridge.mjs');
 const ONCE=process.argv.includes('--once')||process.env.TGG_CONNECT_WORKER_ONCE==='1';
 const MAX_PER_CYCLE=Math.max(1,Math.min(20,Number(process.env.TGG_CONNECT_WORKER_MAX_PER_CYCLE)||4));
-const SUPPORTED_OPERATIONS=new Set(['artifact.verify','git.bundle.verify','git.bundle.import']);
+const SUPPORTED_OPERATIONS=new Set(['artifact.verify','git.bundle.verify','git.bundle.import','maps.trip.summary']);
 const ALLOWED_OPERATIONS=new Set(String(process.env.TGG_CONNECT_WORKER_OPERATIONS||'artifact.verify').split(',').map(value=>value.trim()).filter(value=>SUPPORTED_OPERATIONS.has(value)));
 const COMMAND_TIMEOUT_MS=Math.max(1000,Math.min(300000,Number(process.env.TGG_CONNECT_WORKER_COMMAND_TIMEOUT_MS)||60000));
 const MAX_OUTPUT_BYTES=1024*1024;
@@ -68,6 +69,20 @@ async function allowedRepository(inputPath){
 }
 async function execute(task){
   if(!ALLOWED_OPERATIONS.has(task.operation))throw new Error('worker_operation_not_allowlisted: '+task.operation);
+  if(task.operation==='maps.trip.summary'){
+    if(ADAPTER!=='tgg-maps-2027'||task.target_adapter!==ADAPTER||task.project_id!=='tgg-maps-android')throw new Error('maps_task_scope_mismatch');
+    if(task.approval?.required!==true||task.approval?.approved!==true)throw new Error('maps_task_approval_required');
+    const summary=task.inputs?.summary;
+    if(typeof summary!=='string'||!summary.trim()||Buffer.byteLength(summary,'utf8')>8192)throw new Error('maps_summary_invalid');
+    const bytes=Buffer.byteLength(summary,'utf8');
+    const sha256=createHash('sha256').update(summary,'utf8').digest('hex');
+    // Acknowledge the provided summary, not the accuracy of the route or trip.
+    // No external calls, commands, second location copy or summary content in logs.
+    return {
+      outputs:{acknowledged:true,bytes,sha256,route_verified:false},
+      evidence:[{type:'maps.trip.summary.received',bytes,sha256}]
+    };
+  }
   const tempDir=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-connect-worker-'));
   try{
     const {transfer,path:bundlePath,download}=await getBundle(task,tempDir);
@@ -106,7 +121,8 @@ async function poll(){
   let processed=0;
   for(const task of result.tasks||[]){
     if(stopped||processed>=MAX_PER_CYCLE)break;
-    if(!ALLOWED_OPERATIONS.has(task.operation))continue;
+    if(!ALLOWED_OPERATIONS.has(task.operation)||task.target_adapter!==ADAPTER)continue;
+    if(task.operation==='maps.trip.summary'&&(ADAPTER!=='tgg-maps-2027'||task.project_id!=='tgg-maps-android'||task.approval?.required!==true||task.approval?.approved!==true))continue;
     let claimed;
     try{
       const response=await api('/v1/tasks/'+task.task_id+'/claim',{
@@ -152,3 +168,4 @@ do{
   if(!stopped&&!ONCE)await delay(POLL_MS);
 }while(!stopped&&!ONCE);
 process.stdout.write('TGG CONNECT worker stopped: '+ADAPTER+'\n');
+
