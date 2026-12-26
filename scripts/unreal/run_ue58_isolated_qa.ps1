@@ -60,10 +60,15 @@ foreach ($tree in $Trees) {
 }
 if ((Within $Source $Output) -or (Within $Output $Source)) { throw 'Separate source and QA output required' }
 if (@(GitValue @('status','--porcelain')).Count -ne 0) { throw 'Clean committed worktree required' }
-foreach ($pin in @('75e1a51ec02300dd6b6ef001b1e96522d5f34889','1641219b26000ed7c41ece02a37df60ef9b3f00d','4e5ce0906b225cb4a1aa9db3c580f651aaf8b45f')) {
+foreach ($pin in @('75e1a51ec02300dd6b6ef001b1e96522d5f34889','1641219b26000ed7c41ece02a37df60ef9b3f00d','c5ba25c25d824087bbae8822ee01f65361ff266a')) {
  & git -C $Root merge-base --is-ancestor $pin HEAD
  if ($LASTEXITCODE -ne 0) { throw "Review/integrate native commit before running: $pin" }
 }
+# The prior #1179 pin predates the scripted InterchangeManager API correction.
+# An ancestor alone permits a later revert; pin the reviewed Git tree blob too.
+$PinnedSceneImporterBlob='514c98cdbbb2423b54fa423ecfd85e5fc5ebc32d'
+$SceneImporterTreeBlob=(GitValue @('rev-parse', ('{0}:tools/star-native-authored-assets/ImportFamilyHouse.py' -f $Commit))) -join ''
+if ($SceneImporterTreeBlob -cne $PinnedSceneImporterBlob) { throw 'Reviewed UE 5.8 scene importer bytes differ; review exact source before running' }
 if (Get-Process UnrealEditor,UnrealEditor-Cmd -ErrorAction SilentlyContinue) { throw 'Editor already running; no process stopped' }
 $Project=Join-Path $Root 'game\unreal\TGGWorldReboot'
 $UProject=Join-Path $Project 'TGGWorldReboot.uproject'
@@ -71,8 +76,9 @@ $Saved=Join-Path $Project 'Saved'
 $NativeQa=Join-Path $Saved 'TGGQA'
 $Inputs=Join-Path $NativeQa 'authored-assets'
 $Importer=Join-Path $Root 'tools\star-native-authored-assets\Invoke-TGGNativeImport.ps1'
+$SceneImporter=Join-Path $Root 'tools\star-native-authored-assets\ImportFamilyHouse.py'
 $Editor=Join-Path $UE 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
-foreach ($p in @($UProject,$Importer,$Editor)) {
+foreach ($p in @($UProject,$Importer,$SceneImporter,$Editor)) {
  $null=SafePath $p
  if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing: $p" }
 }
