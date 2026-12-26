@@ -1,0 +1,4 @@
+# Responsive browser fullscreen
+The game always fills its browser content viewport, including title→Continue after reload, desktop resize and emulated mobile portrait/landscape. CSS owns the visible rectangle; WebGL backing pixels and quality/DPR caps use the current rendered host. Document fullscreen is distinct from browser/OS F11.
+A successful user-requested fullscreen remembers display intent in its own local preference key. Reload/Escape may exit document fullscreen. The existing menu/pause control offers Restore Full Screen instead of automatically requesting browser permissions, and an explicit Exit clears the preference. No career schema or ordinary save changes.
+Hosted QA uses real Chromium document-fullscreen user clicks and an isolated disposable career; F11 tests only document state, not physical browser chrome. Physical Android, TV and operating-system fullscreen remain separate verification.
