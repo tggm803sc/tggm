@@ -38,6 +38,17 @@ class EcosystemBridgeTest {
     }
 
     @Test
+    fun ambiguousAndMalformedHandoffsAreRejected() {
+        val base = "tggmaps://navigate?lat=1&lon=2"
+        for (suffix in listOf("&lat=3", "&LAT=3", "&name=%ZZ", "&name=hello%0Aworld", "#fragment", "&broken", "&name=" + "x".repeat(4096))) {
+            assertNull(EcosystemBridge.parseNavigationDeepLink(base + suffix))
+        }
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lat=NaN&lon=2"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lat=1&lon=Infinity"))
+        assertEquals("A & B", EcosystemBridge.parseNavigationDeepLink(base + "&name=A%20%26%20B")?.name)
+    }
+
+    @Test
     fun sharePayloadHasNoSecretsAndListsTargets() {
         val dest = Place("x", "Studio 808", "808 Saluda Road", GeoPoint(34.7075, -81.2118))
         val raw = EcosystemBridge.buildSharePayload(
