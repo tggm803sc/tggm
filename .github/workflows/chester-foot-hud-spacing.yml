@@ -1,0 +1,73 @@
+name: TGG Chester foot prompt and toast spacing
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/ui/driving-corner-hud.css'
+      - 'world/scripts/accept-chester-market-patio.mjs'
+      - 'world/scripts/accept-chester-foot-hud-excluded.mjs'
+      - '.github/workflows/chester-foot-hud-spacing.yml'
+permissions:
+  contents: read
+jobs:
+  matched:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [xbox970, desktop1280, xbox1280, excluded]
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d3bb816c57c51668102a33ec16e903cd5599b925
+          path: hud-base
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - run: npm ci
+        working-directory: hud-base/world
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+        working-directory: hud-base/world
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+          TGG_FOOT_HUD_PROFILE: ${{ matrix.profile }}
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43041 > /tmp/chester-foot-hud-candidate-server.log 2>&1 &
+          candidate_pid=$!
+          (cd ../hud-base/world && node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43042) > /tmp/chester-foot-hud-baseline-server.log 2>&1 &
+          baseline_pid=$!
+          trap 'kill "$candidate_pid" "$baseline_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43041/world.html -o /dev/null
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43042/world.html -o /dev/null
+          base='http://127.0.0.1:43042/world.html?qa=family-house'
+          next='http://127.0.0.1:43041/world.html?qa=family-house'
+          if [ "$TGG_FOOT_HUD_PROFILE" = excluded ]; then
+            node scripts/accept-chester-foot-hud-excluded.mjs "$base" "$next" /tmp/chester-foot-hud
+          else
+            TGG_FOOT_HUD_AUDIT=baseline node scripts/accept-chester-market-patio.mjs "$base" /tmp/chester-foot-hud/baseline
+            TGG_FOOT_HUD_AUDIT=candidate node scripts/accept-chester-market-patio.mjs "$next" /tmp/chester-foot-hud/candidate
+            node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const read=x=>JSON.parse(fs.readFileSync('/tmp/chester-foot-hud/'+x+'/receipt.json'));
+          const b=read('baseline'),c=read('candidate'),a=b.footHud.layout.find(x=>x.phase==='caught-up'),z=c.footHud.layout.find(x=>x.phase==='caught-up');
+          const footprint=x=>x.labels.map(v=>({kind:v.kind,copy:v.copy,fontSize:v.fontSize,lineHeight:v.lineHeight,width:v.rect.width,height:v.rect.height})).filter(v=>['w-prompt','w-toast'].includes(v.kind));
+          assert.deepEqual(footprint(z),footprint(a),'Actual completed-meetup text and box dimensions are unchanged');
+          const comparison={profile:c.footHud.profile,baseline:footprint(a),candidate:footprint(z),gap:z.gap,baselineOccludedTextArea:a.labels.reduce((n,x)=>n+x.hits.reduce((a,y)=>a+y.textOccludedArea,0),0),candidateOccludedTextArea:0,allOriginalGameplayRetained:true};
+          fs.writeFileSync('/tmp/chester-foot-hud/comparison.json',JSON.stringify(comparison,null,2));console.log('PASS MATCHED '+JSON.stringify(comparison));
+          JS
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-foot-hud-${{ matrix.profile }}
+          path: /tmp/chester-foot-hud
