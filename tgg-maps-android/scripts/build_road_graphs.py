@@ -63,17 +63,11 @@ def parse_speed(tags):
     raw = str(tags.get("maxspeed", "")).strip().lower()
     if not raw:
         return 0
-    if "mph" in raw:
-        m = re.search(r"(\d+(?:\.\d+)?)", raw)
-        if m:
-            return int(round(float(m.group(1)) * 1.60934))
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(mph|km/h|kph)?", raw)
+    if not m:
         return 0
-    m = re.search(r"^(\d+(?:\.\d+)?)", raw)
-    if m:
-        val = float(m.group(1))
-        if 3 <= val <= 160:
-            return int(round(val))
-    return 0
+    val = float(m.group(1)) * (1.60934 if m.group(2) == "mph" else 1.0)
+    return int(round(val)) if 3 <= val <= 200 else 0
 
 
 def parse_lanes(tags):
@@ -156,7 +150,7 @@ def build_region(rid, raw_path, out_dir):
             skipped += 1
             continue
         class_idx = CLASSES.index(hw)
-        maxspeed = parse_speed(tags) or DEFAULT_SPEED_KPH[hw]
+        maxspeed = parse_speed(tags)  # Unknown is 0; router ETA uses class defaults separately.
         lanes = parse_lanes(tags)
         highway_use = tags.get("highway", "")
         oneway_tag = str(tags.get("oneway", "")).strip().lower()
@@ -225,6 +219,7 @@ def build_region(rid, raw_path, out_dir):
         "center": [clat, clon],
         "radius_m": radius,
         "source": "OpenStreetMap contributors (ODbL), Overpass API",
+        "speed_limit_semantics": "posted_osm_only",
         "classes": CLASSES,
         "names": names,
     }
