@@ -45,6 +45,38 @@ class StarAiClientTest {
     }
 
     @Test
+    fun inspectDiscoversModelsAndChecksSelectedTag() = runTest {
+        server.enqueue(MockResponse().setBody("""{"models":[{"name":"qwen2.5:0.5b"},{"model":"llama3.2:latest"},{"name":"qwen2.5:0.5b"}]}"""))
+        val client = StarAiClient(OkHttpClient(), { baseUrl }, { "llama3.2" })
+        val probe = client.inspect(baseUrl + "/")
+        assertTrue(probe.reachable)
+        assertEquals(baseUrl, probe.endpoint)
+        assertEquals(listOf("llama3.2:latest", "qwen2.5:0.5b"), probe.models)
+        assertTrue(probe.statusFor("llama3.2").contains("Selected model available"))
+        assertTrue(probe.statusFor("not-installed").contains("not installed"))
+    }
+
+    @Test
+    fun inspectRejectsNonOllamaResponse() = runTest {
+        server.enqueue(MockResponse().setBody("""{"ok":true,"service":"tgg-connect"}"""))
+        val client = StarAiClient(OkHttpClient(), { baseUrl })
+        val probe = client.inspect()
+        assertFalse(probe.reachable)
+        assertTrue(probe.error.orEmpty().contains("valid Ollama model list"))
+    }
+
+    @Test
+    fun inspectDistinguishesHttpFailureAndEmptyModelList() = runTest {
+        server.enqueue(MockResponse().setResponseCode(403))
+        server.enqueue(MockResponse().setBody("""{"models":[]}"""))
+        val client = StarAiClient(OkHttpClient(), { baseUrl })
+        assertTrue(client.inspect().error.orEmpty().contains("HTTP 403"))
+        val empty = client.inspect()
+        assertTrue(empty.reachable)
+        assertTrue(empty.statusFor("llama3.2").contains("No local models"))
+    }
+
+    @Test
     fun askParsesMessageContentFromOllama() = runTest {
         server.enqueue(
             MockResponse().setBody(
