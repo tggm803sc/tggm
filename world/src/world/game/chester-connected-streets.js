@@ -48,6 +48,51 @@ const curb=material('#aea69a',{map:chesterFinish('concrete'),roughness:.92});
 const white=new THREE.MeshBasicMaterial({color:'#eee9d9',toneMapped:false});
 const steel=material('#474541',{metalness:.33,roughness:.55});
 const bulb=new THREE.MeshStandardMaterial({color:'#ffebc7',emissive:'#efb35e',emissiveIntensity:1.3});
+/** This is the existing authored SW Main/Saluda pedestrian mark, not a new
+ * crossing or route. The painted mark is already calculated at Main half
+ * width +1m in the intersection loop below. */
+export function saludaMainCrossingArt(roads){
+  const saluda=links.find(s=>s.label===west&&s.from.x===s.to.x&&s.from.z===12);
+  const main=roads.find(s=>s.id==='main'&&s.from.z===s.to.z&&intersects(saluda.from,saluda.to,s.from,s.to));
+  if(!main)return null;
+  const z=saluda.from.z+main.width/2+1, half=saluda.width/2;
+  return {x:saluda.from.x,z,halfDepth:.63,roadHalf:half,walkInner:half+.37,walkCenter:half+1.34};
+}
+function mountSaludaMainCrossingFinish(root,a){
+  if(!a)return;
+  const group=new THREE.Group();group.name='chester-saluda-main-crossing-finish';root.add(group);
+  // A visual-only strip slopes from the exact existing road edge to the
+  // existing sidewalk edge. No change to ground solver, collision or grade.
+  const vertices=[],uv=[],indices=[];
+  for(const side of [-1,1]){
+    const road=a.x+side*a.roadHalf,walk=a.x+side*a.walkInner,start=a.z-a.halfDepth,end=a.z+a.halfDepth;
+    const k=vertices.length/3;
+    vertices.push(road,asphaltTop+.004,start,walk,walkTop+.002,start,road,asphaltTop+.004,end,walk,walkTop+.002,end);
+    uv.push(0,0,1,0,0,2,1,2);
+    if(side===-1)indices.push(k,k+1,k+2,k+1,k+3,k+2);
+    else indices.push(k,k+2,k+1,k+1,k+2,k+3);
+  }
+  const rampGeo=new THREE.BufferGeometry();
+  rampGeo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  rampGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));rampGeo.setIndex(indices);rampGeo.computeVertexNormals();
+  const ramp=new THREE.Mesh(rampGeo,concrete);ramp.name='chester-saluda-main-existing-curb-cuts';ramp.receiveShadow=true;group.add(ramp);
+  // Warm, flush textured approach pavers and small raised-pattern visual dots.
+  // Their positions stay on the original walk, outside the existing road.
+  const tileMat=material('#a88b52',{map:chesterFinish('limestone'),roughness:.96});
+  const tile=new THREE.InstancedMesh(new THREE.BoxGeometry(.40,.006,1.22),tileMat,2);
+  tile.name='chester-saluda-main-crossing-approach-pavers';const d=new THREE.Object3D();
+  for(const [i,side] of [-1,1].entries()){
+    d.position.set(a.x+side*(a.walkInner+.205),walkTop+.004,a.z);d.updateMatrix();tile.setMatrixAt(i,d.matrix);
+  }
+  tile.computeBoundingSphere();tile.receiveShadow=true;group.add(tile);
+  const dots=new THREE.InstancedMesh(new THREE.BoxGeometry(.060,.006,.060),material('#d1b975',{roughness:.94}),24);
+  dots.name='chester-saluda-main-crossing-texture-pattern';let n=0;
+  for(const side of [-1,1])for(let i=0;i<2;i++)for(let j=0;j<6;j++){
+    d.position.set(a.x+side*(a.walkInner+.12+i*.16),walkTop+.010,a.z-.48+j*.19);d.updateMatrix();dots.setMatrixAt(n++,d.matrix);
+  }
+  dots.computeBoundingSphere();group.add(dots);
+}
+
 
 function ribbon(){
   const vertices=[],uv=[],faces=[];
@@ -83,6 +128,7 @@ export function buildChesterConnectedStreets({roadMat,roads=[],colliders=[]}){
   const asphalt=ribbon(),walk=ribbon(),edge=ribbon(),paint=ribbon();
   const occupied=[...roads,...links];
   const grounds=[],clearings=[],junctions=new Map(),lamps=[];
+  const saludaArt=saludaMainCrossingArt(roads);
   const blocked=(q,pad=.01)=>colliders.some(b=>q.x>b.minX-pad&&q.x<b.maxX+pad&&q.z>b.minZ-pad&&q.z<b.maxZ+pad);
   for(const {from,to,width,label} of links){
     const l=distance(from,to),half=width/2,dx=(to.x-from.x)/l,dz=(to.z-from.z)/l;
@@ -137,9 +183,17 @@ export function buildChesterConnectedStreets({roadMat,roads=[],colliders=[]}){
         if(!allowed&&start!==null){
           walk.span(from,to,offset+.97,offset-.97,walkTop,start,t);
           const lip=side*(half+.37);
-          edge.span(from,to,lip+.115,lip-.115,curbTop,start,t);
-          edge.round(p(from.x+(to.x-from.x)*start-dz*lip,from.z+(to.z-from.z)*start+dx*lip),.115,curbTop);
-          edge.round(p(from.x+(to.x-from.x)*t-dz*lip,from.z+(to.z-from.z)*t+dx*lip),.115,curbTop);
+          // Keep every original curb span except the small visual cut at the
+          // actual already-painted Saluda/Main crossing. The route floor and
+          // traffic remain unchanged.
+          const selected=saludaArt&&label===west&&from.x===to.x&&from.z===12;
+          const cutStart=selected?(saludaArt.z-saludaArt.halfDepth-from.z)/l:null;
+          const cutEnd=selected?(saludaArt.z+saludaArt.halfDepth-from.z)/l:null;
+          const spans=selected?[[start,Math.min(t,cutStart)],[Math.max(start,cutEnd),t]]:[[start,t]];
+          for(const [a,b] of spans)if(b>a)edge.span(from,to,lip+.115,lip-.115,curbTop,a,b);
+          const capAllowed=q=>!selected||q<cutStart||q>cutEnd;
+          if(capAllowed(start))edge.round(p(from.x+(to.x-from.x)*start-dz*lip,from.z+(to.z-from.z)*start+dx*lip),.115,curbTop);
+          if(capAllowed(t))edge.round(p(from.x+(to.x-from.x)*t-dz*lip,from.z+(to.z-from.z)*t+dx*lip),.115,curbTop);
           start=null;
         }
       }
@@ -200,6 +254,7 @@ export function buildChesterConnectedStreets({roadMat,roads=[],colliders=[]}){
   walk.mount(root,'chester-connected-sidewalks',concrete);
   edge.mount(root,'chester-round-curb-ends',curb);
   paint.mount(root,'chester-intersection-crossings-stop-bars',white);
+  mountSaludaMainCrossingFinish(root,saludaArt);
   // One instanced poll and one luminous lens per lamp, no dynamic lights.
   const poleGeometry=new THREE.BoxGeometry(.135,4.8,.135).translate(0,2.4,0);
   const lampGeometry=new THREE.BoxGeometry(.38,.16,.38).translate(0,4.83,0);

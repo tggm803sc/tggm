@@ -3,10 +3,12 @@ import test from 'node:test';
 import { Raycaster,Vector3 } from 'three';
 import { buildNeighbourhood } from '../src/world/game/chester.js';
 import { planChesterDowntown } from '../src/world/geo/chester-downtown.js';
-import { CHESTER_STREET_LINKS } from '../src/world/game/chester-connected-streets.js';
+import { CHESTER_STREET_LINKS,saludaMainCrossingArt } from '../src/world/game/chester-connected-streets.js';
 import { CHESTER_PARK_ACCESS } from '../src/world/game/chester-saluda-park-link.js';
 import { STREETS } from '../src/world/life/neighborhood.js';
 import { resolveVehicleFootprint } from '../src/world/driving.js';
+import { buildSurfaceIndex,stepFoot,blockedByCapsule } from '../src/world/game/foot-physics.js';
+import { GADSDEN_DEPOT } from '../src/world/game/chester-gadsden-depot.js';
 
 const chester=buildNeighbourhood({settings:{mobile:true,detail:'low'},includeStackhouse:false});
 chester.root.updateMatrixWorld(true);
@@ -71,4 +73,37 @@ test('the named Chester road network is one connected physical map component',()
     if(gap<(a.width+b.width)/2-.02)parents[group(i)]=group(j);
   }
   assert.equal(new Set(edges.map((_,i)=>group(i))).size,1);
+});
+
+test('Saluda/Main visual curb cuts align to the existing painted crossing, without changing the original road or floor',()=>{
+ const a=saludaMainCrossingArt(STREETS);assert.equal(a.x,-170);assert.equal(a.z,17.5);assert.equal(a.roadHalf,3.6);
+ const finish=chester.root.getObjectByName('chester-saluda-main-crossing-finish');
+ assert.ok(finish);assert.equal(finish.children.length,3,'bounded extra draw objects');
+ const ramp=finish.getObjectByName('chester-saluda-main-existing-curb-cuts'),curbs=chester.root.getObjectByName('chester-round-curb-ends');
+ assert.equal(ramp.geometry.index.count,12);
+ for(const side of [-1,1]){
+   assert.ok(hit(ramp,a.x+side*(a.roadHalf+a.walkInner)/2,a.z),'art bridges the existing road/sidewalk seam');
+   assert.equal(hit(curbs,a.x+side*a.walkInner,a.z),false,'raised decorative curb not painted across crossing');
+   assert.ok(hit(curbs,a.x+side*a.walkInner,a.z+2.0),'original curb remains intact outside art cut');
+   assert.ok(hit(asphalt,a.x+side*1.8,a.z),'same road lanes remain');
+ }
+ assert.ok(!chester.grounds.some(g=>g.tag?.includes('saluda-main-crossing-finish')),'no new physical ground or grade');
+ assert.ok(!chester.colliders.some(b=>b.tag?.includes('saluda-main-crossing-finish')),'no new physical collider');
+});
+test('existing Depot east approach to Main walking route remains grounded through the Saluda crossing',()=>{
+ const a=saludaMainCrossingArt(STREETS),start=GADSDEN_DEPOT.approach;
+ const world={colliders:chester.colliders,surfaces:buildSurfaceIndex(chester.grounds)};
+ const west=a.x-a.walkCenter,east=a.x+a.walkCenter;
+ const targets=[{x:west,z:40},{x:west,z:33},{x:west,z:27},{x:west,z:21},{x:west,z:a.z},{x:east,z:a.z},{x:east,z:18.42},{x:-157,z:18.42}];
+ let s={...start,vy:0,grounded:true};
+ for(const target of targets){
+   let n=0;
+   while(Math.hypot(s.x-target.x,s.z-target.z)>.08&&n++<2200){
+     const d=Math.hypot(target.x-s.x,target.z-s.z);
+     s=stepFoot(s,{dirX:(target.x-s.x)/d,dirZ:(target.z-s.z)/d,speed:2.4},world);
+     assert.equal(s.grounded,true);assert.ok(s.y<.36);
+   }
+   assert.ok(n<2200,JSON.stringify({target,s}));
+ }
+ assert.ok(!blockedByCapsule(chester.colliders,s.x,s.z,s.y));
 });
