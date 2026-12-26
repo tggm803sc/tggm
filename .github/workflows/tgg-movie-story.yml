@@ -1,0 +1,95 @@
+name: TGG Movies original illustrated scene
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/home-detail-effects.js'
+      - 'world/src/world/game/tv-movie-story.js'
+      - 'world/test/tv-movie-story.test.js'
+      - 'world/scripts/accept-seated-movie.mjs'
+      - '.github/workflows/tgg-movie-story.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test test/tv-movie-story.test.js test/home-tv-program.test.js test/seated-tv-remote.test.js
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [keyboard,touch,gamepad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        if: matrix.input == 'keyboard'
+        with:
+          ref: 756f3794fa95fcbc5b43e4ab6595979e69255d2c
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Actual local movie texture and normal seated inputs
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+          TGG_CHROME: /usr/bin/google-chrome
+          INPUT: ${{ matrix.input }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/movie-proof/after"
+          if [ "$INPUT" = keyboard ]; then
+            mkdir -p "$RUNNER_TEMP/movie-proof/before"
+            cp candidate/world/scripts/accept-seated-movie.mjs baseline/world/scripts/
+            variants="before after"
+          else
+            variants="after"
+          fi
+          for variant in $variants; do
+            checkout=candidate
+            [ "$variant" = before ] && checkout=baseline
+            (
+              cd "$checkout/world"
+              npm ci
+              npm run build
+              node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+              server_pid=$!
+              trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+              curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+              node scripts/accept-seated-movie.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/movie-proof/$variant" "$INPUT"
+            )
+          done
+      - name: Verify exact prior and revised texture pixels, same render cost
+        if: matrix.input == 'keyboard'
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import {readFileSync,writeFileSync} from 'node:fs';
+            const root=process.env.RUNNER_TEMP+'/movie-proof';
+            const read=v=>JSON.parse(readFileSync(root+'/'+v+'/keyboard-seat-movie.json','utf8'));
+            const before=read('before'),after=read('after');
+            assert.deepEqual(before.movieTexture.roi,after.movieTexture.roi);
+            assert.notEqual(before.movieTexture.firstHash,after.movieTexture.firstHash);
+            assert.notEqual(before.movieTexture.backdropFirstHash,after.movieTexture.backdropFirstHash);
+            assert.equal(before.movieTexture.width,after.movieTexture.width);
+            assert.equal(before.movieTexture.height,after.movieTexture.height);
+            assert.ok(after.renderDrawCalls<=before.renderDrawCalls+3);
+            writeFileSync(root+'/comparison.json',JSON.stringify({before,after,baseline:'756f3794fa95fcbc5b43e4ab6595979e69255d2c'},null,2));
+          "
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-movie-real-${{ matrix.input }}
+          path: ${{ runner.temp }}/movie-proof
+          if-no-files-found: ignore
+          retention-days: 7

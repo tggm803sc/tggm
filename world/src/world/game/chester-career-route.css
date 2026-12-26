@@ -12,3 +12,10 @@
 .w-chester-route-card button:disabled{opacity:.55}
 .w-chester-route-card[data-cue="on"] button{background:#34564d;border-color:#9bfdd0}
 @media(pointer:coarse){.w-chester-route-card button{min-height:44px}}
+/* Only the State Park route card moves below the two existing top control rows
+   on narrow portrait phones. Keep all other route cards and HUD controls intact. */
+@media(max-width:600px) and (orientation:portrait) {
+  .w-chester-route-card[data-stage="state-park-trail"] {
+    top:calc(9.3rem + env(safe-area-inset-top, 0px));
+  }
+}

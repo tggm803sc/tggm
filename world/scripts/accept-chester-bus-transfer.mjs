@@ -8,6 +8,7 @@ import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-confi
 import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
 import {passengerWalkPoints} from '../src/world/game/chester-passenger-plaza.js';
+import {chesterBusBody} from '../src/world/game/chester-bus-service.js';
 const [entry,out]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
 await mkdir(out,{recursive:true});
@@ -62,6 +63,8 @@ try{
   },marks);
  }
  const busRead=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugLocalBus());
+ const parkedRead=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugColliders.filter(b=>b.tag?.startsWith('chester-parked-')).sort((a,b)=>a.tag.localeCompare(b.tag)));
+ const parkedBefore=await parkedRead();assert.ok(parkedBefore.length>=2,'parked scenery remains present');
  await page.waitForFunction(()=>{const b=window.__TGG_WORLD__.session.debugLocalBus();return b?.atStop&&b.stop.id==='west-main'&&b.dwell>1.5&&document.querySelector('.w-prompt-label')?.textContent?.includes('Board Chester Local');},null,{timeout:180000});
  const press=async(i,condition,timeout=30000)=>{
    await page.evaluate(j=>Object.assign(window.__chesterRailPad.buttons[j],{pressed:true,value:1,touched:true}),i);
@@ -71,14 +74,54 @@ try{
  await press(2,()=>window.__TGG_WORLD__.session.debugLocalBus()?.role==='passenger');
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugLocalBus()?.speed>1);
  await press(1,()=>window.__TGG_WORLD__.session.debugLocalBus()?.request);
- const busTrace=[];
- const deadline=Date.now()+240000;
+ const busTrace=[],trafficTrace=[],movingIds=new Set();
+ const tripStart=Date.now(),deadline=tripStart+240000;
+ let stationarySince=null,maxStationaryMs=0,maxBodyOverlap=0,previous=null,pinePassed=false;
+ const overlap=(a,b)=>Math.max(0,Math.min(a.maxX,b.maxX)-Math.max(a.minX,b.minX))*Math.max(0,Math.min(a.maxZ,b.maxZ)-Math.max(a.minZ,b.minZ));
  for(;;){
-   const state=await busRead();busTrace.push({x:state.x,z:state.z,speed:state.speed,stop:state.stop.id,role:state.role});
+   const snap=await page.evaluate(()=>{
+     const s=window.__TGG_WORLD__.session,debug=s.debugState;
+     return {bus:s.debugLocalBus(),cars:debug.vehicles,boxes:debug.chesterLaneBodies,perf:debug.perf,budget:debug.budget,
+       crossing:debug.chesterCrossing};
+   });
+   const state=snap.bus,t=Date.now()-tripStart;
+   busTrace.push({elapsedMs:t,x:state.x,z:state.z,speed:state.speed,stop:state.stop.id,role:state.role});
+   const body=chesterBusBody(state),maxOverlap=Math.max(0,...snap.boxes.map(box=>overlap(body,box)));
+   maxBodyOverlap=Math.max(maxBodyOverlap,maxOverlap);
+   const nearCars=snap.cars.filter(c=>Math.hypot(c.x-state.x,c.z-state.z)<30);
+   trafficTrace.push({t,stop:state.stop.id,x:state.x,z:state.z,speed:state.speed,atStop:state.atStop,hold:state.trafficHold,
+     cars:snap.cars.map(({id,x,z,speed,phase,reason})=>({id,x,z,speed,phase,reason})),maxBodyOverlap:maxOverlap,
+     crossing:snap.crossing,drawCalls:snap.perf.drawCalls,budgetProfile:snap.budget.profile,budgetStatus:snap.budget.status});
+   if(previous){
+     for(const car of snap.cars){
+       const old=previous.cars.find(v=>v.id===car.id);
+       const moved=old?Math.hypot(old.x-car.x,old.z-car.z):0;
+       // Do not count off-scene loop respawns as actual driving.
+       if(car.speed>.5&&moved>.12&&moved<35)movingIds.add(car.id);
+     }
+     if(previous.bus.x>-98.65951377&&state.x<=-98.65951377&&state.speed>.5)pinePassed=true;
+     const stationary=!state.atStop&&state.speed<.05&&Math.hypot(state.x-previous.bus.x,state.z-previous.bus.z)<.04;
+     if(stationary){stationarySince??=t;maxStationaryMs=Math.max(maxStationaryMs,t-stationarySince);}
+     else stationarySince=null;
+   }
+   previous=snap;
    if(!state.role)break;
-   if(Date.now()>deadline)throw Error('bus transfer stuck: '+JSON.stringify(state));
+   if(Date.now()>deadline||maxStationaryMs>60000){
+     await writeFile(out+'/chester-bus-traffic-stall.json',JSON.stringify({state,nearCars,maxStationaryMs,trafficTrace},null,2));
+     throw Error('bus transfer stuck: '+JSON.stringify({state,nearCars,maxStationaryMs}));
+   }
    await page.waitForTimeout(400);
  }
+ assert.ok(pinePassed,'actual West Main passenger ride passes prior 240-second Pine deadlock coordinate');
+ assert.ok(movingIds.size>=3,'independent ambient cars actually change position, not static or respawning: '+[...movingIds]);
+ assert.ok(maxBodyOverlap<.04,'no penetrating bus and ambient chassis '+maxBodyOverlap);
+ assert.ok(maxStationaryMs<60000,'no sustained traffic deadlock');
+ assert.ok(trafficTrace.some(s=>s.drawCalls>0&&s.budgetProfile==='mobile-low'),'actual mobile-low budget window measured');
+ assert.deepEqual(await parkedRead(),parkedBefore,'the properly parked bodies remain fixed');
+ const trafficReceipt={actualNormalXbox:true,priorObservedDeadlock:{x:-98.65951377,z:14.7,waitSeconds:240},pinePassed,movingAmbientIds:[...movingIds],maxStationaryMs,maxBodyOverlap,
+   drawCallRange:[Math.min(...trafficTrace.map(s=>s.drawCalls)),Math.max(...trafficTrace.map(s=>s.drawCalls))],parkedStaticCount:parkedBefore.length,parkedUnchanged:true,samples:trafficTrace.length,mobileBudgetProfile:'mobile-low',physicalDeviceVerified:false};
+ await writeFile(out+'/chester-bus-traffic-flow.json',JSON.stringify({receipt:trafficReceipt,samples:trafficTrace},null,2));
+ console.log('PASS actual Chester Local traffic recovery '+JSON.stringify(trafficReceipt));
  const arrival=await busRead();assert.equal(arrival.stop.id,'springsteen-transfer');
  assert.ok(busTrace.some(s=>s.x<-168&&s.z>38&&s.z<70),'actual bus traversed Saluda beyond crossing');
  assert.equal(await page.evaluate(()=>window.__TGG_WORLD__.save.profile.cash),before.cash-2);
@@ -118,7 +161,7 @@ try{
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
  assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),{cash:before.cash-2,entry:before.entry});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- const receipt={actualBrowser:true,normalSyntheticXbox:true,initialContinueOnly:true,busTrace,arrival,exitPose,fareChargedOnce:2,outbound,returned,originalBoardingPad:pad,boardedAndCancelledInChester:true,regularSaveUntouched:true,entryUntouched:true,actualRenderDrawCalls:frame.calls,externalRequests:external.length,pageErrors:errors.length,screenshotSha256:sha};
+ const receipt={actualBrowser:true,normalSyntheticXbox:true,initialContinueOnly:true,trafficReceipt,busTrace,arrival,exitPose,fareChargedOnce:2,outbound,returned,originalBoardingPad:pad,boardedAndCancelledInChester:true,regularSaveUntouched:true,entryUntouched:true,actualRenderDrawCalls:frame.calls,externalRequests:external.length,pageErrors:errors.length,screenshotSha256:sha};
  await writeFile(out+'/chester-passenger-plaza.json',JSON.stringify(receipt,null,2));
  console.log('PASS Chester bus to passenger rail '+JSON.stringify(receipt));
 }finally{await browser.close();}

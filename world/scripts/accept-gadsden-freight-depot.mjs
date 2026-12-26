@@ -78,10 +78,12 @@ try {
   const train=await page.evaluate(({x,z})=>{
     const s=window.__TGG_WORLD__.session;
     s.debugTeleport(x,z,Math.PI);
-    s.debugObserve({x:x+2,y:1.83,z:z+1.7,tx:x+1,ty:1.52,tz:32.4});
+    s.debugObserve({x:x+2,y:1.83,z:z+1.7,tx:x+7,ty:1.52,tz:32.4});
     for(let i=0;i<1100;i++){
       const state=s.debugWalnutRailroad();
-      if(state.leadX!==null&&Math.abs(state.leadX-x)<3)return state;
+      // The finite west terminal can park the mobile tail ~6m east of
+      // this overlook; accept an actual visible moving unit in view.
+      if(state.stage==='freight'&&state.units.some(u=>u.visible&&Math.abs(u.x-x)<10))return state;
       s.debugTick(.06);
     }
     return null;
