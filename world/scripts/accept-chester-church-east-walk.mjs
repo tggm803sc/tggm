@@ -130,12 +130,38 @@ try{
   },{mark,route});walked.push(value);
  };
  const captures=[];
+ // Stop-and-turn using only the normal left stick, so the real walked
+ // screenshot is actually comparable. No position/camera transform writes.
+ async function alignWalkedYaw(id){
+  const targetYaw={join:Math.PI,mid:2.180,landing:-2.900}[id];
+  const alignment=await page.evaluate(async targetYaw=>{
+   const s=window.__TGG_WORLD__.session,pad=window.__localSetPad,from=s.debugPose(),start=performance.now();
+   let frames=0;
+   try{for(;;){
+    const pose=s.debugPose(),p=pose.player,err=Math.atan2(Math.sin(targetYaw-p.yaw),Math.cos(targetYaw-p.yaw));
+    if(Math.abs(err)<.020)return {from,arrived:pose,error:err,frames};
+    if(performance.now()-start>30000)throw Error('Normal yaw alignment did not settle: '+JSON.stringify({targetYaw,p,err}));
+    // Above the runtime's .16 deadzone, with reduced analog input near aim.
+    pad.axes[1]=0;pad.axes[0]=-Math.sign(err)*Math.max(.161,Math.min(.65,Math.abs(err)*1.8));
+    await new Promise(requestAnimationFrame);frames++;
+   }}finally{pad.axes[0]=0;pad.axes[1]=0;}
+  },targetYaw);
+  assert.equal(alignment.arrived.mode,'foot');assert.equal(alignment.arrived.scene,alignment.from.scene);
+  assert.ok(Math.hypot(alignment.arrived.player.x-alignment.from.player.x,alignment.arrived.player.z-alignment.from.player.z)<.02,'normal turning did not move the walker');
+  assert.equal(alignment.arrived.player.y,alignment.from.player.y);
+  await neutral();await neutral();
+  const final=await pose();
+  assert.ok(Math.hypot(final.player.x-alignment.from.player.x,final.player.z-alignment.from.player.z)<.02,' released stick remains stopped');
+  assert.ok(Math.abs(Math.atan2(Math.sin(targetYaw-final.player.yaw),Math.cos(targetYaw-final.player.yaw)))<.020,'held yaw remains matched after release');
+  return {...alignment,settled:final};
+ }
  async function capture(id){
+   const alignment=await alignWalkedYaw(id);
    await neutral();await neutral();
    const png=await page.screenshot({type:'jpeg',quality:75});
    const hash=createHash('sha256').update(png).digest('hex');await writeFile(out+'/'+probe+'-'+id+'.jpg',png);
    const snapshot=await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),render:window.__TGG_WORLD__.session.debugRenderAudit()}));
-   captures.push({id,hash,...snapshot});
+   captures.push({id,hash,...snapshot,alignment});
    const data=png.toString('base64');for(let i=0;i<data.length;i+=10000)console.log('FRAME '+probe+' '+id+' '+i+' '+data.slice(i,i+10000));
  }
  await capture('join');
