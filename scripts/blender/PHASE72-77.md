@@ -47,8 +47,8 @@ Repeat for meridian-horizon without --layout. Never reuse run identifiers.
    worktree. Review/integrate the exact PR #1170 startup safety commit
    75e1a51ec02300dd6b6ef001b1e96522d5f34889, #1178 component repair
    1641219b26000ed7c41ece02a37df60ef9b3f00d and #1179 importer
-   4e5ce0906b225cb4a1aa9db3c580f651aaf8b45f with this draft on that
-   disposable QA branch only. No automatic merging into any shared branch.
+   c5ba25c25d824087bbae8822ee01f65361ff266a with this draft on that
+   disposable QA branch only. The importer pin includes the scripted Interchange API correction and the runner checks its reviewed Git tree blob 514c98cdbbb2423b54fa423ecfd85e5fc5ebc32d before any UE execution; a later importer edit requires another reviewed pin. No automatic merging into any shared branch.
    Commit source repairs and verify clean status before launching.
 2. Extract the original four pinned inputs from the Phase72 archive's
    native-source folder outside all git worktrees. Root isolated_qa is
