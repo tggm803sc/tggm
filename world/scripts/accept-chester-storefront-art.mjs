@@ -9,6 +9,7 @@ import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
 import {chesterShopSite,insideChesterShop} from '../src/world/life/chester-walk-in-shops.js';
 import {CHESTER_SHOP_FRONTAGE} from '../src/world/game/chester-shop-frontage.js';
+import {SETTLE_FRAMES,MEASURE_FRAMES,validateCapture} from './storefront-frame-oracle.mjs';
 const [entry,out]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
 await mkdir(out,{recursive:true});
@@ -66,17 +67,42 @@ try{
  assert.deepEqual(audit.map(s=>s.id).sort(),['chester-counter','eastside-hardware']);
  const results=[],renders=[];
  async function picture(id,stage){
-  const old=await page.evaluate(stage=>{
-   const s=window.__TGG_WORLD__.session,p=s.debugPose().player;
-   const prior={yaw:p.orbitYaw};s.debugSetCamera({yaw:-p.yaw,pitch:.10,distance:stage==='exterior'?5.4:3.2});return prior;
-  },stage);
-  await page.waitForTimeout(350);
+  // A wall-clock sleep can expire without a new render under SwiftShader.
+  // First stop using the normal controller, then use the unchanged QA camera.
+  await page.waitForFunction(()=>{
+   const f=window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true});
+   return f.player?.speed===0&&f.player.bodyRole==='idle'&&f.player.animation?.weight>=.95;
+  },null,{timeout:60000});
+  const capture=await page.evaluate(async({stage,settle,measure})=>{
+   const s=window.__TGG_WORLD__.session,p=s.debugPose().player,read=()=>s.debugRenderAudit({frameEvidence:true});
+   const old={yaw:p.orbitYaw},beforeSet=read();
+   s.debugSetCamera({yaw:-p.yaw,pitch:.10,distance:stage==='exterior'?5.4:3.2});
+   const afterSet=read(),samples=[];let serial=afterSet.serial;
+   const started=performance.now();
+   while(samples.length<settle+measure){
+    await new Promise(requestAnimationFrame);
+    const row=read();
+    if(row.serial>serial){samples.push(row);serial=row.serial;}
+    if(performance.now()-started>65000)return {old,beforeSet,afterSet,samples,error:'completed render sample deadline'};
+   }
+   return {old,beforeSet,afterSet,samples};
+  },{stage,settle:SETTLE_FRAMES,measure:MEASURE_FRAMES});
+  // Preserve failed and transient observations before asserting anything.
+  const output=out+'/'+id+'-'+stage+'-frame-evidence.json';
+  await writeFile(output,JSON.stringify(capture,null,2));
+  assert(!capture.error,capture.error);
+  capture.beforeScreenshot=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
+  const png=await page.screenshot({type:'png'}),sha=createHash('sha256').update(png).digest('hex');
+  capture.afterScreenshot=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
+  await writeFile(out+'/'+id+'-'+stage+'.png',png);
+  await writeFile(output,JSON.stringify(capture,null,2));
+  const measured=validateCapture(capture,id+' '+stage);
   const audit=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit());
   assert(audit.calls>0&&audit.triangles>0);
-  const png=await page.screenshot({type:'png'}),sha=createHash('sha256').update(png).digest('hex');
-  await writeFile(out+'/'+id+'-'+stage+'.png',png);
-  renders.push({id,stage,sha256:sha,calls:audit.calls,triangles:audit.triangles,textures:audit.textures,meshes:audit.meshes});
-  await page.evaluate(old=>window.__TGG_WORLD__.session.debugSetCamera({...old,pitch:.2,distance:5.4}),old);
+  const calls=Math.max(...measured.map(x=>x.calls)),triangles=Math.max(...measured.map(x=>x.triangles));
+  renders.push({id,stage,sha256:sha,calls,triangles,textures:capture.afterScreenshot.textures,meshes:audit.meshes,frameEvidence:capture});
+  console.log('FRAME SAMPLE '+JSON.stringify({id,stage,preCamera:{serial:capture.beforeSet.serial,calls:capture.beforeSet.calls,triangles:capture.beforeSet.triangles},sameSerialAfterCamera:capture.afterSet.serial,frames:capture.samples.map(x=>({serial:x.serial,calls:x.calls,triangles:x.triangles,quality:x.quality,player:x.player,camera:x.camera})),calls,triangles}));
+  await page.evaluate(old=>window.__TGG_WORLD__.session.debugSetCamera({...old,pitch:.2,distance:5.4}),capture.old);
  }
  let frontageX=start.x;
  for(const id of CHESTER_SHOP_FRONTAGE.shops){

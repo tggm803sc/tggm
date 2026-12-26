@@ -4,7 +4,7 @@ on:
     branches: ['dot/chester-storefront-art-polish-20261225','dot/tgg-chester-art-errand-integration-20261225']
     paths: ['world/**','.github/workflows/tgg-chester-storefront-art.yml']
   pull_request:
-    paths: ['world/src/world/game/chester-shop-interiors.js','world/src/world/game/chester-storefront-art.js','world/test/chester-storefront-art.test.js','world/src/world/life/chester-main-street-errand.js','world/src/world/game/session.js','world/src/world/main.js']
+    paths: ['world/src/world/game/chester-shop-interiors.js','world/src/world/game/chester-storefront-art.js','world/test/chester-storefront-art.test.js','world/src/world/life/chester-main-street-errand.js','world/src/world/game/session.js','world/src/world/main.js','world/scripts/accept-chester-storefront-art.mjs','world/scripts/storefront-frame-oracle.mjs','world/test/chester-storefront-frame-oracle.test.mjs','.github/workflows/tgg-chester-storefront-art.yml']
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Original route and bounded art tests
-        run: node --test test/chester-walk-in-shops.test.js test/chester-storefront-art.test.js
+        run: node --test test/chester-walk-in-shops.test.js test/chester-storefront-art.test.js test/chester-storefront-frame-oracle.test.mjs
       - name: Compare exact physical local fixtures to verified base
         run: |
           git fetch --depth=1 origin 4007c4f4e0700f08c1825266db6f73bad369166e
@@ -65,19 +65,30 @@ jobs:
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {readFile,writeFile} from 'node:fs/promises';
+          import {compareCapture} from './scripts/storefront-frame-oracle.mjs';
           const where='/tmp/tgg-storefront-proof';
           const read=async p=>JSON.parse(await readFile(where+'/'+p+'/chester-business-frontage.json','utf8'));
           const before=await read('before'),after=await read('after');
           assert(before.regularSaveUntouched&&after.regularSaveUntouched);
           assert(before.normalSyntheticXbox&&after.normalSyntheticXbox);
           assert.equal(before.renders.length,4);assert.equal(after.renders.length,4);
-          const renders=after.renders.map(r=>{const previous=before.renders.find(p=>p.id===r.id&&p.stage===r.stage);
-            assert(previous);assert.notEqual(previous.sha256,r.sha256);
-            assert(r.calls<=previous.calls+Math.max(40,previous.calls*.1),'frame draw-call increase exceeds bounded software tolerance');
-            assert(r.triangles<=previous.triangles+Math.max(6000,previous.triangles*.1),'frame triangles increase exceeds bounded software tolerance');
-            return {id:r.id,stage:r.stage,before:previous,after:r,deltaCalls:r.calls-previous.calls,deltaTriangles:r.triangles-previous.triangles};
-          });
-          const report={schema:'tgg.chester-storefront-art-review.v1',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,baselineScope:'Pinned original storefront source only; all other combined game modules identical in both renders',softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
+          // Publish all raw observations before checking the unchanged thresholds.
+          await writeFile(where+'/comparison-inputs.json',JSON.stringify({before,after},null,2));
+          let renders;
+          try{
+            renders=after.renders.map(r=>{const previous=before.renders.find(p=>p.id===r.id&&p.stage===r.stage);
+              assert(previous);assert.notEqual(previous.sha256,r.sha256);
+              const matched=compareCapture(previous.frameEvidence,r.frameEvidence,r.id+' '+r.stage);
+              // Preserve the original stage-level tolerance in addition to every matched pair.
+              assert(r.calls<=previous.calls+Math.max(40,previous.calls*.1),'frame draw-call increase exceeds bounded software tolerance');
+              assert(r.triangles<=previous.triangles+Math.max(6000,previous.triangles*.1),'frame triangles increase exceeds bounded software tolerance');
+              return {id:r.id,stage:r.stage,before:previous,after:r,deltaCalls:r.calls-previous.calls,deltaTriangles:r.triangles-previous.triangles,matched};
+            });
+          }catch(error){
+            await writeFile(where+'/comparison-failure.json',JSON.stringify({error:String(error),before,after},null,2));
+            throw error;
+          }
+          const report={schema:'tgg.chester-storefront-art-review.v2',sampling:'fixed completed-frame sequence; all measured and matched transition pairs checked; original thresholds unchanged',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,baselineScope:'Pinned original storefront source only; all other combined game modules identical in both renders',softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
           console.log('STOREFRONT ART RECEIPT '+JSON.stringify(report));
           await writeFile(where+'/comparison.json',JSON.stringify(report,null,2));
           JS
