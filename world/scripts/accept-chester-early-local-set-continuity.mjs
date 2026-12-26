@@ -133,10 +133,10 @@ try{
    return !boxes.some(b=>b.minX<cross.x+cross.halfWidth+1&&b.maxX>cross.x-cross.halfWidth-1&&b.minZ<cross.farZ-1&&b.maxZ>cross.nearZ+1);
  },MAIN_CROSSING,{timeout:95000});
  await walk('main-zebra-crossing',MAIN_CROSSING.x,MAIN_CROSSING.farZ,.4);
- // Stay in Main Street's established southern sidewalk corridor.
- await walk('market-curb-entry',9,16.9,.2,true);
- for(const x of [10.5,13,16,19,20.9])await walk('market-curb-'+x,x,16.9,.22,true);
- await walk('market-curb-exit',21.1,18.4,.35);
+ // Use the approved 1.50m unobstructed sidewalk, not the old curbside pinch.
+ await walk('market-sidewalk-entry',9,17.97,.2,true);
+ for(const x of [10.5,13,16,19,20.9])await walk('market-sidewalk-'+x,x,17.97,.22,true);
+ await walk('market-sidewalk-exit',21.1,18.4,.35);
  for(const x of [24,30,35,40.3])await walk('main-south-'+x,x,18.15,.35,true);
  await walk('Second Spin frontage',spinPoint.x,spinPoint.z,.35);
  assert.equal((await pose()).scene,sceneId);assert.equal((await pose()).mode,'foot');
