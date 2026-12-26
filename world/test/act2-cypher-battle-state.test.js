@@ -125,6 +125,8 @@ test('the exact 45-second deadline ends an empty turn and a lost 1v1 deducts onl
   const result=settleCypherBattle(wallet,s);
   assert.equal(result.ok,true);
   assert.equal(result.save.profile.reputation,5);
+  assert.equal(result.repDelta,-20);
+  assert.equal(result.receipt.repDelta,-20);
   assert.equal(result.rating,984);
   assert.equal(cypherElo(1000,1000,'draw'),1000);
   assert.equal(cypherElo(1200,1000,'win'),1208);
@@ -163,4 +165,27 @@ test('the normal save envelope preserves the REP/rating receipt and monotonic re
   assert.equal(restored.profile.xp,12);
   assert.deepEqual(readCypherBattleCareer(restored).last,settled.receipt);
   assert.equal(settleCypherBattle(restored,finished).ok,false);
+});
+
+test('zero-stake loss stores canonical positive zero through actual save envelope and Continue',()=>{
+  const seed=createCareerSave({profile:{id:'jordan',name:'Jordan',careerId:'producer',reputation:25,cash:80,xp:12}}).save;
+  let s=start({stake:0});
+  for(let i=0;i<3;i++){
+    s=playerTurn(s);
+    s=submitCypherBar(s,'brick-one',s.turnStartedAt+CYPHER_TURN_MS);
+    if(i<2)s=startNextCypherRound(s,s.lastNow);
+  }
+  assert.equal(s.stage,'complete');assert.equal(last(s).result.verdict,'loss');
+  const result=settleCypherBattle(seed,s,{at:21000});
+  assert.equal(result.ok,true);assert.equal(result.receipt.stake,0);
+  assert.equal(result.repDelta,0);assert.equal(result.receipt.repDelta,0);
+  assert.equal(Object.is(result.repDelta,-0),false);assert.equal(result.rating,984);
+  assert.equal(result.save.profile.reputation,25);assert.equal(result.save.profile.cash,80);assert.equal(result.save.profile.xp,12);
+  assert.deepEqual(result.save.progress,seed.progress);
+  const items=new Map(),storage={getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)};
+  assert.equal(writeSave(result.save,storage).ok,true);
+  const loaded=readSaveSlots(storage);assert.equal(loaded.ok,true);
+  const [restored]=loaded.saves;
+  assert.deepEqual(readCypherBattleCareer(restored).last,result.receipt);
+  assert.equal(restored.profile.reputation,25);assert.equal(settleCypherBattle(restored,s).ok,false);
 });
