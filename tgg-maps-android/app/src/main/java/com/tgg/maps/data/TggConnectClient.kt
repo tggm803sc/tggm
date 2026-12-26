@@ -177,8 +177,9 @@ class TggConnectClient(
 
     /**
      * Posts a trip summary as a TGG CONNECT task envelope (tgg.connect.task.v1).
-     * Requires a token with the tasks:write scope and an adapter allowed to
-     * target "tgg-connect". Returns the created task id.
+     * Requires a token with the tasks:write scope for the registered
+     * "tgg-maps-2027" adapter, which declares capability maps.trip.summary.
+     * Returns the created task id.
      */
     suspend fun sendTripSummary(summary: String, projectId: String = "tgg-maps-android"): String? =
         withContext(Dispatchers.IO) {
@@ -190,7 +191,7 @@ class TggConnectClient(
                 .put("requested_by", "tgg-maps-2027")
                 .put("project_id", projectId)
                 .put("operation", "maps.trip.summary")
-                .put("target_adapter", "tgg-connect")
+                .put("target_adapter", defaultTargetAdapter)
                 .put("inputs", JSONObject().put("summary", summary))
                 .put(
                     "approval",
@@ -214,6 +215,7 @@ class TggConnectClient(
         }
 
     companion object {
+        const val defaultTargetAdapter = "tgg-maps-2027"
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }

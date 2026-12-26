@@ -1,0 +1,7 @@
+TGG Maps 2027 instrumentation tests (emulator)
+tests=4 failures=0 errors=0 skipped=0
+suite: com.tgg.maps.TggMapsInstrumentedTest
+  pass  quickStop_plansRoute_withHonestNotice  (22.294 s)
+  pass  mapScreen_showsCoreControls_andToggles3D  (14.443 s)
+  pass  demoFixes_advanceAndTriggerAutomaticReroute  (15.1 s)
+  pass  bottomTabs_openEveryScreen  (19.924 s)

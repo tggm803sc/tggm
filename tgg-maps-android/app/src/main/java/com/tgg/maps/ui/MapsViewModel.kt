@@ -687,6 +687,8 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                     })
+                    // A new MapLibre region starts inactive. Activate it to start the download.
+                    region.setDownloadState(OfflineRegion.STATE_ACTIVE)
                     region.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
                         override fun onStatus(status: OfflineRegionStatus?) {
                             if (status != null) upsertRegion(statusToUi(region, status))

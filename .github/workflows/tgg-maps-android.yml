@@ -89,7 +89,7 @@ jobs:
 
   instrumented:
     name: Instrumentation tests on Android emulator
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
@@ -110,10 +110,11 @@ jobs:
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           ls "$SDK"
 
-      - name: Install Android platform and build tools
+      - name: Install Android platform, emulator and system image
         run: |
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
@@ -121,24 +122,41 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
+      - name: Enable KVM and create AVD
+        run: |
+          ls -la /dev/kvm
+          sudo chmod 666 /dev/kvm || true
+          emulator -accel-check || true
+          echo "no" | avdmanager create avd -n tgg_maps_api35 -k "system-images;android-35;google_apis;x86_64" -d pixel_6 --force
+          CFG="$HOME/.android/avd/tgg_maps_api35.avd/config.ini"
+          sed -i 's/^hw.ramSize=.*/hw.ramSize=3072M/; s/^hw.gpu.enabled=.*/hw.gpu.enabled=yes/; s/^hw.gpu.mode=.*/hw.gpu.mode=swiftshader_indirect/; s/^hw.keyboard=.*/hw.keyboard=yes/' "$CFG"
+
+      - name: Start emulator
+        run: |
+          nohup emulator -avd tgg_maps_api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 3072 -cores 4 > emulator.log 2>&1 &
+          adb start-server
+          for i in $(seq 1 100); do
+            boot=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ "$boot" = "1" ]; then echo "Emulator booted after $i checks"; break; fi
+            sleep 3
+          done
+          adb devices
+          adb shell getprop sys.boot_completed
+          adb shell settings put global window_animation_scale 0 || true
+          adb shell settings put global transition_animation_scale 0 || true
+          adb shell settings put global animator_duration_scale 0 || true
+          adb emu geo fix -81.2143 34.7049 || true
+
       - name: Run instrumentation tests on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          working-directory: tgg-maps-android
-          script: |
-            adb emu geo fix -81.2143 34.7049 || true
-            ./gradlew --no-daemon connectedDebugAndroidTest
+        run: ./gradlew --no-daemon connectedDebugAndroidTest
 
       - name: Collect screenshots, crash log and instrumentation report
         if: always()
+        continue-on-error: true
         run: |
           mkdir -p receipts/screenshots receipts/instrumentation
+          adb root || true
+          adb wait-for-device
           adb pull /sdcard/Download/tgg-maps-screenshots/. receipts/screenshots/ || true
           for f in receipts/screenshots/*.png; do
             [ -e "$f" ] || continue
@@ -147,6 +165,8 @@ jobs:
             mv "$f" "receipts/screenshots/$clean"
           done
           adb logcat -d -b crash > receipts/crash-logcat.txt || true
+          adb shell getprop > receipts/emulator-getprop.txt || true
+          cp emulator.log receipts/emulator.log || true
           cp -r app/build/outputs/androidTest-results/connected/debug/* receipts/instrumentation/ 2>/dev/null || true
           ls -la receipts/screenshots receipts/instrumentation
 
@@ -159,4 +179,6 @@ jobs:
             tgg-maps-android/receipts/screenshots/
             tgg-maps-android/receipts/instrumentation/
             tgg-maps-android/receipts/crash-logcat.txt
+            tgg-maps-android/receipts/emulator.log
+            tgg-maps-android/receipts/emulator-getprop.txt
           if-no-files-found: warn

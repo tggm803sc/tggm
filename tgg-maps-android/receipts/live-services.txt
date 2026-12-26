@@ -1,0 +1,26 @@
+TGG Maps 2027 — live local service test receipt (2026-12-26, emulator-5554)
+
+All services ran locally on the host. No paid API and no public service was created.
+
+Ollama (local, CPU only)
+- Binary: Ollama 0.40.26 (official linux-amd64 release, extracted under the home toolchain folder)
+- Endpoint seen by emulator: http://10.0.2.2:11434
+- Model: llama3.2:1b, size 1,321,098,329 bytes, digest baf6a787fdffd633537aa2eb51cfd54cb93ff08e28040095462bb63daf552878
+- App probe result: "Ollama is reachable at http://10.0.2.2:11434." (label OLLAMA - LOCAL MODEL)
+- App chat result: question "How does offline work?" answered by the local model in about 17 s (408 tokens), label OLLAMA - LOCAL MODEL
+- With airplane mode on (Ollama unreachable): same question answered by offline fallback, label OFFLINE STAR AI
+
+TGG Connect (local relay from this repository)
+- Server: node tgg-connect/server.mjs, 127.0.0.1:10050, data folder in the home directory (not in this repository)
+- Adapter registered on the local relay:
+  adapter_id tgg-maps-2027, display_name "TGG Maps 2027", runtime android, capability maps.trip.summary
+- Scoped credential created for the local test:
+  credential id 2202981b-5369-47a7-ac3b-226ab1cce6e3, adapter tgg-maps-2027,
+  scopes registry:read, tasks:read, tasks:write; project tgg-maps-android; expires in 30 days.
+  The bearer token is not stored in this repository.
+- App Connect screen: "Relay reachable. 8 adapters, 1 recent tasks."; relay status "Online - tgg-connect"
+- Send trip summary result: "Trip summary task created: 07514d2b-504a-47a1-8fed-6d1ba6d6a6a7"
+- Relay task record (local data): operation maps.trip.summary, status blocked (approval.required = true),
+  target_adapter tgg-maps-2027, project_id tgg-maps-android, requested_by tgg-maps-2027,
+  inputs.summary = "TGG Maps 2027 trip to Studio 808: 388 m, 1 min, ETA 17:14, source osrm"
+- No task approval or worker execution was performed.

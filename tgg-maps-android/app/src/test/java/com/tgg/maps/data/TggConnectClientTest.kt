@@ -116,7 +116,7 @@ class TggConnectClientTest {
         assertEquals("tgg-maps-2027", body.getString("requested_by"))
         assertEquals("tgg-maps-android", body.getString("project_id"))
         assertEquals("maps.trip.summary", body.getString("operation"))
-        assertEquals("tgg-connect", body.getString("target_adapter"))
+        assertEquals("tgg-maps-2027", body.getString("target_adapter"))
         assertEquals("From Chester to Rock Hill, 22 km", body.getJSONObject("inputs").getString("summary"))
         assertTrue(body.getJSONObject("approval").getBoolean("required"))
         assertEquals("operator", body.getJSONObject("approval").getString("policy"))
