@@ -53,15 +53,18 @@ export function makeChesterRoutePanel(host,onUse) {
   const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   return {
     render(view) {
-      shell.hidden=!view?.nearby;
+      // Keep only the active optional trail's read-only checkpoint progress
+      // visible between markers. Existing proximity gating still controls ACT.
+      const trackingTrail=Boolean(view?.id==='state-park-trail'&&view.active);
+      shell.hidden=!(view?.nearby||trackingTrail);
       if(shell.hidden)return;
       shell.dataset.stage=view.id;
       shell.dataset.active=view.active?'yes':'no';
       shell.dataset.cue=view.cue?'on':'off';
       write(title,view.title);
       write(line,view.info);
-      button.hidden=!view.action;
-      button.disabled=!view.ready||(view.action==='Hit cue'&&!view.cue);
+      button.hidden=!view.nearby||!view.action;
+      button.disabled=!view.nearby||!view.ready||(view.action==='Hit cue'&&!view.cue);
       if(view.action)write(button, view.action);
     },
     dispose(){shell.remove();},
