@@ -58,7 +58,8 @@ export function buildWestAnnex({ settings = {} } = {}) {
     });
   }
 
-  wall(-22, -24, 22, -24, IRON, wallH, 'wall');
+  wall(-22, -24, -0.95, -24, IRON, wallH, 'wall');
+  wall(0.95, -24, 22, -24, IRON, wallH, 'wall');
   wall(-22, 24, 22, 24, plaster, wallH, 'wall');
   wall(-22, -24, -22, 24, plaster, wallH, 'wall');
   wall(22, -24, 22, 24, plaster, wallH, 'wall');
@@ -159,6 +160,7 @@ root.add(sign);
       from: 'scene-west-annex',
       to: 'scene-district',
       axis: 'z',
+      direction: -1,
       z: -24,
       minX: -0.95,
       maxX: 0.95,

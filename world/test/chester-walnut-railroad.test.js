@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WALNUT_CROSSING as C, buildWalnutRailroad, walnutRailroadState } from '../src/world/game/chester-walnut-railroad.js';
+import {Matrix4,Vector3,Quaternion} from 'three';
+import { WALNUT_CROSSING as C, buildWalnutRailroad, walnutRailroadState, WALNUT_TERMINALS } from '../src/world/game/chester-walnut-railroad.js';
 
 test('Walnut phases warn, alternately flash, lower both gates, pass freight, then reopen',()=>{
   assert.equal(walnutRailroadState(20.99).stage,'open');
@@ -57,4 +58,46 @@ test('Mobile Low uses instanced detail, fewer moving freight cars and preserves 
   assert.equal(root.children.filter(c=>c.name.startsWith('walnut-freight-car-')).length,2);
   assert.ok(root.children.some(c=>c.name==='walnut-freight-locomotive'));
   assert.equal(root.children.filter(c=>c.isLight).length,0);
+});
+
+test('both freight consists remain visible and inside authored track across two complete cycles, including reversal',()=>{
+ for(const mobile of [false,true]){
+   const r=buildWalnutRailroad({mobile});let previous=null,forwardCross=false,reverseCross=false;
+   for(let i=0;i<=C.period*2*4;i++){
+     if(i)r.update(.25);
+     const s=r.snapshot();assert.equal(s.units.length,mobile?3:4);
+     for(const u of s.units){assert.ok(u.visible);assert.ok(u.minX-.46>C.west&&u.maxX+.46<C.east,JSON.stringify(u));assert.equal(u.z,C.z);}
+     if(previous)assert.ok(Math.abs(s.trainX-previous.trainX)<1.5,'no endpoint pop or discontinuity');
+     const crossing=s.units.some(u=>u.minX<C.x+C.roadWidth/2&&u.maxX>C.x-C.roadWidth/2);
+     if(crossing){assert.ok(s.blocked,'train never crosses while gates open');if(s.direction===1)forwardCross=true;else reverseCross=true;}
+     previous=s;
+   }
+   assert.ok(forwardCross&&reverseCross);
+ }
+ assert.equal(walnutRailroadState(0).trainX,WALNUT_TERMINALS.west);
+ assert.equal(walnutRailroadState(54).trainX,WALNUT_TERMINALS.east);
+ assert.equal(walnutRailroadState(80).trainX,WALNUT_TERMINALS.east);
+ assert.equal(walnutRailroadState(134).trainX,WALNUT_TERMINALS.west);
+});
+
+test('crossing has two continuous steel tracks, flush in-road railheads and flange channels without road colliders',()=>{
+ const r=buildWalnutRailroad({mobile:true}),root=r.root,matrix=new Matrix4();
+ const parts=name=>{
+   const mesh=root.getObjectByName(name);assert.ok(mesh?.isInstancedMesh,name);
+   return Array.from({length:mesh.count},(_,i)=>{mesh.getMatrixAt(i,matrix);const p=new Vector3(),scale=new Vector3();matrix.decompose(p,new Quaternion(),scale);return {p,scale};});
+ };
+ const rails=parts('walnut-double-steel-rails');assert.equal(rails.length,4);
+ for(const {p,scale} of rails){assert.ok(Math.abs(p.x-scale.x/2-C.west)<.0001);assert.ok(Math.abs(p.x+scale.x/2-C.east)<.0001);}
+ const channels=parts('walnut-crossing-flangeways'),inlays=parts('walnut-crossing-steel-inlays');
+ assert.equal(channels.length,2);assert.equal(inlays.length,2);
+ for(const [i,{p,scale}] of inlays.entries()){
+   assert.ok(scale.x>C.roadWidth);assert.ok(Math.abs(p.x-C.x)<.0001);
+   assert.ok(Math.abs(p.z-channels[i].p.z)<.0001);assert.ok(Math.abs(Math.abs(p.z-C.z)-C.gauge/2)<.0001);
+   assert.ok(p.y+scale.y/2-.074<.035,'visual railhead nearly flush with actual road asphalt');
+ }
+ const approaches=parts('walnut-ballast-bed');assert.equal(approaches.length,2);
+ assert.ok(approaches.every(({p,scale})=>Math.abs(p.x-C.x)>scale.x/2+C.roadWidth/2));
+ assert.ok(root.getObjectByName('walnut-freight-terminal-buffers'));
+ assert.ok(r.colliders.every(a=>a.maxX<C.x-C.roadWidth/2||a.minX>C.x+C.roadWidth/2));
+ assert.deepEqual(r.obstacleBoxes(),[],'parked train is away from open crossing');
 });

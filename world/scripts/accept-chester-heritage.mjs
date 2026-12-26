@@ -50,7 +50,7 @@ const until=async(target)=>{
   const state=await page.evaluate(({target,x})=>{
     const s=window.__TGG_WORLD__.session;
     const ready=row=>target==='closed'?row.blocked:target==='reopen'?row.stage==='open':
-      target==='train'?row.leadX!==null&&Math.abs(row.leadX-x)<5:row.lamp!==target;
+      target==='train'?row.stage==='freight'&&row.carXs.some(carX=>Math.abs(carX-x)<4):row.lamp!==target;
     for(let i=0;i<930;i++){
       const row=s.debugWalnutRailroad();
       if(ready(row))return row;
@@ -75,15 +75,26 @@ try {
   console.log('Continuing disposable Chester career');
   await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.sceneName==='family-home',null,timeout);
   await page.locator('.w-loadscreen').waitFor({state:'hidden',timeout:60000}).catch(()=>{});
-  await page.evaluate(({x,z})=>{
+  await page.evaluate(()=>{
     const s=window.__TGG_WORLD__.session;
     s.applyProfile('mobile-low');s.skipCinematic?.();s.debugSetHour(15);
+  });
+  // Applying the display profile can asynchronously rebuild the world.
+  // Wait for its real gameplay clock rather than advancing while loading.
+  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugWalnutRailroad?.()?.elapsedSeconds>.2,null,timeout);
+  const clockBefore=await page.evaluate(({x,z})=>{
+    const s=window.__TGG_WORLD__.session;
+    for(let i=0;i<100;i++)s.debugTick(.06);
+    const elapsed=s.debugWalnutRailroad().elapsedSeconds;
     s.enterScene('scene-neighborhood',{spawn:{x:x+2.1,z:z+9,y:.1,heading:Math.PI}});
     s.setTimeOfDay('day');
     s.debugTeleport(x+2.1,z+9,Math.PI);
     s.debugObserve({x:x+6,y:4.1,z:z+13,tx:x,ty:1.4,tz:z});
+    return elapsed;
   },rail);
-  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugWalnutRailroad?.()?.secondsIntoCycle>0,null,timeout);
+  assert.ok(clockBefore>3,'the Family House frame advanced the same live crossing');
+  await page.waitForFunction(clock=>window.__TGG_WORLD__?.session?.sceneName==='neighborhood'&&window.__TGG_WORLD__.session.debugWalnutRailroad()?.elapsedSeconds>=clock,clockBefore,timeout);
+  assert.ok((await view()).elapsedSeconds>=clockBefore,'changing coordinate frames does not reset the freight');
   await page.keyboard.press('Shift');
   assert.equal((await view()).stage,'open');
   console.log('Chester Free Roam and open crossing');
@@ -94,7 +105,9 @@ try {
   assert.ok(closed.blocked&&closed.z>rail.z+4,'actual foot solver stops at the gate');
   const alternate=await until(blocked.lamp);
   assert.ok(alternate.blocked&&alternate.lamp!==blocked.lamp);
-  await until('train');
+  const forward=await until('train');
+  assert.equal(forward.direction,1);
+  assert.equal(forward.carXs.length,3);
   console.log('Lowered gates, alternating lights, passing freight');
   await shot('walnut-freight-gates');
   const bells=await page.evaluate(()=>Array.from(new Set(window.qaBellFrequencies)));
@@ -102,6 +115,13 @@ try {
   await until('reopen');
   const reopened=await page.evaluate(({x,z})=>window.__TGG_WORLD__.session.debugWalkProbe({x,z:z+9,heading:Math.PI,seconds:8}),rail);
   assert.ok(reopened.z<rail.z-6,'gate clears after last car');
+  await shot('walnut-open-crossing');
+  await until('closed');
+  const reverse=await until('train');
+  assert.equal(reverse.direction,-1);
+  assert.equal(reverse.carXs.length,3);
+  await shot('walnut-reverse-freight');
+  await until('reopen');
 
   const places=await page.evaluate(()=>window.__TGG_WORLD__.session.debugChesterHeritage());
   const burr=places.find(p=>p.id.includes('burr'));
