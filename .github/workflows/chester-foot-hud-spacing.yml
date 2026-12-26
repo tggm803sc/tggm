@@ -5,6 +5,7 @@ on:
       - 'world/src/world/ui/driving-corner-hud.css'
       - 'world/scripts/accept-chester-market-patio.mjs'
       - 'world/scripts/accept-chester-foot-hud-excluded.mjs'
+      - 'world/scripts/compare-chester-foot-hud-wide.mjs'
       - '.github/workflows/chester-foot-hud-spacing.yml'
 permissions:
   contents: read
@@ -15,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [xbox970, desktop1280, xbox1280, excluded]
+        profile: [xbox970, excluded]
     defaults:
       run:
         working-directory: world
@@ -71,3 +72,81 @@ jobs:
         with:
           name: chester-foot-hud-${{ matrix.profile }}
           path: /tmp/chester-foot-hud
+  wide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop1280, xbox1280]
+        version: [baseline, candidate]
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: matrix.version == 'baseline'
+        with:
+          ref: d3bb816c57c51668102a33ec16e903cd5599b925
+          path: hud-base
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+        if: matrix.version == 'candidate'
+      - run: npm ci
+        if: matrix.version == 'baseline'
+        working-directory: hud-base/world
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+        if: matrix.version == 'baseline'
+        working-directory: hud-base/world
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+          TGG_FOOT_HUD_PROFILE: ${{ matrix.profile }}
+          TGG_FOOT_HUD_AUDIT: ${{ matrix.version }}
+          TGG_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$TGG_FOOT_HUD_AUDIT" = baseline ]; then
+            source_repo=../hud-base
+            (cd "$source_repo/world" && node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43043) >/tmp/chester-hud-wide-server.log 2>&1 &
+          else
+            source_repo=..
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43043 >/tmp/chester-hud-wide-server.log 2>&1 &
+          fi
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43043/world.html -o /dev/null
+          node scripts/accept-chester-market-patio.mjs 'http://127.0.0.1:43043/world.html?qa=family-house' /tmp/chester-foot-wide
+          TGG_SOURCE_COMMIT="$(git -C "$source_repo" rev-parse HEAD)" TGG_SOURCE_TREE="$(git -C "$source_repo" rev-parse HEAD^{tree})" TGG_TEST_COMMIT="$(git -C .. rev-parse HEAD)" TGG_SOURCE_PARENTS="$(git -C "$source_repo" cat-file -p HEAD | grep '^parent ' | cut -d ' ' -f 2 | paste -sd ',' -)" node scripts/compare-chester-foot-hud-wide.mjs seal /tmp/chester-foot-wide
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-foot-wide-${{ matrix.profile }}-${{ matrix.version }}
+          path: /tmp/chester-foot-wide
+  compare-wide:
+    needs: wide
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chester-foot-wide-*
+          path: /tmp/chester-foot-wide-results
+      - env:
+          TGG_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node world/scripts/compare-chester-foot-hud-wide.mjs compare /tmp/chester-foot-wide-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chester-foot-wide-comparison
+          path: /tmp/chester-foot-wide-results/comparison.json
