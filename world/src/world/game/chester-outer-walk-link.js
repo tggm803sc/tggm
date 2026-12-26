@@ -3,6 +3,7 @@
  * Only the flat right-of-way east of the 8m connector gets a 1.50m footway. */
 import * as THREE from 'three';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
+import { HOUSES,chesterResidentialLot,SIDEWALKS } from '../life/neighborhood.js';
 
 export const CHESTER_OUTER_WALK = Object.freeze({
  minX:-155.65,maxX:-154.15,centerX:-154.90,startZ:5.58,endZ:-54,
@@ -33,6 +34,19 @@ export function planChesterOuterWalk(){
   [-2,-1,0,1,2].map(i=>({minX,maxX,minZ:-45+i*1.16-.19,maxZ:-45+i*1.16+.19})));
  return {grounds:rows,extensions};
 }
+/** The two existing concrete private approaches already render at .0635m
+ * (chester-residential-block.js). The actual outer walk exposed missing
+ * foot-surfaces at Rowan/Marsh; register only the public walkway overlap,
+ * without painting, resizing or changing any private driveway or garage. */
+export function planChesterOuterDrivewayCrossings(){
+ const walk=SIDEWALKS.find(s=>s.id==='main-north');
+ return HOUSES.filter(row=>['rowan','marsh'].includes(row.id)).map(row=>{
+  const {drive}=chesterResidentialLot(row),top=.031+.065/2;
+  return {minX:drive.x-drive.width/2,maxX:drive.x+drive.width/2,
+   minZ:walk.z-walk.width/2,maxZ:walk.z+walk.width/2,
+   y:top,top,kind:'driveway',tag:'outer-walk-existing-driveway-'+row.id};
+ });
+}
 export function buildChesterOuterWalk(){
  const {grounds,extensions}=planChesterOuterWalk(),root=new THREE.Group();
  root.name='chester-outer-local-set-footway';
@@ -50,5 +64,5 @@ export function buildChesterOuterWalk(){
   mesh.name='chester-outer-existing-zebra-extension';
   mesh.rotation.x=-Math.PI/2;mesh.position.set((s.minX+s.maxX)/2,.088,(s.minZ+s.maxZ)/2);root.add(mesh);
  }
- return {root,grounds};
+ return {root,grounds:[...grounds,...planChesterOuterDrivewayCrossings()]};
 }
