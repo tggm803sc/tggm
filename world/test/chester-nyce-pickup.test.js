@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {installDom} from './fixtures/headless-dom.js';
+import {buildChesterArchitectureInterior,CHESTER_ARCH_RECORDS} from '../src/world/game/chester-architecture-interiors.js';
+import {buildSurfaceIndex,blockedByCapsule} from '../src/world/game/foot-physics.js';
+import {CAROLINAS_CAST_PILOT,pilotCastPlacements,applyPilotCastEvent,pilotCastProgress} from '../src/world/game/carolinas-cast-pilot.js';
+import {NYCE_PICKUP,validNycePickupProof} from '../src/world/game/nyce-pickup-guide.js';
+import {defaultPattern} from '../src/world/game/sequencer.js';
+import {createCareerSave} from '../src/world/save.js';
+const row=CAROLINAS_CAST_PILOT.find(r=>r.id===NYCE_PICKUP.actor);
+test('Nyce is the fourth original Second Spin cast actor on the actual clear floor',t=>{
+ const dom=installDom();t.after(()=>dom.restore());
+ const room=buildChesterArchitectureInterior(CHESTER_ARCH_RECORDS,{mobile:true,detail:'low',dynamicLights:0});
+ const surfaces=buildSurfaceIndex(room.grounds),placed=pilotCastPlacements({sceneId:row.sceneId,plans:[row],surfaces,colliders:room.colliders});
+ assert.equal(placed.length,1);assert.equal(placed[0].npc.encounter.id,NYCE_PICKUP.id);
+ const {x,y,z}=placed[0].position;assert.equal(blockedByCapsule(room.colliders,x,z,y,{radius:.63,height:1.85}),null);
+ assert.ok(Math.hypot(x-room.chesterArchitectureInterior.practice.x,z-room.chesterArchitectureInterior.practice.z)>1.55);
+});
+test('Only full unchanged original reference and explicit final-step marker complete Nyce proof',()=>{
+ const proof={pattern:defaultPattern(),bpm:92,auditioned:true};
+ assert.ok(validNycePickupProof(0,proof));assert.equal(validNycePickupProof(0,{...proof,pickupMarker:7}),false);
+ assert.equal(validNycePickupProof(1,proof),false);
+ assert.equal(validNycePickupProof(1,{...proof,pickupMarker:0}),false);
+ assert.equal(validNycePickupProof(1,{...proof,auditioned:false,pickupMarker:7}),false);
+ assert.equal(validNycePickupProof(1,{...proof,bpm:93,pickupMarker:7}),false);
+ const changed=defaultPattern();changed.kick[0]=false;
+ assert.equal(validNycePickupProof(1,{...proof,pattern:changed,pickupMarker:7}),false);
+ assert.ok(validNycePickupProof(1,{...proof,pickupMarker:NYCE_PICKUP.marker}));
+});
+test('Existing ordered Nyce guide receipt redeemed once; cancellation and no payment',()=>{
+ const {save}=createCareerSave({profile:{id:'nyce-test',name:'Test',cash:1436}});
+ const ctx={sceneId:row.sceneId,venueId:row.venueId};
+ const fire=(from,type,checkpoint)=>applyPilotCastEvent(from,row.id,{type,checkpoint},ctx,10);
+ const offer=fire(save,'offer');assert.ok(offer.ok);
+ assert.equal(fire(offer.save,'checkpoint',NYCE_PICKUP.checkpoints[1]).ok,false);
+ const cancel=fire(offer.save,'cancel');assert.ok(cancel.ok);assert.equal(pilotCastProgress(cancel.save).active,null);
+ const again=fire(cancel.save,'offer'),cue=fire(again.save,'checkpoint',NYCE_PICKUP.checkpoints[0]);
+ assert.ok(cue.ok);assert.equal(pilotCastProgress(cue.save).active.step,1);
+ const done=fire(cue.save,'checkpoint',NYCE_PICKUP.checkpoints[1]);
+ assert.ok(done.completed);assert.deepEqual(done.reward,{id:'pickup-guide',uses:1});
+ assert.deepEqual(done.save.profile,save.profile);assert.deepEqual(done.save.progress,save.progress);
+ assert.equal(fire(done.save,'offer').ok,false);assert.equal(fire(done.save,'redeem').ok,false);
+});
