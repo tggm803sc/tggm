@@ -1,13 +1,16 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {buildFamilyHome,HOME_ANCHORS} from '../src/world/game/family-home.js';
-import {HOME_DESK_REACH,HOME_DESK_SCREENS,deskInteractionAt,applyDeskCommand,deskWithinRange} from '../src/world/game/home-desk-computer.js';
+import {HOME_DESK_REACH,HOME_DESK_SCREENS,HOME_DESK_PANEL_MESH,deskInteractionAt,applyDeskCommand,deskWithinRange} from '../src/world/game/home-desk-computer.js';
 import {blockedByCapsule,buildSurfaceIndex,groundAt} from '../src/world/game/foot-physics.js';
 import {installDom} from './fixtures/headless-dom.js';
 const dom=installDom();after(()=>dom.restore());
 test('actual original desk panels retained, named, both standing controls grounded and clear',()=>{
  const home=buildFamilyHome({settings:{dynamicLights:0,mobile:true,detail:'low'},includeThresholdView:false});
- for(const name of HOME_DESK_SCREENS){const m=home.root.getObjectByName(name);assert.ok(m?.isMesh&&m.material.map?.isCanvasTexture);assert.ok(m.userData.keep);}
+ const m=home.root.getObjectByName(HOME_DESK_PANEL_MESH);assert.ok(m?.isMesh&&m.material.map?.isCanvasTexture);assert.ok(m.userData.keep);
+ assert.deepEqual(m.userData.screenNames,HOME_DESK_SCREENS);assert.equal(m.geometry.groups.length,2);assert.equal(m.material.map.image.width,512);
+ const uv=m.geometry.getAttribute('uv'),pos=m.geometry.getAttribute('position');assert.equal(pos.count,48);
+ for(let i=0;i<2;i++){const xs=[],ys=[],zs=[];for(let v=i*24;v<(i+1)*24;v++){assert.ok(uv.getX(v)>i*.5&&uv.getX(v)<(i+1)*.5);xs.push(pos.getX(v));ys.push(pos.getY(v));zs.push(pos.getZ(v));}assert.ok(Math.abs((Math.max(...xs)+Math.min(...xs))/2-[-4.48,-3.88][i])<1e-5);assert.ok(Math.abs((Math.max(...ys)+Math.min(...ys))/2-1.105)<1e-5);assert.ok(Math.abs((Math.max(...zs)+Math.min(...zs))/2-(-6.016))<1e-5);}
  assert.ok(home.batching.after<=185);
  const surfaces=buildSurfaceIndex(home.grounds);
  for(const p of [HOME_DESK_REACH.power,HOME_DESK_REACH.notes]){

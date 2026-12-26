@@ -1,5 +1,6 @@
 /** Original scene-local fictional Notes on existing bedroom desk panels. No OS, network, files, saved notes or audio. */
 import { CanvasTexture,SRGBColorSpace,LinearFilter } from 'three';
+export const HOME_DESK_PANEL_MESH='family-desk-monitor-panels';
 export const HOME_DESK_SCREENS=Object.freeze(['family-desk-monitor-left','family-desk-monitor-right']);
 export const HOME_DESK_REACH=Object.freeze({
  power:Object.freeze({x:-4.48,z:-5.05}),notes:Object.freeze({x:-3.88,z:-5.05}),radius:.27,
@@ -48,25 +49,24 @@ function paint(c,w,h,state,index){
  c.fillStyle='#b7c8c4';c.font='10px sans-serif';c.fillText('Fictional · session only',12,h-10);
 }
 export function createHomeDeskComputer(root,{canvasFactory=()=>typeof document!=='undefined'?document.createElement('canvas'):null}={}){
- const screens=HOME_DESK_SCREENS.map(name=>root?.getObjectByName(name));
- if(screens.some(s=>!s?.isMesh||!s.material?.color))return null;
+ const screen=root?.getObjectByName(HOME_DESK_PANEL_MESH);
+ if(!screen?.isMesh||!screen.material?.color)return null;
  let state=off(),paintCount=0;
- const surfaces=HOME_DESK_SCREENS.map((name,index)=>{
-  const canvas=canvasFactory();if(!canvas)return null;
-  canvas.width=256;canvas.height=144;if(canvas.dataset)canvas.dataset.tggDeskScreen=name;
-  const ctx=canvas.getContext('2d');if(!ctx||typeof ctx.createLinearGradient!=='function')return null;
-  const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;texture.generateMipmaps=false;texture.minFilter=LinearFilter;
-  return {ctx,texture,index,canvas};
- });
- if(surfaces.some(s=>!s)){surfaces.forEach(s=>s?.texture.dispose());return null;}
- surfaces.forEach((s,i)=>{screens[i].material.map=s.texture;screens[i].material.color.set('#ffffff');screens[i].material.needsUpdate=true;});
- function draw(){for(const {ctx,texture,index,canvas} of surfaces){paint(ctx,canvas.width,canvas.height,state,index);texture.needsUpdate=true;}paintCount++;}
+ const canvas=canvasFactory();if(!canvas)return null;
+ canvas.width=512;canvas.height=144;if(canvas.dataset)canvas.dataset.tggDeskAtlas='left-right';
+ const ctx=canvas.getContext('2d');if(!ctx||typeof ctx.createLinearGradient!=='function')return null;
+ const texture=new CanvasTexture(canvas);texture.colorSpace=SRGBColorSpace;texture.generateMipmaps=false;texture.minFilter=LinearFilter;
+ screen.material.map=texture;screen.material.color.set('#ffffff');screen.material.needsUpdate=true;
+ function draw(){
+  for(let i=0;i<2;i++){ctx.save();ctx.translate(i*256,0);paint(ctx,256,144,state,i);ctx.restore();}
+  texture.needsUpdate=true;paintCount++;
+ }
  draw();
  return {
   interaction:p=>deskInteractionAt(p,state),
   act(action){const next=applyDeskCommand(state,action?.kind);if(!next)return false;state=next;draw();return true;},
   update(p){if(state.powered&&!deskWithinRange(p)){state=off();draw();}},
   reset(){if(state.powered){state=off();draw();}},
-  snapshot:()=>({...state,paintCount,screenNames:[...HOME_DESK_SCREENS],size:[256,144]})
+  snapshot:()=>({...state,paintCount,screenNames:[...HOME_DESK_SCREENS],size:[256,144],atlasSize:[512,144],panelMesh:HOME_DESK_PANEL_MESH})
  };
 }

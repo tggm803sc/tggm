@@ -79,9 +79,11 @@ jobs:
             import {readFileSync,writeFileSync} from 'node:fs';
             const root=process.env.RUNNER_TEMP+'/desk-proof';
             const before=JSON.parse(readFileSync(root+'/before/baseline.json','utf8')),after=JSON.parse(readFileSync(root+'/after/candidate.json','utf8'));
-            for(const r of [after.offRender,after.onRender,after.checkedRender]){
-              assert.ok(r.calls<=before.render.calls+6,'existing two panels, bounded extra 3D draws');
-              assert.ok(r.triangles<=before.render.triangles+1024,'same monitor geometry');
+            for(const [r,p] of [[after.offRender,before.render],[after.onRender,before.render],[after.checkedRender,before.rightRender]]){
+              assert.deepEqual(r.view,p.view,'same fixed camera and target');
+              for(const frame of r.frames){assert.equal(frame.profile,p.frames[0].profile);assert.ok(Math.hypot(frame.pose.x-p.frames[0].pose.x,frame.pose.z-p.frames[0].pose.z)<.28,'same real standing pose range');}
+              assert.ok(r.calls<=p.calls+6,'existing two panels, bounded extra 3D draws');
+              assert.ok(r.triangles<=p.triangles+1024,'same monitor geometry');
             }
             writeFileSync(root+'/comparison.json',JSON.stringify({before,after,baseline:'52ea69a03ebc05e764c7e89591b1909488aeed11'},null,2));
           "

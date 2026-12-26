@@ -29,10 +29,9 @@ async function fixture(moving=false){
   window.__deskPad=pad;Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]});
  });
  await context.addInitScript(()=>{
-  const original=CanvasRenderingContext2D.prototype.fillRect;window.__deskSources={};
+  const original=CanvasRenderingContext2D.prototype.fillRect;window.__deskAtlas=null;
   CanvasRenderingContext2D.prototype.fillRect=function(...args){
-   const result=original.apply(this,args);const name=this.canvas.dataset?.tggDeskScreen;
-   if(name)window.__deskSources[name]=this.canvas;return result;
+   const result=original.apply(this,args);if(this.canvas.dataset?.tggDeskAtlas==='left-right')window.__deskAtlas=this.canvas;return result;
   };
  });
  const page=await context.newPage();page.setDefaultTimeout(80000);
@@ -97,7 +96,13 @@ async function walk(world,target){
  }}finally{if(touch)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
 }
 async function sourceCapture(page,label){
- const raw=await page.evaluate(()=>Object.entries(window.__deskSources).sort().map(([name,c])=>({name,width:c.width,height:c.height,pixels:Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data),png:c.toDataURL('image/png')})));
+ const raw=await page.evaluate(()=>{
+  const c=window.__deskAtlas;if(!c||c.width!==512||c.height!==144)return [];
+  return ['family-desk-monitor-left','family-desk-monitor-right'].map((name,i)=>{
+   const region=c.getContext('2d').getImageData(i*256,0,256,144),crop=document.createElement('canvas');crop.width=256;crop.height=144;crop.getContext('2d').putImageData(region,0,0);
+   return {name,width:256,height:144,pixels:Array.from(region.data),png:crop.toDataURL('image/png')};
+  });
+ });
  assert.equal(raw.length,2);
  return await Promise.all(raw.map(async x=>{
   assert.equal(x.width,256);assert.equal(x.height,144);assert.ok(x.png.startsWith('data:image/png;base64,'));
@@ -107,14 +112,19 @@ async function sourceCapture(page,label){
 }
 async function picture(page,label){
  const result=await page.evaluate(async()=>{
-  const s=window.__TGG_WORLD__.session;s.debugObserve({x:-4.18,y:1.5,z:-4.15,tx:-4.18,ty:1.05,tz:-6.02});
-  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-  return {png:s.captureFrame(),render:s.debugRenderAudit()};
+  const s=window.__TGG_WORLD__.session,view=s.debugObserve({x:-4.18,y:1.5,z:-4.15,tx:-4.18,ty:1.05,tz:-6.02});
+  const frames=[];let png;
+  for(let i=0;i<3;i++){
+   await new Promise(r=>requestAnimationFrame(r));
+   const captured=s.captureFrame(canvas=>({png:canvas.toDataURL('image/png'),render:s.debugRenderAudit(),pose:s.debugPose().player,profile:s.playtestContext().profile}));
+   if(!captured?.png)throw Error('completed frame capture unavailable');png=captured.png;frames.push({render:captured.render,pose:captured.pose,profile:captured.profile});
+  }
+  return {png,frames,view,render:{calls:Math.max(...frames.map(f=>f.render.calls)),triangles:Math.max(...frames.map(f=>f.render.triangles))}};
  });
  assert.ok(result.png.startsWith('data:image/png;base64,')&&result.render.calls>0);
  await writeFile(out+'/'+label+'-context.png',Buffer.from(result.png.split(',')[1],'base64'));
  await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());
- return {calls:result.render.calls,triangles:result.render.triangles};
+ const receipt={...result.render,view:result.view,frames:result.frames.map(f=>({calls:f.render.calls,triangles:f.render.triangles,pose:f.pose,profile:f.profile}))};console.log('DESK COMPLETED FRAME '+label+' '+JSON.stringify(receipt));return receipt;
 }
 async function checkInvariant(world,before){
  const {page,errors,external}=world;
@@ -126,8 +136,8 @@ try{
  const world=await fixture(),{page}=world;
  const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry}));
  if(baseline){
-  const render=await picture(page,'baseline-static');await checkInvariant(world,before);
-  await writeFile(out+'/baseline.json',JSON.stringify({render,actualBrowser:true},null,2));
+  const render=await picture(page,'baseline-static-left');await walk(world,notes);const rightRender=await picture(page,'baseline-static-right');await checkInvariant(world,before);
+  await writeFile(out+'/baseline.json',JSON.stringify({render,rightRender,actualBrowser:true},null,2));
  }else{
   await waitState(page,{powered:false,app:'off',checked:false});
   const initial=await sourceCapture(page,'off'),offRender=await picture(page,'off');
@@ -153,8 +163,9 @@ try{
   // Separate disposable Moving Day prerequisite fixture; normal ACT must still pack music gear, never open the computer.
   const moving=await fixture(true);const mp=moving.page;
   await waitState(mp,{powered:false});assert.equal(await mp.evaluate(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('gear')),false);
-  await act(mp,/unplug and pack the studio gear/i);
-  await mp.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('gear'));
+  console.log('DESK MOVING DAY BEFORE '+JSON.stringify({pose:await pose(mp),prompt:await mp.locator('.w-prompt-label').innerText()}));
+  if(pad){await mp.getByRole('button',{name:/unplug and pack the studio gear/i}).waitFor({state:'visible'});await mp.evaluate(()=>Object.assign(window.__deskPad.buttons[2],{pressed:true,value:1,touched:true}));try{await mp.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('gear'));}finally{console.log('DESK MOVING DAY HELD '+JSON.stringify(await mp.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose().player,prompt:document.querySelector('.w-prompt-label')?.textContent,button:window.__deskPad.buttons[2],done:window.__TGG_WORLD__.save.world.entry.movingDay.done}))));await mp.evaluate(()=>Object.assign(window.__deskPad.buttons[2],{pressed:false,value:0,touched:false}));}}
+  else {await act(mp,/unplug and pack the studio gear/i);await mp.waitForFunction(()=>window.__TGG_WORLD__.save.world.entry.movingDay.done.includes('gear'));}
   assert.equal((await state(mp)).powered,false);
   assert.equal(await mp.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);assert.deepEqual(moving.errors,[]);assert.deepEqual(moving.external,[]);
   await moving.context.close();
