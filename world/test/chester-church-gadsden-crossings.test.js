@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planChesterChurchGadsdenCrossings,buildChesterChurchGadsdenCrossings,CHURCH_GADSDEN_WIDTH } from '../src/world/game/chester-church-gadsden-crossings.js';
+import { planChesterChurchGadsdenCrossings,buildChesterChurchGadsdenCrossings,mountChesterChurchGadsdenCrossings,CHURCH_GADSDEN_WIDTH } from '../src/world/game/chester-church-gadsden-crossings.js';
 import { planChesterDowntown } from '../src/world/geo/chester-downtown.js';
 import { CHESTER_STREET_LINKS } from '../src/world/game/chester-connected-streets.js';
-import { churchEastContour,CHURCH_EAST_POINTS } from '../src/world/game/chester-church-east-walk.js';
+import { churchEastContour,CHURCH_EAST_POINTS,buildChesterChurchEastWalk } from '../src/world/game/chester-church-east-walk.js';
+import { buildChesterDowntownFinish } from '../src/world/game/chester-downtown-finish.js';
 const roads=planChesterDowntown();
 const all=[...roads,...CHESTER_STREET_LINKS.flatMap(r=>r.points.slice(1).map((to,i)=>({from:r.points[i],to,width:r.width,label:r.label})))];
 const plan=planChesterChurchGadsdenCrossings(roads);
@@ -51,4 +52,25 @@ test('paint geometry lies on the selected road only, no road/ground/collider cha
  }
  const vertices=result.root.getObjectByName('chester-church-gadsden-flush-footway').geometry.getAttribute('position');
  for(let i=0;i<vertices.count;i++){assert.ok(Math.abs(vertices.getY(i)-.012)<1e-5);}
+});
+
+test('batch preserves every original and added position, normal and UV with no additional draw meshes',()=>{
+ const church=buildChesterChurchEastWalk(),downtown=buildChesterDowntownFinish();
+ const original=[church.root.getObjectByName('chester-church-east-pavement'),downtown.root.getObjectByName('chester-downtown-zebra-crosswalks')];
+ const add=buildChesterChurchGadsdenCrossings().root;
+ const extra=[[add.getObjectByName('chester-church-gadsden-flush-footway')],[add.getObjectByName('chester-church-zebra-existing-asphalt'),add.getObjectByName('chester-gadsden-zebra-existing-asphalt')]];
+ const count=root=>{let n=0;root.traverse(o=>{if(o.isMesh)n++;});return n;};
+ const meshCount=[count(church.root),count(downtown.root)],materials=original.map(m=>m.material);
+ const sourceLists=original.map((m,i)=>[m,...extra[i]].map(o=>o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()));
+ mountChesterChurchGadsdenCrossings({churchEastRoot:church.root,downtownRoot:downtown.root});
+ assert.deepEqual([count(church.root),count(downtown.root)],meshCount);
+ for(let i=0;i<original.length;i++){
+  const m=original[i];assert.equal(m.material,materials[i]);
+  for(const name of ['position','normal','uv']){
+   const expected=sourceLists[i].flatMap(g=>Array.from(g.getAttribute(name).array));
+   assert.deepEqual(Array.from(m.geometry.getAttribute(name).array),expected);
+  }
+  assert.ok(m.geometry.boundingBox&&m.geometry.boundingSphere);
+  for(const g of sourceLists[i])g.dispose();
+ }
 });
