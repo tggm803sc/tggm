@@ -46,6 +46,17 @@ jobs:
           cp ../../test-source/world/scripts/accept-market-sidewalk-redesign.mjs scripts/
           npm ci
           node --input-type=module -e "import {buildFamilyHome} from './src/world/game/family-home.js'; const h=buildFamilyHome({settings:{mobile:true,detail:'low',quality:'low',dynamicLights:0}}); let total=0,preview=0;h.root.traverse(n=>{if(n.isMesh)total++});h.root.getObjectByName('chester-threshold-preview').traverse(n=>{if(n.isMesh)preview++});console.log('PINNED BASE EXISTING REMOTE ACCOUNTING', JSON.stringify({total,preview,batch:h.batching.after,remote:h.root.getObjectByName('family-tv-remote')?.isMesh===true}));"
+          # Preserve and explicitly reproduce the old pinned regression.
+          # The candidate test separately accounts for the already-existing remote.
+          mkdir -p /tmp/market-baseline-proof
+          set +e
+          node --test test/chester-threshold-view.test.js > /tmp/market-baseline-proof/pinned-original-threshold-test.txt 2>&1
+          status=$?
+          set -e
+          cat /tmp/market-baseline-proof/pinned-original-threshold-test.txt
+          test "$status" -ne 0
+          grep -F '249 !== 248' /tmp/market-baseline-proof/pinned-original-threshold-test.txt
+          grep -F '# fail 1' /tmp/market-baseline-proof/pinned-original-threshold-test.txt
           VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
       - working-directory: baseline/world
         env:
