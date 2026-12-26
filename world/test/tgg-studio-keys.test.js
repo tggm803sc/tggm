@@ -36,3 +36,8 @@ test('preset/volume/brightness clamps, explicit user note type only',async()=>{
 test('stop invalidates asynchronous audio enable; no delayed note',async()=>{
  const f=fake({pending:true});const k=createKeysAudition({contextFactory:()=>f.c});const pending=k.enable();k.stop();f.resolve();assert.equal(await pending,false);assert.equal(k.state().enabled,false);assert.equal(f.c.closed,true);assert.equal(k.noteOn('x',60),false);
 });
+
+test('browser audio never becoming ready times out, closes context and remains off',async()=>{
+ const f=fake({pending:true});const k=createKeysAudition({contextFactory:()=>f.c});
+ assert.equal(await k.enable(),false);assert.equal(k.state().enabled,false);assert.equal(k.state().starting,false);assert.equal(f.c.closed,true);assert.equal(k.noteOn('a',60),false);
+});

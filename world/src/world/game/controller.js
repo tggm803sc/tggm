@@ -85,13 +85,14 @@ export function gameplayPad(pad, deadzone = 0.16) {
 
 const FOCUSABLE = 'button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const SCOPED_MODAL = '.act2-cypher-duel[aria-modal="true"]:not([hidden]), .w-checkout[aria-modal="true"]:not([hidden]), .w-dialogue[data-pad-choice][aria-modal="true"]:not([hidden]), .w-sequencer[data-pad-choice][aria-modal="true"]:not([hidden])';
+const STUDIO_CONSOLE_SCOPE='.w-console[aria-modal="true"]:not([hidden])';
 const PHONE_PAUSE_SCOPE='.w-pause:not([hidden]), .w-phone:not([hidden])';
 
 /** Existing narrow dialogs retain priority. Otherwise use the current phone
  * or pause surface; no open overlay means ordinary world menu behavior. */
 export function scopedControllerModal(doc){
   return doc?.querySelector?.(playtestDialog)||doc?.querySelector?.(SCOPED_MODAL)||
-    doc?.querySelector?.(PHONE_PAUSE_SCOPE)||null;
+    doc?.querySelector?.(STUDIO_CONSOLE_SCOPE)||doc?.querySelector?.(PHONE_PAUSE_SCOPE)||null;
 }
 
 /** Chromium can report a layout rect for input controls inside a collapsed
@@ -191,6 +192,9 @@ export function installController({
   let lastScopedModal = null;
   const edges = { a: 0, b: 0, start: 0 };
   let previousOwnedDialog = false;
+  let studioScope = null;
+  let heldStudioKey = null;
+  let studioPadIndex = null;
 
   const pressed = (pad, index) => Boolean(pad?.buttons?.[index]?.pressed);
 
@@ -263,6 +267,41 @@ export function installController({
     return false;
   }
 
+  function releaseStudioKey() {
+    if (!heldStudioKey) return;
+    const key=heldStudioKey;heldStudioKey=null;
+    key.dispatchEvent(new win.CustomEvent('tgg-studio-key-release'));
+  }
+  function disarmStudio() {
+    releaseStudioKey();
+    studioScope?.querySelector('[data-tgg-keys-rack]')?.dispatchEvent(new win.CustomEvent('tgg-studio-keys-disarm'));
+    studioScope=null;studioPadIndex=null;
+  }
+  function moveStudioPitch(direction,scope) {
+    const active=doc.activeElement;
+    if (!['left','right'].includes(direction)||!active?.matches?.('[data-tgg-keys-note]'))return false;
+    const rack=active.closest('[data-tgg-keys-rack]');
+    if (!rack||!scope.contains(rack))return false;
+    const controls=visibleControls(rack).filter(el=>el.matches('[data-tgg-keys-note]'));
+    releaseStudioKey();
+    controls.forEach(el=>el.classList.remove('w-pad-focus'));
+    const next=controls[moveFocusIndex(controls.length,controls.indexOf(active),direction)];
+    next?.focus({preventScroll:true});next?.classList.add('w-pad-focus');
+    next?.scrollIntoView({block:'nearest',inline:'nearest'});
+    return true;
+  }
+  function holdStudioKey(scope) {
+    const active=doc.activeElement;
+    if (!active?.matches?.('[data-tgg-keys-note]')||!scope.contains(active))return false;
+    const rack=active.closest('[data-tgg-keys-rack]');
+    if(rack?.open&&rack.dataset.keysEnabled==='true'&&visibleControls(rack).includes(active)){
+      heldStudioKey=active;
+      active.dispatchEvent(new win.CustomEvent('tgg-studio-key-hold'));
+    }
+    // A disabled key must not fall through to synthetic click.
+    return true;
+  }
+
   function step(now) {
     raf = win.requestAnimationFrame(step);
     if (now - last < 70) return;
@@ -270,6 +309,7 @@ export function installController({
     last = now;
     const current = pad();
     if (!current) {
+      disarmStudio();
       if (connected) {
         connected = false;
         menuButtons.clear();
@@ -294,6 +334,7 @@ export function installController({
     const matchOwnsButtons=Boolean(ownsButtons?.());
     const ownsGamepad=matchOwnsButtons||Boolean(doc.querySelector(ownedGamepadDialog));
     if(!inPlaytest && (ownsGamepad||previousOwnedDialog)){
+      disarmStudio();
       // Leave the match’s gameplay buttons to its simulation but retain
       // menu edge ownership on the frame the match closes.
       if (matchOwnsButtons && edge(PAD.START)) { edges.start += 1; fireEscape(); }
@@ -311,7 +352,30 @@ export function installController({
     // Never let the world A press that opens a panel carry into a choice.
     const enteringScopedModal = !!scopedModal && scopedModal !== lastScopedModal;
     lastScopedModal = scopedModal;
-    if (enteringScopedModal) ensureFocus(visibleControls(scopedModal));
+    const studioModal=scopedModal?.matches?.(STUDIO_CONSOLE_SCOPE)?scopedModal:null;
+    if(studioScope&&(studioScope!==studioModal||studioPadIndex!==current.index)){disarmStudio();}
+    if(studioModal&&!studioScope){
+      studioScope=studioModal;studioPadIndex=current.index;
+      studioModal.removeAttribute('data-studio-pad-ready');
+      lastDirection=null;
+      const summary=studioModal.querySelector('[data-tgg-keys-rack] > summary');
+      if(summary&&visibleControls(studioModal).includes(summary)){
+        summary.focus({preventScroll:true});summary.classList.add('w-pad-focus');summary.scrollIntoView({block:'nearest'});
+      }else ensureFocus(visibleControls(studioModal));
+    }else if (enteringScopedModal) ensureFocus(visibleControls(scopedModal));
+    if(studioModal&&!pressed(current,PAD.A)&&!pressed(current,PAD.X))
+      studioModal.setAttribute('data-studio-pad-ready','');
+    if(studioModal&&!studioModal.hasAttribute('data-studio-pad-ready')){
+      for(const index of [PAD.A,PAD.X])if(pressed(current,index))consumeMenuButton(current,index);
+      const x=worldXState(current);x.sampled=pressed(current,PAD.X);x.pending=false;
+    }
+    if(heldStudioKey&&(!pressed(current,PAD.A)||doc.activeElement!==heldStudioKey||!studioModal?.contains(heldStudioKey)||doc.hidden))
+      releaseStudioKey();
+    if(studioModal&&doc.hidden){
+      disarmStudio();
+      previous=Object.fromEntries(Array.from(current.buttons,(button,index)=>[index,button.pressed]));
+      return;
+    }
     const scopedChoice=scopedModal?.hasAttribute?.('data-pad-choice');
     // The simulation and menu poll on different clocks. Wait until the
     // actual menu poll observes the opening face buttons released, rather
@@ -319,7 +383,7 @@ export function installController({
     // never double-submit, and the next genuine edge can always select.
     if(scopedChoice&&!pressed(current,PAD.X)&&!pressed(current,PAD.A))
       scopedModal.setAttribute('data-pad-ready','');
-    const scopeCanSelect=scopedChoice?scopedModal.hasAttribute('data-pad-ready'):!enteringScopedModal;
+    const scopeCanSelect=studioModal?studioModal.hasAttribute('data-studio-pad-ready'):scopedChoice?scopedModal.hasAttribute('data-pad-ready'):!enteringScopedModal;
 
     const creator = doc.querySelector?.('.w-creation[data-step]');
     const newLifeModal = doc.querySelector?.('.w-new-life-confirm[open]');
@@ -348,7 +412,7 @@ export function installController({
     if (edge(PAD.START)) {
       edges.start += 1;
       rumble(current, 0.25);
-      if (!creationOwnsPad) fireEscape();
+      if (!creationOwnsPad) { if(studioModal)disarmStudio(); fireEscape(); }
     }
     if (advanceEdge) advance();
     if (!creator && !modal && edge(PAD.BACK) && onMap) {
@@ -367,7 +431,10 @@ export function installController({
       const direction = stickDirection(current.axes) || (pressed(current, PAD.UP) ? 'up' : pressed(current, PAD.DOWN) ? 'down' : pressed(current, PAD.LEFT) ? 'left' : pressed(current, PAD.RIGHT) ? 'right' : null);
       if (direction) {
         if (direction !== lastDirection || now >= repeatAt) {
-          if (!(creator || styleModal) || !adjustCreatorControl(direction,scope)) move(direction,scope);
+          if(studioModal){
+            releaseStudioKey();
+            if(!moveStudioPitch(direction,scope)&&!(doc.activeElement?.closest?.('[data-tgg-keys-rack]')&&adjustCreatorControl(direction,scope)))move(direction,scope);
+          }else if (!(creator || styleModal) || !adjustCreatorControl(direction,scope)) move(direction,scope);
           repeatAt = now + (direction === lastDirection ? 170 : 340);
         }
       }
@@ -376,19 +443,20 @@ export function installController({
         consumeMenuButton(current, PAD.A);
         edges.a += 1;
         rumble(current, 0.25);
-        if (!advanceEdge && !activate(scope, Boolean(modal)) && creationOwnsPad) advance();
+        if (!(studioModal&&holdStudioKey(scope)) && !advanceEdge && !activate(scope, Boolean(modal)) && creationOwnsPad) advance();
       }
       if (edge(PAD.B)) {
         consumeMenuButton(current, PAD.B);
         edges.b += 1;
         rumble(current, 0.2);
         if (creationOwnsPad) (creator.querySelector('[data-creator-back]') || creator.querySelector('.w-create-back'))?.click();
-        else fireEscape();
+        else { if(studioModal)disarmStudio();fireEscape(); }
       }
       if (edge(PAD.X)) {
         consumeMenuButton(current, PAD.X);
         // A courthouse entry tap must not submit an opening choice.
-        if(scopedChoice){
+        if(studioModal){ /* X is the world opener, not a Studio note. */ }
+        else if(scopedChoice){
           if(scopeCanSelect)activate(scope,true);
         }else if(!inPlaytest && scopedModal?.getAttribute?.('aria-label')!=='Courthouse Flash Cypher 1v1') fireKey('Enter', 'Enter');
       }
@@ -412,6 +480,7 @@ export function installController({
   return {
     destroy() {
       win.cancelAnimationFrame(raf);
+      disarmStudio();
       menuButtons.clear();
       worldX.clear();
       doc.body?.classList?.remove?.('w-pad-ready', 'w-controller');
