@@ -3021,13 +3021,14 @@ function startGame(missionId, options = {}) {
         hud.refreshPhone();
         return {ok:true,save:RUNTIME.save,message:'Now wearing '+look.label+'.'};
       },
-      onWardrobe: (onClose) => openAvatarStudio({
+      onWardrobe: (onClose,barberPreview=null) => openAvatarStudio({
         avatar: RUNTIME.save?.profile?.avatar,
         playableOnly: true,
         wardrobeOnly: true,
         wardrobe: RUNTIME.save?.profile?.wardrobe,
         onClose,
-        onWardrobe: (wardrobe) => {
+        barberPreview,
+        onWardrobe: barberPreview ? null : (wardrobe) => {
           const previous = RUNTIME.save;
           RUNTIME.save = wardrobeToSave(previous, wardrobe);
           const receipt = persistSave();
@@ -3036,7 +3037,7 @@ function startGame(missionId, options = {}) {
           hud.setSave(RUNTIME.save);
           return receipt;
         },
-        onSave: (avatar) => {
+        onSave: barberPreview ? null : (avatar) => {
           const previous = RUNTIME.save;
           // Only wardrobe fields change; keep the career name and every
           // previously saved body and identity choice intact.
