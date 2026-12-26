@@ -132,3 +132,10 @@
     bottom: calc(env(safe-area-inset-bottom, 0px) + 118px);
   }
 }
+
+/* On non-touch Chester walking views, leave the round Phone/Pause rail
+   below the complete actionable prompt and live toast. TV keeps its
+   separately tested presentation; driving and touch rules stay unchanged. */
+body:not([data-world-display="tv"]) #world-root .w-hud--chester-foot:not(.w-hud--touch):not(.w-hud--road-corners) > .w-center-stack {
+  bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 54px);
+}
