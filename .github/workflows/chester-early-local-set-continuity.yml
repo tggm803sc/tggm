@@ -1,0 +1,39 @@
+name: TGG Chester Local Set early continuous route
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-early-local-set-continuity.mjs'
+      - 'world/src/world/chester-career-route.js'
+      - 'world/src/world/game/chester-career-route-visual.js'
+      - 'world/src/world/game/session.js'
+      - '.github/workflows/chester-early-local-set-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-career-route.test.js test/chester-state-park-trail.test.js test/foot-physics.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/chester-early-set-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
+          node scripts/accept-chester-early-local-set-continuity.mjs 'http://127.0.0.1:42864/world.html?qa=family-house' /tmp/chester-early-set-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-early-local-set-continuity-evidence
+          path: /tmp/chester-early-set-proof
