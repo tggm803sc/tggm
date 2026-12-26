@@ -205,14 +205,22 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   const homeTvNext=h('button',{type:'button','aria-label':'Next TV channel',text:'CH+ ›',onclick:()=>homeTvDial?.(1)});
   let homeTvGuideKey='',homeTvVoiceKey='';
   const homeTvRemote=h('div',{class:'w-home-tv-remote',role:'group','aria-label':'TGG TV channel remote',hidden:true},
-    homeTvPrevious,h('div',{class:'w-tv-channel-status'},homeTvTitle,homeTvProgram,homeTvClock,homeTvCaption,homeTvHint,
+    homeTvPrevious,h('div',{class:'w-tv-channel-status'},
+      h('div',{class:'w-tv-program-info'},homeTvTitle,homeTvProgram,homeTvClock,homeTvCaption,homeTvHint),
       h('div',{class:'w-tv-remote-actions'},homeTvPower,homeTvStand,homeTvSpeak),homeTvVoiceStatus,homeTvGuide),homeTvNext);
   const center = h('div', { class: 'w-center-stack' }, tutorial, prompt, homeTvRemote, subtitles, toast);
+  function syncHomeTvDock() {
+    const docked=touch&&!homeTvRemote.hidden;
+    hud.classList.toggle('w-tv-remote-docked',docked);
+    if(docked&&homeTvRemote.parentNode!==hud)hud.append(homeTvRemote);
+    else if(!docked&&homeTvRemote.parentNode!==center)center.insertBefore(homeTvRemote,subtitles.parentNode===center?subtitles:null);
+  }
   function setHomeTvRemote(channel=null,onDial=null,{controller=false,onPower,onStand,onSpeak}={}){
     homeTvDial=channel?onDial:null;
     homeTvPowerAction=channel?.seated?onPower:null;homeTvStandAction=channel?.seated?onStand:null;
     homeTvSpeechAction=channel?.powered?onSpeak:null;
     homeTvRemote.hidden=!channel;
+    syncHomeTvDock();
     if(!channel){homeTvGuide.open=false;homeTvVoiceStatus.textContent='';homeTvVoiceKey='';return;}
     const powered=channel.powered!==false;
     homeTvPrevious.disabled=homeTvNext.disabled=!powered;
@@ -755,6 +763,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
   }
 
   function setPrompt(text, progress = null, controller = null) {
+    center.classList.toggle('w-tv-prompt-active',typeof text==='string'&&/\bswitch (?:on|off) the TV\b/i.test(text));
     if (!text) {
       prompt.classList.add('hidden');
       promptFill.style.width = '0%';
@@ -1496,6 +1505,7 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     if (visible === touch) return;
     touch = visible;
     hud.classList.toggle('w-hud--touch', visible);
+    syncHomeTvDock();
     touchLayer.hidden = !visible;
     if (!document.body?.classList.contains('w-controller')) {
       promptHint.textContent = prompt.dataset.kind === 'hold' ? (touch ? 'HOLD' : 'HOLD E') : (touch ? 'ACT' : 'E');
