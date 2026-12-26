@@ -773,11 +773,12 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun boundsFor(center: GeoPoint, spanDegrees: Double): LatLngBounds {
         val half = spanDegrees / 2.0
+        // MapLibre order: latNorth, lonEast, latSouth, lonWest.
         return LatLngBounds.from(
-            center.lat - half,
-            center.lon - half,
             center.lat + half,
             center.lon + half,
+            center.lat - half,
+            center.lon - half,
         )
     }
 

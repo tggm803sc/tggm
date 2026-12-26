@@ -33,12 +33,20 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Android SDK from the runner image
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          ls "$SDK"
 
       - name: Install Android platform and build tools
         run: |
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -77,4 +85,78 @@ jobs:
           path: |
             tgg-maps-android/app/build/reports/tests/testDebugUnitTest/
             tgg-maps-android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+
+  instrumented:
+    name: Instrumentation tests on Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: tgg-maps-android
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK from the runner image
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          ls "$SDK"
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+
+      - name: Make wrapper executable
+        run: chmod +x gradlew
+
+      - name: Run instrumentation tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: tgg-maps-android
+          script: |
+            adb emu geo fix -81.2143 34.7049 || true
+            ./gradlew --no-daemon connectedDebugAndroidTest
+
+      - name: Collect screenshots, crash log and instrumentation report
+        if: always()
+        run: |
+          mkdir -p receipts/screenshots receipts/instrumentation
+          adb pull /sdcard/Download/tgg-maps-screenshots/. receipts/screenshots/ || true
+          for f in receipts/screenshots/*.png; do
+            [ -e "$f" ] || continue
+            base=$(basename "$f")
+            clean=$(echo "$base" | sed -E 's/-[0-9]{13}\.png$/.png/')
+            mv "$f" "receipts/screenshots/$clean"
+          done
+          adb logcat -d -b crash > receipts/crash-logcat.txt || true
+          cp -r app/build/outputs/androidTest-results/connected/debug/* receipts/instrumentation/ 2>/dev/null || true
+          ls -la receipts/screenshots receipts/instrumentation
+
+      - name: Upload emulator receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-maps-2027-emulator-receipts
+          path: |
+            tgg-maps-android/receipts/screenshots/
+            tgg-maps-android/receipts/instrumentation/
+            tgg-maps-android/receipts/crash-logcat.txt
           if-no-files-found: warn

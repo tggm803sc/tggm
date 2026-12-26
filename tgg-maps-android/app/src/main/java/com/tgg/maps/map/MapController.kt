@@ -172,7 +172,8 @@ class MapController {
         val maxLat = route.points.maxOf { it.lat } + 0.01
         val minLon = route.points.minOf { it.lon } - 0.01
         val maxLon = route.points.maxOf { it.lon } + 0.01
-        val bounds = LatLngBounds.from(minLat, minLon, maxLat, maxLon)
+        // MapLibre order: latNorth, lonEast, latSouth, lonWest.
+        val bounds = LatLngBounds.from(maxLat, maxLon, minLat, minLon)
         map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 110), 700)
     }
 

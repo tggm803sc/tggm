@@ -150,10 +150,11 @@ fun TggChip(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(999.dp)
+    // Opaque dark base keeps chip text readable over the light map tiles.
     val base = modifier
         .clip(shape)
         .border(1.dp, if (active) TggGold else TggLine, shape)
-        .background(if (active) TggGold.copy(alpha = 0.16f) else TggPanelHigh)
+        .background(if (active) Color(0xFF352C12) else TggPanelHigh)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 11.dp, vertical = 7.dp)
     Text(
