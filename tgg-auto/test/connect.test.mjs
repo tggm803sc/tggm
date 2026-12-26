@@ -102,3 +102,26 @@ test('CONNECT errors fail closed and connector status reports an honest error', 
   assert.equal(rows.ok, false);
   assert.deepEqual(rows.connectors, []);
 });
+
+
+test('unavailable CONNECT task ledger is not reported as an empty successful queue', async () => {
+  const env = {TGG_CONNECT_TOKEN: 'fixture-token'};
+  for (const mode of ['http', 'schema', 'transport']) {
+    const fetchImpl = async (url, opts) => {
+      assert.equal(opts.redirect, 'error');
+      if (url.endsWith('/v1/adapters')) return response({ok:true, adapters:[]});
+      if (mode === 'transport') throw new Error('fixture_network_unavailable');
+      return mode === 'http' ? response({ok:false},503) : response({ok:true,tasks:null});
+    };
+    const result = await connectStatus({env, fetchImpl});
+    assert.equal(result.ok, false);
+    assert.equal(result.taskSummary, undefined);
+    assert.equal((await connectorStatus({env, fetchImpl})).ok, false);
+  }
+});
+
+test('an invalid CONNECT adapter registry cannot become an empty success', async () => {
+  const result = await connectStatus({env:{TGG_CONNECT_TOKEN:'fixture-token'},fetchImpl:async()=>response({ok:true,adapters:null})});
+  assert.equal(result.ok,false);
+  assert.equal(result.error,'connect_adapter_registry_invalid');
+});

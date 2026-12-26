@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - freebuff/tgg-auto-suite-2027
+      - codex/tgg-auto-integration-blocker-repair-20261226
   pull_request:
     branches:
       - main
@@ -41,6 +42,10 @@ jobs:
       - name: TGG Autopilot V1 tests
         shell: pwsh
         run: npm run check:tgg-autopilot
+
+      - name: Isolated real-service CONNECT, Auto Next, worker and vault integration
+        shell: pwsh
+        run: npm run check:tgg-auto:live
 
       - name: Install Playwright Chromium for browser smoke
         shell: pwsh
