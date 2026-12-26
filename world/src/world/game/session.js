@@ -363,6 +363,7 @@ import { GATE9_CALL, decideGate9 } from '../gate9-call.js';
 import { characterById, CHARACTERS } from '../data/cast.js';
 import { INTERIOR_POINTS, day4Beat, day4Choice, day4Completion, day4Mission, isDay4Mission } from '../day4-missions.js';
 import { FREIGHT_MISSION_ID, freightCompletion } from '../cargo-freight.js';
+import { isChapterFiveStreetMission } from '../street-missions.js';
 import { MAYA_INTRO_MISSION_ID, MAYA_TAKE_MISSION_ID, mayaCompletion, mayaInvitation } from '../maya-story.js';
 import {
   CHAPTER_EIGHT_ARTIST_MISSION,
@@ -799,7 +800,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     : VEHICLE_TYPES.FAMILY_SEDAN;
   let vanMesh = null;
   // An authored airport fleet vehicle is not the player's selected garage car.
-  let freightLoan=false; // Temporary story fleet vehicle (freight or Night Market).
+  let freightLoan=false; // Temporary story fleet vehicle (freight or Chapter 5 street job).
   // The Credit keeps its uncommitted side local until the authored review and confirmed credit.
   let producerSide=null;
   let vanState = createVehicleState();
@@ -1822,7 +1823,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       activeVehicleType=isVehicleType(activeVehicleId(save))?activeVehicleId(save):VEHICLE_TYPES.FAMILY_SEDAN;
       freightLoan=false;
     }
-    freightLoan=!freeRoam&&((sceneId==='scene-airport'&&missionId===FREIGHT_MISSION_ID)||(sceneId==='scene-district'&&missionId==='m5-02-night-market'));
+    freightLoan=!freeRoam&&((sceneId==='scene-airport'&&missionId===FREIGHT_MISSION_ID)||(sceneId==='scene-district'&&isChapterFiveStreetMission(missionId)));
     if(freightLoan)activeVehicleType=VEHICLE_TYPES.CARGO_VAN;
     frameSamples.length = 0;
     completed = false;
@@ -8136,7 +8137,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     const flatsTerms = isFlatsTerms(activeRun);
-    const marketTerms=activeRun.missionId==='m5-02-night-market'&&beat.objectiveId==='sl-vendor-terms';
+    const marketTerms=isChapterFiveStreetMission(activeRun.missionId)&&['sl-vendor-terms','sl-hear-block'].includes(beat.objectiveId);
     const options = !flatsTerms ? beat.branch?.options : [
       ...beat.branch.options, { id: 'leave-flats-terms', label: 'Not yet', response: 'The run stays on hold. Radio Nia again when you are ready.' },
     ];
@@ -8253,7 +8254,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ambientNpcTalk();
       return;
     }
-    const market=currentMissionId==='m5-02-night-market';
+    const market=isChapterFiveStreetMission(currentMissionId);
+    const blockWalk=currentMissionId==='m5-01-block-walk';
+    const endGate=step==='sl-close-market'||step==='sl-walk-block';
     if(market&&mode==='vehicle'&&playerSeatId!=='driver'){
       setPrompt('Take the driver’s seat to continue');
       if(Math.abs(vanState.speed)<1.5&&interactPressed){interactPressed=false;exitVehicle();}
@@ -8303,14 +8306,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'vehicle') {
       const arrived = withinRadius(vanState, target, target.radius);
       if(market){
-        if(step==='sl-close-market'){
+        if(endGate){
           setPrompt('Park safely and walk to the market gate · B / Y to exit');
           return;
         }
         if(!arrived){setPrompt(`${beat.prompt} · ${Math.round(distance(vanState,target))} m`);return;}
         if(Math.abs(vanState.speed)>=1.5){setPrompt('Stop at the market marker');return;}
-        if(step==='sl-vendor-terms'){
-          setPrompt('Press E to hear Marisol’s permit and choose the market terms');
+        if(step==='sl-vendor-terms'||step==='sl-hear-block'){
+          setPrompt(blockWalk?'Press E to hear Nia’s vendor pitch and choose the block terms':'Press E to hear Marisol’s permit and choose the market terms');
           if(interactPressed){interactPressed=false;void runBeatDialogue(beat);}
           return;
         }
@@ -8326,9 +8329,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       completeBeat(beat);
       return;
     }
-    if(market&&step==='sl-close-market'&&mode==='foot'){
+    if(market&&endGate&&mode==='foot'){
       const near=withinRadius(player,target,target.radius);
-      setPrompt(near?'Press E to close the Night Market gate':`Walk to the market gate · ${Math.round(distance(player,target))} m`);
+      setPrompt(near?(blockWalk?'Press E to finish the Block Walk at the market gate':'Press E to close the Night Market gate'):`Walk to the market gate · ${Math.round(distance(player,target))} m`);
       if(near&&interactPressed){interactPressed=false;completeBeat(beat);}
       return;
     }
@@ -14676,8 +14679,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           return { pending: 'gate9-call' };
         }
       }
-      if(inPlace&&missionId==='m5-02-night-market'&&currentSceneId==='scene-district'&&(mode!=='foot'||!sceneInfo?.vanSpawn)){
-        hud.showToast('Meet Marisol on foot before collecting the market van.',4);return {blocked:true,reason:'Collect the market van on foot.'};
+      if(inPlace&&isChapterFiveStreetMission(missionId)&&currentSceneId==='scene-district'&&(mode!=='foot'||!sceneInfo?.vanSpawn)){
+        hud.showToast('Collect the street job’s van on foot before starting.',4);return {blocked:true,reason:'Collect the borrowed van on foot.'};
       }
       const persisted = callbacks.onMissionStart?.({ missionId, save });
       if (persisted) {
@@ -14690,7 +14693,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       // The same physical scene, clock and player survive mission entry.
       // Freight alone borrows the dedicated authored fleet van at curb three;
       // the selected personal garage vehicle is not changed or charged.
-      if((missionId===FREIGHT_MISSION_ID&&currentSceneId==='scene-airport')||(missionId==='m5-02-night-market'&&currentSceneId==='scene-district')){
+      if((missionId===FREIGHT_MISSION_ID&&currentSceneId==='scene-airport')||(isChapterFiveStreetMission(missionId)&&currentSceneId==='scene-district')){
         if(mode!=='foot'||!sceneInfo?.vanSpawn)return {blocked:true,reason:'Meet Tariq on foot at curb three.'};
         if(vanMesh)disposeVehicle(engine,vanMesh);
         vanMesh=null;freightLoan=true;vanDistance=0;
