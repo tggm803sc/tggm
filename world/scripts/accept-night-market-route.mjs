@@ -150,7 +150,7 @@ try{
  await go([['studio-stop-line',-16,-96,.6]]);
  await green('studio-meridian','x');await go([['studio-junction',0,-96,2]]);
  await go([['avenue-stop-line',0,-34,.7]]);
- await green('eighth-meridian','z');await go([['eighth-junction',0,-23,2],['eighth-street',21,-23],['Marisol-forecourt',40,-25,2.2]]);
+ await green('eighth-meridian','z');await go([['eighth-junction',0,-23,2],['eighth-street',21,-23],['Marisol-forecourt',42,-30,1.8]]);
  console.log('MARKET ARRIVAL '+JSON.stringify({cash:(await read()).save.profile.cash,violations:(await read()).state.violations}));
  assert.equal((await read()).state.violations,0);
  await page.waitForFunction(()=>/hear Marisol/.test(document.querySelector('.w-prompt-label')?.textContent||''));
@@ -194,7 +194,7 @@ try{
  assert.equal(chosen.save.world.story.flags['market-independent'],true);assert.equal(chosen.save.progress.missionsCompleted.includes(NIGHT),false);
  assert.equal(startMission(chosen.save,FREIGHT_MISSION_ID).ok,false);
  console.log('MARKET INDEPENDENT CONFIRMED '+JSON.stringify({cash:chosen.save.profile.cash,objective:chosen.state.objective,decision:chosen.save.world.story.decisions[NIGHT]}));
- await go([['market-forecourt-parking',39,-30,1.6]]);
+ // The van already stopped at the legal forecourt on arrival; no tight turn inside the curb.
  assert.equal((await read()).state.objective,'sl-close-market');
  // The original booth lives under a pedestrian arcade. A from the nearby
  // parked borrowed van cannot close the market; actually exit and walk.
