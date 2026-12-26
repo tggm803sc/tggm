@@ -135,7 +135,8 @@ try {
  }
  async function renderLook(label,id,file){
   const prior=Number(await page.locator(studio).getAttribute('data-mirror-frame'));
-  await target('^'+label+'
+  await target('^'+label+'$',studio);
+  await press(0,({id,prior})=>{const p=document.querySelector('.w-avatar-studio[aria-label="Mirror Check"]');return p?.dataset.mirrorRendered===id&&Number(p.dataset.mirrorFrame)>prior;},{id,prior});
   await page.waitForFunction(()=>document.querySelector('.is-live-wardrobe .w-studio-status')?.textContent.includes('Casual Man · CC0'));
   assert.equal(await page.locator(studio+' [data-drip-id="'+id+'"]').getAttribute('aria-pressed'),'true');
   await page.screenshot({path:out+'/'+file+'.png'});
@@ -177,71 +178,6 @@ try {
  await openMenu();await choose('^Compare two looks$');await openMirror();
  await renderLook('Wave fade','wave-fade','preview-wave-fade');noReceipt(await read());
  await renderLook('Wave fade','wave-fade','repeat-same-style');noReceipt(await read());
- await renderLook('Short loc cleanup','short-locs','preview-short-locs');
- await page.waitForFunction(id=>window.__TGG_WORLD__.save.world.life?.carolinasCast1086?.redeemed?.[id]===true,encounter);
- const earned=await read();invariant(earned,before);assert.deepEqual(state(earned),{active:null,completed:{[encounter]:true},redeemed:{[encounter]:true}});
- await closeMirror();
- await openMenu();assert.equal(await page.getByRole('button',{name:'Compare two looks',exact:true}).count(),0);
- await choose('^Review your mirror check$');assert.deepEqual(state(await read()),state(earned));
- await walk('tasha-to-paid-barber',paid.x,paid.z,.24,true);
- await prompt('Chester Barbershop');await press(2,()=>!!document.querySelector('.w-dialogue:not([hidden])'));
- await page.getByRole('dialog',{name:'Conversation'}).getByText('Wave fade · $24',{exact:true}).waitFor();
- await page.screenshot({path:out+'/unchanged-paid-barber.png'});await choose('^Leave$');
- invariant(await read(),before);assert.deepEqual(state(await read()),state(earned));
- await walk('paid-barber-to-public-frontage',frontage.x,frontage.z,.24,true);
- const returned=(await pose()).player;assert.ok(near(returned,frontage));
- await page.reload({waitUntil:'domcontentloaded'});await resume();
- const restored=(await pose()).player;assert.ok(near(restored,returned,.40));
- const final=await read();invariant(final,before);assert.deepEqual(state(final),state(earned));
- assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
- assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- Object.assign(report,{beforeCash:before.profile.cash,afterCash:final.profile.cash,style:final.profile.avatar.drip.hair,receipt:state(final),firstAttemptCancelled:true,distinctRenderedStyles:['wave-fade','short-locs'],duplicateBlocked:true,paidBarberUnchanged:true,atTasha,returned,restored,continued:true,ordinarySaveUntouched:true,walked,distance:walked.reduce((sum,w)=>sum+w.distance,0),controllerFocus:trail,errors,external});
- await writeFile(out+'/receipt.json',JSON.stringify(report,null,2));console.log('PASS authored Tasha Mirror Check '+JSON.stringify({distance:report.distance,cash:report.afterCash,retainedStyle:report.style,receipt:report.receipt,continued:true}));
- await context.close();
-}catch(e){report.failure=String(e);if(pageFailure)await pageFailure.screenshot({path:out+'/failure.png'}).catch(()=>{});await writeFile(out+'/failure.json',JSON.stringify(report,null,2));throw e;}
-finally{await browser.close();}
-,studio);
-  await press(0,({id,prior})=>{const p=document.querySelector('.w-avatar-studio[aria-label="Mirror Check"]');return p?.dataset.mirrorRendered===id&&Number(p.dataset.mirrorFrame)>prior;},{id,prior});
-  await page.waitForFunction(()=>document.querySelector('.is-live-wardrobe .w-studio-status')?.textContent.includes('Casual Man · CC0'));
-  assert.equal(await page.locator(studio+' [data-drip-id="'+id+'"]').getAttribute('aria-pressed'),'true');
-  await page.screenshot({path:out+'/'+file+'.png'});
- }
- async function closeMirror(){await target('^Close preview$',studio);await press(0,()=>!document.querySelector('.w-avatar-studio[aria-label="Mirror Check"]'));}
- function near(p,q,tolerance=.35){return Math.hypot(p.x-q.x,p.z-q.z)<tolerance;}
- async function identity(){
-  await page.waitForFunction(()=>window.__TGG_WORLD__.session.playerIdentity.status==='licensed');
-  return page.evaluate(()=>({identity:window.__TGG_WORLD__.session.playerIdentity,body:window.__TGG_WORLD__.session.playerBody,sculpt:window.__TGG_WORLD__.session.debugAvatarBodySculpt()}));
- }
- const sampleGround=()=>page.evaluate(({frontage,marker})=>{
-   const session=window.__TGG_WORLD__.session,colliders=session.debugColliders,samples=[],blocked=[];
-   const n=Math.ceil(Math.hypot(marker.x-frontage.x,marker.z-frontage.z)/.2);
-   for(let i=0;i<=n;i++){
-    const t=i/n,x=frontage.x+(marker.x-frontage.x)*t,z=frontage.z+(marker.z-frontage.z)*t,g=session.debugGroundAt(x,z);
-    samples.push({x,z,ground:g});
-    const solids=colliders.filter(c=>(c.maxY??Infinity)>.12&&(c.minY??0)<1.66&&x+.39>c.minX&&x-.39<c.maxX&&z+.39>c.minZ&&z-.39<c.maxZ);
-    if(solids.length)blocked.push({x,z,tags:solids.map(c=>c.tag)});
-   }
-   return {samples,blocked};
- },{frontage,marker});
- await page.goto(url.href,{waitUntil:'domcontentloaded'});await resume();
- const before=await read(),beforePose=(await pose()).player;
- assert.ok(near(beforePose,frontage));assert.equal(before.profile.cash,1436);assert.equal(before.profile.reputation,13);assert.equal(before.profile.avatar.drip.hair,'textured-crop');
- assert.equal(Object.keys(before.world.chesterCareerRoute.receipts).length,5);
- report.ground=await sampleGround();
- assert.ok(report.ground.samples.every(s=>Number.isFinite(s.ground?.top)));
- assert.deepEqual(report.ground.blocked,[]);
- report.beforeIdentity=await identity();
- await walk('frontage-to-tasha',marker.x,marker.z,.24,true);
- const atTasha=(await pose()).player;
- await openMenu();await page.screenshot({path:out+'/tasha-offer.png'});
- await choose('^Leave$');invariant(await read(),before);noReceipt(await read());
- await openMenu();await choose('^Compare two looks$');noReceipt(await read());
- await openMirror();await renderLook('Wave fade','wave-fade','first-attempt-one-style');
- noReceipt(await read());invariant(await read(),before);await closeMirror();
- await openMenu();await choose('^Cancel this practice$');
- assert.equal(state(await read()).active,null);noReceipt(await read());invariant(await read(),before);
- await openMenu();await choose('^Compare two looks$');await openMirror();
- await renderLook('Wave fade','wave-fade','preview-wave-fade');noReceipt(await read());
  await renderLook('Short loc cleanup','short-locs','preview-short-locs');
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.world.life?.carolinasCast1086?.redeemed?.[id]===true,encounter);
  const earned=await read();invariant(earned,before);assert.deepEqual(state(earned),{active:null,completed:{[encounter]:true},redeemed:{[encounter]:true}});
