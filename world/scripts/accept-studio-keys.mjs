@@ -6,13 +6,22 @@ import {chromium} from 'playwright';
 import {createCareerSave,SAVE_KEY,writeSave} from '../src/world/save.js';
 import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
+import {installDom} from '../test/fixtures/headless-dom.js';
+import {createHeadlessSession} from '../test/fixtures/world-session.js';
 const [address,out,profile='keyboard']=process.argv.slice(2),url=new URL(address),touch=profile==='touch',pad=profile==='gamepad';
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.equal(url.searchParams.get('qa'),'family-house');assert.ok(['keyboard','touch','gamepad'].includes(profile));
 await mkdir(out,{recursive:true});
 let save=skipMovingDay(createCareerSave({profile:{id:'keys-qa',name:'Jordan QA',cash:950,careerId:'producer'}}).save,21).save;
 save={...save,settings:{...save.settings,displayProfile:'mobile',sound:false},world:{...save.world,entry:{...save.world.entry,stage:'chester',vehicleId:'family-sedan',starterGaragePending:false}}};
+// The Annex door is generated from actual protected downtown lots, not the
+// Second Spin Records fixed coordinate. Derive the disposable checkpoint from
+// the existing authored headless scene (no browser debug teleport).
+const dom=installDom();let seedDoor;
+const probe=createHeadlessSession({dom,save,displayProfile:'mobile-low'});
+try{probe.engine.settings.mobile=true;probe.session.enterScene('scene-neighborhood');seedDoor=probe.session.debugChesterArchitecture().outdoors.studioDoor;assert.ok(seedDoor);assert.equal(probe.session.debugPointBlocked(seedDoor.x,seedDoor.z),null);}
+finally{probe.session.destroy();dom.restore();}
 const mem=new Map(),sentinel='ordinary-career-untouched-by-sound-lab';
-assert.ok(writeSave(withWorldPosition(save,{version:1,sceneId:'scene-neighborhood',mode:'foot',player:{x:37.8,z:18.43,y:.06,heading:0},vehicle:null,seatId:null}),{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}).ok);
+assert.ok(writeSave(withWorldPosition(save,{version:1,sceneId:'scene-neighborhood',mode:'foot',player:{x:seedDoor.x,z:seedDoor.z,y:.06,heading:seedDoor.heading},vehicle:null,seatId:null}),{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}).ok);
 const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--mute-audio']});
 const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:960,height:640},hasTouch:touch,isMobile:touch,reducedMotion:'reduce',serviceWorkers:'block',
  storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:'tgg-world:qa:family-house:saves:v1',value:mem.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
@@ -53,6 +62,9 @@ try{
  await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugChesterArchitecture().outdoors?.studioDoor);
  await page.evaluate(()=>{const s=window.__TGG_WORLD__.session;s.skipCinematic?.();s.applyProfile('mobile-low');});
  assert.equal(await scene(),'scene-neighborhood');
+ const actualDoor=await page.evaluate(()=>window.__TGG_WORLD__.session.debugChesterArchitecture().outdoors.studioDoor),outsidePose=await pose();
+ console.log('Actual Annex checkpoint '+JSON.stringify({seedDoor,actualDoor,outsidePose}));
+ assert.ok(Math.hypot(actualDoor.x-outsidePose.x,actualDoor.z-outsidePose.z)<actualDoor.radius,'disposable fixture must resume within actual Annex entry radius');
  const before=await snapshot();await act(/Enter Studio 808 Chester Annex/,()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-chester-studio-808-annex');
  const entrance=await pose();await walk({x:2.55,z:1.95});const consolePose=await walk({x:.05,z:1.95});
  assert.ok(Math.hypot(consolePose.x-entrance.x,consolePose.z-entrance.z)>1.5);
@@ -96,4 +108,4 @@ try{
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await writeFile(out+'/receipt.json',JSON.stringify({profile,physicalAudiblePlayback:false,mutedChromium:true,normalDoor:true,normalWalk:{entrance,consolePose},normalConsole:true,keysDefaultOff:true,starts:[started,pulse],noteRelease:true,beatPreviewInterlock:true,close:true,ordinarySaveUntouched:true,careerUntouched:true,errors,external},null,2));
  console.log('PASS original Sound Lab keys, normal Annex walk, local oscillator lifecycle, preset, volume, beat interlock and cleanup · '+profile);
-}finally{await browser.close();}
+}catch(error){try{const diagnostic={scene:await scene(),pose:await pose(),architecture:await page.evaluate(()=>window.__TGG_WORLD__.session.debugChesterArchitecture()),errors,external};console.error('Keys QA diagnostic '+JSON.stringify(diagnostic));await writeFile(out+'/failure-diagnostic.json',JSON.stringify(diagnostic,null,2));await page.screenshot({path:out+'/failure.png',timeout:15000});}catch{}throw error;}finally{await browser.close();}
