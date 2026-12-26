@@ -1817,7 +1817,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       setPrompt(null);
     }
     clearScene({ keepWalkingRig });
-    producerSide=null;chapterBriefed.delete('m8-cut-the-side');
+    producerSide=null;chapterBriefed.delete('m8-cut-the-side');chapterBriefed.delete('m9-cut-the-house');
     if(freightLoan){
       activeVehicleType=isVehicleType(activeVehicleId(save))?activeVehicleId(save):VEHICLE_TYPES.FAMILY_SEDAN;
       freightLoan=false;
@@ -13136,7 +13136,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION;
+      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION||currentMissionId===CHAPTER_NINE_PRODUCER_MISSION;
       const answer = await hud.playDialogue({ lines: script.lines, branch: script.branch, speakerFor: speakerName,
         controllerChoice:credit,completionReceipt:credit });
       if (!stillLive(activeRun, activeScene)) return;
@@ -13144,7 +13144,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const choice=credit?answer.choice:answer;
       if(credit){
         if(!producerSide||!validFirstTakeProof(producerSide)){hud.showToast('Finish the current side at the desk before review.',3);return;}
-        if(step==='m8-sign-the-line'){
+        if(step==='m8-sign-the-line'||step==='m9-take-the-desk'){
           if(!script.branch?.options?.some(option=>option.id===choice))return;
           const chosen=dispatchMissionEvent(run,{type:'choose',choiceId:choice,elapsed:missionElapsed,at:Date.now()});
           if(!chosen.ok)return;
@@ -13219,7 +13219,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     try {
-      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION;
+      const credit=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION||currentMissionId===CHAPTER_NINE_PRODUCER_MISSION;
       const answer=await hud.playDialogue({ lines: brief.script().lines, speakerFor: speakerName,
         controllerChoice:credit,completionReceipt:credit });
       if (!stillLive(activeRun, activeScene)) return;
@@ -13257,7 +13257,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const activeRun = run;
     const activeScene = currentSceneId;
     const firstTake=currentMissionId===MAYA_TAKE_MISSION_ID&&!live&&!venue;
-    const creditSide=currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION&&currentStep(run)?.objectiveId==='m8-cut-the-side'&&!live&&!venue;
+    const creditSide=((currentMissionId===CHAPTER_EIGHT_PRODUCER_MISSION&&currentStep(run)?.objectiveId==='m8-cut-the-side')||(currentMissionId===CHAPTER_NINE_PRODUCER_MISSION&&currentStep(run)?.objectiveId==='m9-cut-the-house'))&&!live&&!venue;
     const previous = save.releases?.[save.releases.length - 1];
     // The console belongs to the room you are standing in, not to Studio 808 or
     // to whichever name happens to be the default. In the street scene the room
@@ -13290,14 +13290,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         // or a door swap must not bank a release or a beat into the new one.
         if (!stillLive(activeRun, activeScene)) return {ok:false,reason:'Return to the active studio session.'};
         if(creditSide){
-          if(!validFirstTakeProof(payload)||currentMissionId!==CHAPTER_EIGHT_PRODUCER_MISSION||
+          if(!validFirstTakeProof(payload)||(currentMissionId!==CHAPTER_EIGHT_PRODUCER_MISSION&&currentMissionId!==CHAPTER_NINE_PRODUCER_MISSION)||
              mode!=='foot'||distance(player,sceneInfo.console)>sceneInfo.console.radius)
             return {ok:false,reason:'Complete and review the current side at the console.'};
           const result=dispatch({type:'loop-built'});
           if(!result.ok)return {ok:false,reason:result.reason};
           producerSide=structuredClone(payload);
           sequencerOpen=false;
-          hud.showToast('Side ready privately · hear the review and confirm the credit before saving the master.',4);
+          hud.showToast('Record ready privately · hear the next conversation and confirm your decision before saving the master.',4);
           return {ok:true};
         }
         if(firstTake){
@@ -14663,7 +14663,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         vanMesh=null;freightLoan=true;vanDistance=0;
         spawnVan(sceneInfo.vanSpawn,VEHICLE_TYPES.CARGO_VAN);
       }
-      producerSide=null;chapterBriefed.delete('m8-cut-the-side');
+      producerSide=null;chapterBriefed.delete('m8-cut-the-side');chapterBriefed.delete('m9-cut-the-house');
       mission = missionById(missionId);
       currentMissionId = missionId;
       run = createMissionRun({ missionId, now: Date.now() }).run;
