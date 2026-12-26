@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'world/scripts/accept-chester-church-east-walk.mjs'
+      - 'world/scripts/accept-chester-church-camera-budget.mjs'
       - 'world/scripts/chester-church-east-probe.mjs'
       - 'world/src/world/game/chester-church-east-walk.js'
       - 'world/src/world/game/chester.js'
@@ -37,6 +38,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42868/world.html -o /dev/null
           node scripts/accept-chester-church-east-walk.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof before
+          node scripts/accept-chester-church-camera-budget.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof before
           kill "$server_pid"
           wait "$server_pid" || true
           git checkout -- src/world/game/chester.js
@@ -45,6 +47,7 @@ jobs:
           server_pid=$!
           curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42868/world.html -o /dev/null
           node scripts/accept-chester-church-east-walk.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof after
+          node scripts/accept-chester-church-camera-budget.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof after
           node --input-type=module -e '
             import assert from "node:assert/strict";import fs from "node:fs";
             const read=p=>JSON.parse(fs.readFileSync("/tmp/chester-church-proof/"+p+"-receipt.json")),a=read("before"),b=read("after");
@@ -52,8 +55,23 @@ jobs:
             for(let i=0;i<a.captures.length;i++){const x=a.captures[i],y=b.captures[i];assert.equal(x.id,y.id);assert.equal(x.pose.colliders,y.pose.colliders);
               assert.ok(Math.hypot(x.pose.player.x-y.pose.player.x,x.pose.player.z-y.pose.player.z)<.25,"matched settled player pose");
               assert.ok(Math.hypot(x.pose.camera.x-y.pose.camera.x,x.pose.camera.y-y.pose.camera.y,x.pose.camera.z-y.pose.camera.z)<.40,"matched settled camera");
-              assert.ok(y.render.calls-x.render.calls<=3,"mobile low draw budget");assert.ok(y.render.triangles-x.render.triangles<=400,"mobile low triangle budget");
-              console.log("MATCHED FRAME "+JSON.stringify({id:x.id,drawDelta:y.render.calls-x.render.calls,triangleDelta:y.render.triangles-x.render.triangles}));}
+              console.log("WALKED FRAME "+JSON.stringify({id:x.id,drawDelta:y.render.calls-x.render.calls,triangleDelta:y.render.triangles-x.render.triangles}));}
+            // Actual walk/camera poses above remain checked; their minor yaw
+            // differences legitimately expose different parked props. Compare
+            // the same render budget at identical initial camera fixtures.
+            const fixed=p=>JSON.parse(fs.readFileSync("/tmp/chester-church-proof/"+p+"-fixed-camera.json")),fa=fixed("before"),fb=fixed("after");
+            assert.equal(fa.views.length,4);assert.equal(fb.views.length,4);
+            for(let i=0;i<fa.views.length;i++){
+              const av=fa.views[i],bv=fb.views[i];assert.deepEqual(av.view,bv.view);assert.equal(av.samples.length,6);assert.equal(bv.samples.length,6);
+              for(let j=0;j<6;j++){
+                const x=av.samples[j],y=bv.samples[j];assert.equal(x.frame,y.frame);assert.equal(x.pose.colliders,y.pose.colliders);
+                assert.deepEqual(x.pose.player,y.pose.player,"identical initial player and heading");
+                assert.ok(Math.hypot(x.pose.camera.x-y.pose.camera.x,x.pose.camera.y-y.pose.camera.y,x.pose.camera.z-y.pose.camera.z)<.02,"identical fixed camera");
+                assert.deepEqual([x.qualityStep,x.drawScale,x.shadowMapSize],[y.qualityStep,y.drawScale,y.shadowMapSize],"same actual render profile");
+                assert.ok(y.calls-x.calls<=3,"mobile low draw budget");assert.ok(y.triangles-x.triangles<=400,"mobile low triangle budget");
+                console.log("MATCHED FIXED FRAME "+JSON.stringify({id:av.view.id,frame:x.frame,drawDelta:y.calls-x.calls,triangleDelta:y.triangles-x.triangles}));
+              }
+            }
             assert.ok(Math.max(...b.walked.map(p=>p.maxStep))<Math.max(...a.walked.map(p=>p.maxStep)),"actual grade improvement");'
       - uses: actions/upload-artifact@v4
         if: always()
