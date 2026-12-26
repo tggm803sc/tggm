@@ -49,7 +49,7 @@ async function tap(button,wait){
  await set(button,true);
  try{if(wait)await wait();else await page.waitForTimeout(180);}
  finally{await set(button,false);}
- await page.waitForTimeout(180);
+ await page.evaluate(()=>new Promise(resolve=>{const start=performance.now();let ticks=0;const tick=now=>{ticks++;if(now-start>=160&&ticks>=2)resolve();else requestAnimationFrame(tick);};requestAnimationFrame(tick);}));
 }
 async function focusTo(locator,max=65){
  for(let i=0;i<max;i++){
@@ -105,18 +105,18 @@ try{
   console.log('PASS default browser gesture policy HOLD (no sound or bypass) '+JSON.stringify({browserActivation})); 
  }else{
   assert.equal(enabled,true);
-  const preset=page.getByLabel('Keys preset');await focusTo(preset);await tap(PAD.RIGHT);await tap(PAD.RIGHT);assert.equal(await preset.inputValue(),'pulse');
-  const volume=page.getByLabel('Keys volume');await focusTo(volume);await tap(PAD.LEFT);assert.equal(Number(await volume.inputValue()),.4);
+  const preset=page.getByLabel('Keys preset');await focusTo(preset);await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.querySelector('[aria-label="Keys preset"]').value==='glass'));assert.equal(await preset.inputValue(),'glass');await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.querySelector('[aria-label="Keys preset"]').value==='pulse'));assert.equal(await preset.inputValue(),'pulse');
+  const volume=page.getByLabel('Keys volume');await focusTo(volume);await tap(PAD.LEFT,()=>page.waitForFunction(()=>Number(document.querySelector('[aria-label="Keys volume"]').value)===.4));assert.equal(Number(await volume.inputValue()),.4);
   await focusTo(key('C4'));await exactKey('C4');
   const c=await noteHold('C4');assert.equal(c.type,'square');assert.ok(Math.abs(c.hz-261.6256)<.01);
   await page.waitForTimeout(400);assert.equal(await key('C4').getAttribute('aria-pressed'),'true','A held longer than accessibility tap');
   assert.equal((await starts()).length,base+1);await noteRelease('C4',c.id);
-  await tap(PAD.RIGHT);await exactKey('C♯4');
+  await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Play C♯4'));await exactKey('C♯4');
   const expiry=await noteHold('C♯4');await waitNote('C♯4',false);await waitEnded(expiry.id);
   assert.ok((await read()).some(e=>e.kind==='stop'&&e.id===expiry.id&&Math.abs(e.at-expiry.at-2.005)<.02));
   await page.waitForTimeout(250);assert.equal((await starts()).length,base+2,'held expired A cannot retrigger');await set(PAD.A,false);
   // Moving focus while holding A releases the old pitch and never starts a new one.
-  const held=await noteHold('C♯4');await tap(PAD.RIGHT);await exactKey('D4');await waitNote('C♯4',false);await waitEnded(held.id);
+  const held=await noteHold('C♯4');await tap(PAD.RIGHT,()=>page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Play D4'));await exactKey('D4');await waitNote('C♯4',false);await waitEnded(held.id);
   assert.equal(await key('D4').getAttribute('aria-pressed'),'false');assert.equal((await starts()).length,base+3);
   await set(PAD.A,false);await page.waitForTimeout(180);
   const unplug=await noteHold('D4');
