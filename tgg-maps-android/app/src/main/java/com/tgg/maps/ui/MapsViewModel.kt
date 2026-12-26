@@ -1161,9 +1161,10 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val overview = connectClient.overview()
             val message = when {
-                overview.error != null -> "Connect error: ${overview.error}"
-                overview.health.ok -> "Relay reachable. ${overview.adapters.size} adapters, ${overview.tasks.size} recent tasks."
-                else -> "Relay health: ${overview.health.message}"
+                !overview.health.ok -> "Relay health: ${overview.health.message}"
+                overview.error != null -> "Relay online. Access check: ${overview.error}"
+                !overview.mapsAdapterReady -> "Registry and tasks readable. Maps adapter or trip summary capability missing."
+                else -> "Relay reachable. Maps adapter registered, task ledger readable."
             }
             _state.update {
                 it.copy(
@@ -1196,7 +1197,7 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val id = connectClient.sendTripSummary(summary)
                 _state.update {
-                    it.copy(connectBusy = false, connectMessage = "Trip summary task created: $id")
+                    it.copy(connectBusy = false, connectMessage = "Trip summary submitted: $id. Refresh to check operator approval status.")
                 }
             } catch (error: Exception) {
                 _state.update {
