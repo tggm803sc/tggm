@@ -48,8 +48,9 @@ try{
  // Controller general menu path enumerates visible controls in DOM order.
  // Match a required target within the actual surface, then move solely by
  // D-pad focus events; never set focus or click ourselves.
- async function target(copy,scope){
+ async function target(copy,scope,deadline=Infinity){
   for(let tries=0;tries<180;tries++){
+   if(Date.now()>=deadline)throw Error('Controller target deadline '+copy);
    const info=await page.evaluate(({copy,scope})=>{
     const root=scope?document.querySelector(scope):document;
     const controls=[...root.querySelectorAll('button:not([disabled]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(e=>!e.disabled&&e.getAttribute('aria-hidden')!=='true'&&!e.closest('[hidden]')&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&e.getClientRects().length&&(()=>{for(let p=e.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS'&&!p.open&&!Array.from(p.children).find(x=>x.tagName==='SUMMARY')?.contains(e))return false;}return true;})());
@@ -62,16 +63,17 @@ try{
    const down=info.from<0?0:(info.to-info.from+info.n)%info.n,up=info.from<0?1:(info.from-info.to+info.n)%info.n;
    const index=down<=up?13:12;
    let focused;
-   try{focused=await page.evaluate(index=>new Promise((resolve,reject)=>{
+   const edgeTimeout=Math.min(15000,deadline-Date.now());if(edgeTimeout<=0)throw Error('Controller target deadline '+copy);
+   try{focused=await page.evaluate(({index,edgeTimeout})=>new Promise((resolve,reject)=>{
     const button=window.__menuProofPad.buttons[index];let timer;
     const previous=document.activeElement;
     const release=()=>Object.assign(button,{pressed:false,value:0,touched:false});
     const cleanup=()=>{release();clearTimeout(timer);document.removeEventListener('focusin',next,true);};
     const next=e=>{if(e.target!==previous){cleanup();resolve((e.target.getAttribute('aria-label')||e.target.textContent||'').trim().slice(0,160));}};
     document.addEventListener('focusin',next,true);
-    timer=setTimeout(()=>{cleanup();reject(Error('Normal D-pad edge did not move focus'));},15000);
+    timer=setTimeout(()=>{cleanup();reject(Error('Normal D-pad edge did not move focus'));},edgeTimeout);
     Object.assign(button,{pressed:true,value:1,touched:true});
-   }),index);}catch(error){console.log('FOCUS STALL '+JSON.stringify({copy,scope,info,direction:index===13?'down':'up',trail:trail.slice(-12),actual:await page.evaluate(()=>({focus:document.activeElement?.outerHTML?.slice(0,700),phone:document.querySelector('.w-phone:not([hidden])')?.innerText?.slice(0,1400)}))}));await page.screenshot({path:out+'/focus-stall.jpg',type:'jpeg',quality:65});throw error;}
+   }),{index,edgeTimeout});}catch(error){console.log('FOCUS STALL '+JSON.stringify({copy,scope,info,direction:index===13?'down':'up',trail:trail.slice(-12),actual:await page.evaluate(()=>({focus:document.activeElement?.outerHTML?.slice(0,700),phone:document.querySelector('.w-phone:not([hidden])')?.innerText?.slice(0,1400)}))}));await page.screenshot({path:out+'/focus-stall.jpg',type:'jpeg',quality:65});throw error;}
    trail.push({direction:index===13?'down':'up',focus:focused});await neutral();
   }
   throw Error('Target not reached: '+copy);
@@ -198,11 +200,42 @@ try{
  await openTalk(/take Voss.s call/i);await padUntil(1,closePredicate);await unchanged('m9-hear-crown');
  await openTalk(/take Voss.s call/i);await advance();await padUntil(1,closePredicate);await unchanged('m9-hear-crown');
  await openTalk(/take Voss.s call/i);await advance();await advance();await unchanged('m9-take-the-desk');
+ let choiceAttempt=0;
  async function choice(){
    await openTalk(/answer the offer/i);
-   await padUntil(0,()=>document.activeElement?.textContent?.includes('Take the desk at Crown'));
-   await target('Build the collective instead','.w-dialogue');
-   await padUntil(0,()=>document.activeElement?.textContent?.includes('Finish'));
+   // The authored producer offer is already a one-beat branch. Never press A
+   // just to wait for its first focused option: that A can select it instead.
+   const attempt=++choiceAttempt,deadline=Date.now()+20000;
+   const observe=()=>page.evaluate(()=>({
+     focus:document.activeElement?.outerHTML?.slice(0,800),
+     dialogue:document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])')?.outerHTML?.slice(0,6000),
+     objective:window.__TGG_WORLD__?.session?.debugState?.objective,
+     sequencerPresent:!!document.querySelector('.w-sequencer'),
+     consolePresent:!!document.querySelector('.w-console'),
+     pad:window.__menuProofPad?.buttons.map(b=>b.pressed),
+   }));
+   const evidence={attempt,before:await observe(),firstChoiceFocused:false};
+   const remain=()=>{const ms=deadline-Date.now();assert.ok(ms>0,'Original 20s choice focus deadline');return ms;};
+   try{
+     await page.waitForFunction(()=>{
+       const d=document.querySelector('.w-dialogue[data-pad-choice][data-pad-ready]:not([hidden])');
+       const choices=[...d?.querySelectorAll('.w-choice')??[]].filter(b=>!b.disabled&&b.getClientRects().length);
+       return choices.length===3&&choices[0].textContent.includes('Take the desk at Crown')&&choices[1].textContent.includes('Build the collective instead')&&choices[2].textContent.includes('Stay a hired gun');
+     },null,{timeout:remain()});
+     const isFirst=()=>document.activeElement?.textContent?.includes('Take the desk at Crown');
+     if(!await page.evaluate(isFirst))await target('^Take the desk at Crown','.w-dialogue',deadline);
+     await page.waitForFunction(isFirst,null,{timeout:remain()});
+     evidence.firstChoiceFocused=true;
+     evidence.after=await observe();
+     await target('Build the collective instead','.w-dialogue');
+     await padUntil(0,()=>document.activeElement?.textContent?.includes('Finish'));
+   }catch(error){
+     evidence.failure=String(error);evidence.actual=await observe();
+     await writeFile(out+'/executive-choice-failure-'+attempt+'.json',JSON.stringify(evidence,null,2));
+     await page.screenshot({path:out+'/executive-choice-failure-'+attempt+'.jpg',type:'jpeg',quality:70});
+     throw error;
+   }
+   await writeFile(out+'/executive-choice-observation-'+attempt+'.json',JSON.stringify(evidence,null,2));
  }
  await choice();await padUntil(1,closePredicate);await unchanged('m9-take-the-desk');
  await choice();await page.screenshot({path:out+'/executive-choice.jpg',type:'jpeg',quality:70});
