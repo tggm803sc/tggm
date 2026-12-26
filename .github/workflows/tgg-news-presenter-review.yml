@@ -44,7 +44,9 @@ jobs:
               server_pid=$!
               trap 'kill "$server_pid" 2>/dev/null || true' EXIT
               curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
-              node scripts/accept-seated-tv.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/news-proof/$variant" keyboard
+              baseline_compare=0
+              [ "$variant" = before ] && baseline_compare=1
+              TGG_NEWS_BASELINE_COMPARE="$baseline_compare" node scripts/accept-seated-tv.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/news-proof/$variant" keyboard
             )
           done
       - name: Verify actual before and after texture receipts and render calls
