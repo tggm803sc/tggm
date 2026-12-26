@@ -149,6 +149,14 @@ function mountFurniture(site,root) {
   };
   const {x,z,kind,present}=site;
   add('pale',kind==='bench'?2.6:3.85,.052,2.55,x,.001,z-.37);
+  // Market's existing public sidewalk ends at z=19.62, and this original
+  // patio slab starts at z=21.455. Connect the visible surfaces in the same
+  // pale material batch. No ground, collider, seat, or actor route change:
+  // the existing .12 m sidewalk step and terrain grade remain untouched.
+  if(site.id==='market-patio'){
+    const minX=22.625,maxX=25.025,minZ=19.62,maxZ=21.455;
+    add('pale',maxX-minX,.052,maxZ-minZ,(minX+maxX)/2,.001,(minZ+maxZ)/2);
+  }
   for(const {seat} of present){
     const {x:sx,z:sz}=seat;
     if(kind==='bench'){
