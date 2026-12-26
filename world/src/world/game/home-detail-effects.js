@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {HOME_TV_CHANNELS,tvProgramAt,tvGuide} from './home-tv-program.js';
+import {paintMovieStory} from './tv-movie-story.js';
 import {paintNewsPresenter} from './tv-news-presenter.js';
 export {HOME_TV_CHANNELS} from './home-tv-program.js';
 
@@ -85,19 +86,7 @@ function paintTv(ctx,w,h,frame,channel=null,programClock={}){
       ctx.fillRect(w*.05+i*w*.03,h*.46-bar*.5,w*.013,bar);
     }
   }else if(shot===3){
-    // Original animated movie poster scene: moving road lines, skyline and sun.
-    ctx.globalAlpha=1;ctx.fillStyle='#f1ba79';ctx.beginPath();
-    ctx.arc(w*(.68+.05*Math.sin(age)),h*.31,h*.15,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#382335';
-    for(let i=0;i<8;i++){const tall=(.08+.13*Math.abs(Math.sin(i*1.7+program.gameMinute*.05)))*h;ctx.fillRect(i*w*.14,h*.45-tall,w*.12,tall);}
-    ctx.beginPath();ctx.moveTo(w*.4,h*.43);ctx.lineTo(w*.60,h*.43);ctx.lineTo(w*.93,h*.75);ctx.lineTo(w*.07,h*.75);ctx.closePath();ctx.fillStyle='#1a1c28';ctx.fill();
-    ctx.fillStyle='#e8be77';
-    for(let i=0;i<4;i++){const p=(i/4+age*.32)%1;ctx.fillRect(w*.50-p*w*.025,h*.44+p*h*.30,w*.01+p*w*.04,h*.012+p*h*.024);}
-    ctx.fillStyle='#0e1926';ctx.fillRect(w*.18+Math.sin(age)*w*.025,h*.56,w*.18,h*.10);
-    // Two original silhouetted actors in the fictional movie scene.
-    for(let i=0;i<2;i++){const x=w*(.17+i*.12)+Math.sin(age+i)*w*.017,y=h*.46+Math.sin(age*3+i)*h*.018;
-      ctx.fillStyle=i?'#a97b69':'#d1a27a';ctx.beginPath();ctx.arc(x,y,h*.046,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='#1e2634';ctx.fillRect(x-w*.035,y+h*.044,w*.07,h*.16);ctx.fillStyle='#3b2532';ctx.fillRect(x-w*.011,y+h*.020,w*.022,h*(.006+.010*beat));}
+    ctx.globalAlpha=1;paintMovieStory(ctx,w,h,frame,program);
   }else if(shot===4){
     // Original local illustrated presenter; silent caption-inspired motion, not audio lip sync.
     ctx.globalAlpha=1;
