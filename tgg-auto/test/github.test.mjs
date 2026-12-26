@@ -58,3 +58,19 @@ test('invalid repo names are rejected before any gh call and gh failure fails cl
   assert.equal(failed.error, 'gh_not_available');
   assert.equal(failed.writesAllowed, false);
 });
+
+
+test('missing or malformed GitHub workflow listing is not a green empty list', async () => {
+  for (const mode of ['error','empty','object']) {
+    const runGh = (args) => args[0] !== 'run' ? stubGh(args) : mode === 'error' ? Promise.reject(new Error('workflow_access_denied')) : Promise.resolve(mode === 'empty' ? '' : '{}');
+    const status = await githubStatus({runGh});
+    assert.equal(status.ok,false);
+    assert.equal(status.recentRuns,undefined);
+    assert.equal(status.writesAllowed,false);
+  }
+});
+
+test('successful workflow evidence retains full commit identity', async () => {
+  const result=await githubStatus({runGh:stubGh});
+  assert.equal(result.recentRuns[0].headSha,'abcdef1234567890');
+});

@@ -56,14 +56,16 @@ export async function listRecentRuns({repo = DEFAULT_REPO, limit = 8, runGh = de
   const target = safeRepo(repo);
   const n = Math.max(1, Math.min(30, Number(limit) || 8));
   const text = await runGh(['run', 'list', '-R', target, '-L', String(n), '--json', 'databaseId,workflowName,status,conclusion,headSha,createdAt']);
-  return JSON.parse(text || '[]');
+  const data = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error('github_run_list_invalid');
+  return data;
 }
 
 export async function githubStatus({repo = DEFAULT_REPO, runGh = defaultRunGh, registry = loadOwnership(), includeBranches = true} = {}) {
   try {
     const info = await getRepoInfo({repo, runGh});
     const [runs, branches] = await Promise.all([
-      listRecentRuns({repo, runGh}).catch(() => []),
+      listRecentRuns({repo, runGh}),
       includeBranches ? listBranches({repo, runGh}) : Promise.resolve(null),
     ]);
     const branchSummary = branches ? summarizeBranches(branches, registry) : null;
@@ -82,7 +84,7 @@ export async function githubStatus({repo = DEFAULT_REPO, runGh = defaultRunGh, r
         workflow: run.workflowName,
         status: run.status,
         conclusion: run.conclusion,
-        headSha: String(run.headSha || '').slice(0, 12),
+        headSha: String(run.headSha || ''),
         createdAt: run.createdAt,
       })),
       branches: branchSummary,

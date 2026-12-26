@@ -209,13 +209,16 @@ async function main() {
       check('powershell_requires_token_and_fails_cleanly_offline', powershell.runNextNoTokenExit === 3 && powershell.offlineExit === 2, {noToken: powershell.runNextNoTokenExit, offline: powershell.offlineExit});
     }
     const finalVerify = await (await fetch(mission.url + '/v1/evidence/verify')).json();
-    check('final_vault_verified', finalVerify.ok === true && finalVerify.count >= 3, {count: finalVerify.count});
+    const expectedReceiptCount = process.platform === 'win32' ? 3 : 2;
+    check('final_vault_verified', finalVerify.ok === true && finalVerify.count === expectedReceiptCount, {count: finalVerify.count, expectedReceiptCount});
 
     const ok = checks.every((row) => row.ok);
     process.stdout.write(JSON.stringify({
       ok,
       schema: 'tgg.auto.live-integration.v1',
-      branch: 'freebuff/tgg-auto-suite-2027',
+      branch: process.env.GITHUB_REF_NAME || spawnSync('git',['branch','--show-current'],{cwd:ROOT,encoding:'utf8'}).stdout?.trim() || null,
+      commit: spawnSync('git',['rev-parse','HEAD'],{cwd:ROOT,encoding:'utf8'}).stdout?.trim() || null,
+      fixtureWriterBranch: 'freebuff/tgg-auto-suite-2027',
       isolatedPorts: {projects: projectsPort, source: sourcePort, connect: connectPort, missionControl: mission.port},
       connectStatus: {ok: connectStatus.ok, adapterCount: connectStatus.adapterCount, activeAdapterIds: connectStatus.activeAdapterIds, taskSummary: connectStatus.taskSummary},
       connectors: connectorMap,

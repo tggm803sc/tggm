@@ -37,18 +37,21 @@ export async function connectStatus({env = process.env, fetchImpl = fetch, timeo
   }
   try {
     const headers = {authorization: 'Bearer ' + cfg.token};
-    const adapterResponse = await fetchImpl(cfg.url + '/v1/adapters', {headers, signal: AbortSignal.timeout(timeoutMs)});
+    const adapterResponse = await fetchImpl(cfg.url + '/v1/adapters', {headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs)});
     const adapterData = await readJson(adapterResponse);
     if (!adapterResponse.ok || adapterData.ok !== true) {
       return {ok: false, configured: true, url: cfg.url, error: String(adapterData.error || 'connect_http_' + adapterResponse.status)};
     }
-    let tasks = [];
-    try {
-      const taskResponse = await fetchImpl(cfg.url + '/v1/tasks?limit=50', {headers, signal: AbortSignal.timeout(timeoutMs)});
-      const taskData = await readJson(taskResponse);
-      if (taskResponse.ok && taskData.ok === true && Array.isArray(taskData.tasks)) tasks = taskData.tasks;
-    } catch {}
-    const adapters = (Array.isArray(adapterData.adapters) ? adapterData.adapters : []).map((adapter) => ({
+    if (!Array.isArray(adapterData.adapters)) {
+      return {ok: false, configured: true, url: cfg.url, error: 'connect_adapter_registry_invalid'};
+    }
+    const taskResponse = await fetchImpl(cfg.url + '/v1/tasks?limit=50', {headers, redirect: 'error', signal: AbortSignal.timeout(timeoutMs)});
+    const taskData = await readJson(taskResponse);
+    if (!taskResponse.ok || taskData.ok !== true || !Array.isArray(taskData.tasks)) {
+      return {ok: false, configured: true, url: cfg.url, error: 'connect_task_ledger_unavailable', taskLedgerStatus: taskResponse.status};
+    }
+    const tasks = taskData.tasks;
+    const adapters = adapterData.adapters.map((adapter) => ({
       adapter_id: adapter.adapter_id,
       name: adapter.name || adapter.adapter_id,
       status: adapter.status || 'external',
