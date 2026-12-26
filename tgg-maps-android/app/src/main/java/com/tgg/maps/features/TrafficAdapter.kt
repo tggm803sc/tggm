@@ -2,6 +2,7 @@ package com.tgg.maps.features
 
 import com.tgg.maps.data.UserAgent
 import com.tgg.maps.navigation.GeoPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -59,6 +60,8 @@ class OpenTrafficFeedAdapter(
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(18, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     override suspend fun fetch(routePoints: List<GeoPoint>): TrafficResult = withContext(Dispatchers.IO) {
@@ -77,8 +80,14 @@ class OpenTrafficFeedAdapter(
                 }
                 val now = nowMillis()
                 val root = JSONObject(response.body?.string().orEmpty())
-                val source = root.optString("source").trim().ifEmpty { url }
+                val source = root.optString("source").trim()
+                if (source.isBlank() || source.length > 160 || source.any { it.isISOControl() }) {
+                    return@withContext TrafficResult.Unavailable("Traffic feed has no valid attribution. No live traffic shown.")
+                }
                 val feedUpdated = parseTimeMillis(root.opt("updated_at"))
+                if (root.has("updated_at") && feedUpdated == null) {
+                    return@withContext TrafficResult.Unavailable("Traffic feed has an invalid timestamp. No live traffic shown.")
+                }
                 if (feedUpdated != null) {
                     val ageMs = now - feedUpdated
                     if (ageMs > maxAgeMinutes * 60_000L || ageMs < -5 * 60_000L) {
@@ -92,8 +101,10 @@ class OpenTrafficFeedAdapter(
                     val o = arr.optJSONObject(i) ?: continue
                     val speed = o.optInt("speed_kph", -1)
                     val freeFlow = o.optInt("free_flow_kph", -1)
-                    if (speed <= 0 || freeFlow <= 0) continue
-                    val updated = parseTimeMillis(o.opt("updated_at")) ?: feedUpdated ?: continue
+                    if (speed !in 0..200 || freeFlow !in 1..200) continue
+                    val segmentUpdated = parseTimeMillis(o.opt("updated_at"))
+                    if (o.has("updated_at") && segmentUpdated == null) continue
+                    val updated = segmentUpdated ?: feedUpdated ?: continue
                     val ageMs = now - updated
                     if (ageMs > maxAgeMinutes * 60_000L || ageMs < -5 * 60_000L) continue
                     segments.add(
@@ -112,6 +123,8 @@ class OpenTrafficFeedAdapter(
                     TrafficResult.Live(segments, source, now)
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             TrafficResult.Unavailable("Traffic feed unavailable (${error.javaClass.simpleName}). No live traffic shown.")
         }
@@ -124,7 +137,7 @@ class OpenTrafficFeedAdapter(
                 is String -> {
                     val raw = value.trim()
                     if (raw.isEmpty()) return null
-                    raw.toLongOrNull() ?: runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
+                    (raw.toLongOrNull() ?: runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull())?.takeIf { it > 0L }
                 }
                 else -> null
             }
