@@ -8303,6 +8303,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode === 'vehicle') {
       const arrived = withinRadius(vanState, target, target.radius);
       if(market){
+        if(step==='sl-close-market'){
+          setPrompt('Park safely and walk to the market gate · B / Y to exit');
+          return;
+        }
         if(!arrived){setPrompt(`${beat.prompt} · ${Math.round(distance(vanState,target))} m`);return;}
         if(Math.abs(vanState.speed)>=1.5){setPrompt('Stop at the market marker');return;}
         if(step==='sl-vendor-terms'){
@@ -8320,6 +8324,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return;
       }
       completeBeat(beat);
+      return;
+    }
+    if(market&&step==='sl-close-market'&&mode==='foot'){
+      const near=withinRadius(player,target,target.radius);
+      setPrompt(near?'Press E to close the Night Market gate':`Walk to the market gate · ${Math.round(distance(player,target))} m`);
+      if(near&&interactPressed){interactPressed=false;completeBeat(beat);}
       return;
     }
     if (vanState && distance(player, vanState) <= 4.6) {
