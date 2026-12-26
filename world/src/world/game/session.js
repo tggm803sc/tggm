@@ -4685,9 +4685,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
   function refreshTvRemote(channel=homeTvRemoteState()){
-    hud.setHomeTvRemote?.(channel,tuneHomeTv,{controller:!!liveController,onPower:powerSeatedTv,onStand:standFromTvRemote,onSpeak:speakTvCaption});
+    const autoVoice=tvCaptionVoice.update(channel);
+    hud.setHomeTvRemote?.(channel,tuneHomeTv,{controller:!!liveController,onPower:powerSeatedTv,onStand:standFromTvRemote,onSpeak:speakTvCaption,onAutoVoice:toggleAutoTvVoice,autoVoice});
   }
-  function speakTvCaption(){const channel=homeTvRemoteState();return channel?.powered?tvCaptionVoice.speak(channel.program?.dialogue):{ok:false,status:'Switch on the TV first'};}
+  function toggleAutoTvVoice(){const result=tvCaptionVoice.toggle(homeTvRemoteState());refreshTvRemote();return result;}
+  function speakTvCaption(){const channel=homeTvRemoteState();return channel?.powered?tvCaptionVoice.speak(channel.program?.dialogue,{name:channel.name,channel:channel.channel}):{ok:false,status:'Switch on the TV first'};}
   function toggleFamilyTelevision(){
     const screen=sceneInfo?.root?.getObjectByName(CHESTER_TV_SCREEN);if(!screen?.material?.color)return false;
     familyTvManual=true;familyTv=familyTv?null:{remaining:FAMILY_TV.watchSeconds,done:false};
@@ -16719,8 +16721,30 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
      * material, so a draw-call regression can be traced to the code that made
      * the meshes instead of guessed at from the total.
      */
-    debugRenderAudit() {
+    debugRenderAudit(options = {}) {
       if (!sceneInfo?.root) return { meshes: 0 };
+      // Opt-in QA provenance only. Never draw, reset counters, or move the
+      // camera here. The renderer's existing serial advances on render().
+      if (options?.frameEvidence === true) {
+        const g = engine.graphics;
+        const r = engine.renderer.info.render;
+        const action=playerFigure?.action,clip=action?.getClip?.();
+        return {
+          serial: r.frame, calls: r.calls, triangles: r.triangles,
+          textures: engine.renderInfo?.textures ?? 0,
+          player: {x:player.x,y:player.y||0,z:player.z,heading:player.heading||0,
+            speed:player.speed||0,bodyRole:playerFigure?.role||null,mode,
+            animation:clip?{clip:clip.name,phase:clip.duration>0?action.time/clip.duration:null,
+              weight:action.getEffectiveWeight?.()??null}:null},
+          camera: {position:engine.camera.position.toArray(),
+            quaternion:engine.camera.quaternion.toArray(),near:engine.camera.near,
+            far:engine.camera.far,fov:engine.camera.fov},
+          quality: {profile:g.profile,buffer:g.buffer,pixelRatio:g.pixelRatio,
+            adaptiveScale:engine.adaptiveScale,qualityStep:g.qualityStep,
+            drawDistance:g.drawDistance,detail:g.detail,shadows:g.shadows,
+            post:g.post,ambientOcclusion:g.ambientOcclusion},
+        };
+      }
       const groups = {
         street2026: sceneInfo.street2026?.group || null,
         studioRow: sceneInfo.studioRow?.group || null,

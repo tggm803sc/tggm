@@ -33,7 +33,7 @@ test('reduced motion uses a still grip and refuses a missing or replaced body',(
 test('only local-service voice for original fictional captions; no network fallback',()=>{
  let calls=[],cancelled=0;class Utterance{constructor(text){this.text=text;}}
  const local={lang:'en-US',localService:true},online={lang:'en-US',localService:false};
- let voices=[online];const synth={getVoices:()=>voices,speaking:false,pending:false,speak:u=>{calls.push(u);synth.speaking=true;},cancel:()=>{cancelled++;synth.speaking=false;}};
+ let voices=[online];const synth={getVoices:()=>voices,speaking:false,pending:false,speak:u=>{calls.push(u);synth.speaking=true;u.onstart?.();},cancel:()=>{cancelled++;synth.speaking=false;}};
  const voice=createTvCaptionVoice({speechSynthesis:synth,SpeechSynthesisUtterance:Utterance});
  const original=tvProgramAt(4,{day:1,hour:12}).dialogue;
  assert.match(original,/TGG News/);assert.equal(voice.speak(original).ok,false);assert.equal(calls.length,0);
