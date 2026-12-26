@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { createHash } from 'node:crypto';
 import { createCareerSave,SAVE_KEY,writeSave } from '../src/world/save.js';
 import { createPlayerProfile,defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { skipMovingDay } from '../src/world/entry.js';
@@ -147,6 +148,7 @@ try{
  async function green(id,axis){
    await page.waitForFunction(({id,axis})=>window.__TGG_WORLD__.session.debugState.signals.some(row=>row.id===id&&row[axis]==='green'),{id,axis},{timeout:95000});
  }
+ async function driveMarket(){
  await go([['studio-stop-line',-16,-96,.6]]);
  await green('studio-meridian','x');await go([['studio-junction',0,-96,2]]);
  await go([['avenue-stop-line',0,-34,.7]]);
@@ -154,6 +156,9 @@ try{
  console.log('MARKET ARRIVAL '+JSON.stringify({cash:(await read()).save.profile.cash,violations:(await read()).state.violations}));
  assert.equal((await read()).state.violations,0);
  await page.waitForFunction(()=>/hear Marisol/.test(document.querySelector('.w-prompt-label')?.textContent||''));
+
+ }
+ await driveMarket();
  const scoped=page.locator('.w-dialogue[data-pad-choice]:not([hidden])');
  const close=()=>!document.querySelector('.w-dialogue[data-pad-choice]:not([hidden])');
  async function noChoice(){
@@ -194,6 +199,37 @@ try{
  assert.equal(chosen.save.world.story.flags['market-independent'],true);assert.equal(chosen.save.progress.missionsCompleted.includes(NIGHT),false);
  assert.equal(startMission(chosen.save,FREIGHT_MISSION_ID).ok,false);
  console.log('MARKET INDEPENDENT CONFIRMED '+JSON.stringify({cash:chosen.save.profile.cash,objective:chosen.state.objective,decision:chosen.save.world.story.decisions[NIGHT]}));
+ // Interruption occurs after earned choice, before physical closure.
+ // Real reload, no manually seeded choice or mission completion.
+ const earnedRaw=await page.evaluate(key=>localStorage.getItem(key),qaKey);
+ assert.ok(earnedRaw);const earnedSaveSHA256=createHash('sha256').update(earnedRaw).digest('hex');
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().waitFor();await target('^Continue',null);
+ await press(0,()=>!!window.__TGG_WORLD__?.session?.debugPose?.());
+ await page.waitForFunction(id=>{try{return window.__TGG_WORLD__.session.debugState.missionId===id;}catch{return false;}},NIGHT,{timeout:95000});
+ const restarted=await read();assert.equal(restarted.save.profile.cash,wallet+600);
+ assert.equal(restarted.save.world.story.decisions[NIGHT].choiceId,'market-independent');
+ assert.equal(restarted.state.objective,'sl-setup-market');assert.equal(restarted.state.vehicle,'cargo-van');
+ assert.equal(restarted.save.progress.missionsCompleted.includes(NIGHT),false);assert.equal(startMission(restarted.save,FREIGHT_MISSION_ID).ok,false);
+ assert.equal(JSON.stringify(restarted.save.world.garage),beforeGarage);
+ await page.screenshot({path:out+'/post-permit-continue-restarted.jpg',type:'jpeg',quality:65});
+ console.log('MARKET POST-PERMIT CONTINUE '+JSON.stringify({cash:restarted.save.profile.cash,objective:restarted.state.objective,pose:restarted.pose.player,freightLocked:true,earnedSaveSHA256}));
+ // Walk around the actual authored van from the fresh mission spawn.
+ if(Math.hypot(restarted.pose.player.x-DISTRICT_VAN_SPAWN.x,restarted.pose.player.z-DISTRICT_VAN_SPAWN.z)>4.6){
+   await walk('restart-curb-west',-44,-93.8);await walk('restart-driver-side',-38,-94.4);
+ }
+ await press(2,()=>window.__TGG_WORLD__.session.debugDriveState().mode==='vehicle',null,45000);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugDriveState().canDrive,null,{timeout:95000});
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.objective==='sl-vendor-terms');
+ await driveMarket();
+ await options();await target('Run it independent','.w-dialogue');
+ await press(0,()=>document.activeElement?.textContent?.includes('Finish'));await press(0,close);
+ await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugState.objective==='sl-close-market');
+ const replayed=await read();assert.equal(replayed.save.profile.cash,wallet+600);
+ assert.equal(replayed.save.world.story.decisions[NIGHT].paid,false);
+ assert.equal(replayed.save.world.story.flags['market-independent'],true);assert.equal(startMission(replayed.save,FREIGHT_MISSION_ID).ok,false);
+ await page.screenshot({path:out+'/market-replayed-no-duplicate-choice-payment.jpg',type:'jpeg',quality:65});
+ console.log('MARKET REPLAY NO DUPLICATE '+JSON.stringify({cash:replayed.save.profile.cash,objective:replayed.state.objective,paid:replayed.save.world.story.decisions[NIGHT].paid}));
  // The van already stopped at the legal forecourt on arrival; no tight turn inside the curb.
  assert.equal((await read()).state.objective,'sl-close-market');
  // The original booth lives under a pedestrian arcade. A from the nearby
@@ -251,6 +287,6 @@ try{
  assert.equal(JSON.stringify((await read()).save.world.garage),beforeGarage);
  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await page.screenshot({path:out+'/freight-unlocked-on-continue.jpg',type:'jpeg',quality:65});
- const receipt={actualBrowser:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,seededBlockWalk:true,physicalVanAndFootRoute:rows,prematureVehicleAndFootCloseBlocked:true,actualThreeOptions:true,cancelledNoProgress:true,provisionalSponsorCancelled:true,selected:'market-independent',choiceCash:600,completionCash:600,walletBefore:wallet,walletAfter:resumed.save.profile.cash,personalGarageUnchanged:true,ordinarySaveUntouched:true,freightAvailableAfterContinue:true,freightTracker:row,freightNotCompleted:true};
- await writeFile(out+'/night-market-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS Night Market '+JSON.stringify(receipt));
+ const receipt={actualBrowser:true,earnedSaveSHA256,actualPostPermitReload:true,supportedFreshRestart:true,repeatPermitPaidZero:true,noPartialPositionClaim:true,normalSyntheticXbox:true,keyboardOrPointerInputInjected:false,seededBlockWalk:true,physicalVanAndFootRoute:rows,prematureVehicleAndFootCloseBlocked:true,actualThreeOptions:true,cancelledNoProgress:true,provisionalSponsorCancelled:true,selected:'market-independent',choiceCash:600,completionCash:600,walletBefore:wallet,walletAfter:resumed.save.profile.cash,personalGarageUnchanged:true,ordinarySaveUntouched:true,freightAvailableAfterContinue:true,freightTracker:row,freightNotCompleted:true};
+ await writeFile(out+'/night-market-restart-receipt.json',JSON.stringify(receipt,null,2));console.log('PASS Night Market restart '+JSON.stringify(receipt));
 }finally{await browser.close();}
