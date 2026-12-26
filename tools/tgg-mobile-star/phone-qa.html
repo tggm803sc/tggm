@@ -6,10 +6,22 @@ const nonce='__STAR_NONCE__', commit='__STAR_COMMIT__';
 const ui=document.getElementById('status'),detail=document.getElementById('detail'),frame=document.getElementById('game');
 let stopped=false,done=false;const checks=[],faults=[];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function visible(e){if(!e||e.disabled||e.getBoundingClientRect().width<=0||e.getBoundingClientRect().height<=0)return false;const style=frame.contentWindow.getComputedStyle(e);return style.visibility!=='hidden'&&style.display!=='none';}
+function visible(e){if(!e||e.disabled||e.getAttribute('aria-disabled')==='true'||e.getBoundingClientRect().width<=0||e.getBoundingClientRect().height<=0)return false;const style=frame.contentWindow.getComputedStyle(e);return style.visibility!=='hidden'&&style.display!=='none';}
 async function wait(fn,label,ms=45000){ui.textContent=label;const end=Date.now()+ms;while(Date.now()<end&&!stopped){const value=fn();if(value)return value;await sleep(200);}throw Error(stopped?'Stopped':label+' timed out');}
 const doc=()=>frame.contentDocument;
-function button(regex){return [...doc().querySelectorAll('button')].find(e=>visible(e)&&regex.test((e.getAttribute('aria-label')||e.innerText).trim()));}
+function button(regex,root=doc()){return [...(root?.querySelectorAll('button')||[])].find(e=>visible(e)&&regex.test((e.getAttribute('aria-label')||e.textContent).trim()));}
+const creator = step => doc()?.querySelector(`.w-create-2027[data-step="${step}"]`);
+async function onStep(step){return wait(()=>creator(step),'Creator step '+step,90000);}
+async function choose(step,id,label){
+ await onStep(step);
+ await click(()=>{const e=creator(step)?.querySelector(`button.w-card-choice[data-choice="${id}"]`);return visible(e)?e:null;},label);
+ await wait(()=>creator(step)?.querySelector(`button[data-choice="${id}"][aria-pressed="true"]`),label+' confirmed');
+}
+async function advance(step,nextStep){
+ await onStep(step);
+ await click(()=>{const e=creator(step)?.querySelector('button[data-creator-continue]');return visible(e)?e:null;},'Continue '+step);
+ await onStep(nextStep);
+}
 async function click(fn,label){const e=await wait(fn,label);if(stopped)throw Error('Stopped');e.click();checks.push(label);await sleep(350);}
 async function finish(status,error=''){
  if(done)return;done=true;
@@ -27,13 +39,18 @@ document.getElementById('stop').onclick=()=>{stopped=true;frame.remove();void fi
  await click(()=>button(/^start a new life/i),'Start New Life');
  const name=await wait(()=>[...doc().querySelectorAll('input')].find(e=>visible(e)&&(e.getAttribute('aria-label')==='Character name'||[...doc().querySelectorAll('label')].some(l=>l.textContent.trim()==='Character name'&&(l.control===e||l.contains(e))))),'Character name');
  name.value='Star Mobile QA';name.dispatchEvent(new win.Event('input',{bubbles:true}));name.dispatchEvent(new win.Event('change',{bubbles:true}));
- const next=()=>click(()=>button(/^continue$/i),'Continue creator');
- await next();await click(()=>[...doc().querySelectorAll('.w-card-choice')].find(visible),'Select character preset');await next();await next();
- await click(()=>[...doc().querySelectorAll('.w-card-choice')].find(e=>visible(e)&&e.innerText.includes('Music Producer')),'Select career');await next();
- await click(()=>button(/^start career$/i),'Start career');
+ await advance('look','background');
+ const background=await wait(()=>creator('background')?.querySelector('button.w-card-choice[data-choice]')?.dataset.choice,'Read background choice');
+ await choose('background',background,'Select background');
+ await advance('background','origin');
+ await choose('origin','chester-sc','Select Chester origin');
+ await advance('origin','career');
+ await choose('career','producer','Select Music Producer career');
+ await advance('career','confirm');
+ await click(()=>button(/^start career$/i,creator('confirm')),'Start career');
  await wait(()=>[...doc().querySelectorAll('h1,h2,h3')].find(e=>visible(e)&&e.innerText.trim()==='Pick a car'),'Car picker');
- await click(()=>[...doc().querySelectorAll('.w-menu-entry:not(.is-disabled)')].find(e=>visible(e)&&e.innerText.includes('Meridian Horizon')),'Select Meridian Horizon');
- await wait(()=>win.__TGG_WORLD__?.session?.debugState?.sceneId==='scene-family-home','Load Chester family home',120000);
+ await click(()=>button(/^Meridian Horizon, Family sedan/i,doc()?.querySelector('.w-showroom')),'Select Meridian Horizon');
+ await wait(()=>{const world=win.__TGG_WORLD__;return world?.session?.debugState?.sceneId==='scene-family-home'&&world.save?.profile?.name==='Star Mobile QA'&&world.save?.world?.garage?.activeVehicleId==='family-sedan'&&!doc().querySelector('#world-loading.is-active:not(.is-ready)');},'Load verified Chester family home',120000);
  await wait(()=>win.__TGG_WORLD__?.session?.debugState?.perf?.drawCalls>10&&[...doc().querySelectorAll('canvas')].some(visible),'Verify rendered 3D world',90000);
  checks.push('Family home drawn (over 10 draw calls)');
  if(faults.length)throw Error('Observed game runtime error');
