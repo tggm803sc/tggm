@@ -3,6 +3,7 @@
  * The flat downtown deck remains the ground solver's support; no new
  * collider/raised foot-surface or invented traffic-yield behaviour. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { planChesterDowntown } from '../geo/chester-downtown.js';
 import { chesterFinish } from './chester-residential-materials.js';
 import { churchEastContour } from './chester-church-east-walk.js';
@@ -77,8 +78,35 @@ export function buildChesterChurchGadsdenCrossings(){
     x:center.x+c.d.x*a*halfLong+c.n.x*b*halfLat,z:center.z+c.d.z*a*halfLong+c.n.z*b*halfLat}));
    for(const i of [0,2,1,0,3,2])parts.push(points[i].x,.072,points[i].z);
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(parts,3));g.computeVertexNormals();
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(parts,3));
+  const uv=[];for(let i=0;i<parts.length;i+=3)uv.push(parts[i]/2.4,parts[i+2]/2.4);
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
   const mesh=new THREE.Mesh(g,paint);mesh.name='chester-'+c.id+'-zebra-existing-asphalt';mesh.receiveShadow=true;root.add(mesh);
  }
  return {root};
+}
+
+/** Preserve the incumbent mobile render budget. Both existing target meshes
+ * already use the same concrete texture or the same untextured zebra material.
+ * Their coordinates are world-local, so no placement/ground/collider changes
+ * or visible-geometry removal is necessary. Recompute bounds for normal culling. */
+export function mountChesterChurchGadsdenCrossings({churchEastRoot,downtownRoot}){
+ const {root}=buildChesterChurchGadsdenCrossings();
+ const targets=[
+  [churchEastRoot.getObjectByName('chester-church-east-pavement'),
+   [root.getObjectByName('chester-church-gadsden-flush-footway')]],
+  [downtownRoot.getObjectByName('chester-downtown-zebra-crosswalks'),
+   [root.getObjectByName('chester-church-zebra-existing-asphalt'),root.getObjectByName('chester-gadsden-zebra-existing-asphalt')]],
+ ];
+ for(const [target,extras] of targets){
+  if(!target||extras.some(m=>!m||m.material.color.getHex()!==target.material.color.getHex()||
+     m.material.map!==target.material.map||m.material.roughness!==target.material.roughness))
+     throw Error('Chester crossing same-material batch target missing or changed');
+  const sources=[target,...extras].map(m=>m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone());
+  const merged=mergeGeometries(sources);
+  if(!merged)throw Error('Could not batch Chester crossing geometry');
+  target.geometry.dispose();target.geometry=merged;merged.computeBoundingBox();merged.computeBoundingSphere();
+  for(const g of sources)g.dispose();
+  for(const m of extras){m.geometry.dispose();m.material.dispose();}
+ }
 }
