@@ -76,6 +76,31 @@ function mountSaludaMainCrossingFinish(root,a){
   rampGeo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   rampGeo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));rampGeo.setIndex(indices);rampGeo.computeVertexNormals();
   const ramp=new THREE.Mesh(rampGeo,concrete);ramp.name='chester-saluda-main-existing-curb-cuts';ramp.receiveShadow=true;group.add(ramp);
+  // Original limestone paver landings are confined to the already rendered
+  // west/east sidewalk surfaces. The east turn joins the existing Main slab
+  // at its original .12m top, without a new physical walking surface.
+  const landingMat=material('#bdad96',{map:chesterFinish('limestone'),roughness:.94});
+  const landing=new THREE.InstancedMesh(new THREE.BoxGeometry(.435,.005,.465),landingMat,44);
+  landing.name='chester-saluda-main-existing-landing-finish';const ld=new THREE.Object3D();
+  let index=0;
+  for(const side of [-1,1]){
+    const center=a.x+side*a.walkCenter,centerZ=side===1?a.z+1.05:a.z;
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      ld.position.set(center+(i-1.5)*.45,walkTop+.004,centerZ+(j-1.5)*.48);ld.updateMatrix();landing.setMatrixAt(index++,ld.matrix);
+    }
+  }
+  for(let i=0;i<3;i++)for(let j=0;j<4;j++){
+    ld.position.set(a.x+4.48+i*.45,.124,a.z+.31+j*.48);ld.updateMatrix();landing.setMatrixAt(index++,ld.matrix);
+  }
+  landing.computeBoundingSphere();landing.receiveShadow=true;group.add(landing);
+  const border=new THREE.InstancedMesh(new THREE.BoxGeometry(1.78,.006,.095),
+    material('#9f7157',{map:chesterFinish('brick'),roughness:.95}),4);
+  border.name='chester-saluda-main-original-brick-landing-edge';let borderIndex=0;
+  for(const side of [-1,1])for(const end of [-1,1]){
+    ld.position.set(a.x+side*a.walkCenter,walkTop+.007,a.z+(side===1?1.05:0)+end*.98);
+    ld.updateMatrix();border.setMatrixAt(borderIndex++,ld.matrix);
+  }
+  border.computeBoundingSphere();group.add(border);
   // Warm, flush textured approach pavers and small raised-pattern visual dots.
   // Their positions stay on the original walk, outside the existing road.
   const tileMat=material('#a88b52',{map:chesterFinish('limestone'),roughness:.96});

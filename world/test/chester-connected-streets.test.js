@@ -78,7 +78,9 @@ test('the named Chester road network is one connected physical map component',()
 test('Saluda/Main visual curb cuts align to the existing painted crossing, without changing the original road or floor',()=>{
  const a=saludaMainCrossingArt(STREETS);assert.equal(a.x,-170);assert.equal(a.z,17.5);assert.equal(a.roadHalf,3.6);
  const finish=chester.root.getObjectByName('chester-saluda-main-crossing-finish');
- assert.ok(finish);assert.equal(finish.children.length,3,'bounded extra draw objects');
+ assert.ok(finish);assert.equal(finish.children.length,5,'bounded extra draw objects');
+ assert.equal(finish.getObjectByName('chester-saluda-main-existing-landing-finish').count,44);
+ assert.equal(finish.getObjectByName('chester-saluda-main-original-brick-landing-edge').count,4);
  const ramp=finish.getObjectByName('chester-saluda-main-existing-curb-cuts'),curbs=chester.root.getObjectByName('chester-round-curb-ends');
  assert.equal(ramp.geometry.index.count,12);
  for(const side of [-1,1]){
