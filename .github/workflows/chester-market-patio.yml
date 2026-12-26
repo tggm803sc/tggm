@@ -2,6 +2,7 @@ name: TGG Chester Market patio controller meetup
 on:
   pull_request:
     paths:
+      - 'world/src/world/game/phone-ui.js'
       - 'world/src/world/game/chester-social-seats.js'
       - 'world/src/world/chester-crew.js'
       - 'world/src/world/crew-hangouts.js'
