@@ -13,7 +13,7 @@ import { MAIN_CROSSING } from '../src/world/game/street-right-of-way.js';
 const [entry,out]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');await mkdir(out,{recursive:true});
 const qaKey='tgg-world:qa:family-house:saves:v1',sentinel='ordinary-career-no-early-local-set-proof-writes';
-const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'Chester Early Local Set QA'}),backgroundId:'graft',careerId:'producer',now:10}).profile;
+const profile=createPlayerProfile({avatar:defaultAvatarConfig({name:'Early Set QA'}),backgroundId:'graft',careerId:'producer',now:10}).profile;
 const save=skipMovingDay(createCareerSave({profile,now:20}).save,21).save;
 save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedMission:null,stage:'chester'};
 save.settings={...save.settings,profile:'mobile-low',displayProfile:'mobile-low',reducedMotion:true,sound:false};
