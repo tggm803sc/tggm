@@ -8,7 +8,7 @@ export const KEY_PRESETS=Object.freeze({
  glass:Object.freeze({label:'Glass Triangle',type:'triangle',cutoff:2400,attack:.012,release:.07}),
  pulse:Object.freeze({label:'Soft Pulse',type:'square',cutoff:700,attack:.035,release:.06}),
 });
-export const VOICE_LIMIT=4, NOTE_MAX_SECONDS=2;
+export const VOICE_LIMIT=4, NOTE_MAX_SECONDS=2, ENABLE_DEADLINE_MS=3000;
 export const noteHz=n=>440*2**((n-69)/12);
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,Number.isFinite(Number(n))?Number(n):min));
 export function createKeysAudition({contextFactory=()=>new (window.AudioContext||window.webkitAudioContext)(),onState=()=>{}}={}){
@@ -30,7 +30,9 @@ export function createKeysAudition({contextFactory=()=>new (window.AudioContext|
   try{
    const c=contextFactory();context=c;
    bus=c.createGain();bus.gain.value=level*.08;bus.connect(c.destination);
-   await c.resume();
+   let timer;
+   try{await Promise.race([c.resume(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Local audio needs a browser gesture')),ENABLE_DEADLINE_MS);})]);}
+   finally{clearTimeout(timer);}
    if(id!==generation||closed)return false;
    if(c.state!=='running')throw Error('Audio did not start');
    enabled=true;starting=false;emit();return true;
