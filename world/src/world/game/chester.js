@@ -51,7 +51,7 @@ import { buildLowrysApproach, LOWRYS_SCOPE } from './chester-us321-lowrys.js';
 import { buildChesterConnectedStreets } from './chester-connected-streets.js';
 import { buildChesterOuterWalk } from './chester-outer-walk-link.js';
 import { buildChesterChurchEastWalk } from './chester-church-east-walk.js';
-import { buildChesterChurchGadsdenCrossings } from './chester-church-gadsden-crossings.js';
+import { mountChesterChurchGadsdenCrossings } from './chester-church-gadsden-crossings.js';
 import { buildEastChesterHeritage } from './chester-east-heritage.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
@@ -999,7 +999,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const outerWalk=buildChesterOuterWalk();
   root.add(outerWalk.root);
   const churchEastWalk=buildChesterChurchEastWalk();
-  root.add(churchEastWalk.root,buildChesterChurchGadsdenCrossings().root);
+  root.add(churchEastWalk.root);
+  mountChesterChurchGadsdenCrossings({churchEastRoot:churchEastWalk.root,downtownRoot:downtownFinish.root});
   const sc72=buildChesterSc72(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
   root.add(sc72.root);colliders.push(...sc72.colliders);
   const lowrys=buildLowrysApproach(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
