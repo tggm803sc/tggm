@@ -137,11 +137,17 @@ The APK is debug-signed. On a phone, allow install from the file manager or brow
   (screenshots, crash log, test XML, emulator log). The job runs on `ubuntu-24.04`
   with KVM.
 
-Download the APK from the latest successful workflow run on branch
-`star/tgg-maps-android-2027` (Actions tab, run "TGG Maps 2027 Android", artifact
+Both jobs passed on run 51984609217 (commit `273601b`): build job success, emulator
+job success on an API 35 KVM emulator (4/4 tests, 18 screenshots, empty crash log).
+See [receipts/ci-run.txt](receipts/ci-run.txt).
+
+Download the APK from that run on branch `star/tgg-maps-android-2027`:
+https://github.com/tggm803sc/tggm/actions/runs/51984609217 (artifact
 `tgg-maps-2027-debug-apk`). The APK is also available in the workspace at
 `tgg-maps-android/app/build/outputs/apk/debug/app-debug.apk`; its SHA-256 is in
-`receipts/apk-sha256.txt`.
+`receipts/apk-sha256.txt`. Debug APKs are not bit-reproducible, so the CI run makes
+its own debug key and its own SHA-256; compare against the sha file inside the
+artifact zip you download.
 
 ## Honest limits
 

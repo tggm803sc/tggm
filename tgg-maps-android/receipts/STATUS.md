@@ -17,6 +17,11 @@ Date: 2026-12-26. Branch: `star/tgg-maps-android-2027`. Draft PR: #1299. Nothing
 - Unit tests: 45 passed, 0 failed, 0 skipped (`unit-tests.txt`).
 - Instrumentation tests: 4 passed on the emulator (`instrumentation-tests.txt`), saved 9 screenshots.
 - Crash log: `crash-logcat.txt` (empty = no app crash in the crash buffer).
+- GitHub Actions: run 51984609217 on commit `273601b` completed success. Build job
+  success; emulator job success (4/4 tests, 18 screenshots, empty crash buffer).
+  APK artifact `tgg-maps-2027-debug-apk` downloaded and verified
+  (SHA-256 `6d93db2554ee9da236c20d3573e6bcf36f1df0523582b89bc5bea1eaf4b29b78`,
+  60,447,682 bytes, apksigner v2 verified). Details: `ci-run.txt`.
 
 ## What was checked on the emulator
 
@@ -57,4 +62,4 @@ The four automated emulator tests in `app/src/androidTest/java/com/tgg/maps/TggM
 - Voice audio output could not be heard in a headless emulator. TTS engine is present and the app produced cues; audible output needs a device check.
 - Real driving GPS, real traffic and long offline drives were not tested.
 - TGG Connect trip summary stays `blocked` on the relay until an operator approves it; no approval or worker execution was tested.
-- CI emulator job: see the latest workflow run on the branch. The build/APK job is required for the downloadable artifact.
+

@@ -1,0 +1,44 @@
+TGG Maps 2027 — GitHub Actions receipt
+
+Workflow: "TGG Maps 2027 Android" (.github/workflows/tgg-maps-android.yml)
+Free GitHub-hosted capacity only. No paid runners, no paid APIs.
+
+Green run
+- Run id: 51984609217 (push event), commit 273601baf7d874e68fc91dff80e165afc1c9c886
+- URL: https://github.com/tggm803sc/tggm/actions/runs/51984609217
+- Status: completed success (both jobs success)
+- Job "Test and build debug APK" (ubuntu-24.04): success, 17:45:00Z to 17:47:18Z
+  - 45 unit tests pass; debug APK built; aapt2 badging + apksigner verify pass.
+- Job "Instrumentation tests on Android emulator" (ubuntu-24.04, KVM):
+  success, 17:44:56Z to 17:50:01Z
+  - reactivecircus/android-emulator-runner@v2, API 35, google_apis, x86_64, pixel_6.
+  - 4 instrumentation tests pass, 0 failures, 0 errors, 0 skipped (73.6 s test time).
+  - 18 screenshots pulled, crash logcat buffer 0 bytes (no app crash).
+- A pull_request run for the same commit also started; this push run is the receipt.
+
+Artifacts from that run (download from the run page, Artifacts section; kept 90 days)
+- tgg-maps-2027-debug-apk (artifact id 17926641831): zip with
+  app/build/outputs/apk/debug/app-debug.apk and app-debug.apk.sha256.
+  Downloaded and checked on 2026-12-26:
+  size 60,447,682 bytes
+  sha256 6d93db2554ee9da236c20d3573e6bcf36f1df0523582b89bc5bea1eaf4b29b78
+  (matches the sha file inside the zip)
+  apksigner verify: Verifies; v2 scheme true
+  signer cert SHA-256 26501a2e8cac2da64581a34dc7ecad7e20b970aac6ce403fa9121e5411393ce7
+  (GitHub runner debug keystore)
+- tgg-maps-2027-emulator-receipts (artifact id 17926606734): 4,798,851 bytes.
+  Downloaded and checked: 4 test XML (4 tests, 0 failures), 18 screenshots,
+  empty crash-logcat.txt.
+- tgg-maps-2027-unit-tests (artifact id 17926089240): unit test XML/report.
+
+Note on hashes
+Debug APKs are not bit-for-bit reproducible: each build has timestamps and the
+runner uses its own debug keystore. The workspace APK has SHA-256
+e81c5adc1ab65e3634f5075bf1bb0f49af4465dca71bb72be08bfc3e422dce0d
+(60,603,924 bytes, signed with the workspace debug keystore). Use the sha file in
+the downloaded artifact zip for the copy you install.
+
+Earlier runs
+- 51983535385, 51983899918: build job success, APK artifact published; emulator job
+  failed or hung in the first manual emulator version and was replaced by the
+  reactivecircus action with a KVM udev rule and time-bounded receipt collection.
