@@ -94,6 +94,7 @@ try{
   capture.beforeScreenshot=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
   const png=await page.screenshot({type:'png'}),sha=createHash('sha256').update(png).digest('hex');
   capture.afterScreenshot=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
+  capture.screenshotInterval={firstSerial:capture.beforeScreenshot.serial,lastSerial:capture.afterScreenshot.serial,exactMetricFrame:false};
   await writeFile(out+'/'+id+'-'+stage+'.png',png);
   await writeFile(output,JSON.stringify(capture,null,2));
   const measured=validateCapture(capture,id+' '+stage);

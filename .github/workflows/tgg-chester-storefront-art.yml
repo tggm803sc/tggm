@@ -88,7 +88,7 @@ jobs:
             await writeFile(where+'/comparison-failure.json',JSON.stringify({error:String(error),before,after},null,2));
             throw error;
           }
-          const report={schema:'tgg.chester-storefront-art-review.v2',sampling:'fixed completed-frame sequence; all measured and matched transition pairs checked; original thresholds unchanged',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,baselineScope:'Pinned original storefront source only; all other combined game modules identical in both renders',softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
+          const report={schema:'tgg.chester-storefront-art-review.v2',sampling:'fixed completed-frame sequence; all measured, matched transition and screenshot interval endpoint pairs checked; screenshot is not attributed to exact renderer serial; original thresholds unchanged',base:'4007c4f4e0700f08c1825266db6f73bad369166e',head:process.env.GITHUB_SHA,baselineScope:'Pinned original storefront source only; all other combined game modules identical in both renders',softwareChromiumOnly:true,normalSyntheticXbox:true,actualGame:true,regularSaveUntouched:true,renders};
           console.log('STOREFRONT ART RECEIPT '+JSON.stringify(report));
           await writeFile(where+'/comparison.json',JSON.stringify(report,null,2));
           JS

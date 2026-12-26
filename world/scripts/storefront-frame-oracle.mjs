@@ -40,8 +40,10 @@ export function validateCapture(c,label){
   assert(stable(representative,s),label+' unstable screenshot bracket');
  }
  assert(c.beforeScreenshot.serial>=measured.at(-1).serial&&c.afterScreenshot.serial>=c.beforeScreenshot.serial,label+' chronological screenshot bracket');
- assert.equal(c.beforeScreenshot.calls,c.afterScreenshot.calls,label+' screenshot bracket draw counts differ');
- assert.equal(c.beforeScreenshot.triangles,c.afterScreenshot.triangles,label+' screenshot bracket triangles differ');
+ // The compositor screenshot can span several naturally advancing frames.
+ // Both endpoint counters remain independent budget samples; never assert the
+ // screenshot depicts either exact serial, or discard an endpoint outlier.
+ assert.deepEqual(c.screenshotInterval,{firstSerial:c.beforeScreenshot.serial,lastSerial:c.afterScreenshot.serial,exactMetricFrame:false},label+' honest screenshot interval');
  return [...measured,c.beforeScreenshot,c.afterScreenshot];
 }
 export function compareCapture(before,after,label){
@@ -64,5 +66,5 @@ export function compareCapture(before,after,label){
  const maxima=items=>({calls:Math.max(...items.map(s=>s.calls)),triangles:Math.max(...items.map(s=>s.triangles))});
  const beforeMax=maxima(b),afterMax=maxima(a);
  assertBudget(beforeMax,afterMax,label+' stage maxima');
- return {pairs,transition,beforeMax,afterMax};
+ return {pairs,transition,beforeMax,afterMax,screenshotIntervals:{before:before.screenshotInterval,after:after.screenshotInterval}};
 }
