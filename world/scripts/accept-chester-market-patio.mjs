@@ -13,6 +13,11 @@ const [entry,out]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.equal(url.searchParams.get('qa'),'family-house');
 await mkdir(out,{recursive:true});
 const qaKey='tgg-world:qa:family-house:saves:v1',sentinel='ordinary-career-not-chester-patio-test';
+const hudAudit=process.env.TGG_FOOT_HUD_AUDIT??'',hudProfile=process.env.TGG_FOOT_HUD_PROFILE??'xbox970';
+const hudViews={xbox970:[970,690],desktop1280:[1280,720],xbox1280:[1280,720]};
+assert.ok(['','baseline','candidate'].includes(hudAudit));assert.ok(Object.hasOwn(hudViews,hudProfile));
+const desktopAudit=Boolean(hudAudit&&hudProfile==='desktop1280');
+const [width,height]=hudViews[hudProfile];
 const {profile}=createPlayerProfile({avatar:defaultAvatarConfig({name:'Market Patio QA'}),backgroundId:'graft',careerId:'producer',now:10});
 let save=skipMovingDay(createCareerSave({profile,now:20}).save,21).save;
 save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedMission:null,stage:'chester'};
@@ -38,7 +43,7 @@ const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:
 const report={scope:'Authored fictional Ray Market patio hangout, no real telephone service or chemistry gain',fixture:['Moving Day','prior five Local Set receipts and reward, explicitly seeded','existing Market frontage exterior pose'],soundOff:true,normalSyntheticXbox:true};
 let pageFailure;
 try {
- const context=await browser.newContext({viewport:{width:970,height:690},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:qaKey,value:memory.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
+ const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:qaKey,value:memory.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
  await context.addInitScript(()=>{
   const pad={index:0,connected:true,mapping:'standard',id:'Synthetic Xbox Chester Market Patio QA',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0,touched:false}))};
   Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});window.__marketPatioPad=pad;window.__TGG_GEO__=true;
@@ -120,6 +125,59 @@ try {
 
 
  const phone='.w-phone:not([hidden])';
+ const layout=[];
+ async function desktopInput(disconnect){
+  if(!desktopAudit)return;
+  // A real browser input-device switch, never a game world/pose write.
+  await page.evaluate(disconnect=>{window.__marketPatioPad.connected=!disconnect;},disconnect);
+  await page.waitForFunction(disconnect=>document.body.classList.contains('w-controller')===!disconnect,disconnect);
+ }
+ async function worldAct(predicate){
+  if(!desktopAudit)return press(2,predicate);
+  await page.keyboard.press('e');await page.waitForFunction(predicate);await neutral();
+ }
+ async function measureHUD(phase){
+  if(!hudAudit)return;
+  await page.waitForFunction(()=>{const p=document.querySelector('.w-hud--chester-foot .w-prompt');return p&&getComputedStyle(p).opacity==='1';});
+  await neutral();
+  const result=await page.evaluate(()=>{
+   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+   const visible=e=>{if(!e||e.closest('[hidden]')||e.classList.contains('hidden'))return false;const s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity)>0&&e.getClientRects().length>0;};
+   const overlap=(a,b)=>({left:Math.max(a.left,b.left),right:Math.min(a.right,b.right),top:Math.max(a.top,b.top),bottom:Math.min(a.bottom,b.bottom)});
+   const area=r=>Math.max(0,r.right-r.left)*Math.max(0,r.bottom-r.top);
+   const hud=document.querySelector('.w-hud--chester-foot:not(.w-hud--touch):not(.w-hud--road-corners)');if(!hud)throw Error('Not an eligible actual Chester-foot HUD');
+   const stack=hud.querySelector('.w-center-stack'),buttons=[...hud.querySelectorAll('.w-hud-buttons button')].filter(visible),nodes=[...stack.querySelectorAll('.w-prompt,.w-toast,.w-subtitles,.w-tutorial')].filter(visible);
+   const labels=nodes.map(n=>{const r=rect(n),textNode=n.querySelector('.w-prompt-label')||n,range=document.createRange();range.selectNodeContents(textNode);const textRects=[...range.getClientRects()].map(q=>({left:q.left,right:q.right,top:q.top,bottom:q.bottom}));
+    const hits=buttons.map(b=>{const br=rect(b),o=overlap(r,br);if(!area(o))return null;const x=(o.left+o.right)/2,y=(o.top+o.bottom)/2,e=document.elementFromPoint(x,y);
+     return {button:b.getAttribute('aria-label')||b.textContent,intersection:o,area:area(o),textOccludedArea:textRects.reduce((a,q)=>a+area(overlap(q,br)),0),topmostIsHudButton:e?.closest('button')===b};
+    }).filter(Boolean);
+    const stackRect=rect(stack),style=getComputedStyle(n);
+    return {kind:n.className,copy:n.textContent,fontSize:style.fontSize,lineHeight:style.lineHeight,rect:r,textRects,hits,centerHitsSelf:n.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)),allTextInViewport:textRects.every(q=>q.left>=0&&q.top>=0&&q.right<=innerWidth&&q.bottom<=innerHeight),allTextInStack:textRects.every(q=>q.left>=stackRect.left-.1&&q.top>=stackRect.top-.1&&q.right<=stackRect.right+.1&&q.bottom<=stackRect.bottom+.1)};
+   });
+   return {viewport:[innerWidth,innerHeight],hud:hud.className,display:document.body.dataset.worldDisplay,controller:document.body.classList.contains('w-controller'),stack:rect(stack),bottom:getComputedStyle(stack).bottom,
+    buttons:buttons.map(b=>{const r=rect(b);return {label:b.getAttribute('aria-label'),rect:r,centerHitsSelf:b.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2))}}),labels};
+  });
+  assert.deepEqual(result.viewport,[width,height]);assert.notEqual(result.display,'tv');
+  assert.equal(result.controller,!desktopAudit,'actual keyboard versus controller input mode');
+  assert.equal(result.buttons.length,2);assert.ok(result.buttons.every(b=>b.centerHitsSelf),'Phone and Pause remain hit targets');
+  const p=result.labels.find(x=>x.kind==='w-prompt');assert.ok(p?.centerHitsSelf,'actual prompt center remains a hit target');
+  const toast=result.labels.find(x=>x.kind==='w-toast'&&/Caught up with Ray/.test(x.copy));
+  if(phase==='caught-up')assert.ok(toast,'real newly settled meetup toast is visible');
+  if(hudAudit==='candidate'){
+   for(const x of result.labels){
+    assert.deepEqual(x.hits,[],'stack item intersects actual Phone/Pause controls '+JSON.stringify(x));
+    assert.ok(x.allTextInViewport&&x.allTextInStack,'text must remain visible in viewport and not clipped by stack');
+    assert.ok(x.rect.left>=0&&x.rect.top>=0&&x.rect.right<=width&&x.rect.bottom<=height,'stack item is fully inside viewport');
+   }
+   const gap=Math.min(...result.buttons.map(b=>b.rect.top))-result.stack.bottom;
+   assert.ok(gap>=10,'bottom control strip must have real 10px clearance');result.gap=gap;
+  }else if(phase==='caught-up'){
+   assert.ok(toast.hits.some(x=>x.topmostIsHudButton&&x.textOccludedArea>0),'baseline actual text occlusion and wrong hit target must be reproduced');
+  }
+  layout.push({phase,...result});console.log('FOOT_HUD '+JSON.stringify({phase,profile:hudProfile,version:hudAudit,stackBottom:result.stack.bottom,gap:result.gap,labels:result.labels.map(x=>({kind:x.kind,copy:x.copy,hits:x.hits}))}));
+  await page.screenshot({path:out+'/foot-hud-'+phase+'.png'});
+ }
+
  const plan=async()=>readCrewHangout(await read());
  const callHistory=async()=>(await read()).world.phone?.calls??[];
  const prompt=copy=>page.waitForFunction(copy=>new RegExp(copy,'i').test(document.querySelector('.w-prompt:not([hidden]) .w-prompt-label')?.textContent??''),copy);
@@ -211,28 +269,32 @@ try {
  await walk('near-guest-approach',24.25,21.25,.24,true);
  const approach=(await pose()).player;
  assert.ok(Math.hypot(approach.x-guestSeat.approach.x,approach.z-guestSeat.approach.z)<2);
+ await desktopInput(true);
  await prompt('Meet Ray at .*patio'); // prompt only after original guest has actually arrived.
  const actualGuest=await page.evaluate(({x,z})=>window.__TGG_WORLD__.session.debugNpcs().find(n=>n.id.endsWith('ray-stackhouse')&&Math.hypot(n.x-x,n.z-z)<.35),guestSeat.approach);
  assert.ok(actualGuest, 'original guest physically arrived at authored patio approach');report.actualGuest=actualGuest;
+ await measureHUD('arrival');
  await page.screenshot({path:out+'/actual-ray-arrival.png'});
  assert.equal((await plan()).stage,'planned');assert.equal((await read()).world.lastCrewHangout??null,null);
- await press(2,()=>window.__TGG_WORLD__.save.world.crewHangout?.stage==='met');
+ await worldAct(()=>window.__TGG_WORLD__.save.world.crewHangout?.stage==='met');
  assert.equal((await plan()).stage,'met');assert.equal((await read()).world.lastCrewHangout??null,null);
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugLiveDialogue()===null);
+ await desktopInput(false);
  await walk('actual-player-chair-approach',playerSeat.approach.x,playerSeat.approach.z,.18,true);
+ await desktopInput(true);
  await prompt('sit.*patio');
- await press(2,()=>!!window.__TGG_WORLD__.session.debugSeating().player);
+ await worldAct(()=>!!window.__TGG_WORLD__.session.debugSeating().player);
  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugSeating().player?.phase==='seated');
  const seated=await seating();assert.equal(seated.player.seat,CHESTER_HANGOUT_SEAT);assert.equal(seated.player.action,'crew-chester');
  // Actual standing/arrival alone did not settle; explicit seated Catch up is required.
  assert.equal((await read()).world.lastCrewHangout??null,null);invariant(await read(),before);
- await prompt('Catch up with Ray');await page.screenshot({path:out+'/actual-ray-seated.png'});
- await press(2,()=>window.__TGG_WORLD__.save.world.lastCrewHangout?.contactId==='ray-stackhouse');
+ await prompt('Catch up with Ray');await measureHUD('seated');await page.screenshot({path:out+'/actual-ray-seated.png'});
+ await worldAct(()=>window.__TGG_WORLD__.save.world.lastCrewHangout?.contactId==='ray-stackhouse');
  const done=await read(),receipt=done.world.lastCrewHangout;
  assert.equal(receipt.kind,'chester');assert.equal(receipt.id,second.id);assert.equal(receipt.contactId,contactId);assert.equal(await plan(),null);
  invariant(done,before);report.receipt=receipt;report.seated=seated.player;
- await page.screenshot({path:out+'/actual-catchup-complete.png'});
- await prompt('stand up');await press(2,()=>window.__TGG_WORLD__.session.debugSeating().player===null);
+ await measureHUD('caught-up');await page.screenshot({path:out+'/actual-catchup-complete.png'});
+ await prompt('stand up');await worldAct(()=>window.__TGG_WORLD__.session.debugSeating().player===null);
  const stood=(await pose()).player;assert.ok(near(stood,playerSeat.approach,.65));
  assert.deepEqual((await read()).world.lastCrewHangout,receipt);
  await page.screenshot({path:out+'/actual-standing.png'});
@@ -247,7 +309,7 @@ try {
  assert.equal(await plan(),null);assert.deepEqual((await read()).world.lastCrewHangout,receipt);invariant(await read(),before);
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- report.continuePreserved=true;report.duplicateSameCallRejected=true;report.ordinarySaveUntouched=true;
+ report.continuePreserved=true;report.duplicateSameCallRejected=true;report.ordinarySaveUntouched=true;if(hudAudit){assert.equal(layout.length,3);report.footHud={version:hudAudit,profile:hudProfile,layout};}
  report.walks=walked;report.distance=walked.reduce((sum,w)=>sum+w.distance,0);report.stood=stood;report.restored=restored;report.controllerFocus=trail;report.errors=errors;report.external=external;
  await writeFile(out+'/receipt.json',JSON.stringify(report,null,2));
  console.log('PASS Ray in-game Market patio '+JSON.stringify({distance:report.distance,receipt,seat:seated.player.seat,continued:true,duplicateSameCallRejected:true}));
