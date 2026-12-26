@@ -103,6 +103,12 @@ try{
  await writeFile(out+'/'+probe+'-audit.json',JSON.stringify({roadMargin,...audit},null,2));
  console.log('AUDIT '+JSON.stringify({probe,roadMargin,samples:samples.length,solidBoxes:audit.solidBoxes,solidHits:audit.result.filter(p=>p.solid).slice(0,6),groundTypes:[...new Set(audit.result.map(p=>JSON.stringify(p.ground)))],geo:audit.geo}));
  assert.ok(audit.result.every(p=>p.ground&&!p.solid),'actual sampled ground and no solid obstruction');
+ if(probe==='after'){
+   const actualSteps=[...new Set(audit.result.filter(p=>p.z< -54.001&&p.z> -55.199&&Math.abs(p.x+154.9)<.749).map(p=>p.ground.top))].sort((a,b)=>b-a);
+   assert.equal(actualSteps.length,6,'six actual registered grade supports');
+   assert.ok([.101,...actualSteps,0].slice(1).every((h,i)=>[.101,...actualSteps,0][i]-h<.017));
+   assert.ok(audit.result.filter(p=>p.z< -55.201).every(p=>p.ground.top===0),'remaining flush pavement uses original downtown deck');
+ }
  const route=[{x:start.x,z:start.z},...points],walked=[];
  const walk=async (mark)=>{
   const value=await page.evaluate(async({mark,route})=>{
@@ -140,6 +146,7 @@ try{
    if(i===5)await capture('mid');
  }
  await capture('landing');
+ if(probe==='after')assert.ok(Math.max(...walked.map(p=>p.maxStep))<=.04,'actual normal foot frames no abrupt 10cm drop');
  const final=await read(),arrived=await pose();
  assert.equal(arrived.mode,'foot');assert.equal(arrived.scene,sceneId);
  assert.ok(Math.hypot(arrived.player.x-points.at(-1).x,arrived.player.z-points.at(-1).z)<.18);

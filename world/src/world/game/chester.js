@@ -50,6 +50,7 @@ import { buildChesterSc72, SC72_LIMITS } from './chester-sc72-saluda.js';
 import { buildLowrysApproach, LOWRYS_SCOPE } from './chester-us321-lowrys.js';
 import { buildChesterConnectedStreets } from './chester-connected-streets.js';
 import { buildChesterOuterWalk } from './chester-outer-walk-link.js';
+import { buildChesterChurchEastWalk } from './chester-church-east-walk.js';
 import { buildEastChesterHeritage } from './chester-east-heritage.js';
 import { buildChesterSidewalkLife } from './chester-sidewalk-life.js';
 import { attachRealPlace } from '../geo/district.js';
@@ -996,6 +997,8 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   root.add(streetLinks.root);
   const outerWalk=buildChesterOuterWalk();
   root.add(outerWalk.root);
+  const churchEastWalk=buildChesterChurchEastWalk();
+  root.add(churchEastWalk.root);
   const sc72=buildChesterSc72(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
   root.add(sc72.root);colliders.push(...sc72.colliders);
   const lowrys=buildLowrysApproach(roadMat,{mobile:!!settings.mobile||settings.detail==='low'});
@@ -1150,7 +1153,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
     chesterShops: walkIns.map(shop=>shop.site),
     weatherExclusions: [market.roof,...walkIns.map(shop=>shop.roof),...eastChester.rooms],
     cameraRooms: [{ minX:MARKET.minX, maxX:MARKET.maxX, minZ:MARKET.minZ, maxZ:MARKET.maxZ, ceiling:3.04 },...walkIns.map(shop=>shop.room),...eastChester.rooms],
-    grounds: [...eastChester.grounds,...grounds,market.floor,market.entryFloor,...walkIns.map(shop=>shop.floor), ...shopFrontage, ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...outerWalk.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
+    grounds: [...eastChester.grounds,...grounds,market.floor,market.entryFloor,...walkIns.map(shop=>shop.floor), ...shopFrontage, ...statePark.grounds, ...outbound.grounds, ...rural.grounds, ...downtown.grounds, ...civic.grounds, ...heritage.grounds, ...streetballCourt.grounds, ...stateParkLink.grounds, ...bypass.grounds, ...annexPaving, ...streetLinks.grounds, ...outerWalk.grounds, ...churchEastWalk.grounds, ...sc72.grounds, ...lowrys.grounds, ...architectureBypass.grounds, ...architectureResidential.grounds],
     vanSpawn: { ...HOME_DRIVE_MARK },
     driveway: { ...HOME_DRIVE_MARK },
     neighbourhood: NEIGHBORHOOD,

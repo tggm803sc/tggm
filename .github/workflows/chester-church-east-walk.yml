@@ -25,15 +25,36 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: node --test test/chester-church-east-walk.test.js test/chester-outer-walk-link.test.js test/chester-career-route.test.js test/foot-physics.test.js
       - env:
           TGG_CHROME: /usr/bin/google-chrome
         run: |
+          git fetch --no-tags --depth=1 origin 638e8cca080b73d844b26ad8d6a7c54b7be44ced
+          git show 638e8cca080b73d844b26ad8d6a7c54b7be44ced:world/src/world/game/chester.js > src/world/game/chester.js
           VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42868 > /tmp/chester-church-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42868/world.html -o /dev/null
           node scripts/accept-chester-church-east-walk.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42868 > /tmp/chester-church-server-after.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42868/world.html -o /dev/null
+          node scripts/accept-chester-church-east-walk.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof after
+          node --input-type=module -e '
+            import assert from "node:assert/strict";import fs from "node:fs";
+            const read=p=>JSON.parse(fs.readFileSync("/tmp/chester-church-proof/"+p+"-receipt.json")),a=read("before"),b=read("after");
+            assert.equal(a.roadMargin,b.roadMargin);
+            for(let i=0;i<a.captures.length;i++){const x=a.captures[i],y=b.captures[i];assert.equal(x.id,y.id);assert.equal(x.pose.colliders,y.pose.colliders);
+              assert.ok(Math.hypot(x.pose.player.x-y.pose.player.x,x.pose.player.z-y.pose.player.z)<.25,"matched settled player pose");
+              assert.ok(Math.hypot(x.pose.camera.x-y.pose.camera.x,x.pose.camera.y-y.pose.camera.y,x.pose.camera.z-y.pose.camera.z)<.40,"matched settled camera");
+              assert.ok(y.render.calls-x.render.calls<=3,"mobile low draw budget");assert.ok(y.render.triangles-x.render.triangles<=400,"mobile low triangle budget");
+              console.log("MATCHED FRAME "+JSON.stringify({id:x.id,drawDelta:y.render.calls-x.render.calls,triangleDelta:y.render.triangles-x.render.triangles}));}
+            assert.ok(Math.max(...b.walked.map(p=>p.maxStep))<Math.max(...a.walked.map(p=>p.maxStep)),"actual grade improvement");'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
