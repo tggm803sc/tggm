@@ -1,0 +1,41 @@
+name: TGG Chester Church east footway
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-church-east-walk.mjs'
+      - 'world/scripts/chester-church-east-probe.mjs'
+      - 'world/src/world/game/chester-church-east-walk.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/test/chester-church-east-walk.test.js'
+      - '.github/workflows/chester-church-east-walk.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42868 > /tmp/chester-church-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42868/world.html -o /dev/null
+          node scripts/accept-chester-church-east-walk.mjs 'http://127.0.0.1:42868/world.html?qa=family-house' /tmp/chester-church-proof before
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-church-east-evidence
+          path: /tmp/chester-church-proof
