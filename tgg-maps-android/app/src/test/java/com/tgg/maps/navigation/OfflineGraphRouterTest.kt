@@ -35,6 +35,7 @@ class OfflineGraphRouterTest {
         lines.add(
             JSONObject()
                 .put("region", "test")
+                .put("speed_limit_semantics", "posted_osm_only")
                 .put("name", "Test Graph")
                 .put("generated", "2026-12-26")
                 .put("center", org.json.JSONArray().put(34.7002).put(-81.2090))
@@ -249,9 +250,9 @@ class OfflineGraphRouterTest {
         val noTolls = g.route(from, to, OfflineRouteOptions(TravelProfile.DRIVING, avoidTolls = true, alternatives = false))
         assertTrue(noTolls.avoidsTolls)
         assertTrue(noTolls.distanceMeters > 100.0)
-        // Real graph carries names, speed limits and lane hints from OSM tags.
+        // Legacy real graphs cannot distinguish inferred from posted limits.
         assertTrue(route.steps.any { !it.roadName.isNullOrBlank() })
-        assertTrue(route.steps.any { (it.speedLimitKph ?: 0) > 0 })
+        if (!g.meta.postedSpeedTagsOnly) assertTrue(route.steps.all { it.speedLimitKph == null })
     }
 
     private fun Route.instructionsContainUnsafeClaim(): Boolean =

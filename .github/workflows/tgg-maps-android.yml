@@ -27,6 +27,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Run Phase 4 Python fixture tests
+        run: python3 -m unittest discover -s scripts -p 'test_phase4_*.py' -v
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -162,6 +165,7 @@ jobs:
           script: |
             adb emu geo fix -81.2143 34.7049 || true
             ./gradlew --no-daemon connectedDebugAndroidTest
+            python3 scripts/phase4_device_evidence.py --output receipts/phase4-device-evidence.json
 
       - name: Collect screenshots, crash log and instrumentation report
         if: always()
@@ -194,4 +198,5 @@ jobs:
             tgg-maps-android/receipts/crash-logcat.txt
             tgg-maps-android/receipts/emulator.log
             tgg-maps-android/receipts/emulator-getprop.txt
+            tgg-maps-android/receipts/phase4-device-evidence.json
           if-no-files-found: warn

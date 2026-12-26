@@ -49,6 +49,7 @@ import com.tgg.maps.navigation.Route
 import com.tgg.maps.navigation.RouteStep
 import com.tgg.maps.navigation.VoiceGuide
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,6 +173,7 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<MapsUiState> = _state.asStateFlow()
 
     private var searchJob: Job? = null
+    private var trafficJob: Job? = null
     private var gpsStarted = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -586,6 +588,7 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopNavigation(clearRoute: Boolean = true) {
+        refreshTraffic(null)
         val current = _state.value
         if (current.navigationActive && current.route != null) {
             recordTripIfNeeded(current.route, current.destination)
@@ -906,11 +909,13 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshTraffic(route: Route?) {
+        trafficJob?.cancel()
         if (route == null) {
             _state.update { it.copy(trafficStatus = "No live traffic data.") }
             return
         }
-        viewModelScope.launch {
+        _state.update { it.copy(trafficStatus = "Checking traffic feed…") }
+        trafficJob = viewModelScope.launch {
             val service = TrafficService(
                 listOf(
                     NoTrafficAdapter(),
@@ -918,10 +923,15 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
             when (val result = service.fetch(route.points)) {
-                is TrafficResult.Live -> _state.update {
-                    it.copy(
-                        trafficStatus = "Traffic feed: ${result.source}, ${result.segments.size} segments (updated from feed)."
-                    )
+                is TrafficResult.Live -> {
+                    _state.update {
+                        it.copy(
+                            trafficStatus = "Traffic feed: ${result.source}, ${result.segments.size} segments (feed-wide; not matched to your route)."
+                        )
+                    }
+                    val expiry = result.segments.minOf { it.updatedAtMillis } + 15 * 60_000L
+                    delay((expiry - System.currentTimeMillis()).coerceAtLeast(0L))
+                    _state.update { it.copy(trafficStatus = "Traffic feed expired. No live traffic shown.") }
                 }
                 is TrafficResult.Unavailable -> _state.update {
                     it.copy(trafficStatus = "Traffic: ${result.reason}")
@@ -1467,6 +1477,7 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         refreshOfflineGraphs()
+        refreshTraffic(_state.value.route.takeIf { _state.value.navigationActive })
         applyGpsPolicy(force = true)
     }
 

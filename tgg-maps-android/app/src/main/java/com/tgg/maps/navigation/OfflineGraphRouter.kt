@@ -19,6 +19,7 @@ data class GraphMeta(
     val center: GeoPoint,
     val radiusM: Double,
     val source: String,
+    val postedSpeedTagsOnly: Boolean = false,
 )
 
 data class OfflineRouteOptions(
@@ -320,7 +321,8 @@ class OfflineRoadGraph(
                 }
             }
             val lanes = edgeLanes[first.edge].takeIf { it in 1..8 }
-            val limit = edgeSpeedLimit[first.edge].takeIf { it > 0 }
+            // Legacy graphs mix estimated design speeds with posted limits. Never display those as legal limits.
+            val limit = edgeSpeedLimit[first.edge].takeIf { meta.postedSpeedTagsOnly && it in 1..200 }
             steps.add(
                 RouteStep(
                     instruction = instruction,
@@ -389,6 +391,7 @@ class OfflineRoadGraph(
                 },
                 radiusM = metaJson.optDouble("radius_m", 0.0),
                 source = metaJson.optString("source", "OpenStreetMap contributors (ODbL)"),
+                postedSpeedTagsOnly = metaJson.optString("speed_limit_semantics") == "posted_osm_only",
             )
             val classesArr = metaJson.optJSONArray("classes")
             val classes = ArrayList<String>()

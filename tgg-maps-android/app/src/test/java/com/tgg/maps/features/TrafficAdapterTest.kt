@@ -81,13 +81,34 @@ class TrafficAdapterTest {
 
     @Test
     fun invalidSegmentsAreSkipped() = runBlocking {
-        val json = """{"source":"x","updated_at":${now},"segments":[{"id":"a","road":"A","speed_kph":0,"free_flow_kph":40,"updated_at":${now}},{"id":"b","road":"B","speed_kph":10,"free_flow_kph":0,"updated_at":${now}}]}"""
+        val json = """{"source":"x","updated_at":${now},"segments":[{"id":"a","road":"A","speed_kph":-1,"free_flow_kph":40,"updated_at":${now}},{"id":"b","road":"B","speed_kph":10,"free_flow_kph":0,"updated_at":${now}}]}"""
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody(json))
         server.start()
         try {
             val adapter = OpenTrafficFeedAdapter(urlProvider = { server.url("/t.json").toString() }, nowMillis = { now })
             assertTrue(adapter.fetch(emptyList()) is TrafficResult.Unavailable)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun stoppedTrafficIsValidButBadSourceTimestampAndSpeedAreRejected() = runBlocking {
+        val server = MockWebServer()
+        val valid = feed(now).replace("\"speed_kph\":30", "\"speed_kph\":0")
+        server.enqueue(MockResponse().setBody(valid))
+        server.enqueue(MockResponse().setBody(valid.replace("open-data-demo", "")))
+        server.enqueue(MockResponse().setBody(valid.replace("\"speed_kph\":0", "\"speed_kph\":999")))
+        server.enqueue(MockResponse().setBody(valid.replace("\"updated_at\":$now}]}", "\"updated_at\":\"bad\"}]}")))
+        server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/redirected"))
+        server.start()
+        try {
+            val adapter = OpenTrafficFeedAdapter(urlProvider = { server.url("/traffic").toString() }, nowMillis = { now })
+            val live = adapter.fetch(emptyList()) as TrafficResult.Live
+            assertEquals(0, live.segments.single().speedKph)
+            repeat(4) { assertTrue(adapter.fetch(emptyList()) is TrafficResult.Unavailable) }
+            assertEquals(5, server.requestCount)
         } finally {
             server.shutdown()
         }

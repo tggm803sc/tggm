@@ -280,6 +280,13 @@ fun MapScreen(vm: MapsViewModel, state: MapsUiState, onRequestLocation: () -> Un
                     TggChip(text = category.label, onClick = { vm.searchNearby(category) })
                 }
             }
+            if (state.profile == TravelProfile.TRUCK) {
+                Text(
+                    text = "Truck mode: approximate routing only. Height, weight and commercial restrictions are not verified.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TggGoldBright,
+                )
+            }
             state.toolsMessage?.let { message ->
                 Spacer(Modifier.height(4.dp))
                 Surface(
