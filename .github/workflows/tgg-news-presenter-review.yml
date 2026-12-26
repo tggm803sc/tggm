@@ -1,0 +1,74 @@
+name: TGG original News presenter before and after
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/tv-news-presenter.js'
+      - 'world/src/world/game/home-detail-effects.js'
+      - 'world/scripts/accept-seated-tv.mjs'
+      - '.github/workflows/tgg-news-presenter-review.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-news-art-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-textures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: a86336dfa8afcc90fd5be2683e5f94383800484a
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run exact pinned prior art then candidate with the same browser acceptance
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          mkdir -p "$RUNNER_TEMP/news-proof/before" "$RUNNER_TEMP/news-proof/after"
+          cp candidate/world/scripts/accept-seated-tv.mjs baseline/world/scripts/accept-seated-tv.mjs
+          for variant in before after; do
+            checkout=baseline
+            [ "$variant" = after ] && checkout=candidate
+            (
+              cd "$checkout/world"
+              npm ci
+              npm run build
+              node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+              server_pid=$!
+              trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+              curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+              node scripts/accept-seated-tv.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/news-proof/$variant" keyboard
+            )
+          done
+      - name: Verify actual before and after texture receipts and render calls
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import {readFileSync,writeFileSync} from 'node:fs';
+            const root=process.env.RUNNER_TEMP+'/news-proof';
+            const read=variant=>JSON.parse(readFileSync(root+'/'+variant+'/keyboard-seat-tv.json','utf8'));
+            const before=read('before'),after=read('after');
+            assert.ok(before.actualBrowser&&after.actualBrowser);
+            assert.deepEqual(before.newsTexture.roi,after.newsTexture.roi);
+            assert.notEqual(before.newsTexture.firstHash,after.newsTexture.firstHash);
+            assert.ok(before.newsTexture.changedPixels>=3&&after.newsTexture.changedPixels>=3);
+            assert.equal(before.newsTexture.width,after.newsTexture.width);
+            assert.equal(before.newsTexture.height,after.newsTexture.height);
+            assert.ok(after.renderDrawCalls<=before.renderDrawCalls+3,'same screen texture and bounded scene draw calls');
+            const report={before,after,baseline:'a86336dfa8afcc90fd5be2683e5f94383800484a',candidate:process.env.GITHUB_SHA};
+            writeFileSync(root+'/comparison.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+          "
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-news-presenter-real-before-after
+          path: ${{ runner.temp }}/news-proof
+          if-no-files-found: ignore
+          retention-days: 7
