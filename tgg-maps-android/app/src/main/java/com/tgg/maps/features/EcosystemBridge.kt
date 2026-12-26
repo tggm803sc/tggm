@@ -42,6 +42,7 @@ object EcosystemBridge {
 
     fun parseNavigationDeepLink(uri: String): Place? {
         val raw = uri.trim()
+        if (raw.length > 4096 || '#' in raw || raw.any { it.isISOControl() }) return null
         val prefix = "$DEEP_LINK_SCHEME://"
         if (!raw.startsWith(prefix, ignoreCase = true)) return null
         val rest = raw.substring(prefix.length)
@@ -51,10 +52,13 @@ object EcosystemBridge {
         val params = HashMap<String, String>()
         for (pair in query.split('&')) {
             if (pair.isEmpty()) continue
-            val key = pair.substringBefore('=')
+            if ('=' !in pair) return null
+            val key = pair.substringBefore('=').lowercase(java.util.Locale.US)
             val value = pair.substringAfter('=', "")
-            params[key.lowercase(java.util.Locale.US)] =
-                runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+            if (key in params) return null
+            val decoded = runCatching { URLDecoder.decode(value, "UTF-8") }.getOrNull() ?: return null
+            if (decoded.any { it.isISOControl() }) return null
+            params[key] = decoded
         }
         val lat = params["lat"]?.toDoubleOrNull() ?: return null
         val lon = params["lon"]?.toDoubleOrNull() ?: return null
