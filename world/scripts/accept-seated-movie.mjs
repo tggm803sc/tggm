@@ -44,6 +44,8 @@ await ctx.addInitScript(()=>{
   const result=original.call(this,text,...args);
   if(text==='TGG MOVIES'&&[160,256].includes(this.canvas.width)&&[90,144].includes(this.canvas.height)){
    window.__tggMovieReviewCanvas=this.canvas;
+   const tv=window.__TGG_WORLD__?.session?.debugHomeDetails()?.tv,w=this.canvas.width,h=this.canvas.height;
+   if(tv?.channel===4&&!window.__firstMoviePaint){const actorROI=[Math.floor(.10*w),Math.floor(.36*h),Math.ceil(.30*w),Math.ceil(.30*h)],backdropROI=[Math.floor(.48*w),Math.floor(.22*h),Math.ceil(.46*w),Math.ceil(.46*h)];window.__firstMoviePaint={frame:tv.frame,program:tv.program.programId,roi:actorROI,pixels:Array.from(this.getImageData(...actorROI).data),backdrop:{roi:backdropROI,pixels:Array.from(this.getImageData(...backdropROI).data)}};}
   }
   return result;
  };
@@ -109,8 +111,9 @@ async function captureMovieTexture(label){
   const data=c.getImageData(x,y,rw,rh);
   const bx=Math.floor(.48*w),by=Math.floor(.22*h),bw=Math.ceil(.46*w),bh=Math.ceil(.46*h);
   const backdrop=c.getImageData(bx,by,bw,bh);
+  const fx=Math.floor(.75*w),fy=Math.floor(.82*h),fw=Math.floor(.24*w),fh=Math.floor(.17*h),footer=c.getImageData(fx,fy,fw,fh);
   return {frame:tv.frame,paintCount:tv.paintCount,channel:tv.channel,width:w,height:h,roi:[x,y,rw,rh],
-   pixels:Array.from(data.data),backdrop:{roi:[bx,by,bw,bh],pixels:Array.from(backdrop.data)},png:canvas.toDataURL('image/png'),program:tv.program.programId};
+   clock:tv.program.clock,pixels:Array.from(data.data),footer:{roi:[fx,fy,fw,fh],pixels:Array.from(footer.data)},backdrop:{roi:[bx,by,bw,bh],pixels:Array.from(backdrop.data)},png:canvas.toDataURL('image/png'),program:tv.program.programId};
  });
  assert.ok(shot?.png?.startsWith('data:image/png;base64,'));
  await writeFile(out+'/'+input+'-movie-'+label+'.png',Buffer.from(shot.png.split(',')[1],'base64'));
@@ -152,7 +155,7 @@ try{
  const initialGeometry=await remoteGeometry();
  const firstMovie=await captureMovieTexture('first');
  const samples=[];
- if(pad){await page.waitForTimeout(1000);samples.push(await captureMovieTexture('second'));}
+ if(pad){await page.waitForFunction(({id,clock})=>{const p=window.__TGG_WORLD__.session.debugHomeDetails().tv?.program;return p?.programId===id&&p.clock!==clock;},{id:firstMovie.program,clock:firstMovie.clock});samples.push(await captureMovieTexture('second'));}
  else {
   for(let i=1;i<=3;i++){
    const lastFrame=(samples.at(-1)??firstMovie).frame;
@@ -167,9 +170,26 @@ try{
  assert.equal(firstMovie.width,160);assert.equal(firstMovie.height,90);
  if(pad){assert.equal(secondMovie.frame,0);assert.equal(changedMoviePixels,0,'reduced motion keeps the illustrated actors still');assert.equal(backdropPixels,0,'reduced motion keeps the same-scene backdrop still');}
  else {assert.ok(secondMovie.frame>firstMovie.frame&&secondMovie.paintCount>firstMovie.paintCount);assert.ok(changedMoviePixels>=3,'actual actor ROI changes across normal video frames');assert.ok(backdropPixels>=3,'actual backdrop ROI changes');}
+ let stillProof=null;
+ if(pad){
+  const initial=await page.evaluate(()=>window.__firstMoviePaint);
+  assert.equal(initial.program,firstMovie.program);assert.equal(initial.frame,0);
+  assert.equal(pixelDifference(initial,firstMovie),0,'first actual tuned actor art stays unchanged');
+  assert.equal(pixelDifference(initial.backdrop,firstMovie.backdrop),0,'first actual tuned backdrop stays unchanged');
+  const footerChange=pixelDifference(firstMovie.footer,secondMovie.footer);
+  assert.notEqual(firstMovie.clock,secondMovie.clock);
+  assert.ok(footerChange>0,'actual clock footer pixels change during held art');
+  // No time injection: wait for the normal game clock to reach its next scheduled film scene.
+  await page.waitForFunction(id=>{const p=window.__TGG_WORLD__.session.debugHomeDetails().tv?.program;return p?.programId&&p.programId!==id;},firstMovie.program);
+  const cut=await captureMovieTexture('natural-scene-cut');
+  assert.equal(cut.frame,0);assert.notEqual(cut.program,firstMovie.program);
+  const cutActors=pixelDifference(firstMovie,cut),cutBackdrop=pixelDifference(firstMovie.backdrop,cut.backdrop);
+  assert.ok(cutActors>0&&cutBackdrop>0,'natural scheduled cut repaints both original scene regions');
+  stillProof={initialActorHash:pixelHash(initial),initialBackdropHash:pixelHash(initial.backdrop),clockFrom:firstMovie.clock,clockTo:secondMovie.clock,footerChange,cutProgram:cut.program,cutClock:cut.clock,cutActors,cutBackdrop};
+ }
  const movieTexture={width:firstMovie.width,height:firstMovie.height,roi:firstMovie.roi,firstFrame:firstMovie.frame,secondFrame:secondMovie.frame,
   firstPaintCount:firstMovie.paintCount,secondPaintCount:secondMovie.paintCount,changedPixels:changedMoviePixels,
-  firstHash:pixelHash(firstMovie),secondHash:pixelHash(secondMovie),backdropROI:firstMovie.backdrop.roi,backdropChangedPixels:backdropPixels,backdropFirstHash:pixelHash(firstMovie.backdrop),program:firstMovie.program,reducedMotion:pad};
+  firstHash:pixelHash(firstMovie),secondHash:pixelHash(secondMovie),backdropROI:firstMovie.backdrop.roi,backdropChangedPixels:backdropPixels,backdropFirstHash:pixelHash(firstMovie.backdrop),program:firstMovie.program,reducedMotion:pad,stillProof};
  const finalGeometry=await remoteGeometry();
  await remote.getByRole('button',{name:'Speak TV caption with local voice'}).click();
  if(touch)await remote.locator('.w-tv-guide summary').tap();else await remote.locator('.w-tv-guide summary').click();assert.equal(await remote.locator('.w-tv-guide').getAttribute('open'),'');

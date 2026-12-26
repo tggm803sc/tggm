@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {HOME_TV_CHANNELS,tvProgramAt,tvGuide} from './home-tv-program.js';
-import {paintMovieStory} from './tv-movie-story.js';
+import {paintMovieStory,holdReducedMovieArtwork} from './tv-movie-story.js';
 import {paintNewsPresenter} from './tv-news-presenter.js';
 export {HOME_TV_CHANNELS} from './home-tv-program.js';
 
@@ -109,6 +109,14 @@ function paintTv(ctx,w,h,frame,channel=null,programClock={}){
   ctx.fillText(program.clock,w*.77,h*.96,w*.20);
 }
 
+// Same-scene reduced-motion movie: keep the actual artwork pixels intact.
+function paintMovieClockFooter(ctx,w,h,program){
+  ctx.globalAlpha=1;ctx.fillStyle='#080916';ctx.fillRect(0,h*.70,w,h*.30);
+  ctx.fillStyle='#ffe4ba';ctx.font='700 '+Math.round(w*.067)+'px sans-serif';ctx.fillText('TGG MOVIES',w*.03,h*.96,w*.69);
+  ctx.font='600 '+Math.round(w*.045)+'px sans-serif';ctx.fillText(program.program,w*.03,h*.81,w*.94);
+  ctx.fillStyle='#fcac9c';ctx.font='600 '+Math.round(w*.042)+'px sans-serif';ctx.fillText(program.clock,w*.77,h*.96,w*.20);
+}
+
 const cylinder=new THREE.Object3D();
 const tempColor=new THREE.Color();
 function waterEffect(point,offset,low){
@@ -180,6 +188,7 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     tv={name,material,texture,previousMap:material.map,previousColor:material.color.clone(),previousToneMapped:material.toneMapped,canvas,ctx,
       seconds:0,frame:0,reduced,channel:null,programClock,paintCount:1};
     tv.programRevision=homeTvFrame(0,tv.channel,programClock).program.revision;
+    tv.paintedMovieProgram=null;
     paintTv(ctx,canvas.width,canvas.height,0,tv.channel,tv.programClock);
     material.map=texture;material.color.copy(tempColor.set('#ffffff'));material.toneMapped=false;
     material.needsUpdate=true;
@@ -190,7 +199,9 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     const current=homeTvFrame(tv.frame,tv.channel,tv.programClock).shot;
     tv.channel=(current+direction+HOME_TV_CHANNELS.length)%HOME_TV_CHANNELS.length;
     tv.frame=0;tv.seconds=0;
-    tv.programRevision=homeTvFrame(0,tv.channel,tv.programClock).program.revision;
+    const selected=homeTvFrame(0,tv.channel,tv.programClock);
+    tv.programRevision=selected.program.revision;
+    tv.paintedMovieProgram=selected.shot===3?selected.program.programId:null;
     paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,0,tv.channel,tv.programClock);
     tv.paintCount++;tv.texture.needsUpdate=true;
     return true;
@@ -233,10 +244,15 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
       if(programClock)tv.programClock=programClock;
       if(!tv.reduced)tv.seconds+=dt;
       const frame=tv.reduced?0:Math.floor(tv.seconds*12);
-      const revision=homeTvFrame(frame,tv.channel,tv.programClock).program.revision;
+      const next=homeTvFrame(frame,tv.channel,tv.programClock),revision=next.program.revision;
       // Render no more than existing 12fps; reduced-motion draws only on program/time changes or tuning.
-      if(frame!==tv.frame||(tv.reduced&&revision!==tv.programRevision)){tv.frame=frame;tv.programRevision=revision;
-        paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame,tv.channel,tv.programClock);tv.paintCount++;tv.texture.needsUpdate=true;}
+      if(frame!==tv.frame||(tv.reduced&&revision!==tv.programRevision)){
+        const hold=holdReducedMovieArtwork({reduced:tv.reduced,frame,previousFrame:tv.frame,shot:next.shot,programId:next.program.programId,paintedProgram:tv.paintedMovieProgram});
+        tv.frame=frame;tv.programRevision=revision;
+        if(hold)paintMovieClockFooter(tv.ctx,tv.canvas.width,tv.canvas.height,next.program);
+        else paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame,tv.channel,tv.programClock);
+        tv.paintedMovieProgram=next.shot===3?next.program.programId:null;
+        tv.paintCount++;tv.texture.needsUpdate=true;}
     }
     if(water){
       const gap=Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset);

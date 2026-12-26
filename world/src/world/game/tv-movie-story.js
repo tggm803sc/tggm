@@ -43,3 +43,8 @@ export function paintMovieStory(c,w,h,frame,program){
  actor(c,.17,.48,p.actors[0],0);actor(c,.31,.48,p.actors[1],1);
  c.restore();
 }
+
+/** Hold only artwork already painted at frame zero for this exact movie scene. */
+export function holdReducedMovieArtwork({reduced,frame,previousFrame,shot,programId,paintedProgram}){
+ return reduced===true&&frame===0&&previousFrame===0&&shot===3&&typeof programId==='string'&&/^movie-\d+-scene-[0-3]$/.test(programId)&&programId===paintedProgram;
+}
