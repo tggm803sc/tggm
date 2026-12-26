@@ -1,0 +1,40 @@
+name: TGG baseline News desktop geometry diagnostic
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/diagnose-news-baseline-geometry.mjs'
+      - '.github/workflows/tgg-news-baseline-geometry.yml'
+permissions:
+  contents: read
+jobs:
+  baseline-observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - name: Build original exact parent baseline
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+        run: npm run build
+      - name: Normal keyboard sit/tune, survey changing News caption and actual click
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          node scripts/diagnose-news-baseline-geometry.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/geometry" keyboard
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-baseline-geometry
+          path: ${{ runner.temp }}/geometry
+          retention-days: 7
