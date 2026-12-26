@@ -193,7 +193,8 @@ try{
  const chosen=await read();assert.equal(chosen.save.profile.cash,wallet+600);
  assert.equal(chosen.save.world.story.flags['market-independent'],true);assert.equal(chosen.save.progress.missionsCompleted.includes(NIGHT),false);
  assert.equal(startMission(chosen.save,FREIGHT_MISSION_ID).ok,false);
- await go([['market-west',19.2,-26],['market-north',19.2,-39],['close-gate',19.2,-52,2]]);
+ console.log('MARKET INDEPENDENT CONFIRMED '+JSON.stringify({cash:chosen.save.profile.cash,objective:chosen.state.objective,decision:chosen.save.world.story.decisions[NIGHT]}));
+ await go([['market-pull-out',42,-16,1.5],['eighth-westbound',27,-16,1.5],['market-aisle-entry',19.2,-20,1.5],['market-north',19.2,-39,1.4],['close-gate',19.2,-52,2]]);
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.progress.missionsCompleted.includes(id),NIGHT);
  const done=await read();assert.equal(done.save.profile.cash,wallet+1200);assert.equal(done.state.violations,0);assert.equal(JSON.stringify(done.save.world.garage),beforeGarage);
  assert.equal(startMission(done.save,FREIGHT_MISSION_ID).ok,true);
