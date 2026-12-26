@@ -148,7 +148,7 @@ function ribbon(){
   return {span,round,mount};
 }
 
-export function buildChesterConnectedStreets({roadMat,roads=[],colliders=[]}){
+export function buildChesterConnectedStreets({roadMat,roads=[],colliders=[],hudsonReturnCut=null}){
   const root=new THREE.Group();root.name='chester-connected-street-network';
   const asphalt=ribbon(),walk=ribbon(),edge=ribbon(),paint=ribbon();
   const occupied=[...roads,...links];
@@ -211,9 +211,11 @@ export function buildChesterConnectedStreets({roadMat,roads=[],colliders=[]}){
           // Keep every original curb span except the small visual cut at the
           // actual already-painted Saluda/Main crossing. The route floor and
           // traffic remain unchanged.
-          const selected=saludaArt&&label===west&&from.x===to.x&&from.z===12;
-          const cutStart=selected?(saludaArt.z-saludaArt.halfDepth-from.z)/l:null;
-          const cutEnd=selected?(saludaArt.z+saludaArt.halfDepth-from.z)/l:null;
+          const selectedSaluda=saludaArt&&label===west&&from.x===to.x&&from.z===12;
+          const selectedHudson=hudsonReturnCut&&label===hudsonReturnCut.label&&distance(from,hudsonReturnCut.from)<.001&&distance(to,hudsonReturnCut.to)<.001;
+          const selected=selectedSaluda||selectedHudson;
+          const cutStart=selectedSaluda?(saludaArt.z-saludaArt.halfDepth-from.z)/l:selectedHudson?hudsonReturnCut.start/l:null;
+          const cutEnd=selectedSaluda?(saludaArt.z+saludaArt.halfDepth-from.z)/l:selectedHudson?hudsonReturnCut.end/l:null;
           const spans=selected?[[start,Math.min(t,cutStart)],[Math.max(start,cutEnd),t]]:[[start,t]];
           for(const [a,b] of spans)if(b>a)edge.span(from,to,lip+.115,lip-.115,curbTop,a,b);
           const capAllowed=q=>!selected||q<cutStart||q>cutEnd;

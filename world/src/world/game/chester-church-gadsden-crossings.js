@@ -43,8 +43,9 @@ export function planChesterChurchGadsdenCrossings(roads=planChesterDowntown()){
  ];
  return {church,gadsden,walk,approaches,route,paths};
 }
-export function buildChesterChurchGadsdenCrossings(){
+export function buildChesterChurchGadsdenCrossings({southExtension=[]}={}){
  const plan=planChesterChurchGadsdenCrossings(),root=new THREE.Group();
+ if(southExtension.length)plan.paths[2]=[...plan.paths[2],...southExtension];
  root.name='chester-church-gadsden-public-crossings';
  const positions=[],uvs=[];
  const push=p=>{positions.push(p.x,.012,p.z);uvs.push(p.x/2.4,p.z/2.4);};
@@ -58,7 +59,7 @@ export function buildChesterChurchGadsdenCrossings(){
  }
  // Two outward semicircle caps meet existing path/stop. The continuous
  // west path already uses rounded joins; no overlapping coplanar ribbons.
- for(const [edge,p] of [plan.paths[0],plan.paths[2]]){
+ for(const [edge,p] of [plan.paths[0],...(southExtension.length?[]:[plan.paths[2]])]){
   const heading=Math.atan2(p.z-edge.z,p.x-edge.x);
   for(let i=0;i<12;i++){
    const a=heading-Math.PI/2+i*Math.PI/12,b=a+Math.PI/12;
@@ -90,8 +91,8 @@ export function buildChesterChurchGadsdenCrossings(){
  * already use the same concrete texture or the same untextured zebra material.
  * Their coordinates are world-local, so no placement/ground/collider changes
  * or visible-geometry removal is necessary. Recompute bounds for normal culling. */
-export function mountChesterChurchGadsdenCrossings({churchEastRoot,downtownRoot}){
- const {root}=buildChesterChurchGadsdenCrossings();
+export function mountChesterChurchGadsdenCrossings({churchEastRoot,downtownRoot,southExtension=[]}){
+ const {root}=buildChesterChurchGadsdenCrossings({southExtension});
  const targets=[
   [churchEastRoot.getObjectByName('chester-church-east-pavement'),
    [root.getObjectByName('chester-church-gadsden-flush-footway')]],
