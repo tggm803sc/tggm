@@ -1,0 +1,56 @@
+name: Chester Main Street supply delivery
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/life/chester-main-street-errand.js'
+      - 'world/src/world/game/session.js'
+      - 'world/src/world/game/hud.js'
+      - 'world/src/world/main.js'
+      - 'world/test/chester-main-street-errand.test.js'
+      - 'world/scripts/accept-chester-main-street-errand.mjs'
+      - '.github/workflows/chester-main-street-errand.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-main-street-errand.test.js test/chester-walk-in-shops.test.js test/chester-connected-world.test.js test/chester-bus-service.test.js test/chester-passenger-plaza.test.js
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [regular, closed-return]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/chester-errand-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
+          node scripts/accept-chester-main-street-errand.mjs http://127.0.0.1:42864/world.html /tmp/chester-main-street-errand-proof ${{ matrix.scenario }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-main-street-errand-${{ matrix.scenario }}-evidence
+          path: /tmp/chester-main-street-errand-proof

@@ -1,0 +1,87 @@
+name: Chester civic square landing
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-historic-set.js'
+      - 'world/test/chester-downtown.test.js'
+      - 'world/scripts/accept-civic-square-landing.mjs'
+      - '.github/workflows/civic-square-landing.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-downtown.test.js test/world-chester-historic-set.test.js test/chester-civic-landmarks.test.js test/chester-career-route.test.js test/foot-physics.test.js
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: test-source
+          sparse-checkout: world/scripts/accept-civic-square-landing.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 19ce33cbad26072a90950060bac6a79725bd5d9f
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: baseline/world
+        run: |
+          cp ../../test-source/world/scripts/accept-civic-square-landing.mjs scripts/
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: baseline/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/civic-baseline-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-civic-square-landing.mjs http://127.0.0.1:42864/world.html /tmp/civic-baseline-proof baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: civic-square-baseline-proof
+          path: /tmp/civic-baseline-proof
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/civic-fixed-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-civic-square-landing.mjs http://127.0.0.1:42864/world.html /tmp/civic-fixed-proof fixed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: civic-square-fixed-proof
+          path: /tmp/civic-fixed-proof

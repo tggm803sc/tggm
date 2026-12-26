@@ -18,6 +18,9 @@ export function buildChesterShopFrontage(root){
     grounds.push({minX,maxX,minZ,maxZ,top,y:top,tag:'chester-shop-frontage'});
   };
   slab('chester-main-shop-frontage',f.minX,f.maxX,f.minZ,f.maxZ,f.top);
+  // Join the east mouth to the existing south sidewalk at the same grade.
+  // Stop exactly at the kerb and walk edges; the original narrow frontage stays.
+  slab('chester-counter-east-frontage-connector',f.maxX,-10.6,16.84,17.22,f.top);
   for(const id of f.shops){
     const site=chesterShopSite(id);
     // This landing meets the actual centered door, not window glass.

@@ -1,0 +1,169 @@
+name: TGG actual Family House desk computer
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/family-home.js'
+      - 'world/src/world/game/home-physical-controls.js'
+      - 'world/src/world/game/home-desk-computer.js'
+      - 'world/test/home-desk-computer.test.js'
+      - 'world/scripts/accept-home-desk-computer.mjs'
+      - '.github/workflows/tgg-home-desk-computer.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test test/home-desk-computer.test.js test/home-physical-controls.test.js test/home-detail-effects.test.js
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [keyboard,touch,gamepad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        if: matrix.input == 'keyboard'
+        with:
+          path: baseline
+      - uses: actions/checkout@v4
+        if: matrix.input == 'keyboard'
+        with:
+          ref: 52ea69a03ebc05e764c7e89591b1909488aeed11
+          path: original-desk
+          sparse-checkout: |
+            world/src/world/game/family-home.js
+            world/src/world/game/home-physical-controls.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify exact candidate tree and reverse only desk deltas in visual baseline
+        if: matrix.input == 'keyboard'
+        run: |
+          mkdir -p "$RUNNER_TEMP/desk-proof"
+          test "$(git -C candidate rev-parse HEAD)" = "$(git -C baseline rev-parse HEAD)"
+          test "$(git -C original-desk rev-parse HEAD)" = "52ea69a03ebc05e764c7e89591b1909488aeed11"
+          family=world/src/world/game/family-home.js
+          controls=world/src/world/game/home-physical-controls.js
+          session=world/src/world/game/session.js
+          desk=world/src/world/game/home-desk-computer.js
+          test "$(git -C original-desk hash-object "$family")" = "83e82460fb61587f356a9345f4d4318a72fef05a"
+          test "$(git -C original-desk hash-object "$controls")" = "57654be83ed81fd28ce1b75410399c3b4f47b5f0"
+          test "$(git -C candidate hash-object "$family")" = "b680663a9235c961e95af595b3985f79b357587d"
+          test "$(git -C candidate hash-object "$controls")" = "caf680b6058bad32b039cd6e9f3799ada941d88e"
+          test "$(git -C candidate hash-object "$desk")" = "fa7c8a946b61df9320f13595743b77a51b11e5ba"
+          cp "original-desk/$family" "baseline/$family"
+          cp "original-desk/$controls" "baseline/$controls"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const git=(lane,...args)=>execFileSync('git',['-C',lane,...args],{encoding:'utf8'}).trim();
+          const family='world/src/world/game/family-home.js',controls='world/src/world/game/home-physical-controls.js',session='world/src/world/game/session.js',desk='world/src/world/game/home-desk-computer.js';
+          const anchor='    if (blocked||photoMode||cinematicPlayer?.active) hideChesterRoute();\n';
+          const line="    if (sceneInfo?.homePhysicalControls?.suspendDesk&&(padBlocked||document.hidden||mode!=='foot'||isMenuSurfaceOpen())) sceneInfo.homePhysicalControls.suspendDesk();\n";
+          const candidate=readFileSync('candidate/'+session,'utf8');
+          assert.equal(readFileSync('baseline/'+session,'utf8'),candidate);
+          assert.equal(candidate.split(anchor+line).length,2);
+          const baseline=candidate.replace(anchor+line,anchor);
+          assert.equal(baseline.replace(anchor,anchor+line),candidate,'reverse only the exact desk suspend line');
+          writeFileSync('baseline/'+session,baseline);
+          assert.equal(git('baseline','hash-object',session),'611d75d4a476aabecb7b8b3ecfe2c54b776746a8','restores exact prior session with TV and QA observer retained');
+          const expected=[family,controls,session].sort();
+          const states=['baseline','candidate'].map(lane=>({lane,head:git(lane,'rev-parse','HEAD'),familyBlob:git(lane,'hash-object',family),controlsBlob:git(lane,'hash-object',controls),sessionBlob:git(lane,'hash-object',session),deskBlob:git(lane,'hash-object',desk),trackedChanges:git(lane,'diff','--name-only','HEAD').split('\n').filter(Boolean).sort()}));
+          assert.equal(states[0].head,states[1].head);assert.equal(states[0].deskBlob,states[1].deskBlob);
+          assert.deepEqual(states[0].trackedChanges,expected);assert.deepEqual(states[1].trackedChanges,[]);
+          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',priorIntegratedSession:'611d75d4a476aabecb7b8b3ecfe2c54b776746a8',states},null,2));
+          JS
+      - name: Actual desk physical controls and same-candidate pre-desk baseline
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+          TGG_CHROME: /usr/bin/google-chrome
+          INPUT: ${{ matrix.input }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/desk-proof/after"
+          if [ "$INPUT" = keyboard ]; then
+            mkdir -p "$RUNNER_TEMP/desk-proof/before"
+            cmp candidate/world/scripts/accept-home-desk-computer.mjs baseline/world/scripts/accept-home-desk-computer.mjs
+            variants="before after"
+          else
+            variants=after
+          fi
+          for variant in $variants; do
+            checkout=candidate
+            mode=candidate
+            if [ "$variant" = before ]; then checkout=baseline; mode=baseline; fi
+            (
+              cd "$checkout/world"
+              npm ci
+              npm run build
+              node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+              server_pid=$!
+              trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+              curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+              node scripts/accept-home-desk-computer.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/desk-proof/$variant" "$INPUT" "$mode"
+            )
+          done
+      - name: Same fixed camera and constrained screen draw budget
+        if: matrix.input == 'keyboard'
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import {readFileSync,writeFileSync} from 'node:fs';
+            import {compareCapture} from './candidate/world/scripts/storefront-frame-oracle.mjs';
+            const root=process.env.RUNNER_TEMP+'/desk-proof';
+            const before=JSON.parse(readFileSync(root+'/before/baseline.json','utf8')),after=JSON.parse(readFileSync(root+'/after/candidate.json','utf8'));
+            const provenance=JSON.parse(readFileSync(root+'/variant-provenance.json','utf8'));
+            assert.equal(provenance.states[0].head,provenance.states[1].head);
+            assert.equal(provenance.states[0].sessionBlob,'611d75d4a476aabecb7b8b3ecfe2c54b776746a8');
+            const report={status:'HOLD until all comparisons pass',before,after,sourceProvenance:provenance,strictCaps:{extraCalls:6,extraTriangles:1024},stages:[]};
+            const save=()=>writeFileSync(root+'/comparison.json',JSON.stringify(report,null,2));save();
+            const strict=(b,a,label)=>{
+              assert.ok(a.calls<=b.calls+6,label+' existing two panels, bounded extra 3D draws');
+              assert.ok(a.triangles<=b.triangles+1024,label+' same monitor geometry');
+            };
+            const bracket=(r,i)=>({...r.series,beforeScreenshot:r.sync[i].before,afterScreenshot:r.sync[i].after,screenshotInterval:{firstSerial:r.sync[i].before.serial,lastSerial:r.sync[i].after.serial,exactMetricFrame:false}});
+            const observed=r=>[...r.series.samples,...r.sync.flatMap(x=>[x.before,x.frame,x.after])];
+            const maxima=rows=>({calls:Math.max(...rows.map(s=>s.calls)),triangles:Math.max(...rows.map(s=>s.triangles))});
+            for(const [label,r,p] of [['off',after.offRender,before.render],['on',after.onRender,before.render],['checked',after.checkedRender,before.rightRender]]){
+              assert.deepEqual(r.view,p.view,'same fixed camera and target');
+              for(const frame of r.frames){assert.equal(frame.profile,p.frames[0].profile);assert.ok(Math.hypot(frame.pose.x-p.frames[0].pose.x,frame.pose.z-p.frames[0].pose.z)<.28,'same real standing pose range');}
+              strict(p,r,label+' original three sync maxima');
+              const matched=compareCapture(p.series,r.series,label+' natural and outer screenshot bracket');
+              const stage={label,matched,sync:[],allObservedMaxBefore:maxima(observed(p)),allObservedMaxAfter:maxima(observed(r))};report.stages.push(stage);save();
+              for(const pair of matched.pairs)strict(pair.before,pair.after,label+' matched completed pair '+pair.index);
+              for(const t of matched.transition)if(t.matched)strict(t.before,t.after,label+' matched transient '+t.index);
+              strict(matched.beforeMax,matched.afterMax,label+' stage maxima');
+              for(let i=0;i<3;i++){
+                const syncMatched=compareCapture(bracket(p,i),bracket(r,i),label+' exact synchronous capture '+i);
+                stage.sync.push({index:i,matched:syncMatched,before:p.sync[i],after:r.sync[i]});save();
+                for(const pair of syncMatched.pairs)strict(pair.before,pair.after,label+' sync bracket pair '+i+'/'+pair.index);
+                strict(p.sync[i].frame,r.sync[i].frame,label+' actual synchronous camera render '+i);
+              }
+              // Preserve unmatched transient counts too. No high observed
+              // candidate frame can be silently excluded by state matching.
+              strict(stage.allObservedMaxBefore,stage.allObservedMaxAfter,label+' all observed frame maxima including unmatched transitions');
+            }
+            report.status='PASS';save();
+
+          "
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-real-desk-${{ matrix.input }}
+          path: ${{ runner.temp }}/desk-proof
+          if-no-files-found: ignore
+          retention-days: 7

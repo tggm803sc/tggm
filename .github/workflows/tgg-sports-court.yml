@@ -1,0 +1,95 @@
+name: TGG Sports original illustrated court
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/home-detail-effects.js'
+      - 'world/src/world/game/tv-sports-court.js'
+      - 'world/test/tv-sports-court.test.js'
+      - 'world/scripts/accept-seated-sports.mjs'
+      - '.github/workflows/tgg-sports-court.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: node --test test/tv-sports-court.test.js test/home-tv-program.test.js test/seated-tv-remote.test.js
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [keyboard,touch,gamepad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        if: matrix.input == 'keyboard'
+        with:
+          ref: 486968fd6ed9b76a10f0b08cec14474ee0e997bd
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Actual local sports texture and normal seated inputs
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+          TGG_CHROME: /usr/bin/google-chrome
+          INPUT: ${{ matrix.input }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sports-proof/after"
+          if [ "$INPUT" = keyboard ]; then
+            mkdir -p "$RUNNER_TEMP/sports-proof/before"
+            cp candidate/world/scripts/accept-seated-sports.mjs baseline/world/scripts/
+            variants="before after"
+          else
+            variants="after"
+          fi
+          for variant in $variants; do
+            checkout=candidate
+            [ "$variant" = before ] && checkout=baseline
+            (
+              cd "$checkout/world"
+              npm ci
+              npm run build
+              node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 &
+              server_pid=$!
+              trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+              curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+              node scripts/accept-seated-sports.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/sports-proof/$variant" "$INPUT"
+            )
+          done
+      - name: Verify exact prior and revised texture pixels, same render cost
+        if: matrix.input == 'keyboard'
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import {readFileSync,writeFileSync} from 'node:fs';
+            const root=process.env.RUNNER_TEMP+'/sports-proof';
+            const read=v=>JSON.parse(readFileSync(root+'/'+v+'/keyboard-seat-sports.json','utf8'));
+            const before=read('before'),after=read('after');
+            assert.deepEqual(before.sportsTexture.roi,after.sportsTexture.roi);
+            assert.notEqual(before.sportsTexture.firstHash,after.sportsTexture.firstHash);
+            assert.notEqual(before.sportsTexture.centerCourtFirstHash,after.sportsTexture.centerCourtFirstHash);
+            assert.equal(before.sportsTexture.width,after.sportsTexture.width);
+            assert.equal(before.sportsTexture.height,after.sportsTexture.height);
+            assert.ok(after.renderDrawCalls<=before.renderDrawCalls+3);
+            writeFileSync(root+'/comparison.json',JSON.stringify({before,after,baseline:'486968fd6ed9b76a10f0b08cec14474ee0e997bd'},null,2));
+          "
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-sports-real-${{ matrix.input }}
+          path: ${{ runner.temp }}/sports-proof
+          if-no-files-found: ignore
+          retention-days: 7
