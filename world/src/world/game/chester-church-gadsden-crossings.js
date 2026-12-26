@@ -35,7 +35,12 @@ export function planChesterChurchGadsdenCrossings(roads=planChesterDowntown()){
  const walk=[church.landings[0],gadsden.landings[0]];
  const approaches=[church,gadsden].flatMap(c=>c.landings.map((p,i)=>[p,c.roadEdges[i]]));
  const route=[church.landings[1],church.landings[0],gadsden.landings[0],gadsden.landings[1]];
- return {church,gadsden,walk,approaches,route};
+ const paths=[
+  [church.roadEdges[1],church.landings[1]],
+  [church.roadEdges[0],...walk,gadsden.roadEdges[0]],
+  [gadsden.roadEdges[1],gadsden.landings[1]],
+ ];
+ return {church,gadsden,walk,approaches,route,paths};
 }
 export function buildChesterChurchGadsdenCrossings(){
  const plan=planChesterChurchGadsdenCrossings(),root=new THREE.Group();
@@ -45,16 +50,17 @@ export function buildChesterChurchGadsdenCrossings(){
  const tri=(a,b,c)=>{const cross=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);push(a);if(cross<0){push(b);push(c);}else{push(c);push(b);}};
  // Flush ribbon/landing approaches exactly to the road edges, never over
  // asphalt. The only pavement at the deck is visual; ground stays y=0.
- for(const points of [...plan.approaches,plan.walk]){
+ for(const points of plan.paths){
   const contour=churchEastContour(points);
   for(const ids of THREE.ShapeUtils.triangulateShape(contour.map(p=>new THREE.Vector2(p.x,p.z)),[]))
    tri(...ids.map(i=>contour[i]));
  }
- // Rounded landing joins are inside the surveyed-in-game clearance, at a
- // full 1.5m diameter; no decorative obstruction or widened roadway.
- for(const p of [...plan.church.landings,...plan.gadsden.landings]){
-  for(let i=0;i<24;i++){
-   const a=i*Math.PI/12,b=(i+1)*Math.PI/12;
+ // Two outward semicircle caps meet existing path/stop. The continuous
+ // west path already uses rounded joins; no overlapping coplanar ribbons.
+ for(const [edge,p] of [plan.paths[0],plan.paths[2]]){
+  const heading=Math.atan2(p.z-edge.z,p.x-edge.x);
+  for(let i=0;i<12;i++){
+   const a=heading-Math.PI/2+i*Math.PI/12,b=a+Math.PI/12;
    tri(p,{x:p.x+R*Math.cos(a),z:p.z+R*Math.sin(a)},{x:p.x+R*Math.cos(b),z:p.z+R*Math.sin(b)});
   }
  }
