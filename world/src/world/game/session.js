@@ -7365,7 +7365,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  function requestWardrobe() {
+  function requestWardrobe(barberPreview=null) {
     if (wardrobePanel) return wardrobePanel;
     if (mode !== 'foot' || !footState.grounded || furnitureSeat || hud.dialogueOpen || currentMissionId || cinematicPlayer?.active ||
         furnitureBuild || streetballPanel || radioDialog || sequencerOpen || studioConsoleOpen || recordingOpen ||
@@ -7384,7 +7384,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         keys.clear(); keyInteractHeld = false; interactHeld = false; interactPressed = false;
         hud.consumeTouchAction?.();
         if (!destroyed) engine.renderer.domElement.focus?.();
-      }) || null;
+      }, barberPreview) || null;
     } catch {
       // A failed mount leaves gameplay active; only suspend after success.
       hud.showToast('Wardrobe could not open. Try again.', 3);
@@ -11724,7 +11724,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.setSave(save);
     if(result.completed){
       const plan=extendedPilotPlan(npc.id);
-      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':'field plan')+' saved.',4);
+      hud.showToast(plan?plan.note:npc.encounter.title+' complete · '+(npc.id==='keon'?'rehearsal cue':npc.id==='uncle-ray'?'porch cue card':npc.id==='trey-v'?'comparison cue card':npc.id==='bowser'?'bass meter cue card':npc.id==='pachino'?'private master cue card':npc.id==='lord-g'?'South End receipt':npc.id===KEON_VAULT.actor?'stage cue card':npc.id==='tasha-barber'?'barber preview favorite':'field plan')+' saved.',4);
     }
     return true;
   }
@@ -11965,7 +11965,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     let choices=[], detail='';
     let take, beat;
     if(view.completed) {
-      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':npc.id===KEON_VAULT.actor?'Read your Skyline stage cue card':'Review field warm-up plan'}];
+      choices=[{id:'guide',label:extension?'Read completed challenge':npc.id==='keon'?'Review rehearsal cue marker':npc.id==='uncle-ray'?'Read your porch cue card':npc.id==='trey-v'?'Read your comparison cue card':npc.id==='bowser'?'Read your bass meter cue card':npc.id==='pachino'?'Read your private master cue card':npc.id==='lord-g'?'Read your South End receipt':npc.id===KEON_VAULT.actor?'Read your Skyline stage cue card':npc.id==='tasha-barber'?'Review your mirror check':'Review field warm-up plan'}];
     } else if(personal&&npc.id==='keon'&&active.step===1){
       take=readChesterRehearsal(save).last;beat=pilotKickIndex(take);
       if(beat>=0){
@@ -11977,6 +11977,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         'The guide is in the pocket. Want to mark this pickup on the stage cue card?'][active.step];
       const cancel={id:'cancel',label:'Cancel the Skyline rehearsal'};
       choices=active.step===2?[{id:'skyline-card',label:'Keep the Skyline stage cue'},cancel]:[cancel];
+    } else if(personal&&npc.id==='tasha-barber'){
+      detail=npc.encounter.objective||'Open the posted style card and compare two previews.';
+      choices=[{id:'mirror-preview',label:'Open style preview'},{id:'cancel',label:'Cancel this practice'}];
     } else if(personal&&npc.id==='lord-g'){
       detail=lordGDrivingHint(active.step,currentSceneId,vanState);
       choices=[{id:'cancel',label:'Cancel the South End run'}];
@@ -12034,6 +12037,21 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       if(answer==='offer'&&commitCarolinasCast(npc,'offer'))hud.showToast(extension?extension.start:npc.dialogue.choices[0].line,4.5);
       if(answer==='guide'&&view.completed)hud.showToast(plan.note,6);
+      if(answer==='mirror-preview'&&personal&&npc.id==='tasha-barber'){
+        const compared=new Set();
+        requestWardrobe({styles:CHESTER_CUTS,onRendered:frame=>{
+          if(!live()||!wardrobePanel)return;
+          let progress=pilotCastProgress(save).active;
+          if(progress?.id!==npc.encounter.id)return;
+          if(progress.step===0&&!commitCarolinasCast(npc,'checkpoint',{checkpoint:'open-style-preview'}))return;
+          if(frame.selected&&CHESTER_CUTS.some(cut=>cut.id===frame.style))compared.add(frame.style);
+          progress=pilotCastProgress(save).active;
+          let complete=false;
+          if(compared.size>=2&&progress?.id===npc.encounter.id&&progress.step===1)
+            complete=commitCarolinasCast(npc,'checkpoint',{checkpoint:'compare-two-styles'});
+          return {count:compared.size,complete};
+        }});
+      }
       if(answer==='skyline-card'&&personal&&npc.id===KEON_VAULT.actor)
         commitCarolinasCast(npc,'checkpoint',{checkpoint:KEON_VAULT.checkpoints[2]});
       if(npc.id==='pachino'&&personal){

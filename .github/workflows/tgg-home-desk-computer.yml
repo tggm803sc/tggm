@@ -81,12 +81,12 @@ jobs:
           const baseline=candidate.replace(anchor+line,anchor);
           assert.equal(baseline.replace(anchor,anchor+line),candidate,'reverse only the exact desk suspend line');
           writeFileSync('baseline/'+session,baseline);
-          assert.equal(git('baseline','hash-object',session),'61ac648588d863e70149ba838155fd546e6c57a3','restores exact prior session with TV and QA observer retained');
+          assert.equal(git('baseline','hash-object',session),'82def63e0234feaf4e93321b175f280c1457eaab','restores exact prior session with TV and QA observer retained');
           const expected=[family,controls,session].sort();
           const states=['baseline','candidate'].map(lane=>({lane,head:git(lane,'rev-parse','HEAD'),familyBlob:git(lane,'hash-object',family),controlsBlob:git(lane,'hash-object',controls),sessionBlob:git(lane,'hash-object',session),deskBlob:git(lane,'hash-object',desk),trackedChanges:git(lane,'diff','--name-only','HEAD').split('\n').filter(Boolean).sort()}));
           assert.equal(states[0].head,states[1].head);assert.equal(states[0].deskBlob,states[1].deskBlob);
           assert.deepEqual(states[0].trackedChanges,expected);assert.deepEqual(states[1].trackedChanges,[]);
-          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',priorIntegratedSession:'61ac648588d863e70149ba838155fd546e6c57a3',states},null,2));
+          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',priorIntegratedSession:'82def63e0234feaf4e93321b175f280c1457eaab',states},null,2));
           JS
       - name: Actual desk physical controls and same-candidate pre-desk baseline
         env:
@@ -133,7 +133,7 @@ jobs:
             }
             const provenance=JSON.parse(readFileSync(root+'/variant-provenance.json','utf8'));
             assert.equal(provenance.states[0].head,provenance.states[1].head);
-            assert.equal(provenance.states[0].sessionBlob,'61ac648588d863e70149ba838155fd546e6c57a3');
+            assert.equal(provenance.states[0].sessionBlob,'82def63e0234feaf4e93321b175f280c1457eaab');
             writeFileSync(root+'/comparison.json',JSON.stringify({before,after,sourceProvenance:provenance},null,2));
           "
       - uses: actions/upload-artifact@v4
