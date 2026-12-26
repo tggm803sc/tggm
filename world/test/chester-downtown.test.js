@@ -104,7 +104,7 @@ test('new square landing is on the existing floor, below the soundcheck cue, and
  const roads=planChesterDowntown();
  // All extents remain on the original downtown support, not road surface,
  // stairs, colliders or a fabricated additional physical ground.
- for(const u of [1.07,2,3.18,4,5.29])for(const v of [8.14,8.9,10.25,11.4,12.36]){
+ for(const u of [1.07,1.8,2.57,3.3,4.07])for(const v of [8.14,8.7,9.32,9.9,10.50]){
   const p=world(u,v);
   assert.ok(roads.every(r=>distance(p,r)>1.4),'clear existing road '+JSON.stringify(p));
   assert.equal(groundAt(surfaces,p.x,p.z,{feetY:Infinity}).top,0);
@@ -120,7 +120,7 @@ test('new square landing is on the existing floor, below the soundcheck cue, and
  for(const mesh of parts){
   const a=mesh.geometry.attributes.position;
   for(let i=0;i<a.count;i++){
-   if(a.getX(i)>1.06&&a.getX(i)<5.30&&a.getZ(i)>8.13&&a.getZ(i)<12.37){narrow++;high=Math.max(high,a.getY(i));}
+   if(a.getX(i)>1.06&&a.getX(i)<4.08&&a.getZ(i)>8.13&&a.getZ(i)<10.51){narrow++;high=Math.max(high,a.getY(i));}
   }
  }
  assert.ok(narrow>100,'real landing geometry');

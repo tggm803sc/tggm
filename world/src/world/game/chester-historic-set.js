@@ -184,7 +184,7 @@ function courtyard(site) {
   // these points; keep this flush below the gameplay ring at ground+.025.
   // The lateral edge touches the authored promenade, not its cypher center.
   // Nothing here is an entrance, raised curb, collider, or new ground.
-  const landing = {x:3.18,z:10.25,w:4.22,d:4.22};
+  const landing = {x:2.57,z:9.32,w:3.00,d:2.36};
   box('pavers',0xa68d80,landing.w,.012,landing.d,landing.x,.010,landing.z);
   // Broad pale stone coping, flush with the existing floor. Distinct local
   // edge bands are batched into the existing stone/pavers draw groups.
