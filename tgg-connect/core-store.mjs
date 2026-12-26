@@ -4,6 +4,10 @@ import crypto from 'node:crypto';
 
 const ID=/^[a-z][a-z0-9._-]{1,79}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Trip summaries can contain private location information. Require approval at the
+// relay even if a client omits or falsifies its requested approval policy.
+const MAPS_TRIP_SUMMARY='maps.trip.summary';
+const mapsApprovalPending=task=>task.operation===MAPS_TRIP_SUMMARY&&task.approval?.approved!==true;
 const TASK_STATES=new Set(['queued','running','succeeded','failed','blocked','cancelled']);
 const TRANSITIONS={
   queued:new Set(['running','blocked','cancelled']),
@@ -74,7 +78,7 @@ async function createTaskUnlocked(input){
   if(!input.inputs||typeof input.inputs!=='object'||Array.isArray(input.inputs))throw new Error('task_inputs_must_be_object');
   if(!input.approval||typeof input.approval.required!=='boolean'||typeof input.approval.policy!=='string'||!input.approval.policy.trim())throw new Error('task_approval_policy_required');
   const sensitive=/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(input.operation);
-  if(sensitive&&!input.approval.required)throw new Error('approval_required_by_policy');
+  if((sensitive||input.operation===MAPS_TRIP_SUMMARY)&&!input.approval.required)throw new Error('approval_required_by_policy');
   const credentialRefs=Array.isArray(input.credential_refs)?input.credential_refs:[];
   if(credentialRefs.some(ref=>typeof ref!=='string'||! /^(secret|oauth):\/\/[A-Za-z0-9._/-]{1,220}$/.test(ref)))throw new Error('invalid_credential_reference');
   const inspect=(value)=>{if(Array.isArray(value)){for(const item of value)inspect(item);return;}if(value&&typeof value==='object'){for(const [key,item] of Object.entries(value)){if(/^(authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|password|private[_-]?key)$/i.test(key))throw new Error('secret_values_must_use_credential_refs');inspect(item);}}};
@@ -142,7 +146,7 @@ export async function claimTask(id,adapterId,leaseMs=10*60*1000){
       task.status='queued';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;
     }
     if(task.status!=='queued')throw new Error('task_not_claimable');
-    if(task.approval.required&&!task.approval.approved)throw new Error('task_approval_required');
+    if(mapsApprovalPending(task)||(task.approval.required&&!task.approval.approved))throw new Error('task_approval_required');
     const now=Date.now();
     task.status='running';task.claimed_by=adapterId;task.claim_id=crypto.randomUUID();task.claimed_at=new Date(now).toISOString();
     task.lease_expires_at=new Date(now+leaseMs).toISOString();task.attempts=(task.attempts||0)+1;task.updated_at=new Date(now).toISOString();
@@ -155,6 +159,7 @@ export async function heartbeatTask(id,adapterId,claimId,leaseMs=10*60*1000){
   return withTaskLock(id,async()=>{
     const task=await getTask(id);
     if(task.status!=='running'||task.claimed_by!==adapterId||task.claim_id!==claimId)throw new Error('task_claim_mismatch');
+    if(mapsApprovalPending(task))throw new Error('task_approval_required');
     if(Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
     task.lease_expires_at=new Date(Date.now()+leaseMs).toISOString();
     task.updated_at=new Date().toISOString();
@@ -165,8 +170,10 @@ export async function heartbeatTask(id,adapterId,claimId,leaseMs=10*60*1000){
 export async function approveTask(id,actor){
   return withTaskLock(id,async()=>{
   const task=await getTask(id);
-  if(task.status!=='blocked'||task.approval.approved)throw new Error('task_not_awaiting_approval');
-  task.approval={...task.approval,approved:true,approved_by:String(actor||'authorized-user').slice(0,160),approved_at:new Date().toISOString()};
+  // Legacy queued Maps tasks can be approved explicitly; they cannot be claimed first.
+  const legacyQueuedMaps=task.status==='queued'&&mapsApprovalPending(task);
+  if((task.status!=='blocked'&&!legacyQueuedMaps)||task.approval.approved)throw new Error('task_not_awaiting_approval');
+  task.approval={...task.approval,...(task.operation===MAPS_TRIP_SUMMARY?{required:true}:{}),approved:true,approved_by:String(actor||'authorized-user').slice(0,160),approved_at:new Date().toISOString()};
   task.status='queued';task.updated_at=new Date().toISOString();
   await write(path.join(TASKS,id+'.json'),task);
   await audit({type:'task.approved',task_id:id,actor:task.approval.approved_by});
@@ -178,7 +185,7 @@ export async function transitionTask(id,input){
   const task=await getTask(id);
   const next=String(input.status||'');
   if(!TASK_STATES.has(next)||!TRANSITIONS[task.status]?.has(next))throw new Error('invalid_task_state_transition');
-  if(task.approval.required&&!task.approval.approved&&next==='running')throw new Error('task_approval_required');
+  if((mapsApprovalPending(task)&&['running','succeeded'].includes(next))||(task.approval.required&&!task.approval.approved&&next==='running'))throw new Error('task_approval_required');
   if(next==='running'&&!task.claimed_by)throw new Error('task_claim_required');
   if(task.status==='running'&&input.claim_id!==task.claim_id)throw new Error('task_claim_mismatch');
   if(task.status==='running'&&Date.parse(task.lease_expires_at)<=Date.now())throw new Error('task_lease_expired');
@@ -193,3 +200,4 @@ export async function transitionTask(id,input){
   return task;
   });
 }
+
