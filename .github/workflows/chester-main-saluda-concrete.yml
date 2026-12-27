@@ -1,0 +1,66 @@
+name: Chester Main Saluda ordinary concrete crossing finish
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-downtown-finish.js'
+      - 'world/src/world/game/chester-courthouse-walk.js'
+      - 'world/test/chester-main-saluda-concrete.test.js'
+      - 'world/scripts/accept-chester-main-saluda-concrete.mjs'
+      - '.github/workflows/chester-main-saluda-concrete.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-main-saluda-concrete.test.js test/chester-courthouse-walk.test.js test/chester-hudson-saluda.test.js test/chester-church-gadsden-crossings.test.js test/chester-connected-world.test.js
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          BASE=359b4febe333b5fa6e19008e1065ce1f14a457ae
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git diff --name-only "$BASE" HEAD -- src public game-runtime.js package.json package-lock.json | tee /tmp/main-saluda-material-diff
+          test "$(cat /tmp/main-saluda-material-diff)" = 'world/src/world/game/chester-downtown-finish.js'
+          git show "$BASE:world/src/world/game/chester-downtown-finish.js" > src/world/game/chester-downtown-finish.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43083 > /tmp/main-saluda-before.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43083/world.html -o /dev/null
+          node scripts/accept-chester-main-saluda-concrete.mjs 'http://127.0.0.1:43083/world.html?qa=family-house' /tmp/main-saluda-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester-downtown-finish.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43083 > /tmp/main-saluda-after.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43083/world.html -o /dev/null
+          node scripts/accept-chester-main-saluda-concrete.mjs 'http://127.0.0.1:43083/world.html?qa=family-house' /tmp/main-saluda-proof after
+          node scripts/accept-chester-main-saluda-concrete.mjs compare /tmp/main-saluda-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-main-saluda-concrete-evidence
+          path: /tmp/main-saluda-proof
