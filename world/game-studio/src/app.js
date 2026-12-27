@@ -9,6 +9,7 @@ import {mountCreatorStudio} from './creator-studio.js';
 import {mountMomStudioArtReview} from './mom-studio-art-review.js';
 import {mountTerrainMaterialLab} from './terrain-material-lab.js';
 import { mountTGGMapsDesk } from './tgg-maps-desk.js';
+import { mountLocalWorkTicket } from './local-work-ticket.js';
 
 mountBuildDesk();
 mountTGGMapsDesk();
@@ -34,6 +35,7 @@ function readState() {
   }
 }
 let state = readState();
+const localWorkTicket = mountLocalWorkTicket({getTasks:()=>state.tasks});
 
 function announce(message) {
   let node = $('#notice');
@@ -91,6 +93,8 @@ function render() {
       statuses.map((status) => '<option' + (task.status === status ? ' selected' : '') + '>' + status + '</option>').join('') +
       '</select></td></tr>';
   }).join('') || '<tr><td colspan="6">No tasks yet. Add the first production work item.</td></tr>';
+
+  localWorkTicket.refresh();
 
   $('#department-list').innerHTML = GAME_DEPARTMENTS.map((department) =>
     '<article class="department-card"><h3>' + escapeHtml(department.name) + '</h3><p>' +
