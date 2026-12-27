@@ -1,0 +1,67 @@
+name: TGG original adult Ms Rowan near-human visual
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-rowan-visual.js'
+      - 'world/scripts/accept-chester-rowan-visual.mjs'
+      - 'world/test/chester-rowan-visual.test.js'
+      - '.github/workflows/chester-rowan-visual.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-rowan-visual.test.js test/female-suit-compat-batch.test.js test/near-human-reservation.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          git fetch --no-tags --depth=1 origin 359a14b85cd99ca05c230e866107623f372c1e5d
+          git show 359a14b85cd99ca05c230e866107623f372c1e5d:world/src/world/game/session.js > src/world/game/session.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/rowan-base.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/world.html -o /dev/null
+          node scripts/accept-chester-rowan-visual.mjs 'http://127.0.0.1:42874/world.html?qa=family-house' /tmp/rowan-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/session.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/rowan-head.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/world.html -o /dev/null
+          node scripts/accept-chester-rowan-visual.mjs 'http://127.0.0.1:42874/world.html?qa=family-house' /tmp/rowan-proof after
+          node --input-type=module -e '
+            import assert from "node:assert/strict";import fs from "node:fs";
+            const read=id=>JSON.parse(fs.readFileSync("/tmp/rowan-proof/"+id+".json"));
+            const a=read("before"),b=read("after");
+            assert.notEqual(a.full,b.full);assert.notEqual(a.face,b.face);assert.equal(a.bark,b.bark);assert.deepEqual(a.path,b.path);
+            for(const receipt of [a,b]){assert.equal(receipt.frames.length,6);assert.equal(new Set(receipt.frames.map(v=>v.render.serial)).size,6);}
+            for(let i=0;i<6;i++){
+              const x=a.frames[i].render,y=b.frames[i].render;
+              assert.deepEqual(x.quality,y.quality,"same settled quality");
+              assert.deepEqual([x.player.x,x.player.y,x.player.z,x.player.heading],[y.player.x,y.player.y,y.player.z,y.player.heading]);
+              assert.deepEqual(x.camera,y.camera,"same fixed lens");
+              assert.deepEqual([a.frames[i].npc.id,a.frames[i].npc.name,a.frames[i].npc.x,a.frames[i].npc.z],[b.frames[i].npc.id,b.frames[i].npc.name,b.frames[i].npc.x,b.frames[i].npc.z]);
+              assert.ok(Math.abs(a.frames[i].npc.heading-b.frames[i].npc.heading)<.004);
+              assert.ok(y.calls-x.calls<=8,"one near-human draw delta");
+              assert.ok(y.triangles-x.triangles<=45000,"one near-human triangle delta");
+              console.log("ROWAN MATCHED FRAME",JSON.stringify({i,drawDelta:y.calls-x.calls,triangleDelta:y.triangles-x.triangles}));
+            }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-rowan-actual-ab-dialogue
+          path: /tmp/rowan-proof

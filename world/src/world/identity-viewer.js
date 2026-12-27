@@ -168,7 +168,7 @@ async function main() {
   if(femaleBatchQA){
     const {batchFemaleSuitForReview,poseFemaleSuitFigure,compareFemaleSuitPose}=await import('./game/female-suit-compat-batch.js');
     const reference=figure,candidate=createAuthoredFigure({resource,role:'idle'});
-    const batch=batchFemaleSuitForReview(candidate);
+    const batch=batchFemaleSuitForReview(candidate,{diagnoseRawMerge:true});
     const poseReport=[];
     for(const role of ['idle','walk','talk'])for(const fraction of [.1,.45,.75]){
       poseReport.push(compareFemaleSuitPose(reference,candidate,batch,role,fraction));
