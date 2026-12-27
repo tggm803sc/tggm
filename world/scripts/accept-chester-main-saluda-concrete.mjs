@@ -24,7 +24,7 @@ if(entry==='compare'){
  for(let i=0;i<views.length;i++){
   const x=a.fixed[i],y=b.fixed[i];assert.equal(x.id,y.id);assert.deepEqual(x.pose.player,y.pose.player);
   assert.ok(Math.hypot(x.pose.camera.x-y.pose.camera.x,x.pose.camera.y-y.pose.camera.y,x.pose.camera.z-y.pose.camera.z)<.02,'matched fixed camera');
-  assert.deepEqual(x.quality,y.quality,'matched actual render profile');
+  assert.deepEqual(x.quality,y.quality,'matched actual render profile');assert.equal(x.timeOfDay,y.timeOfDay,'same actual day phase');assert.equal(x.weather,y.weather,'same actual weather');
   assert.deepEqual(x.rays.target.point,y.rays.target.point,'same target geometry in scene');assert.equal(x.rays.target.name,y.rays.target.name);
   assert.deepEqual(x.rays.control,y.rays.control,'adjacent concrete control unchanged');
   if(x.id==='historic')assert.deepEqual(x.rays.target,y.rays.target,'historic brick control unchanged');
@@ -71,12 +71,27 @@ async function session(v,fn){
 try{
  for(const v of views){
   const result=await session(v,async page=>{
-   const samples=await page.evaluate(()=>new Promise((resolve,reject)=>{
-    const s=window.__TGG_WORLD__.session,started=performance.now();let n=0,rows=[];
-    const frame=()=>{n++;const state=s.debugState,r=s.debugRenderAudit();if(n>=20&&state.hour>=12.01&&state.hour<=12.15&&r.calls>0&&r.triangles>0)rows.push({pose:s.debugPose(),calls:r.calls,triangles:r.triangles,meshes:r.meshes,hour:state.hour,quality:[state.perf.qualityStep,state.perf.drawScale,state.perf.shadowMapSize]});if(rows.length===12)return resolve(rows);if(performance.now()-started>70000||state.hour>12.15)return reject(Error('No matching fixed render phase'));requestAnimationFrame(frame);};requestAnimationFrame(frame);
+   // First attempt retained: cached debugState.perf was sampled during an
+   // adaptive 4→5 transition. Use existing completed-render serial provenance,
+   // full live quality, and never compare incomplete/adapting renderer frames.
+   await page.waitForFunction(()=>{const f=window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true});return f.player.mode==='foot'&&f.player.speed===0&&f.quality.profile==='mobile-low'&&f.quality.qualityStep===5;},null,{timeout:80000});
+   const capture=await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const s=window.__TGG_WORLD__.session,started=performance.now(),observations=[];let previous=s.debugRenderAudit({frameEvidence:true}).serial,rows=[],key=null;
+    const frame=()=>{const q=s.debugRenderAudit({frameEvidence:true}),state=s.debugState;
+     if(q.serial>previous){
+      previous=q.serial;const quality=JSON.stringify(q.quality);
+      if(quality!==key){observations.push({serial:q.serial,hour:state.hour,quality:q.quality});rows=[];key=quality;}
+      if(q.quality.profile==='mobile-low'&&q.quality.qualityStep===5&&state.hour>=12&&state.hour<=12.6&&q.calls>0&&q.triangles>0)
+       rows.push({serial:q.serial,pose:s.debugPose(),calls:q.calls,triangles:q.triangles,hour:state.hour,timeOfDay:state.timeOfDay,weather:state.weather.id,quality:q.quality});
+      if(rows.length>=18)return resolve({samples:rows.slice(-12),settled:rows.slice(0,-12),observations});
+     }
+     if(performance.now()-started>90000||state.hour>12.6)return reject(Error('No stable distinct completed fixed renders '+JSON.stringify({observations,count:rows.length})));
+     requestAnimationFrame(frame);
+    };requestAnimationFrame(frame);
    }));
-   assert.ok(samples.every(s=>s.pose.player.speed===0&&Math.hypot(s.pose.player.x-v.x,s.pose.player.z-v.z)<.04));
-   for(const s of samples)assert.deepEqual(s.quality,samples[0].quality);
+   const samples=capture.samples;
+   assert.equal(samples.length,12);assert.ok(samples.every(s=>s.pose.player.speed===0&&Math.hypot(s.pose.player.x-v.x,s.pose.player.z-v.z)<.04));
+   for(let i=0;i<samples.length;i++){const s=samples[i];assert.deepEqual(s.quality,samples[0].quality);assert.equal(s.timeOfDay,samples[0].timeOfDay);assert.equal(s.weather,samples[0].weather);if(i)assert.ok(s.serial>samples[i-1].serial,'distinct completed render serial');}
    const rays=await page.evaluate(v=>{const s=window.__TGG_WORLD__.session;return {target:s.debugPick(v.target)[0],control:s.debugPick(v.control)[0]};},v);
    assert.equal(rays.target.name,v.id==='historic'?'chester-historic-pavers':'chester-downtown-brick-sidewalks');
    assert.equal(rays.control.name,'chester-church-east-pavement');
@@ -84,9 +99,14 @@ try{
    // Source group contract certifies selected material; actual pixels below
    // show the change. Never infer a texture from the ray's missing array field.
    if(phase==='before'&&v.id!=='historic')assert.equal(rays.target.color,'b09683');
+   const beforeScreenshot=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
    const jpeg=await page.screenshot({path:out+'/'+phase+'-'+v.id+'.jpg',type:'jpeg',quality:78}),hash=createHash('sha256').update(jpeg).digest('hex'),base64=jpeg.toString('base64');
+   const afterScreenshot=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
+   assert.deepEqual(beforeScreenshot.quality,samples[0].quality);assert.deepEqual(afterScreenshot.quality,samples[0].quality);
+   assert.ok(afterScreenshot.serial>=beforeScreenshot.serial&&beforeScreenshot.serial>=samples.at(-1).serial);
+   const meshes=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit().meshes);
    for(let i=0;i<base64.length;i+=10000)console.log('SALUDA CONCRETE FRAME '+phase+' '+v.id+' '+i+' '+base64.slice(i,i+10000));
-   return {id:v.id,pose:samples[0].pose,rays,quality:samples[0].quality,maxCalls:Math.max(...samples.map(s=>s.calls)),maxTriangles:Math.max(...samples.map(s=>s.triangles)),meshes:Math.max(...samples.map(s=>s.meshes)),samples,hash};
+   return {id:v.id,pose:samples[0].pose,rays,quality:samples[0].quality,timeOfDay:samples[0].timeOfDay,weather:samples[0].weather,maxCalls:Math.max(...samples.map(s=>s.calls)),maxTriangles:Math.max(...samples.map(s=>s.triangles)),meshes,samples,settled:capture.settled,qualityObservations:capture.observations,beforeScreenshot,afterScreenshot,hash};
   });report.fixed.push(result);
  }
  await session({...views[0],id:'walk'},async(page,resume)=>{
