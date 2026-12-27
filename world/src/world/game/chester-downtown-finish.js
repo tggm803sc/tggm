@@ -166,13 +166,16 @@ function buildSecondSpin(root) {
 export function buildChesterDowntownFinish(options) {
   const root=new THREE.Group();root.name='chester-downtown-street-detail';
   const sites=planChesterDowntownFinish(options);
-  const stripes=[], ramps=[], sidewalks=[], poles=[], lampGlass=[], colliders=[];
+  const stripes=[], ramps=[], sidewalks=[], sidewalkMaterials=[], poles=[], lampGlass=[], colliders=[];
   const paint=new THREE.MeshStandardMaterial({color:'#e8e2cd',roughness:.95});
   const curb=new THREE.MeshStandardMaterial({color:'#998979',roughness:.91});
   const steel=new THREE.MeshStandardMaterial({color:'#373c39',roughness:.70,metalness:.24});
   const brick=new THREE.MeshStandardMaterial({map:chesterFinish('brick'),color:'#b09683',roughness:.93});
   for(const {key,names,crossings,sign,yaw} of sites){
-    for(const {center,n,d,half,landings,walks} of crossings){
+    for(const {center,n,d,half,road,landings,walks} of crossings){
+      // Only the ordinary Main/Saluda zebra's existing sidewalk tiles match
+      // the adjoining concrete ribbon. Other historic brick remains authored.
+      const concreteWalk=key==='main-saluda'&&road.label==='Main Street';
       const angle=Math.atan2(d.x,d.z);
       for(let along=-half+.30;along<half-.12;along+=.68){
         const point=onAxis(center,n,along);
@@ -181,8 +184,9 @@ export function buildChesterDowntownFinish(options) {
       for(const point of landings)ramps.push(boxPart(.96,.05,2.29,point,.026,angle));
       for(const point of walks){
         const p=new THREE.PlaneGeometry(1.24,1.01).rotateX(-Math.PI/2).rotateY(angle).translate(point.x,.033,point.z);
-        projectChesterUV(p,1.28,.65);
+        projectChesterUV(p,concreteWalk?2.4:1.28,concreteWalk?2.4:.65);
         sidewalks.push(p);
+        sidewalkMaterials.push({indexCount:p.getIndex()?.count??p.getAttribute('position').count,materialIndex:concreteWalk?1:0});
       }
     }
     if(!sign)continue;
@@ -197,7 +201,21 @@ export function buildChesterDowntownFinish(options) {
   }
   bake(root,'chester-downtown-zebra-crosswalks',stripes,paint);
   bake(root,'chester-downtown-crosswalk-landings',ramps,curb);
-  bake(root,'chester-downtown-brick-sidewalks',sidewalks,brick);
+  // Preserve the exact indexed geometry order and name used by the existing
+  // courthouse ribbon subtraction. A contiguous material group recolors just
+  // the target, without duplicating triangles or rebuilding geometry.
+  const walks=bake(root,'chester-downtown-brick-sidewalks',sidewalks,brick);
+  if(walks&&sidewalkMaterials.some(row=>row.materialIndex===1)){
+    const concrete=new THREE.MeshStandardMaterial({map:chesterFinish('concrete'),color:0xd0c5b2,roughness:.94});
+    walks.material=[brick,concrete];
+    walks.geometry.clearGroups();
+    let start=0,count=0,active=sidewalkMaterials[0].materialIndex;
+    for(const row of sidewalkMaterials){
+      if(row.materialIndex!==active){walks.geometry.addGroup(start,count,active);start+=count;count=0;active=row.materialIndex;}
+      count+=row.indexCount;
+    }
+    if(count)walks.geometry.addGroup(start,count,active);
+  }
   bake(root,'chester-downtown-lantern-posts',poles,steel);
   bake(root,'chester-downtown-lantern-glass',lampGlass,new THREE.MeshStandardMaterial({
     color:'#f8d29c', emissive:'#d6944d',emissiveIntensity:.45,roughness:.59,
