@@ -1,0 +1,64 @@
+name: TGG protected Rowan actual foot contact observation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/chester-rowan-foot-contact-review.yml'
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git fetch --no-tags --depth=1 origin fa0601e1a374983c0334b3b8cdaa057b7b892926 359a14b85cd99ca05c230e866107623f372c1e5d
+          test "$(git diff --name-only fa0601e1a374983c0334b3b8cdaa057b7b892926 HEAD)" = ".github/workflows/chester-rowan-foot-contact-review.yml"
+          npm ci
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          cat > /tmp/rowan-ephemeral-probe.mjs <<'TGG_EOF'
+          import fs from 'node:fs';
+          const path='src/world/game/session.js',source=fs.readFileSync(path,'utf8');
+          const mark='    debugLocalBus:()=>localBus?.read()||null,';
+          if(source.split(mark).length!==2)throw Error('exact QA marker changed');
+          fs.writeFileSync(path,source.replace(mark,"    debugRowanFootReview:()=>{\n      if(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA!=='1')return null;\n      const actor=npcs.find(n=>n.data.id==='rowan-parent');if(!actor)return null;\n      const root=actor.mesh;root.updateMatrixWorld(true);\n      const parts=[],p=new THREE.Vector3(),local=new THREE.Vector3(),groups={left:{n:0,unknown:0,below03:0,below01:0,maxDepth:0,minY:Infinity,maxY:-Infinity,surfaces:{}},right:{n:0,unknown:0,below03:0,below01:0,maxDepth:0,minY:Infinity,maxY:-Infinity,surfaces:{}}};\n      root.traverseVisible(m=>{\n        if(!m.isMesh||!m.geometry?.attributes?.position)return;\n        const fallback=/^garment-shoe-(sole|upper|toe|heel)-(left|right)$/.exec(m.name);\n        const authored=m.isSkinnedMesh&&m.material?.userData?.tggCastVisual==='shoe';\n        if(!fallback&&!authored)return;\n        const a=m.geometry.attributes.position;parts.push({name:m.name,parent:m.parent?.name,count:a.count,skinned:!!m.isSkinnedMesh,material:m.material?.name});\n        for(let i=0;i<a.count;i++){\n          p.fromBufferAttribute(a,i);if(m.isSkinnedMesh)m.applyBoneTransform(i,p);m.localToWorld(p);\n          local.copy(p);root.worldToLocal(local);const side=fallback?fallback[2]:local.x<0?'left':'right';\n          const row=groups[side];row.n++;row.minY=Math.min(row.minY,p.y);row.maxY=Math.max(row.maxY,p.y);\n          const g=groundAt(footSurfaces,p.x,p.z,{feetY:Infinity});\n          if(!g){row.unknown++;continue;}\n          const tag=g.surface.tag||g.surface.kind||'unlabelled';row.surfaces[tag]=(row.surfaces[tag]||0)+1;\n          const depth=g.top-p.y;row.maxDepth=Math.max(row.maxDepth,depth);\n          if(depth>.01)row.below01++;if(depth>.03)row.below03++;\n        }\n      });\n      return {identity:actor.data.id,root:{x:root.position.x,y:root.position.y,z:root.position.z,yaw:root.rotation.y},\n        visual:actor.visual?.snapshot?.()||null,parts,groups};\n    },\n"+mark));
+          const p='scripts/accept-chester-rowan-visual.mjs',s=fs.readFileSync(p,'utf8');
+          const start=s.indexOf('  const heading=Math.atan2(start.x-row.x,start.z-row.z);'),end=s.indexOf(' }catch(error){',start);
+          if(start<0||end<0)throw Error('exact review browser marker changed');
+          fs.writeFileSync('scripts/rowan-foot-contact-ephemeral.mjs',s.slice(0,start)+"  const sampled=await page.evaluate(()=>new Promise((resolve,reject)=>{\n    const s=window.__TGG_WORLD__.session,rows=[];let previous=-1;const start=performance.now();\n    function f(){const r=s.debugRenderAudit({frameEvidence:true});\n      if(r.serial!==previous){previous=r.serial;const contact=s.debugRowanFootReview();\n        if(!contact||!contact.parts.length||!contact.groups.left.n||!contact.groups.right.n)return reject(Error('actual shoe geometry not inspectable'));\n        rows.push({serial:r.serial,contact});}\n      if(rows.length>=32)return resolve(rows);\n      if(performance.now()-start>95000)return reject(Error('fewer than 32 distinct completed frames'));\n      requestAnimationFrame(f);\n    }requestAnimationFrame(f);\n  }));\n  assert.equal(new Set(sampled.map(r=>r.serial)).size,32);\n  const exact=sampled[0].contact;\n  assert.equal(exact.identity,row.id);assert.equal(exact.root.x,row.x);assert.equal(exact.root.z,row.z);\n  for(const {contact:c} of sampled){\n    assert.deepEqual(c.parts,exact.parts);\n    assert.equal(c.root.y,exact.root.y);\n    if(probe==='after'){assert.equal(c.visual.active,true);assert.equal(c.visual.role,'idle');assert.equal(c.visual.clip,'Idle');assert.ok(c.parts.every(x=>x.skinned));}\n    else assert.ok(c.parts.every(x=>!x.skinned));\n  }\n  if(probe==='after')assert.ok(new Set(sampled.map(r=>r.contact.visual.clipTime)).size>20);\n  assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);\n  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);\n  const summary={};for(const side of ['left','right']){\n    const rows=sampled.map(x=>x.contact.groups[side]);summary[side]={vertexSamples:rows.reduce((n,r)=>n+r.n,0),\n      unknownSamples:rows.reduce((n,r)=>n+r.unknown,0),below03:rows.reduce((n,r)=>n+r.below03,0),\n      below01:rows.reduce((n,r)=>n+r.below01,0),framesBelow03:rows.filter(r=>r.below03>0).length,\n      maxDepth:Math.max(...rows.map(r=>r.maxDepth)),minY:Math.min(...rows.map(r=>r.minY)),maxY:Math.max(...rows.map(r=>r.maxY)),\n      surfaceTags:[...new Set(rows.flatMap(r=>Object.keys(r.surfaces)))]};\n  }\n  // Classification by fallback authored shoe labels or skinned world position\n  // transformed to actor-local x; the latter is not bone-side identity if feet cross.\n  const receipt={probe,actualBrowser:true,sampleCount:32,classification:probe==='before'?'authored procedural side labels':'skinned geometric local-x halves',summary,parts:exact.parts,root:exact.root,frames:sampled};\n  await writeFile(out+'/'+probe+'.json',JSON.stringify(receipt,null,2));\n  console.log('ROWAN CONTACT '+JSON.stringify({...receipt,frames:undefined}));\n"+s.slice(end));
+          
+          TGG_EOF
+          for mode in before after; do
+            if test "$mode" = before; then
+              git show 359a14b85cd99ca05c230e866107623f372c1e5d:world/src/world/game/session.js > src/world/game/session.js
+            else
+              git show fa0601e1a374983c0334b3b8cdaa057b7b892926:world/src/world/game/session.js > src/world/game/session.js
+            fi
+            node /tmp/rowan-ephemeral-probe.mjs
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42875 > /tmp/rowan-foot-server.log 2>&1 &
+            server_pid=$!
+            trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42875/world.html -o /dev/null
+            node scripts/rowan-foot-contact-ephemeral.mjs 'http://127.0.0.1:42875/world.html?qa=family-house' /tmp/rowan-foot-proof "$mode"
+            kill "$server_pid"
+            wait "$server_pid" || true
+          done
+          git checkout -- src/world/game/session.js
+          rm scripts/rowan-foot-contact-ephemeral.mjs
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rowan-actual-bounded-foot-contact-observations
+          path: /tmp/rowan-foot-proof
