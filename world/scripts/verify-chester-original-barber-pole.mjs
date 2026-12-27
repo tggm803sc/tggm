@@ -16,7 +16,8 @@ function signature(root){
  });return nodes;
 }
 for(const mobile of [true,false])test('one mounted original pole only; unchanged original architecture, actual service and routes '+mobile,()=>{
- const a=before(undefined,{mobile}),b=candidate(undefined,{mobile});
+ // Use the established chester-bypass.test.js road-material fixture in both builds.
+ const a=before(new THREE.MeshStandardMaterial(),{mobile}),b=candidate(new THREE.MeshStandardMaterial(),{mobile});
  for(const field of ['grounds','colliders','roads','buildings','landmarks','roadsideFood'])assert.deepEqual(b[field],a[field],field);
  assert.deepEqual(b.snapshot(),a.snapshot());assert.deepEqual(b.obstacleBoxes(),a.obstacleBoxes());
  assert.deepEqual(signature(b.root),signature(a.root),'all original rendered geometry and transforms exact');
