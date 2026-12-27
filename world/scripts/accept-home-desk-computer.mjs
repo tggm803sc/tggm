@@ -96,6 +96,33 @@ async function walk(world,target){
   }
  }}finally{if(touch)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
 }
+// QA-only: align the actual standing capsule with normal keyboard turns. The
+// same authored right-monitor angle is reached independently in both builds.
+async function alignRightMonitorHeading(page){
+ if(input!=='keyboard')return;
+ const target=Math.PI/2,tol=.025;
+ const difference=h=>Math.atan2(Math.sin(target-h),Math.cos(target-h));
+ const readHeadingPose=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}).player);
+ const start=await readHeadingPose(),deadline=Date.now()+30000;
+ for(;;){
+  const p=await readHeadingPose(),error=difference(p.heading);
+  assert.equal(p.mode,'foot');assert.equal(p.speed,0);
+  assert.ok(Math.hypot(p.x-start.x,p.z-start.z)<.02,'terminal turns do not move capsule');
+  if(Math.abs(error)<=tol)return;
+  assert.ok(Date.now()<deadline,'normal terminal keyboard heading did not converge');
+  const key=error>0?'a':'d',sign=Math.sign(error);
+  await page.keyboard.down(key);
+  try{
+   await page.waitForFunction(({target,tol,sign})=>{
+    const h=window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}).player.heading;
+    const e=Math.atan2(Math.sin(target-h),Math.cos(target-h));
+    return Math.abs(e)<=tol||Math.sign(e)!==sign;
+   },{target,tol,sign},{timeout:Math.max(1,deadline-Date.now()),polling:'raf'});
+  }finally{await page.keyboard.up(key);}
+  // Observe the released key on actual frames before measuring or correcting.
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ }
+}
 async function sourceCapture(page,label){
  const raw=await page.evaluate(()=>{
   const c=window.__deskAtlas;if(!c||c.width!==512||c.height!==144)return [];
@@ -189,7 +216,7 @@ try{
  const world=await fixture(),{page}=world;
  const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry}));
  if(baseline){
-  const render=await picture(page,'baseline-static-left');await walk(world,notes);const rightRender=await picture(page,'baseline-static-right');await checkInvariant(world,before);
+  const render=await picture(page,'baseline-static-left');await walk(world,notes);if(input==='keyboard')await alignRightMonitorHeading(page);const rightRender=await picture(page,'baseline-static-right');await checkInvariant(world,before);
   await writeFile(out+'/baseline.json',JSON.stringify({render,rightRender,actualBrowser:true},null,2));
  }else{
   await waitState(page,{powered:false,app:'off',checked:false});
@@ -198,8 +225,8 @@ try{
   await act(page,/switch on the desk computer/i,{powered:true,app:'home',checked:false});
   const on=await sourceCapture(page,'on'),onRender=await picture(page,'on');
   assert.ok(Math.hypot((await pose(page)).x-initialPose.x,(await pose(page)).z-initialPose.z)<.02,'standing use does not move capsule');
-  await walk(world,notes);await act(page,/open TGG Notes/i,{powered:true,app:'notes',checked:false});const note=await sourceCapture(page,'notes');
-  await act(page,/check the demo plan item/i,{powered:true,app:'notes',checked:true});const checked=await sourceCapture(page,'checked'),checkedRender=await picture(page,'checked');
+  await walk(world,notes);if(input==='keyboard')await alignRightMonitorHeading(page);await act(page,/open TGG Notes/i,{powered:true,app:'notes',checked:false});const note=await sourceCapture(page,'notes');
+  await act(page,/check the demo plan item/i,{powered:true,app:'notes',checked:true});const checked=await sourceCapture(page,'checked');if(input==='keyboard'){await alignRightMonitorHeading(page);await waitState(page,{powered:true,app:'notes',checked:true});}const checkedRender=await picture(page,'checked');
   const paints=(await state(page)).paintCount;await page.waitForTimeout(700);assert.equal((await state(page)).paintCount,paints,'idle never redraws the panels');
   await act(page,/uncheck the demo plan item/i,{powered:true,app:'notes',checked:false});const unchecked=await sourceCapture(page,'unchecked');
   assert.deepEqual(unchecked,note);await walk(world,power);await act(page,/switch off the desk computer/i,{powered:false,app:'off',checked:false});
