@@ -1,0 +1,43 @@
+name: TGG Maya First Take studio gate
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/session.js'
+      - 'world/src/world/game/hud.js'
+      - 'world/src/world/main.js'
+      - 'world/src/world/game/sequencer.js'
+      - 'world/test/maya-first-take.test.js'
+      - 'world/src/world/maya-story.js'
+      - 'world/src/world/progression.js'
+      - 'world/scripts/accept-maya-first-take.mjs'
+      - '.github/workflows/maya-first-take.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/world-maya-story.test.js test/world-legacy-campaign.test.js test/maya-first-take.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/maya-gate-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
+          node scripts/accept-maya-first-take.mjs http://127.0.0.1:42864/world.html /tmp/maya-first-take-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maya-first-take-evidence
+          path: /tmp/maya-first-take-proof

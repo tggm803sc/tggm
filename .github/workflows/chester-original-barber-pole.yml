@@ -1,0 +1,113 @@
+name: Chester original barbershop wall mounted pole
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-bypass.js'
+      - 'world/scripts/verify-chester-original-barber-pole.mjs'
+      - 'world/scripts/accept-chester-original-barber-pole.mjs'
+      - '.github/workflows/chester-original-barber-pole.yml'
+permissions:
+  contents: read
+jobs:
+  geometry-and-actual-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Exact original geometry, service and clearance contracts
+        run: |
+          set -euo pipefail
+          BASE=e112841f09461be4523e9bb09f51650ee3bdfb00
+          WITH_BARBER=1ae1816f17333ed199b1dde72661be435d0b514e
+          proof=/tmp/chester-original-barber-pole-proof
+          mkdir -p "$proof"
+          git fetch --no-tags --depth=1 origin "$BASE" "$WITH_BARBER"
+          test "$(git diff --name-only "$BASE" HEAD -- src public game-runtime.js package.json package-lock.json)" = 'world/src/world/game/chester-bypass.js'
+          git show "$BASE:world/src/world/game/chester-bypass.js" > "$proof/pre-barber.qa-copy"
+          git show "$WITH_BARBER:world/src/world/game/chester-bypass.js" > "$proof/verified-barber.qa-copy"
+          # Keep the new approved Kicks plaque in both sides of the inherited
+          # isolated barber comparison. Prove exact reversibility of ONLY
+          # the original pinned pole insertion; do not remove any other code.
+          node --input-type=module - "$proof" <<'BARBER_CONTEXT'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const p=process.argv[2],read=name=>readFileSync(p+'/'+name,'utf8');
+          const original=read('pre-barber.qa-copy'),verified=read('verified-barber.qa-copy');
+          const current=readFileSync('src/world/game/chester-bypass.js','utf8');
+          const blob=s=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0').update(s).digest('hex');
+          const sha=s=>createHash('sha256').update(s).digest('hex');
+          assert.equal(blob(original),'895a068b06a53345d750232295f1d6e7149cfdae');
+          assert.equal(blob(verified),'79973407d25e61cc2337afac925079c4b0068c55');
+          assert.equal(blob(current),'0c4ce5e218222944aa967ae0ae9c16e34d94b0b0');
+          const begin='    // One original, static wall-mounted barber pole.';
+          const kick='    // Original dimensional sneaker plaque on the existing Kicks masonry.';
+          const sign="    sign(id+'-fascia'";
+          const imp="import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';\n";
+          const locate=(s,marker)=>{const i=s.indexOf(marker);assert.ok(i>=0&&s.indexOf(marker,i+marker.length)===-1,'one exact marker '+marker);return i;};
+          const insert=(s,marker,block)=>{const i=locate(s,marker);return s.slice(0,i)+block+s.slice(i);};
+          const extract=(s,marker,end)=>{const a=locate(s,marker),b=locate(s,end);assert.ok(b>a);return s.slice(a,b);};
+          const pole=extract(verified,begin,sign),plaque=extract(current,kick,sign);
+          assert.equal(sha(pole),'67ef71f6585799e96431c375afa7f79d15f8061a3900fd6e688170eb4cf1fd64');
+          assert.equal(sha(plaque),'b1abe43910dc6a6d5b5f55966d67f1d713eb2d605873d4abbf9fcd08a2dae4ed');
+          const originalShared=insert(original,"import { box",imp);
+          assert.equal(insert(originalShared,sign,pole),verified,'exact original plus shared import and pinned pole reconstructs verified barber');
+          assert.equal(insert(verified,sign,plaque),current,'exact verified source plus approved Kicks plaque reconstructs current');
+          const at=locate(current,begin);
+          assert.equal(current.slice(at,at+pole.length),pole);
+          const baseline=current.slice(0,at)+current.slice(at+pole.length);
+          assert.equal(baseline,insert(originalShared,sign,plaque),'reverse only pinned barber block; Kicks and every other byte unchanged');
+          assert.equal(blob(baseline),'a740bd7834eab783dbbf48394535dfb836c9d4f6');
+          assert.ok(baseline.includes('chester-kicks-original-sneaker-plaque')&&!baseline.includes('chester-barbershop-original-pole'));
+          writeFileSync(p+'/combined-no-barber.qa-copy',baseline);
+          writeFileSync(p+'/combined-context.json',JSON.stringify({original:blob(original),verifiedBarber:blob(verified),combined:blob(current),combinedNoBarber:blob(baseline),poleBlockSHA256:sha(pole),kicksBlockSHA256:sha(plaque),originalReconstructed:true,combinedReconstructed:true,onlyPinnedPoleReversed:true,kicksPresentBoth:true},null,2));
+          BARBER_CONTEXT
+          original=src/world/game/chester-bypass-baseline.qa.js
+          trap 'rm -f "$original"' EXIT
+          cp "$proof/combined-no-barber.qa-copy" "$original"
+          test "$(git hash-object "$original")" = a740bd7834eab783dbbf48394535dfb836c9d4f6
+          node --test scripts/verify-chester-original-barber-pole.mjs
+      - name: Actual matched original service and façade A/B
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          BASE=e112841f09461be4523e9bb09f51650ee3bdfb00
+          proof=/tmp/chester-original-barber-pole-proof
+          mkdir -p "$proof"
+          source=src/world/game/chester-bypass.js
+          cp "$source" "$proof/candidate-source.qa-copy"
+          trap 'cp "$proof/candidate-source.qa-copy" "$source"; if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || true; fi' EXIT
+          cp "$proof/combined-no-barber.qa-copy" "$source"
+          test "$(git hash-object "$source")" = a740bd7834eab783dbbf48394535dfb836c9d4f6
+          test "$(git hash-object "$proof/candidate-source.qa-copy")" = 0c4ce5e218222944aa967ae0ae9c16e34d94b0b0
+          for phase in before after; do
+            if [ "$phase" = after ]; then cp "$proof/candidate-source.qa-copy" "$source"; fi
+            echo "$phase $(git hash-object "$source")" >> "$proof/build-provenance.txt"
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42889 > "$proof/$phase-server.log" 2>&1 &
+            server=$!
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42889/world.html -o /dev/null
+            node scripts/accept-chester-original-barber-pole.mjs 'http://127.0.0.1:42889/world.html?qa=family-house' "$proof" "$phase" route
+            node scripts/accept-chester-original-barber-pole.mjs 'http://127.0.0.1:42889/world.html?qa=family-house' "$proof" "$phase" view
+            kill "$server"; wait "$server" || true; server=
+          done
+          test "$(git hash-object "$source")" = 0c4ce5e218222944aa967ae0ae9c16e34d94b0b0
+          git diff --exit-code -- src public game-runtime.js package.json package-lock.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-original-barber-pole-proof
+          path: |
+            /tmp/chester-original-barber-pole-proof
+            !/tmp/chester-original-barber-pole-proof/*.qa-copy
+          retention-days: 7

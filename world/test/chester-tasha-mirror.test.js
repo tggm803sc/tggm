@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom } from './fixtures/headless-dom.js';
+import { buildConnectedChester } from '../src/world/game/connected-chester.js';
+import { buildSurfaceIndex, blockedByCapsule } from '../src/world/game/foot-physics.js';
+import { CAROLINAS_CAST_PILOT, pilotCastPlacements, applyPilotCastEvent, pilotCastCheckpointAt, pilotCastProgress } from '../src/world/game/carolinas-cast-pilot.js';
+import { createCareerSave } from '../src/world/save.js';
+import { CHESTER_CUTS } from '../src/world/game/chester-haircut.js';
+import { enhancedHairId } from '../src/world/avatar/grooming.js';
+const row=CAROLINAS_CAST_PILOT.find(x=>x.id==='tasha-barber'),ctx={sceneId:row.sceneId,venueId:row.venueId};
+test('Tasha uses the existing walkable frontage and preserves the paid service marker',t=>{
+ const dom=installDom();t.after(()=>dom.restore());
+ const scene=buildConnectedChester({settings:{mobile:true,detail:'low',dynamicLights:0},streetFrame:true});
+ const surfaces=buildSurfaceIndex(scene.grounds);
+ const hits=pilotCastPlacements({sceneId:row.sceneId,plans:[row],surfaces,colliders:scene.colliders});
+ assert.equal(hits.length,1);assert.equal(hits[0].npc.id,row.id);
+ const {x,y,z}=hits[0].position;
+ assert.equal(blockedByCapsule(scene.colliders,x,z,y,{radius:.63,height:1.85}),null);
+ assert.ok(Math.hypot(x-803,z-22.65)>2.5);
+ assert.deepEqual(CHESTER_CUTS.map(c=>enhancedHairId(c.id)),['waves','sponge-curls','short-locs']);
+});
+test('Mirror Check preserves all career values and ordered one-time authored receipt',()=>{
+ const {save}=createCareerSave({profile:{id:'mirror-test',name:'Mirror Test',cash:1436}});
+ const apply=(from,type,checkpoint,context=ctx)=>applyPilotCastEvent(from,row.id,{type,checkpoint},context,123);
+ assert.equal(apply(save,'checkpoint','open-style-preview').ok,false);
+ const offered=apply(save,'offer');assert.ok(offered.ok);
+ const first=apply(offered.save,'checkpoint','open-style-preview');assert.ok(first.ok);
+ assert.equal(pilotCastCheckpointAt(first.save,row.id,{...row.position,moving:true,grounded:true}),null);
+ assert.equal(apply(first.save,'checkpoint','open-style-preview').ok,false);
+ assert.equal(apply(first.save,'checkpoint','compare-two-styles',{...ctx,venueId:'other'}).ok,false);
+ const cancelled=apply(first.save,'cancel');assert.ok(cancelled.ok);assert.equal(pilotCastProgress(cancelled.save).active,null);
+ assert.deepEqual(pilotCastProgress(cancelled.save).redeemed,{});
+ const again=apply(cancelled.save,'offer'),opened=apply(again.save,'checkpoint','open-style-preview');
+ const complete=apply(opened.save,'checkpoint','compare-two-styles');assert.ok(complete.completed);
+ assert.deepEqual(complete.reward,{id:'barber-preview-favorite',uses:1});
+ assert.deepEqual(complete.save.profile,save.profile);assert.deepEqual(complete.save.progress,save.progress);
+ assert.equal(apply(complete.save,'offer').ok,false);assert.equal(apply(complete.save,'redeem').ok,false);
+});

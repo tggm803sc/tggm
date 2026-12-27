@@ -279,7 +279,8 @@ export function settleCypherBattle(save,state,{at=Date.now()}={}){
   const rep=count(save.profile.reputation);
   if(rep<state.stake)return {ok:false,save,reason:'The locked REP is no longer available.'};
   const {verdict,wins,losses,draws}=state.result;
-  const repDelta=verdict==='win'?state.stake:verdict==='loss'?-state.stake:0;
+  // Zero-stake losses must persist as canonical +0, not JavaScript -0.
+  const repDelta=state.stake===0?0:verdict==='win'?state.stake:verdict==='loss'?-state.stake:0;
   const rating=cypherElo(prior.rating,CYPHER_OPPONENT.rating,verdict);
   const receipt={id:state.id,verdict,wins,losses,draws,rating,repDelta,stake:state.stake};
   const next={...prior,rating,plays:prior.plays+1,wins:prior.wins+Number(verdict==='win'),

@@ -132,6 +132,14 @@ function dress(root,plans){
       part('glass',row,1.8,.19,.014,x,2.06,f+.194,'#8aa2a0');
       part('metal',row,.06,1.8,.05,x,1.47,f+.2,'#694b3b');
     }
+    // Local original Annex glazing: add only five non-solid sash rails to the
+    // existing metal instance batch. No new draw, material, map, collider or door.
+    if(row===plans.studio){
+      for(const x of [-2.34*scale,0,2.34*scale])
+        part('metal',row,1.22,.058,.076,x,4.47,f+.185,trim);
+      for(const x of [-2.07*scale,2.07*scale])
+        part('metal',row,2.05,.052,.058,x,1.95,f+.201,'#694b3b');
+    }
     part('metal',row,1.42,2.28,.16,0,1.14,f+.07,'#514234');
     part('glass',row,1.14,1.92,.051,0,1.11,f+.178,'#42636b');
     part('metal',row,.067,.06,.11,.41,1.0,f+.205,'#b79565');

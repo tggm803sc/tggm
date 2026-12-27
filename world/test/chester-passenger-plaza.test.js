@@ -27,8 +27,8 @@ test('Chester passenger plaza connects actual Springsteen sidewalk to original b
  assert.equal(p.root.position.z,-32);assert.ok(p.root.getObjectByName('chester-passenger-paved-link'));
  assert.ok(p.root.getObjectByName('chester-passenger-wayfinding-0'));
  assert.ok(p.root.children.length<=9,'bounded additional draw objects');
- assert.ok(p.grounds.every(g=>g.minX===W.minX&&g.maxX===W.maxX));
- assert.ok(p.colliders.every(c=>!p.grounds.some(g=>overlap(c,g))),'wayfinding posts clear of walking area');
+ assert.ok(p.grounds.filter(g=>g.tag==='chester-passenger-walk').every(g=>g.minX===W.minX&&g.maxX===W.maxX));
+ assert.ok(p.colliders.every(c=>!p.grounds.some(g=>g.tag==='chester-passenger-walk'&&overlap(c,g))),'wayfinding posts clear of walking area');
  assert.equal(RAIL_STOPS[0].x,-224);assert.equal(RAIL_STOPS[0].z,55,'existing Chester boarding and saved approach unchanged');
 });
 test('mounted Chester platform no longer overlaps Gadsden freight shed; old west approach remains and one track spur is retained',()=>{
@@ -73,4 +73,33 @@ test('same footpath and boarding position translate in the connected Family Hous
  const there=walk(world,points[0],points.slice(1));
  assert.equal(nearRailDoors([stop],there)?.id,'chester');
  assert.equal(nearRailDoors([stop],points[2])?.id,'chester');
+});
+
+test('original frontage detail is instanced and solid additions are separated from all original walk/rail bounds',()=>{
+ for(const low of [true,false]){
+   const p=buildChesterPassengerPlaza({low});
+   assert.ok(p.frontage.batchCount<=10&&p.frontage.signCount===2);
+   assert.ok(p.frontage.root.children.length<=12);
+   assert.ok(p.frontage.root.getObjectByName('chester-platform-entry-fascia'));
+   assert.ok(p.frontage.root.getObjectByName('chester-saluda-walk-wayfinding'));
+   assert.ok(p.root.getObjectByName('chester-passenger-paved-link').material.map);
+   assert.ok(p.colliders.filter(c=>c.tag.startsWith('chester-passenger-frontage-')).length>=10);
+   assert.deepEqual(p.grounds.filter(g=>g.tag==='chester-passenger-walk'),[{minX:W.minX,maxX:W.maxX,minZ:W.minZ,maxZ:W.maxZ,top:W.top,y:W.top,tag:'chester-passenger-walk'}]);
+   const waiting=p.grounds.find(g=>g.tag==='chester-passenger-frontage-waiting-apron');
+   assert.equal(waiting.top,W.top);assert.ok(overlap(waiting,p.grounds.find(g=>g.tag==='chester-passenger-walk')),'new waiting apron connects to original walk without a step');
+   assert.ok(p.grounds.some(g=>g.tag==='chester-passenger-frontage-graded-verge'));
+   assert.ok(p.colliders.every(c=>!p.grounds.some(g=>g.tag==='chester-passenger-walk'&&overlap(c,g))));
+   const info=buildConnectedChester({settings:{mobile:low,detail:low?'low':'high'},streetFrame:true});
+   const original=info.colliders.slice();
+   assert.ok(!original.some(c=>overlap(c,waiting)),'waiting apron clear of original solids');
+   const [stop]=mountRailPlatforms(info,'scene-neighborhood',{low});
+   const additions=info.colliders.filter(c=>c.tag?.startsWith('chester-passenger-frontage-'));
+   assert.ok(additions.every(a=>!original.some(b=>overlap(a,b))),'new station solids outside existing scene collision footprints');
+   const world={colliders:info.colliders,surfaces:buildSurfaceIndex(info.grounds)};
+   const curb={x:-175.65,z:74.4,y:.07},[start,approach,pad]=passengerWalkPoints();
+   const reached=walk(world,curb,[start,approach,pad]);
+   assert.ok(Math.hypot(reached.x-stop.pad.x,reached.z-stop.pad.z)<.1);
+   const returned=walk(world,reached,[approach,start,curb]);
+   assert.ok(Math.hypot(returned.x-curb.x,returned.z-curb.z)<.1);
+ }
 });

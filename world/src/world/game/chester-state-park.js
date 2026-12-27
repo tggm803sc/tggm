@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createNearHumanVisual, NEAR_HUMAN_RANGE } from './near-human-reservation.js';
+import { loadCourthouseVisitor, createCourthouseVisitor } from './courthouse-visitor.js';
 
 export const CHESTER_STATE_PARK_SCENE_ID = 'scene-chester-state-park';
 export const CHESTER_STATE_PARK_SPAWN = Object.freeze({x:0,z:12,heading:0});
@@ -44,7 +46,7 @@ function signMaterial(title,subtitle){
   return new THREE.MeshStandardMaterial({map,roughness:1,side:THREE.DoubleSide});
 }
 
-export function buildChesterStatePark({settings}={}) {
+export function buildChesterStatePark({settings,nearHumanReservation,loadJogger=loadCourthouseVisitor,createJogger=resource=>createCourthouseVisitor(resource,{name:'park-jogger-licensed-mobile',outfit:{top:'#386987',bottom:'#293e52',shoes:'#e6d9bc'},movingRole:'jog'})}={}) {
   const root=new THREE.Group();root.name='chester-state-park';
   const mobile=settings?.mobile===true||settings?.detail==='low'||
     /mobile|low/i.test(String(settings?.quality??settings?.qualityProfile??settings?.profile??''));
@@ -156,7 +158,18 @@ export function buildChesterStatePark({settings}={}) {
     }
     runners.push({body,arms,legs,distance:275+i*355,phase:i*2.4,speed:2.28+i*.28});
   }
+  // Only the first existing jogger may acquire the single session detail slot.
+  // The original near-hide radius, old path, other runner, and collision stay unchanged.
+  let primarySafeVisible=true,disposed=false;
+  const primary=runners[0];
+  const detail=createNearHumanVisual({root,id:'park-jogger-1',reservation:nearHumanReservation,load:loadJogger,create:createJogger,
+    onRevoke:()=>{if(primary)primary.body.visible=primarySafeVisible;}});
+  const parkJoggerDetail={dispose(){if(disposed)return;disposed=true;detail.dispose();},snapshot:()=>({
+    visible:!!primary?.body.visible,position:primary?.body.position.toArray(),distance:primary?.distance,phase:primary?.phase,
+    ...detail.snapshot()})};
+  root.addEventListener('removed',parkJoggerDetail.dispose);
   function update(delta=0,{player}={}){
+    if(disposed)return;
     const dt=Number.isFinite(delta)?Math.min(.1,Math.max(0,delta)):0;
     for(const runner of runners){
       runner.distance=(runner.distance+dt*runner.speed)%CHESTER_STATE_PARK_TRAIL_METERS;
@@ -167,6 +180,13 @@ export function buildChesterStatePark({settings}={}) {
       const near=player&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&
         (player.x-x)**2+(player.z-z)**2<(mobile?2.1:1.5)**2;
       runner.body.visible=!near;
+      if(runner===primary){
+        primarySafeVisible=!near;
+        const position=runner.body.position;
+        const range=player&&Number.isFinite(player.x)&&Number.isFinite(player.z)?Math.hypot(player.x-position.x,player.z-position.z):Infinity;
+        const active=detail.update(dt,{x:position.x,z:position.z,heading:heading+Math.PI,moving:true},.035,range,!near&&range<=NEAR_HUMAN_RANGE);
+        runner.body.visible=primarySafeVisible&&!active;
+      }
       for(let i=0;i<2;i++){
         const swing=Math.sin(runner.phase+i*Math.PI);
         runner.arms[i].rotation.x=swing*.51-.23;
@@ -198,5 +218,5 @@ export function buildChesterStatePark({settings}={}) {
   instance(mobile?2:3,cone,forest,({x,z,h,r,angle},j)=>[x,h*(.53+.16*j),z,r*(1-.19*j),h*.41,r*(1-.19*j),angle+j*.9],'park-pine-needles');
   if(!mobile) instance(1,cone,forest2,({x,z,h,r,angle})=>[x+.25,h*.88,z-.15,r*.51,h*.26,r*.52,angle],'park-pine-tips');
   return {root,grounds,colliders,bounds:{...BOUNDS},spawn:{...CHESTER_STATE_PARK_SPAWN},freeRoamSpawn:{...CHESTER_STATE_PARK_SPAWN},
-    roads:[],npcs:[],trail:NODES,trailPoints:NODES,trailTargets:CHESTER_STATE_PARK_TARGETS,trailLength:CHESTER_STATE_PARK_TRAIL_METERS,update,stats:{pines:entries.length,signs:signCount,joggers:runners.length}};
+    roads:[],npcs:[],parkJoggerDetail,trail:NODES,trailPoints:NODES,trailTargets:CHESTER_STATE_PARK_TARGETS,trailLength:CHESTER_STATE_PARK_TRAIL_METERS,update,stats:{pines:entries.length,signs:signCount,joggers:runners.length}};
 }

@@ -3,6 +3,47 @@ import { buildAvatarHair, buildAvatarHeadwear, buildAvatarBeard, buildAvatarInk 
 import { addStreetwearMeshes } from './player-streetwear-mesh.js';
 
 /**
+ * Bind-space front hairline clearance for the existing licensed Casual Man
+ * head. The posted Wave fade and Short locs shells/tips were covering its
+ * brow/eye band. Smoothly compress only low central-front vertices; do not
+ * move the crown, side/rear profile, head socket, or the baked body mesh.
+ * Keep the original smooth normals by applying the local inverse-transpose
+ * deformation, and keep a nonzero derivative (no flattened/degenerate cap).
+ */
+export function fitCasualPostedHair(mesh,style) {
+  if(!['wave-fade','short-locs'].includes(style))return 0;
+  const p=mesh.geometry.attributes.position,n=mesh.geometry.attributes.normal;
+  if(!p||!n)return 0;
+  const smooth=(x,a,b)=>THREE.MathUtils.smoothstep(x,a,b);
+  const slope=(x,a,b)=>{
+    const t=THREE.MathUtils.clamp((x-a)/(b-a),0,1);
+    return 6*t*(1-t)/(b-a);
+  };
+  const normal=new THREE.Vector3();
+  let changed=0;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i)+mesh.position.x,y=p.getY(i)+mesh.position.y,z=p.getZ(i)+mesh.position.z;
+    const dz=smooth(z,.020,.055),sx=1-smooth(Math.abs(x),.065,.095);
+    const weight=.8*dz*sx,dy=1.715-y;
+    if(weight<=0||dy<=0)continue;
+    // y' = y + weight(x,z)*(target-y)
+    const a=-.8*dz*slope(Math.abs(x),.065,.095)*Math.sign(x)*dy;
+    const b=1-weight;
+    const c=.8*sx*slope(z,.020,.055)*dy;
+    const ny=n.getY(i)/b;
+    normal.set(n.getX(i)-a*ny,ny,n.getZ(i)-c*ny).normalize();
+    p.setY(i,p.getY(i)+weight*dy);
+    n.setXYZ(i,normal.x,normal.y,normal.z);
+    changed++;
+  }
+  if(changed){
+    p.needsUpdate=true;n.needsUpdate=true;
+    mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+  }
+  return changed;
+}
+
+/**
  * Figure-owned geometry on the licensed rig, authored in metre-scale bind
  * coordinates. Bone.attach converts from those coordinates to the rig's
  * centimeter units once. No extra textures, lights, or animated draw loop.
@@ -43,6 +84,7 @@ export function mountPlayerDrip(model, drip, {low=false, avatar={}, fit='casual-
       mesh.userData.groomingStyle=mesh.name;
       mesh.name=hat?'player-drip-hat':'player-drip-hair';
       mesh.position.set(-.008,1.701,-.021);
+      if(hair&&!hat)fitCasualPostedHair(hair,drip.hair?.id);
       grooming.push([head,mesh]);
     }
     const beard=buildAvatarBeard({id:drip.beard?.id==='original'?avatar.facialHair:drip.beard?.id,color:tone,low,dimensions:dims});

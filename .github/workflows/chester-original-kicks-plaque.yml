@@ -1,0 +1,67 @@
+name: Chester original Kicks sneaker plaque
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-bypass.js'
+      - 'world/scripts/verify-chester-original-kicks-plaque.mjs'
+      - 'world/scripts/accept-chester-original-kicks-plaque.mjs'
+      - '.github/workflows/chester-original-kicks-plaque.yml'
+permissions:
+  contents: read
+jobs:
+  geometry-and-actual-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Exact original geometry, service and clearance contracts
+        run: |
+          set -euo pipefail
+          BASE=1ae1816f17333ed199b1dde72661be435d0b514e
+          git fetch --no-tags --depth=1 origin "$BASE"
+          test "$(git diff --name-only "$BASE" HEAD -- src public game-runtime.js package.json package-lock.json)" = 'world/src/world/game/chester-bypass.js'
+          original=src/world/game/chester-bypass-baseline.qa.js
+          trap 'rm -f "$original"' EXIT
+          git show "$BASE:world/src/world/game/chester-bypass.js" > "$original"
+          test "$(git hash-object "$original")" = 79973407d25e61cc2337afac925079c4b0068c55
+          node --test scripts/verify-chester-original-kicks-plaque.mjs
+      - name: Actual matched original service and façade A/B
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          BASE=1ae1816f17333ed199b1dde72661be435d0b514e
+          proof=/tmp/chester-original-kicks-plaque-proof
+          mkdir -p "$proof"
+          source=src/world/game/chester-bypass.js
+          cp "$source" "$proof/candidate-source.qa-copy"
+          trap 'cp "$proof/candidate-source.qa-copy" "$source"; if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || true; fi' EXIT
+          git show "$BASE:world/src/world/game/chester-bypass.js" > "$source"
+          for phase in before after; do
+            if [ "$phase" = after ]; then cp "$proof/candidate-source.qa-copy" "$source"; fi
+            echo "$phase $(git hash-object "$source")" >> "$proof/build-provenance.txt"
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42889 > "$proof/$phase-server.log" 2>&1 &
+            server=$!
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42889/world.html -o /dev/null
+            node scripts/accept-chester-original-kicks-plaque.mjs 'http://127.0.0.1:42889/world.html?qa=family-house' "$proof" "$phase" route
+            node scripts/accept-chester-original-kicks-plaque.mjs 'http://127.0.0.1:42889/world.html?qa=family-house' "$proof" "$phase" view
+            kill "$server"; wait "$server" || true; server=
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-original-kicks-plaque-proof
+          path: |
+            /tmp/chester-original-kicks-plaque-proof
+            !/tmp/chester-original-kicks-plaque-proof/candidate-source.qa-copy
+          retention-days: 7

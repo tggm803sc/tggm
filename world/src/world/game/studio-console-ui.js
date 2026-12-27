@@ -14,6 +14,7 @@ import { qualifiesForVideo } from '../surreal-video.js';
  * the take you keep.
  */
 import { h } from '../../ui/dom.js';
+import { createStudioKeysPanel } from './studio-keys-panel.js';
 import { createProceduralBeatPanel } from './studio-procedural-beat-panel.js';
 import { studioSourcePosition, studioTrackOffset } from './studio-transport.js';
 import {
@@ -298,7 +299,9 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     let recorder = null;
     let previewMicPending = 0;
     let previewSelfTesting = false;
-    const beatPreview = createProceduralBeatPanel({canPlay:()=>!state.playing&&!state.recording&&!state.monitor&&!state.checking&&!mic&&!previewMicPending&&!previewSelfTesting});
+    const canAudition=()=>!state.playing&&!state.recording&&!state.monitor&&!state.checking&&!mic&&!previewMicPending&&!previewSelfTesting;
+    const beatPreview = createProceduralBeatPanel({canPlay:()=>{if(!canAudition())return false;keysPreview.stop();return true;}});
+    const keysPreview = createStudioKeysPanel({canEnable:canAudition,beforeEnable:()=>beatPreview.stop()});
 
     function ensureAudio() {
       const Context = audioContextClass();
@@ -395,6 +398,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     }
 
     function playTransport() {
+      keysPreview.stop();
       beatPreview.stop();
       if (!state.beat && !state.vocal) {
         status.textContent = 'Nothing to play yet — import a beat or record a take.';
@@ -572,6 +576,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     let mic = null;
 
     async function openMic() {
+      keysPreview.stop();
       beatPreview.stop();
       if (!ensureAudio()) throw new Error('no-audio');
       if (mic) return mic;
@@ -1047,6 +1052,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
      * It cannot test the machine's microphone, permission prompt or codec.
      */
     async function runSelfTest() {
+      keysPreview.stop();
       beatPreview.stop();
       previewSelfTesting = true;
       const lines = [];
@@ -1371,6 +1377,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
             sliderRow,
           ),
         ),
+        keysPreview.root,
         beatPreview.root,
         releaseSheet,
         h('div', { class: 'w-console-tuning-row' }, tuningLine, sessionSelect, saveSessionBtn),
@@ -1397,6 +1404,7 @@ export function mountStudioConsole({ root, initial = {}, selfTest = false, relea
     window.addEventListener('keydown', onKey, true);
 
     function teardown() {
+      keysPreview.dispose();
       beatPreview.dispose();
       if (uploadTimer !== null) clearTimeout(uploadTimer);
       uploadTimer = null;

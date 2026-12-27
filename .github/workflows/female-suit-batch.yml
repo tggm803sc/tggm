@@ -1,0 +1,48 @@
+name: TGG female-suit eight-part skin compatibility review
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/female-suit-compat-batch.js'
+      - 'world/src/world/identity-viewer.js'
+      - 'world/scripts/accept-female-suit-batch.mjs'
+      - 'world/test/female-suit-compat-batch.test.js'
+      - '.github/workflows/female-suit-batch.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/female-suit-compat-batch.test.js test/identity-library.test.js test/player-identity.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/female-batch-qa.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/identity.html -o /dev/null
+          node scripts/accept-female-suit-batch.mjs http://127.0.0.1:42874/identity.html /tmp/female-suit-review qa
+          kill "$server_pid"
+          wait "$server_pid" || true
+          npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/female-batch-production.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/identity.html -o /dev/null
+          node scripts/accept-female-suit-batch.mjs http://127.0.0.1:42874/identity.html /tmp/female-suit-review production
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: female-suit-skin-and-render-compatibility-review
+          path: /tmp/female-suit-review

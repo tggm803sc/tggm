@@ -1,6 +1,7 @@
 /** Playable, compressed J.A. Cochran Bypass business loop. Existing SC‑9
  * pavement, story waypoints and Palmetto forecourt remain the source of truth. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, readableSignMaterial, mergeGroupByMaterial } from './meshes.js';
 import { sc9PointAt, SC9_WIDTH } from '../life/chester-sc9-route.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
@@ -198,6 +199,65 @@ export function buildChesterBypass(roadMat,{mobile=false}={}) {
     }
     piece(id+'-door',1.32,2,.09,glass,x,1,front+.07);
     piece(id+'-door-handle',.094,.12,.1,yellow,x+.38,1.05,front+.15);
+    // One original, static wall-mounted barber pole. Every colored face is
+    // procedural vertex data; its wall brackets and caps share the same mesh.
+    if(id==='chester-barbershop'){
+      const bodySource=new THREE.CylinderGeometry(.14,.14,.92,12,10);
+      const body=bodySource.toNonIndexed();bodySource.dispose();
+      const positions=body.getAttribute('position'),normals=body.getAttribute('normal');
+      const colors=new Float32Array(positions.count*3);
+      const stripe=['#a34b4a','#f0e8d2','#345b80'].map(value=>new THREE.Color(value));
+      const cap=trim.color;
+      for(let i=0;i<positions.count;i+=3){
+        const cx=(positions.getX(i)+positions.getX(i+1)+positions.getX(i+2))/3;
+        const cy=(positions.getY(i)+positions.getY(i+1)+positions.getY(i+2))/3;
+        const cz=(positions.getZ(i)+positions.getZ(i+1)+positions.getZ(i+2))/3;
+        const stripePhase=Math.atan2(cx,cz)/(2*Math.PI)-cy/.76*1.5;
+        const hue=(stripePhase%1+1)%1;
+        const color=Math.abs(cy)>.368||Math.abs(normals.getY(i))>.7?cap:stripe[Math.floor(hue*3)];
+        for(let j=0;j<3;j++)color.toArray(colors,(i+j)*3);
+      }
+      body.setAttribute('color',new THREE.BufferAttribute(colors,3));
+      const brackets=[-.36,.36].map(y=>{
+        const indexed=new THREE.BoxGeometry(.12,.07,.14);
+        const g=indexed.toNonIndexed();indexed.dispose();g.translate(0,y,-.11);
+        const c=new Float32Array(g.getAttribute('position').count*3);
+        for(let i=0;i<c.length;i+=3)cap.toArray(c,i);
+        g.setAttribute('color',new THREE.BufferAttribute(c,3));return g;
+      });
+      const geometry=mergeGeometries([body,...brackets]);body.dispose();brackets.forEach(g=>g.dispose());
+      const pole=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.68,metalness:.12}));
+      pole.name='chester-barbershop-original-pole';pole.position.set(x-1.75,1.80,front+.18);
+      root.add(pole);
+    }
+    // Original dimensional sneaker plaque on the existing Kicks masonry.
+    // No branded marks, external textures, animation, or changes to the door.
+    if(id==='chester-kicks'){
+      const paintGeometry=(geometry,color)=>{
+        const shade=new THREE.Color(color);
+        const rgb=new Float32Array(geometry.getAttribute('position').count*3);
+        for(let i=0;i<rgb.length;i+=3)shade.toArray(rgb,i);
+        geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3));return geometry;
+      };
+      const profile=(points,depth,color,z=0)=>{
+        const shape=new THREE.Shape();points.forEach(([px,py],i)=>i?shape.lineTo(px,py):shape.moveTo(px,py));shape.closePath();
+        const geometry=new THREE.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:1});
+        geometry.translate(0,0,z);return paintGeometry(geometry,color);
+      };
+      const upper=profile([[-.65,-.25],[-.65,.04],[-.52,.29],[-.28,.29],[-.15,.17],[-.01,.08],[.19,.01],[.36,-.035],[.56,-.07],[.65,-.17],[.61,-.24],[-.55,-.26]],.045,'#d9c7a8');
+      const outsole=profile([[-.65,-.19],[.65,-.19],[.65,-.24],[.58,-.29],[-.58,-.29],[-.65,-.25]],.02,'#39464d',.045);
+      const laces=[[-.20,.105],[-.035,.035],[.13,-.025]].map(([px,py])=>{
+        const indexed=new THREE.BoxGeometry(.13,.026,.016);
+        const geometry=indexed.toNonIndexed();indexed.dispose();
+        geometry.rotateZ(-.38);geometry.translate(px,py,.062);
+        return paintGeometry(geometry,'#514965');
+      });
+      const geometry=mergeGeometries([upper,outsole,...laces]);
+      upper.dispose();outsole.dispose();laces.forEach(g=>g.dispose());
+      const plaque=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.79,metalness:.05}));
+      plaque.name='chester-kicks-original-sneaker-plaque';plaque.position.set(x-1.80,1.72,front);
+      root.add(plaque);
+    }
     sign(id+'-fascia',label.toUpperCase()+'\n'+service,13,1.03,x,3.12,front+.073,0,color);
     surface(id+'-frontage',x,(front+29.1)/2,w+.6,29.1-front,sidewalk,.082);
     buildings.push({x,z:buildingZ,w,d,label});
