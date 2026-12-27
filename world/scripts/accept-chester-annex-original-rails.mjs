@@ -10,7 +10,7 @@ import { normalizeDrip } from '../src/world/avatar/drip.js';
 const [entry,out,phase,mode]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.equal(url.searchParams.get('qa'),'family-house');
 await mkdir(out,{recursive:true});
-const qaKey='tgg-world:qa:family-house:saves:v1',sentinel='ordinary-career-not-annex-test';
+const qaKey='tgg-world:qa:family-house:saves:v1',ordinaryKey='tgg-world:saves:v1',sentinel='ordinary-career-not-annex-test';
 const {profile}=createPlayerProfile({avatar:defaultAvatarConfig({name:'Annex QA'}),backgroundId:'graft',careerId:'producer',now:10});
 let save=skipMovingDay(createCareerSave({profile,now:20}).save,21).save;
 save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedMission:null,stage:'chester'};
@@ -34,7 +34,7 @@ const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:
 const report={phase,mode,scope:'Existing Studio 808 Annex exterior and normal entry/exit/reload; no career actions',seeded:['Moving Day','five earlier Local Set receipts and reward','distinct authored textured-crop style','open-hour public frontage pose only'],silent:true,normalSyntheticXbox:true};
 let pageFailure;
 try {
- const context=await browser.newContext({viewport:{width:970,height:690},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:SAVE_KEY,value:memory.get(SAVE_KEY)},{name:qaKey,value:sentinel}]}]}});
+ const context=await browser.newContext({viewport:{width:970,height:690},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:qaKey,value:memory.get(SAVE_KEY)},{name:ordinaryKey,value:sentinel}]}]}});
  await context.addInitScript(()=>{
   const pad={index:0,connected:true,mapping:'standard',id:'Synthetic Xbox Chester barber QA',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0,touched:false}))};
   Object.defineProperty(navigator,'getGamepads',{value:()=>[pad]});window.__barberPad=pad;window.__TGG_GEO__=true;
@@ -155,6 +155,6 @@ try {
  await page.waitForFunction(()=>/Leave|Exit|Return to Chester/i.test(document.querySelector('.w-prompt:not([hidden])')?.textContent||''));
  await press(2,()=>window.__TGG_WORLD__?.session?.debugPose()?.scene==='scene-neighborhood',null,45000);
  const after=await read();assert.deepEqual(after.profile,before.profile);assert.deepEqual(after.progress,before.progress);assert.deepEqual(after.world.chesterCareerRoute,before.world.chesterCareerRoute);
- const exitPose=await pose(); await page.reload({waitUntil:'domcontentloaded'});await resume();const resumed=await pose(),saved=await read();assert.ok(Math.hypot(resumed.player.x-exitPose.player.x,resumed.player.z-exitPose.player.z)<.4);assert.deepEqual(saved.profile,before.profile);assert.deepEqual(saved.progress,before.progress);assert.deepEqual(saved.world.chesterCareerRoute,before.world.chesterCareerRoute);assert.equal(await page.evaluate(k=>localStorage.getItem(k),qaKey),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ const exitPose=await pose(); await page.reload({waitUntil:'domcontentloaded'});await resume();const resumed=await pose(),saved=await read();assert.ok(Math.hypot(resumed.player.x-exitPose.player.x,resumed.player.z-exitPose.player.z)<.4);assert.deepEqual(saved.profile,before.profile);assert.deepEqual(saved.progress,before.progress);assert.deepEqual(saved.world.chesterCareerRoute,before.world.chesterCareerRoute);assert.equal(await page.evaluate(k=>localStorage.getItem(k),ordinaryKey),sentinel);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await writeFile(out+'/'+phase+'-annex-route-receipt.json',JSON.stringify({initial,walked,interior,after:exitPose,resumed,errors,external},null,2));console.log('ANNEX ROUTE PASS',JSON.stringify(walked));await context.close();}
  }finally{await browser.close();}
