@@ -2572,6 +2572,31 @@ body.world-playing #world-root { position: fixed; inset: 0; min-height: 0; overf
   background: var(--pad);
 }
 
+/* Numbered, reference-only pickup markers are not ordinary track pads.
+ * Keep the digit legible in each semantic state, including pre-audition. */
+.w-seq-row.w-seq-pickup-marker .w-pad {
+  color: #f3f4f6;
+  background: #222b36;
+  border-color: #748094;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+}
+
+.w-seq-row.w-seq-pickup-marker .w-pad:disabled {
+  color: #a9b5c4;
+  background: #1a212b;
+  border-color: #576273;
+  cursor: default;
+}
+
+.w-seq-row.w-seq-pickup-marker .w-pad.on:not(:disabled) {
+  color: #12161c;
+  background: #dfc679;
+  border-color: #dfc679;
+}
+
 .w-step-cell {
   font-size: 8.5px;
   color: #5f6a78;
