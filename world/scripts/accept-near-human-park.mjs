@@ -24,7 +24,10 @@ async function contextFor(scene,at){
  save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedMission:null,stage:'chester'};
  save.settings={...save.settings,profile:'mobile-low',displayProfile:'mobile-low',reducedMotion:true,sound:false};
  save.world.day=2;save.world.hour=16;
- save=withWorldPosition(save,{version:1,sceneId:scene,mode:'foot',player:{x:at.x,z:at.z,y:0,heading:at.heading??0},vehicle:null,seatId:null});
+ // Existing timed-park gate fixture: prior receipts seeded only, no new reward.
+ save.world.chesterCareerRoute={receipts:{'collect-kit':{id:'collect-kit',type:'pickup',count:1,seconds:0,cash:0,rep:0,at:30},'second-spin':{id:'second-spin',type:'beat',count:3,seconds:4.38,cash:0,rep:0,at:31},'court-relay':{id:'court-relay',type:'walk',count:3,seconds:10,cash:0,rep:0,at:32},'saluda-board':{id:'saluda-board',type:'setup',count:2,seconds:6,cash:0,rep:0,at:33},'square-show':{id:'square-show',type:'beat',count:3,seconds:3.8,cash:86,rep:7,at:34},'state-park-trail':{id:'state-park-trail',type:'walk',count:4,seconds:120,cash:0,rep:0,at:35}}};
+ save.profile={...save.profile,cash:save.profile.cash+86,reputation:save.profile.reputation+7};
+ save=withWorldPosition(save,{version:1,sceneId:scene,mode:'foot',player:{x:at.x,z:at.z,y:at.y??0,heading:at.heading??0},vehicle:null,seatId:null});
  const bytes=new Map();assert.ok(writeSave(save,{getItem:k=>bytes.get(k)??null,setItem:(k,v)=>bytes.set(k,v)}).ok);
  const ctx=await browser.newContext({viewport:{width:970,height:690},serviceWorkers:'block',reducedMotion:'reduce',storageState:{cookies:[],origins:[{origin:url.origin,localStorage:[{name:qaKey,value:bytes.get(SAVE_KEY)},{name:SAVE_KEY,value:sentinel}]}]}});
  const errors=[],external=[],assetRequests=[];
@@ -35,10 +38,18 @@ async function contextFor(scene,at){
  await ctx.route('**/*',route=>{const req=new URL(route.request().url());if(req.origin===url.origin||['data:','blob:'].includes(req.protocol)){if(/casual-man-mobile[^/]*\.glb/.test(req.pathname))assetRequests.push(req.pathname);return route.continue();}external.push(req.origin);return route.abort();});
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(95000);
  await page.goto(url.href,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().click();
- await page.waitForFunction(scene=>{try{return window.__TGG_WORLD__.session.debugPose().scene===scene&&window.__TGG_WORLD__.loading?.().finished;}catch{return false;}},scene);
+ try{await page.waitForFunction(scene=>{try{return window.__TGG_WORLD__.session.debugPose().scene===scene&&window.__TGG_WORLD__.loading?.().finished&&window.__TGG_GEO_REPORT__?.some(r=>r.slug==='chester'&&r.ok);}catch{return false;}},scene);}catch(error){console.log('FIXTURE FAILURE '+JSON.stringify(await page.evaluate(()=>({pose:window.__TGG_WORLD__?.session?.debugPose?.(),loading:window.__TGG_WORLD__?.loading?.(),body:document.body.innerText.slice(0,1200)}))));await page.screenshot({path:out+'/'+probe+'-fixture-failure.jpg',type:'jpeg'});throw error;}
  return {ctx,page,errors,external,assetRequests};
 }
 const read=page=>page.evaluate(()=>structuredClone(window.__TGG_WORLD__.save));
+async function normalGate(page,label,scene){
+ await page.waitForFunction(label=>document.querySelector('.w-prompt-label')?.textContent?.includes(label),label);
+ await page.evaluate(()=>Object.assign(window.__nearHumanPad.buttons[2],{pressed:true,touched:true,value:1}));
+ try{await page.waitForFunction(scene=>window.__TGG_WORLD__.session.debugPose().scene===scene,scene,{timeout:30000});}
+ finally{await page.evaluate(()=>Object.assign(window.__nearHumanPad.buttons[2],{pressed:false,touched:false,value:0}));}
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+}
+const place=(page,p)=>page.evaluate(p=>window.__TGG_WORLD__.session.debugTeleport(p.x,p.z,p.heading??0),p);
 async function assertNoWrite({page,errors,external},before){
  const after=await read(page);assert.equal(after.profile.cash,before.profile.cash);assert.equal(after.profile.reputation,before.profile.reputation);
  assert.deepEqual(after.world.entry,before.world.entry);assert.deepEqual(after.world.chesterCareerRoute,before.world.chesterCareerRoute);
@@ -51,10 +62,13 @@ async function screenshot(page,label){
  return hash;
 }
 try{
- const env=await contextFor(CHESTER_STATE_PARK_SCENE_ID,parkFixture);
+ const env=await contextFor('scene-neighborhood',CHESTER_PARK_GATE);
  try{
   const {page}=env,before=await read(page);
+  await normalGate(page,'Enter Chester State Park',CHESTER_STATE_PARK_SCENE_ID);
   await page.waitForFunction(()=>!!window.__TGG_WORLD__.session.debugParkJoggers());
+  // Fixed audit pose only after normal authored gate entry. No save schema change.
+  await place(page,parkFixture);
   const a=sampleChesterParkTrail(303),b=sampleChesterParkTrail(305),dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);
   const target=sampleChesterParkTrail(304);
   const camera={x:target.x+dz/L*4.2,y:1.72,z:target.z-dx/L*4.2,tx:target.x,ty:.98,tz:target.z};
@@ -89,13 +103,11 @@ try{
    evidence.push(await snapshot());const initialAssetRequests=assetRequests.length;assert.ok(initialAssetRequests>=1);
    // Existing QA fixture positioning ONLY between distant landmarks; the
    // actual normal E prompt, enter/return and short walk are not debug actions.
-   const place=async p=>page.evaluate(p=>window.__TGG_WORLD__.session.debugTeleport(p.x,p.z,p.heading??0),p);
-   await place(CHESTER_PARK_GATE);
-   await page.waitForFunction(()=>/Enter Chester State Park/.test(document.querySelector('.w-prompt-label')?.textContent||''));
-   await page.keyboard.press('e');await page.waitForFunction(scene=>window.__TGG_WORLD__.session.debugPose().scene===scene,CHESTER_STATE_PARK_SCENE_ID);
+   await place(page,CHESTER_PARK_GATE);
+   await normalGate(page,'Enter Chester State Park',CHESTER_STATE_PARK_SCENE_ID);
    await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugNearHumanDetail()?.owner===null);
    evidence.push(await snapshot());
-   const park=await snapshot();await place(sampleChesterParkTrail(park.park.distance+5));
+   const park=await snapshot();await place(page,sampleChesterParkTrail(park.park.distance+5));
    await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugNearHumanDetail()?.owner==='park-jogger-1'&&window.__TGG_WORLD__.session.debugNearHumanDetail().actors===1);
    evidence.push(await snapshot());
    const normalWalk=await page.evaluate(async()=>{
@@ -111,10 +123,10 @@ try{
     }}finally{pad.axes[0]=pad.axes[1]=0;}
    });
    assert.equal(normalWalk.lease.actors,0);evidence.push(await snapshot());
-   await place(CHESTER_STATE_PARK_SPAWN);await page.waitForFunction(()=>/Return to the Chester trailhead/.test(document.querySelector('.w-prompt-label')?.textContent||''));
-   await page.keyboard.press('e');await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-neighborhood');
+   await place(page,CHESTER_STATE_PARK_SPAWN);
+   await normalGate(page,'Return to the Chester trailhead','scene-neighborhood');
    await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugNearHumanDetail()?.owner===null);
-   evidence.push(await snapshot());await place(end);
+   evidence.push(await snapshot());await place(page,end);
    await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugNearHumanDetail()?.owner==='courthouse-visitor'&&window.__TGG_WORLD__.session.debugNearHumanDetail().actors===1);
    evidence.push(await snapshot());assert.equal(assetRequests.length,initialAssetRequests,'same cached mobile GLB, no repeat fetch');
    await assertNoWrite(env,before);
