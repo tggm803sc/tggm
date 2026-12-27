@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCrowd } from './crowd-figures.js';
 import { COURTHOUSE_VISITOR_RANGE, loadCourthouseVisitor, createCourthouseVisitor } from './courthouse-visitor.js';
+import { createNearHumanVisual } from './near-human-reservation.js';
 
 const route=(id,start,finish,height,speed,phase)=>Object.freeze({
   id,start:Object.freeze(start),finish:Object.freeze(finish),height,speed,phase,
@@ -40,18 +41,18 @@ export function buildChesterDowntownShoppers({settings={},routes=CHESTER_DOWNTOW
   crowd?.addTo(root);
   const tick=1/(low?12:20), range=low?38:61;
   let time=0,pending=0,visible=[],updates=0;
-  let visitor=null, attempt='proxy', disposed=false, active=false, proxyCount=0;
+  let disposed=false,active=false,proxyCount=0;
   const visitorRoute=routes.find(p=>p.id==='courthouse-visitor');
-  function requestVisitor(){
-    if(attempt!=='proxy'||disposed)return;
-    attempt='loading';
-    Promise.resolve().then(loadVisitor).then(resource=>{
-      if(disposed)return;
-      visitor=createVisitor(resource);visitor.model.visible=false;
-      root.add(visitor.model);attempt='ready';
-    }).catch(()=>{if(!disposed)attempt='unavailable';});
+  function syncProxies(){
+    const proxies=active?visible.filter(p=>p.id!=='courthouse-visitor'):visible;
+    proxyCount=proxies.length;
+    crowd?.setVisible(proxyCount);
+    proxies.forEach((p,i)=>crowd?.place(i,p));
+    if(proxyCount)crowd?.flush();
   }
-  function dispose(){if(disposed)return;disposed=true;active=false;visitor?.dispose();visitor=null;}
+  const detail=createNearHumanVisual({root,id:'courthouse-visitor',load:loadVisitor,create:createVisitor,
+    onRevoke:()=>{active=false;syncProxies();}});
+  function dispose(){if(disposed)return;disposed=true;active=false;detail.dispose();}
   // The existing Chester root is removed before the engine disposes scene assets.
   // Detach the private clone first so cached geometry/textures survive re-entry.
   root.addEventListener('added',()=>root.parent?.addEventListener('removed',dispose));
@@ -60,7 +61,7 @@ export function buildChesterDowntownShoppers({settings={},routes=CHESTER_DOWNTOW
     if(disposed||!Number.isFinite(delta)||delta<=0)return;
     time+=delta;
     pending+=delta;
-    if(pending<tick||!crowd){if(active&&visitor&&visitorRoute)visitor.update(delta,sampleChesterDowntownShopper(visitorRoute,time),visitorRoute.height);return;}
+    if(pending<tick||!crowd){if(active&&visitorRoute)detail.animate(delta,sampleChesterDowntownShopper(visitorRoute,time),visitorRoute.height);return;}
     pending%=tick;updates++;
     const origin=player?.position??player;
     visible=Number.isFinite(origin?.x)&&Number.isFinite(origin?.z)
@@ -69,16 +70,9 @@ export function buildChesterDowntownShoppers({settings={},routes=CHESTER_DOWNTOW
         .filter(({d})=>d<=range).sort((a,b)=>a.d-b.d).slice(0,budget).map(({p})=>p)
       : [];
     const pose=visible.find(p=>p.id==='courthouse-visitor');
-    const near=!!pose&&Math.hypot(pose.x-origin.x,pose.z-origin.z)<=COURTHOUSE_VISITOR_RANGE;
-    if(near)requestVisitor();
-    active=near&&!!visitor;
-    if(visitor)visitor.model.visible=active;
-    if(active)visitor.update(delta,pose,visitorRoute.height);
-    const proxies=active?visible.filter(p=>p.id!=='courthouse-visitor'):visible;
-    proxyCount=proxies.length;
-    crowd.setVisible(proxyCount);
-    proxies.forEach((p,i)=>crowd.place(i,p));
-    if(proxyCount)crowd.flush();
+    const distance=pose?Math.hypot(pose.x-origin.x,pose.z-origin.z):Infinity;
+    active=detail.update(delta,pose,visitorRoute?.height??0,distance,!!pose&&distance<=COURTHOUSE_VISITOR_RANGE);
+    syncProxies();
   }
-  return {root,update,dispose,snapshot:()=>({budget,time,updates,people:visible.map(p=>({...p})),proxyCount,visitorVisual:{state:attempt,active,...(visitor?.snapshot()||{})}})};
+  return {root,update,dispose,setReservation:detail.setReservation,snapshot:()=>({budget,time,updates,people:visible.map(p=>({...p})),proxyCount,visitorVisual:detail.snapshot()})};
 }
