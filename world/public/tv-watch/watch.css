@@ -1,0 +1,10 @@
+html { color-scheme: dark; }
+body { margin: 0; background: #101219; color: #f4f7ff; font: 1.25rem/1.4 system-ui, sans-serif; }
+main { max-width: 1100px; margin: 3vh auto; padding: 0 5vw; }
+h1 { margin: 0 0 .4em; font-size: clamp(1.35rem,4vw,2.4rem); }
+.screen { position: relative; width: 100%; height: 52vh; background: #191e2b; overflow: hidden; }
+video { pointer-events: none; display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+video[data-active] { opacity: 1; z-index: 1; }
+#standby { position: absolute; inset: 35% 1rem auto; text-align: center; }
+button { background: #22345b; border: 2px solid #8eafff; border-radius: .4rem; color: white; padding: .7em 1em; font: inherit; }
+button:focus { outline: 4px solid #fcd34d; outline-offset: 4px; }

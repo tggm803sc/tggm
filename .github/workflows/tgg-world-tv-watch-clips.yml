@@ -1,0 +1,55 @@
+name: TV Watch verified clip continuity
+on:
+  pull_request:
+    paths:
+      - 'world/public/tv-watch/**'
+      - 'world/scripts/browser/smoke-tv-watch.mjs'
+      - 'world/scripts/verify-tv-watch-clip.mjs'
+      - '.github/workflows/tgg-world-tv-watch-clips.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci --prefix world
+      - run: npx playwright install --with-deps chrome
+        working-directory: world
+      - name: Install hosted media encoder and probe
+        run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Play local generated clip fixtures in the watch page
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tv-watch"
+          for color in blue orange; do
+            ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=$color:s=320x180:r=24:d=3" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/tv-watch/$color.mp4"
+          done
+          source_sha="$(git rev-parse HEAD)"
+          reviewed_sha="$(sha256sum "$RUNNER_TEMP/tv-watch/blue.mp4" | cut -d' ' -f1)"
+          node world/scripts/verify-tv-watch-clip.mjs "$RUNNER_TEMP/tv-watch/blue.mp4" "$source_sha" "$reviewed_sha" 1 'First verified fixture' > "$RUNNER_TEMP/tv-watch/approved-fixture-manifest.json"
+          node -e 'const assert=require("node:assert/strict"), m=require(process.argv[1]); assert.equal(m.file,"clips/"+process.argv[2]+".mp4"); assert.equal(m.status,"ready"); assert.equal(m.verified,true)' "$RUNNER_TEMP/tv-watch/approved-fixture-manifest.json" "$reviewed_sha"
+          if node world/scripts/verify-tv-watch-clip.mjs "$RUNNER_TEMP/tv-watch/orange.mp4" "$source_sha" "$reviewed_sha" 2 'Mismatch fixture' > "$RUNNER_TEMP/should-not-be-ready.json" 2> "$RUNNER_TEMP/mismatch.log"; then exit 1; fi
+          grep -x 'checksum-mismatch' "$RUNNER_TEMP/mismatch.log"
+          test ! -s "$RUNNER_TEMP/should-not-be-ready.json"
+          printf 'not a video' > "$RUNNER_TEMP/tv-watch/invalid.mp4"
+          invalid_sha="$(sha256sum "$RUNNER_TEMP/tv-watch/invalid.mp4" | cut -d' ' -f1)"
+          if node world/scripts/verify-tv-watch-clip.mjs "$RUNNER_TEMP/tv-watch/invalid.mp4" "$source_sha" "$invalid_sha" 3 'Invalid media' > "$RUNNER_TEMP/should-not-be-ready.json" 2> "$RUNNER_TEMP/format.log"; then exit 1; fi
+          grep -x 'unreadable-media-format' "$RUNNER_TEMP/format.log"
+          test ! -s "$RUNNER_TEMP/should-not-be-ready.json"
+          rm "$RUNNER_TEMP/tv-watch/invalid.mp4"
+          second_sha="$(sha256sum "$RUNNER_TEMP/tv-watch/orange.mp4" | cut -d' ' -f1)"
+          node world/scripts/verify-tv-watch-clip.mjs "$RUNNER_TEMP/tv-watch/orange.mp4" "$source_sha" "$second_sha" 5 'Second verified fixture' > "$RUNNER_TEMP/tv-watch/approved-next-manifest.json"
+          node world/scripts/browser/smoke-tv-watch.mjs "$RUNNER_TEMP/tv-watch/blue.mp4" "$RUNNER_TEMP/tv-watch/orange.mp4" "$RUNNER_TEMP/tv-watch" "$RUNNER_TEMP/tv-watch/approved-fixture-manifest.json" "$RUNNER_TEMP/tv-watch/approved-next-manifest.json" | tee "$RUNNER_TEMP/tv-watch/trace.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tv-watch-clip-continuity
+          path: ${{ runner.temp }}/tv-watch/
+          retention-days: 7
