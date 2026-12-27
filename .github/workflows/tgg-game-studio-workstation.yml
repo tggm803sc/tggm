@@ -7,6 +7,7 @@ on:
       - 'world/scripts/accept-prompt-to-world.mjs'
       - 'world/scripts/accept-creator-studio.mjs'
       - 'world/scripts/accept-game-studio-workstation.mjs'
+      - 'world/scripts/accept-local-work-ticket.mjs'
       - 'world/scripts/qa-chester-progress-server.mjs'
       - 'world/vite.config.js'
       - 'world/src/world/game/family-home.js'
@@ -58,6 +59,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:4173/__tgg_chester_progress)" = 403
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.test' http://127.0.0.1:4173/__tgg_chester_progress)" = 403
           node scripts/accept-game-studio-workstation.mjs http://127.0.0.1:4173/
+          node scripts/accept-local-work-ticket.mjs http://127.0.0.1:4173/ "$RUNNER_TEMP/tgg-local-work-ticket-proof"
           node scripts/accept-prompt-to-world.mjs http://127.0.0.1:4173/ "$RUNNER_TEMP/tgg-prompt-to-world-proof"
           node scripts/accept-creator-studio.mjs http://127.0.0.1:4173/game-studio/index.html "$RUNNER_TEMP/tgg-creator-proof"
           node scripts/accept-browser-window-viewport.mjs http://127.0.0.1:4173/world.html
@@ -75,5 +77,13 @@ jobs:
         with:
           name: tgg-creator-studio-proof
           path: ${{ runner.temp }}/tgg-creator-proof
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-local-work-ticket-proof
+          path: ${{ runner.temp }}/tgg-local-work-ticket-proof
           retention-days: 7
           if-no-files-found: warn
