@@ -193,7 +193,7 @@ export function mountSequencer({
   });
 
   if(markerTarget!==null){
-    const row=h('div',{class:'w-seq-row'},h('span',{class:'w-seq-label',text:'Pickup marker'}));
+    const row=h('div',{class:'w-seq-row w-seq-pickup-marker'},h('span',{class:'w-seq-label',text:'Pickup marker'}));
     for(let step=0;step<STEPS;step++){
       const button=h('button',{type:'button',class:'w-pad','aria-label':'Pickup marker step '+(step+1),
         'aria-pressed':'false',disabled:true,text:String(step+1),style:{'--pad':'#dfc679'},

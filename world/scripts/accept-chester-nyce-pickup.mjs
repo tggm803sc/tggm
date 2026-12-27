@@ -182,6 +182,35 @@ try {
    if(step===1)assert.equal(await page.locator(deck+' [aria-label^="Pickup marker step"]:not([disabled])').count(),0);
    assert.equal(await page.getByRole('button',{name:step===0?'Confirm cue':'Confirm pickup marker',exact:true}).isDisabled(),true);
  }
+ async function markerContrast(phase,{selected=0,disabled=false}={}){
+   const rows=page.locator(deck+' .w-seq-pickup-marker');
+   assert.equal(await rows.count(),1,'only optional marker row has contrast styling');
+   // Observe the final computed state, after the original pad transition.
+   await page.waitForFunction(({selected,disabled})=>{
+     const pads=[...document.querySelectorAll('.w-sequencer .w-seq-pickup-marker .w-pad')];
+     return pads.length===8&&pads.every((pad,i)=>{
+       const st=getComputedStyle(pad),on=i+1===selected;
+       return pad.disabled===disabled&&pad.getAttribute('aria-pressed')===String(on)&&
+        st.color===(disabled?'rgb(169, 181, 196)':on?'rgb(18, 22, 28)':'rgb(243, 244, 246)')&&
+        st.backgroundColor===(disabled?'rgb(26, 33, 43)':on?'rgb(223, 198, 121)':'rgb(34, 43, 54)');
+     });
+   },{selected,disabled});
+   const data=await page.evaluate(()=>{
+     const rgb=v=>v.match(/\d+(?:\.\d+)?/g).map(Number);
+     const lum=v=>{const c=rgb(v).slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];};
+     return [...document.querySelectorAll('.w-sequencer .w-seq-pickup-marker .w-pad')].map(pad=>{
+       const st=getComputedStyle(pad),fg=lum(st.color),bg=lum(st.backgroundColor),r=pad.getBoundingClientRect();
+       return {digit:pad.textContent,selected:pad.getAttribute('aria-pressed')==='true',disabled:pad.disabled,
+         foreground:st.color,background:st.backgroundColor,ratio:(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05),
+         opacity:Number(st.opacity),width:r.width,height:r.height,fontSize:st.fontSize,fontWeight:st.fontWeight};
+     });
+   });
+   assert.deepEqual(data.map(v=>v.digit),['1','2','3','4','5','6','7','8']);
+   assert.ok(data.every(v=>v.ratio>=4.5&&v.opacity===1&&v.width>0&&v.height>0),'all numbered marker controls must be legible');
+   assert.equal(data.filter(v=>v.selected).length,selected?1:0);
+   (report.markerContrast??=[]).push({phase,minimum:Math.min(...data.map(v=>v.ratio)),pads:data});
+   console.log('NYCE contrast '+phase+' '+JSON.stringify({minimum:Math.min(...data.map(v=>v.ratio)),selected,disabled}));
+ }
  async function closeDeck(){
    await target('^Close session$',deck);await press(0,()=>!document.querySelector('.w-sequencer'));
  }
@@ -230,11 +259,11 @@ try {
  await openDeck(0);await play(0);await page.screenshot({path:out+'/full-original-reference.png'});await confirmDeck(0);
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.world.life?.carolinasCast1086?.active?.id===id&&window.__TGG_WORLD__.save.world.life.carolinasCast1086.active.step===1,encounter);
  noReceipt(await read());invariant(await read(),before);
- await openDeck(1);await play(1);await mark(1);
+ await openDeck(1);await markerContrast('before-audition',{disabled:true});await page.screenshot({path:out+'/disabled-pickup-marker.png'});await play(1);await markerContrast('unlocked');await mark(1);await markerContrast('invalid-selected',{selected:1});
  assert.equal(await page.getByRole('button',{name:'Confirm pickup marker',exact:true}).isDisabled(),true);
  await page.screenshot({path:out+'/invalid-downbeat-marker.png'});
  noReceipt(await read());assert.equal(state(await read()).active?.step,1);await closeDeck();
- await openDeck(1);await play(1);await mark(8);
+ await openDeck(1);await play(1);await mark(8);await markerContrast('correct-selected',{selected:8});
  assert.equal(await page.getByRole('button',{name:'Confirm pickup marker',exact:true}).isDisabled(),false);
  await page.screenshot({path:out+'/correct-pickup-marker.png'});await confirmDeck(1);
  await page.waitForFunction(id=>window.__TGG_WORLD__.save.world.life?.carolinasCast1086?.redeemed?.[id]===true,encounter);
