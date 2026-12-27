@@ -1,0 +1,83 @@
+name: TGG protected animated head-bound observer proof for braided look
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/braided-animated-observer-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git fetch --no-tags --depth=1 origin d707840dd074291d0d0329575d143a1f151bc391
+          test "$(git diff --name-only d707840dd074291d0d0329575d143a1f151bc391 HEAD)" = ".github/workflows/braided-animated-observer-review.yml"
+          git show d707840dd074291d0d0329575d143a1f151bc391:.github/workflows/braided-look-review.yml > /tmp/frozen-braid-workflow.yml
+          test "$(git hash-object /tmp/frozen-braid-workflow.yml)" = 8dd1160bb9a6cfaf0b879033db1100601d593439
+          test "$(git hash-object src/world/game/characters.js)" = 9aee0a9d2e93aca0d90e193d2fc03b910e8459b8
+          test "$(git hash-object src/world/game/cast-calibration.js)" = 3b5346685cf6e23806e56110a950c6fa6dcf751d
+          test "$(git hash-object src/world/assets/characters/cast/male-hoodie.glb)" = c283ddcb94fe620fc02ea63e2fd232fbb8ae05a2
+          test "$(git hash-object src/world/assets/characters/cast/cast-clips.glb)" = 7e14963b29d366e1206ca557ab1ef38731fca41e
+          test "$(git hash-object src/world/game/avatar-grooming-mesh.js)" = 7438e4e49097038c265677a390963754ca3633c7
+          test "$(git hash-object src/world/avatar/grooming.js)" = 040e9bb2fe0dad5ae8d520b6f575e6e2facc0cf1
+          npm ci
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          cat >/tmp/extract-frozen-braid.mjs <<'TGG_EOF'
+          import fs from 'node:fs';
+          const lines=fs.readFileSync('/tmp/frozen-braid-workflow.yml','utf8').split('\n');
+          const start=lines.findIndex(line=>line.trim()==="cat >/tmp/braided-look-review-patch.mjs <<'TGG_EOF'");
+          const end=lines.findIndex((line,i)=>i>start&&line.trim()==='TGG_EOF');
+          if(start<0||end<=start+1||!lines.slice(start+1,end).every(l=>l.startsWith('          ')))throw Error('frozen patch extraction guard');
+          fs.writeFileSync('/tmp/frozen-braid-patch.mjs',lines.slice(start+1,end).map(l=>l.slice(10)).join('\n'));
+          
+          TGG_EOF
+          node /tmp/extract-frozen-braid.mjs
+          node /tmp/frozen-braid-patch.mjs
+          cat >/tmp/private-bound-oracle-patch.mjs <<'TGG_EOF'
+          import fs from 'node:fs';import {createHash} from 'node:crypto';
+          const path='src/world/game/braided-look-review.js',before=fs.readFileSync(path,'utf8');
+          function exact(s,a,b){if(s.split(a).length!==2)throw Error('exact QA-only marker changed: '+a);return s.replace(a,b);}
+          const after=exact(exact(before,'for(const m of [skin,eye,brow])m.computeBoundingSphere();','for(const m of [skin,eye,brow]){m.computeBoundingBox();m.computeBoundingSphere();}\n const triangleOracle=verifyAnimatedHeadTriangleOracle({head,skin,eye,brow,hair,check});'),'return {clearance,scalp:','return {clearance,triangleOracle,scalp:');
+          fs.writeFileSync(path,"import {verifyAnimatedHeadTriangleOracle} from './shared-head-qa-oracle.js';\n"+after);
+          fs.writeFileSync('src/world/game/shared-head-qa-oracle.js',"/** Private QA only: current-pose triangles, not rest-bound visibility. */\nimport * as THREE from 'three';\nconst V=()=>new THREE.Vector3(), barycentric=[[1/3,1/3,1/3],[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]];\nfunction triangles(mesh){\n const a=mesh.geometry.attributes.position,idx=mesh.geometry.index;\n const points=Array.from({length:a.count},(_,i)=>mesh.localToWorld(mesh.getVertexPosition(i,V())));\n const faces=Array.from({length:(idx?.count??a.count)/3},(_,i)=>{\n   const n=3*i;return [points[idx?idx.getX(n):n],points[idx?idx.getX(n+1):n+1],points[idx?idx.getX(n+2):n+2]];\n });\n return {mesh,faces};\n}\nfunction closest(ray,sets){\n const p=V();let nearest=null;\n for(const {mesh,faces} of sets){\n   const side=mesh.material.side;\n   for(const [a,b,c] of faces){\n     const hit=side===THREE.BackSide?ray.intersectTriangle(c,b,a,true,p):ray.intersectTriangle(a,b,c,side!==THREE.DoubleSide,p);\n     if(!hit)continue;\n     const distance=ray.origin.distanceTo(hit);\n     if(!nearest||distance<nearest.distance)nearest={object:mesh,distance};\n   }\n }return nearest;\n}\nexport function verifyAnimatedHeadTriangleOracle({head,skin,eye,brow,hair,check}){\n const originals=[skin,eye,brow],sets=originals.map(triangles),hairSet=[triangles(hair)];\n const q=head.getWorldQuaternion(new THREE.Quaternion()),ray=new THREE.Ray(),caster=new THREE.Raycaster();\n const summary={method:'animated bounds plus independent deformed world triangles',samples:0,originalIdentityMismatches:0,hairDecisionMismatches:0,maxOriginalDistanceError:0,maxHairDistanceError:0,eye:{visible:0,blocked:0,sides:[0,0]},brow:{visible:0,blocked:0,sides:[0,0]}};\n for(const [target,entry] of [[eye,summary.eye],[brow,summary.brow]]){\n  for(const [a,b,c] of sets.find(s=>s.mesh===target).faces)for(const w of barycentric){\n   const point=V().addScaledVector(a,w[0]).addScaledVector(b,w[1]).addScaledVector(c,w[2]);\n   const side=head.worldToLocal(point.clone()).x<0?0:1;\n   for(const yaw of [-.35,0,.35]){\n    const direction=V().set(Math.sin(yaw),0,Math.cos(yaw)).applyQuaternion(q).normalize(),origin=point.clone().addScaledVector(direction,.4),d=direction.negate();\n    ray.set(origin,d);caster.set(origin,d);summary.samples++;\n    const actual=caster.intersectObjects(originals,false)[0]??null,oracle=closest(ray,sets);\n    if((actual?.object??null)!==(oracle?.object??null))summary.originalIdentityMismatches++;\n    if(actual&&oracle&&actual.object===oracle.object)summary.maxOriginalDistanceError=Math.max(summary.maxOriginalDistanceError,Math.abs(actual.distance-oracle.distance));\n    if(oracle?.object!==target)continue;\n    entry.visible++;entry.sides[side]++;\n    const actualHair=caster.intersectObject(hair,false)[0]??null,oracleHair=closest(ray,hairSet);\n    if(actualHair&&oracleHair)summary.maxHairDistanceError=Math.max(summary.maxHairDistanceError,Math.abs(actualHair.distance-oracleHair.distance));\n    // Only physical occlusion relative to actual original hit is authoritative;\n    // both independent and accelerated ray paths must agree.\n    const actualBlocked=!!actualHair&&actualHair.distance<oracle.distance-.002,oracleBlocked=!!oracleHair&&oracleHair.distance<oracle.distance-.002;\n    if(actualBlocked!==oracleBlocked)summary.hairDecisionMismatches++;\n    if(oracleBlocked)entry.blocked++;\n   }\n  }\n }\n check(summary.originalIdentityMismatches===0&&summary.hairDecisionMismatches===0&&summary.maxOriginalDistanceError<=1e-6&&summary.maxHairDistanceError<=1e-6,'independent animated triangle observer parity '+JSON.stringify(summary));\n for(const [label,row] of [['eye',summary.eye],['brow',summary.brow]])\n   check(row.visible>=48&&row.sides.every(n=>n>=12)&&row.blocked===0,'independent '+label+' original triangle visibility '+JSON.stringify(row));\n return summary;\n}\n");
+          const p='scripts/accept-braided-look.mjs',test=fs.readFileSync(p,'utf8');
+          const updated=exact(test,'assert.equal(p.fit.scalp.covered,p.fit.scalp.total);assert.ok(p.fit.scalp.total>=80);','assert.equal(p.fit.scalp.covered,p.fit.scalp.total);assert.ok(p.fit.scalp.total>=80);\n      const o=p.fit.triangleOracle;assert.equal(o.originalIdentityMismatches,0);assert.equal(o.hairDecisionMismatches,0);assert.ok(o.maxOriginalDistanceError<=1e-6&&o.maxHairDistanceError<=1e-6);for(const kind of ["eye","brow"]){assert.equal(o[kind].visible,p.fit.clearance[kind].visible);assert.deepEqual(o[kind].sides,p.fit.clearance[kind].sides);assert.equal(o[kind].blocked,0);}');
+          fs.writeFileSync(p,updated);
+          console.log('FROZEN BRAID ART SHA256 '+createHash('sha256').update(before).digest('hex'));
+          console.log('SHARED QA ORACLE SHA256 '+createHash('sha256').update("/** Private QA only: current-pose triangles, not rest-bound visibility. */\nimport * as THREE from 'three';\nconst V=()=>new THREE.Vector3(), barycentric=[[1/3,1/3,1/3],[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]];\nfunction triangles(mesh){\n const a=mesh.geometry.attributes.position,idx=mesh.geometry.index;\n const points=Array.from({length:a.count},(_,i)=>mesh.localToWorld(mesh.getVertexPosition(i,V())));\n const faces=Array.from({length:(idx?.count??a.count)/3},(_,i)=>{\n   const n=3*i;return [points[idx?idx.getX(n):n],points[idx?idx.getX(n+1):n+1],points[idx?idx.getX(n+2):n+2]];\n });\n return {mesh,faces};\n}\nfunction closest(ray,sets){\n const p=V();let nearest=null;\n for(const {mesh,faces} of sets){\n   const side=mesh.material.side;\n   for(const [a,b,c] of faces){\n     const hit=side===THREE.BackSide?ray.intersectTriangle(c,b,a,true,p):ray.intersectTriangle(a,b,c,side!==THREE.DoubleSide,p);\n     if(!hit)continue;\n     const distance=ray.origin.distanceTo(hit);\n     if(!nearest||distance<nearest.distance)nearest={object:mesh,distance};\n   }\n }return nearest;\n}\nexport function verifyAnimatedHeadTriangleOracle({head,skin,eye,brow,hair,check}){\n const originals=[skin,eye,brow],sets=originals.map(triangles),hairSet=[triangles(hair)];\n const q=head.getWorldQuaternion(new THREE.Quaternion()),ray=new THREE.Ray(),caster=new THREE.Raycaster();\n const summary={method:'animated bounds plus independent deformed world triangles',samples:0,originalIdentityMismatches:0,hairDecisionMismatches:0,maxOriginalDistanceError:0,maxHairDistanceError:0,eye:{visible:0,blocked:0,sides:[0,0]},brow:{visible:0,blocked:0,sides:[0,0]}};\n for(const [target,entry] of [[eye,summary.eye],[brow,summary.brow]]){\n  for(const [a,b,c] of sets.find(s=>s.mesh===target).faces)for(const w of barycentric){\n   const point=V().addScaledVector(a,w[0]).addScaledVector(b,w[1]).addScaledVector(c,w[2]);\n   const side=head.worldToLocal(point.clone()).x<0?0:1;\n   for(const yaw of [-.35,0,.35]){\n    const direction=V().set(Math.sin(yaw),0,Math.cos(yaw)).applyQuaternion(q).normalize(),origin=point.clone().addScaledVector(direction,.4),d=direction.negate();\n    ray.set(origin,d);caster.set(origin,d);summary.samples++;\n    const actual=caster.intersectObjects(originals,false)[0]??null,oracle=closest(ray,sets);\n    if((actual?.object??null)!==(oracle?.object??null))summary.originalIdentityMismatches++;\n    if(actual&&oracle&&actual.object===oracle.object)summary.maxOriginalDistanceError=Math.max(summary.maxOriginalDistanceError,Math.abs(actual.distance-oracle.distance));\n    if(oracle?.object!==target)continue;\n    entry.visible++;entry.sides[side]++;\n    const actualHair=caster.intersectObject(hair,false)[0]??null,oracleHair=closest(ray,hairSet);\n    if(actualHair&&oracleHair)summary.maxHairDistanceError=Math.max(summary.maxHairDistanceError,Math.abs(actualHair.distance-oracleHair.distance));\n    // Only physical occlusion relative to actual original hit is authoritative;\n    // both independent and accelerated ray paths must agree.\n    const actualBlocked=!!actualHair&&actualHair.distance<oracle.distance-.002,oracleBlocked=!!oracleHair&&oracleHair.distance<oracle.distance-.002;\n    if(actualBlocked!==oracleBlocked)summary.hairDecisionMismatches++;\n    if(oracleBlocked)entry.blocked++;\n   }\n  }\n }\n check(summary.originalIdentityMismatches===0&&summary.hairDecisionMismatches===0&&summary.maxOriginalDistanceError<=1e-6&&summary.maxHairDistanceError<=1e-6,'independent animated triangle observer parity '+JSON.stringify(summary));\n for(const [label,row] of [['eye',summary.eye],['brow',summary.brow]])\n   check(row.visible>=48&&row.sides.every(n=>n>=12)&&row.blocked===0,'independent '+label+' original triangle visibility '+JSON.stringify(row));\n return summary;\n}\n").digest('hex'));
+          
+          TGG_EOF
+          node /tmp/private-bound-oracle-patch.mjs
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42880 > /tmp/braid-observer-qa.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42880/identity.html -o /dev/null
+          node scripts/accept-braided-look.mjs http://127.0.0.1:42880/identity.html /tmp/braid-observer-review qa
+          kill "$server_pid"
+          wait "$server_pid" || true
+          npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42880 > /tmp/braid-observer-production.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42880/identity.html -o /dev/null
+          node scripts/accept-braided-look.mjs http://127.0.0.1:42880/identity.html /tmp/braid-observer-review production
+          git checkout -- src/world/identity-viewer.js
+          rm src/world/game/male-hoodie-compat-batch.js src/world/game/braided-look-review.js src/world/game/shared-head-qa-oracle.js scripts/accept-braided-look.mjs
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frozen-braided-animated-observer-proof
+          path: /tmp/braid-observer-review
