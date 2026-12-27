@@ -1,0 +1,57 @@
+name: TGG Sound Lab Keys
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/studio-keys.js'
+      - 'world/src/world/game/studio-keys-panel.js'
+      - 'world/src/world/game/studio-console-ui.js'
+      - 'world/test/tgg-studio-keys.test.js'
+      - 'world/scripts/accept-studio-keys.mjs'
+      - '.github/workflows/tgg-sound-lab-keys.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --prefix world
+      - run: node --test world/test/tgg-studio-keys.test.js world/test/tgg-studio-procedural-beat.test.js world/test/world-studio-console.test.js
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [keyboard, touch, gamepad]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42879 > /tmp/tgg-sound-keys-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42879/world.html -o /dev/null
+          node scripts/accept-studio-keys.mjs 'http://127.0.0.1:42879/world.html?qa=family-house' /tmp/tgg-sound-keys-proof '${{ matrix.profile }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-sound-keys-${{ matrix.profile }}
+          path: /tmp/tgg-sound-keys-proof

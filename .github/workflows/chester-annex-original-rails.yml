@@ -1,0 +1,59 @@
+name: Chester Annex original decorative glazing rails
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-architecture-downtown.js'
+      - 'world/scripts/verify-chester-annex-original-rails.mjs'
+      - 'world/scripts/accept-chester-annex-original-rails.mjs'
+      - '.github/workflows/chester-annex-original-rails.yml'
+permissions:
+  contents: read
+jobs:
+  exact-geometry-and-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Exact original architecture plan and five additive box instances
+        run: |
+          git fetch --no-tags --depth=1 origin b1b52afe25c55f681016af12096c535cb76669d4
+          original=src/world/game/chester-architecture-downtown-baseline.qa.js
+          trap 'rm -f "$original"' EXIT
+          git show b1b52afe25c55f681016af12096c535cb76669d4:world/src/world/game/chester-architecture-downtown.js > "$original"
+          node --test scripts/verify-chester-annex-original-rails.mjs
+      - name: Exact baseline and candidate browser entrance, exit and reload
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          proof=/tmp/chester-annex-rails-proof
+          mkdir -p "$proof"
+          source=src/world/game/chester-architecture-downtown.js
+          cp "$source" "$proof/candidate-source.js"
+          trap 'cp "$proof/candidate-source.js" "$source"; if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || true; fi' EXIT
+          git show b1b52afe25c55f681016af12096c535cb76669d4:world/src/world/game/chester-architecture-downtown.js > "$source"
+          for phase in before after; do
+            if [ "$phase" = after ]; then cp "$proof/candidate-source.js" "$source"; fi
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42879 > "$proof/$phase-server.log" 2>&1 &
+            server=$!
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42879/world.html -o /dev/null
+            node scripts/accept-chester-annex-original-rails.mjs 'http://127.0.0.1:42879/world.html?qa=family-house' "$proof" "$phase" route
+            node scripts/accept-chester-annex-original-rails.mjs 'http://127.0.0.1:42879/world.html?qa=family-house' "$proof" "$phase" view
+            kill "$server"; wait "$server" || true; server=
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-annex-original-rails-proof
+          path: /tmp/chester-annex-rails-proof
+          retention-days: 7

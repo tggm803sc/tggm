@@ -26,6 +26,7 @@ export function defineDoorExit({
   from = null,
   to = null,
   axis = 'z',
+  direction = 1,
   z = null,
   x = null,
   minX = null,
@@ -45,6 +46,7 @@ export function defineDoorExit({
     label,
     spawn: spawn ? { ...spawn } : null,
   };
+  if (direction === -1) exit.direction = -1;
   if (exit.axis === 'x') {
     exit.x = Number(x);
     exit.minZ = Number(minZ);
@@ -77,10 +79,10 @@ export function crossedDoorExit(exit, point, mode = 'foot') {
   if (!isDoorExit(exit) || mode !== 'foot' || !point) return false;
   if (exit.axis === 'x') {
     if (!Number.isFinite(exit.x)) return false;
-    return point.x >= exit.x && point.z >= exit.minZ && point.z <= exit.maxZ;
+    return (exit.direction === -1 ? point.x <= exit.x : point.x >= exit.x) && point.z >= exit.minZ && point.z <= exit.maxZ;
   }
   if (!Number.isFinite(exit.z)) return false;
-  return point.z >= exit.z && point.x >= exit.minX && point.x <= exit.maxX;
+  return (exit.direction === -1 ? point.z <= exit.z : point.z >= exit.z) && point.x >= exit.minX && point.x <= exit.maxX;
 }
 
 /**

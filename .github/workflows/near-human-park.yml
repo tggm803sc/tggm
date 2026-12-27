@@ -1,0 +1,75 @@
+name: TGG session near human lease and original park jogger
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/near-human-reservation.js'
+      - 'world/src/world/game/chester-state-park.js'
+      - 'world/scripts/accept-near-human-park.mjs'
+      - 'world/test/near-human-reservation.test.js'
+      - '.github/workflows/near-human-park.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/near-human-reservation.test.js test/courthouse-visitor.test.js test/world-chester-downtown-shoppers.test.js test/chester-state-park.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          git fetch --no-tags --depth=1 origin b1b52afe25c55f681016af12096c535cb76669d4
+          git show b1b52afe25c55f681016af12096c535cb76669d4:world/src/world/game/chester-state-park.js > src/world/game/chester-state-park.js
+          # Read-only QA snapshot on the pinned original park for matched route frames.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("src/world/game/chester-state-park.js")
+          text=p.read_text()
+          old="roads:[],npcs:[],trail:NODES,"
+          new="roads:[],npcs:[],parkJoggerDetail:{snapshot:()=>({visible:!!runners[0]?.body.visible,position:runners[0]?.body.position.toArray(),distance:runners[0]?.distance,phase:runners[0]?.phase})},trail:NODES,"
+          assert text.count(old)==1
+          p.write_text(text.replace(old,new))
+          PY
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/near-human-park-base.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/world.html -o /dev/null
+          node scripts/accept-near-human-park.mjs 'http://127.0.0.1:42874/world.html?qa=family-house' /tmp/near-human-park-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester-state-park.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/near-human-park-head.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/world.html -o /dev/null
+          node scripts/accept-near-human-park.mjs 'http://127.0.0.1:42874/world.html?qa=family-house' /tmp/near-human-park-proof after
+          node --input-type=module -e '
+            import assert from "node:assert/strict";import fs from "node:fs";
+            const read=id=>JSON.parse(fs.readFileSync("/tmp/near-human-park-proof/"+id+"-park.json"));
+            const a=read("before"),b=read("after");assert.notEqual(a.hash,b.hash);
+            for(const receipt of [a,b]){assert.equal(receipt.frames.length,6);assert.equal(new Set(receipt.frames.map(v=>v.render.serial)).size,6);}
+            for(let i=0;i<6;i++){
+              const x=a.frames[i].render,y=b.frames[i].render;
+              assert.deepEqual(x.quality,y.quality,"same settled quality");
+              assert.deepEqual([x.player.x,x.player.y,x.player.z,x.player.heading],[y.player.x,y.player.y,y.player.z,y.player.heading]);
+              assert.deepEqual(x.camera,y.camera,"same fixed lens");
+              assert.ok(y.calls-x.calls<=8,"one near-human draw delta");
+              assert.ok(y.triangles-x.triangles<=45000,"one near-human triangle delta");
+              console.log("PARK MATCHED FRAME",JSON.stringify({i,drawDelta:y.calls-x.calls,triangleDelta:y.triangles-x.triangles}));
+            }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: near-human-park-actual-ab-and-lifecycle
+          path: /tmp/near-human-park-proof

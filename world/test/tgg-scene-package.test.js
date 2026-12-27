@@ -87,7 +87,7 @@ test('Python preflight reads the real manifest and refuses unsafe contexts witho
   const script=fileURLToPath(new URL('../../scripts/unreal/tgg_scene_package_preflight.py',import.meta.url));
   const target='/Game/TGGSceneReview/Review_'+run;
   const args=['--package',p,'--receipt',r,'--project',project,'--run-id',run,'--expected-sha256',receipt.sha256,'--target-map',target,'--confirm','isolated_review_no_write'];
-  const invoke=(args)=>execFileSync('python3',[script,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const invoke=(args)=>execFileSync(process.platform==='win32'?'python':'python3',[script,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
   const result=JSON.parse(invoke(args));
   assert.equal(result.status,'HOLD_NO_NATIVE_IMPORT');assert.equal(result.actor_count,2);assert.equal(result.mutations,0);
   assert.equal(result.native_editor_launched,false);assert.equal(readFileSync(project,'utf8'),'{"FileVersion":3}');

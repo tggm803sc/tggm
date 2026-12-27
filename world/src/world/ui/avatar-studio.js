@@ -44,7 +44,7 @@ import { buildStudioCharacter, updateStudioFace } from '../game/character-2026.j
 import { PLAYER_IDENTITY_OPTIONS, loadIdentityFigure, loadPlayableFigure, resolvePlayableIdentity, resolvePlayerIdentity, selectPlayableAvatar } from '../game/identity-library.js';
 import { LOOK_PRESET_NAMES, applyPreset, normaliseAppearance } from '../avatar/appearance.js';
 import { DRIP_CATALOG, DRIP_LABELS, normalizeDrip } from '../avatar/drip.js';
-import { BARBER_HAIR } from '../avatar/grooming.js';
+import { BARBER_HAIR, enhancedHairId } from '../avatar/grooming.js';
 import {
   activeSlot,
   captureAppearance,
@@ -170,8 +170,14 @@ function createSlider(label, min, max, step, value, onInput, ariaLabel) {
   return h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: label }), input, valueDisplay);
 }
 
-export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, wardrobeOnly = false, onSave, onWardrobe = null, onClose = () => {} } = {}) {
+export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false, wardrobeOnly = false, onSave, onWardrobe = null, onClose = () => {}, barberPreview = null } = {}) {
   const preview = { ...defaultAvatarConfig(), ...(avatar || {}) };
+  const mirrorOnly = wardrobeOnly && playableOnly && !!barberPreview;
+  const mirrorStyles = mirrorOnly ? new Map(barberPreview.styles.map(row=>[row.id,row.label])) : null;
+  let mirrorSelection = 0, mirrorIntent = null, mirrorFrame = null;
+  const mirrorProgress=mirrorOnly?h('p',{class:'w-fineprint',role:'status',text:'Choose two distinct posted styles.'}):null;
+  // Expose the cut on the temporary figure without changing the saved hat.
+  if(mirrorOnly)preview.drip={...normalizeDrip(preview.drip),hat:'none'};
   const mobileStudio=!!window.matchMedia?.('(pointer: coarse)').matches;
   const lightWardrobe = wardrobeOnly && mobileStudio;
   // Three saved looks ride on the same save as the avatar. They are appearance
@@ -188,9 +194,9 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   let rebuildTimer = null;
   let clip = 'idle';
   let drag = null;
-  let spin = 0.25;
+  let spin = mirrorOnly ? 0 : 0.25;
   let lights = null;
-  let portrait = false;
+  let portrait = mirrorOnly;
   let identityFigure = null;
   let sculptBackup = null, importedFigure = null, exchangeBusy = false, exchangeRun=0;
   let portraitReturn = false;
@@ -415,7 +421,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   const overlay = h(
     'div',
-    { class: 'w-avatar-studio' + (wardrobeOnly ? ' is-live-wardrobe' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': wardrobeOnly ? 'Wardrobe / Outfits' : 'Avatar creator' },
+    { class: 'w-avatar-studio' + (wardrobeOnly ? ' is-live-wardrobe' : '') + (mirrorOnly ? ' is-portrait' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': mirrorOnly ? 'Mirror Check' : wardrobeOnly ? 'Wardrobe / Outfits' : 'Avatar creator' },
     h(
       'div',
       { class: 'w-studio-shell' },
@@ -426,10 +432,10 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           'div',
           {},
           h('span', { class: 'w-kicker', text: wardrobeOnly ? 'TGG / STYLE' : 'CHARACTER STUDIO 2026' }),
-          h('h2', { text: wardrobeOnly ? 'Wardrobe / Outfits' : 'Build the person Meridian sees' }),
+          h('h2', { text: mirrorOnly ? 'Mirror Check' : wardrobeOnly ? 'Wardrobe / Outfits' : 'Build the person Meridian sees' }),
           h('p', {
             class: 'w-fineprint',
-            text: wardrobeOnly ? 'Mix pieces on your live 3D character. Rotate to see the fit from every angle.' : 'Three licensed bodies plus the editable Studio 2026 body. Licensed faces are fixed; Studio 2026 has a real face rig and saved shape controls.',
+            text: mirrorOnly ? 'Compare two posted styles on your live 3D character. Preview only; nothing is purchased or worn.' : wardrobeOnly ? 'Mix pieces on your live 3D character. Rotate to see the fit from every angle.' : 'Three licensed bodies plus the editable Studio 2026 body. Licensed faces are fixed; Studio 2026 has a real face rig and saved shape controls.',
           }),
         ),
         h(
@@ -473,7 +479,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
             class: 'w-btn',
             type: 'button',
             id: 'studio-portrait',
-            text: 'Face detail',
+            text: mirrorOnly ? 'Full body' : 'Face detail',
             onclick: (event) => {
               portrait = !portrait;
               event.currentTarget.textContent = portrait ? 'Full body' : 'Face detail';
@@ -503,7 +509,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
           // The identity switch must stay mounted: Face, Body and Hair only
           // unlock on the Studio 2026 body, and the sidebar builder throws if
           // any section (identity included) is missing.
-          ...(wardrobeOnly ? [errorLine, controlsContainer, looksDock] : buildSidebarSections(h, {
+          ...(wardrobeOnly ? [errorLine, controlsContainer, ...(mirrorOnly ? [mirrorProgress] : [looksDock])] : buildSidebarSections(h, {
             name: h('label', { class: 'w-field' }, h('span', { class: 'w-label', text: 'Name' }), nameInput),
             identity: h('section',{},identitySection(h, { sourceRow, sourceNote }),exchangePanel,performanceSection),
             categories: categoryTabs,
@@ -537,13 +543,13 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         { class: 'w-studio-foot' },
         h('p', {
           class: 'w-fineprint',
-          text: wardrobeOnly ? 'Your outfit stays with your career when you reload and Continue.' : 'Saved with your career. Cash, reputation, bookings, missions and relationships are untouched. Existing saves keep their career and resolve to Casual Man unless you choose another identity or the Studio 2026 body.',
+          text: mirrorOnly ? 'Preview only. Your saved hairstyle and outfit stay unchanged.' : wardrobeOnly ? 'Your outfit stays with your career when you reload and Continue.' : 'Saved with your career. Cash, reputation, bookings, missions and relationships are untouched. Existing saves keep their career and resolve to Casual Man unless you choose another identity or the Studio 2026 body.',
         }),
         h(
           'div',
           { class: 'w-studio-actions' },
-          h('button', { class: 'w-btn', type: 'button', text: 'Cancel', onclick: () => close() }),
-          h('button', { class: 'w-btn primary', type: 'button', id: 'studio-save', text: wardrobeOnly ? 'Wear & save' : 'Save look', onclick: () => save() }),
+          h('button', { class: 'w-btn', type: 'button', text: mirrorOnly ? 'Close preview' : 'Cancel', onclick: () => close() }),
+          mirrorOnly ? null : h('button', { class: 'w-btn primary', type: 'button', id: 'studio-save', text: wardrobeOnly ? 'Wear & save' : 'Save look', onclick: () => save() }),
         ),
       ),
     ),
@@ -565,7 +571,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     canvasHost.appendChild(renderer.domElement);
   } catch (error) {
     console.warn('[studio] WebGL unavailable', error);
-    status.textContent = 'This device cannot render the 3D preview. The look still saves.';
+    status.textContent = mirrorOnly ? 'This device cannot render the 3D preview.' : 'This device cannot render the 3D preview. The look still saves.';
   }
 
   if (renderer) {
@@ -733,6 +739,14 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       });
     }
     renderer.render(scene, camera);
+    // A selection counts only once its matching loaded figure has actually drawn.
+    if (mirrorOnly && mirrorFrame && mirrorFrame.selection===mirrorSelection && identityFigure && (!mirrorFrame.selected||mirrorFrame.drawn) && renderer.info.render.triangles>0) {
+      const frame=mirrorFrame; mirrorFrame=null;
+      overlay.dataset.mirrorRendered=frame.style;
+      overlay.dataset.mirrorFrame=String(frame.selection);
+      const progress=barberPreview.onRendered?.(frame);
+      if(progress)mirrorProgress.textContent=progress.complete?'Mirror Check complete. Two styles compared. Your saved hairstyle is unchanged.':progress.count+' of 2 styles compared.';
+    }
   }
 
   // --------------------------------------------------------------- figure ---
@@ -877,6 +891,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   async function rebuildFigure() {
     if (!renderer || importedFigure) return;
     const token = clearFigure();
+    const mirrorRequest = mirrorOnly ? {selection:mirrorSelection,style:normalizeDrip(preview.drip).hair,selected:mirrorIntent===mirrorSelection} : null;
     errorLine.classList.add('hidden');
     const identity = identityEntry();
     if (identity.kind === 'procedural') {
@@ -903,6 +918,16 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
         }
       });
       turntable.add(character);
+      if (mirrorRequest && mirrorRequest.selection===mirrorSelection) {
+        mirrorFrame=mirrorRequest;
+        if(mirrorRequest.selected){
+          const hair=character.getObjectByName('player-drip-hair');
+          if(hair?.userData.groomingStyle==='avatar-groom-hair-'+enhancedHairId(mirrorRequest.style)){
+            const savedAfter=hair.onAfterRender;
+            hair.onAfterRender=function(...args){savedAfter?.apply(this,args);if(args[2]===camera)mirrorRequest.drawn=true;};
+          }
+        }
+      }
       rebuildCamera();
       status.textContent = wardrobeOnly ? `${identity.label} · ${identity.license}` :
         `${identity.label} · ${identity.license} · ${identity.rig}${identity.faceRig ? ' · face rig' : ' · fixed face'}`;
@@ -1081,7 +1106,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
     updateExchange();
     if (wardrobeOnly) {
       renderDripControls();
-      renderLooks();
+      if (!mirrorOnly) renderLooks();
       return;
     }
     nameInput.value=preview.name;
@@ -1101,24 +1126,24 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
 
   function renderDripControls() {
     const selected = normalizeDrip(preview.drip);
-    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).map(([slot, items]) =>
-      h('fieldset', { class: 'w-drip-slot' },
+    controlsContainer.replaceChildren(...Object.entries(DRIP_CATALOG).filter(([slot])=>!mirrorOnly||slot==='hair').map(([slot, allItems]) => { const items=mirrorOnly?allItems.filter(item=>mirrorStyles.has(item.id)):allItems; return h('fieldset', { class: 'w-drip-slot' },
         h('legend', { text: DRIP_LABELS[slot] }),
         ...items.map(item => h('button', {
           type: 'button', class: 'w-drip-choice', 'aria-pressed': String(selected[slot] === item.id),
           'data-drip-id': item.id, 'data-drip-slot': slot,
           onclick: () => {
-            if (selected[slot] === item.id) return;
+            if (!mirrorOnly && selected[slot] === item.id) return;
             preview.drip = { ...selected, [slot]: item.id };
-            scheduleRebuild();
+            if(mirrorOnly){mirrorIntent=++mirrorSelection;mirrorFrame=null;delete overlay.dataset.mirrorRendered;void rebuildFigure();}
+            else scheduleRebuild();
             renderDripControls();
             controlsContainer.querySelector(`[data-drip-slot="${slot}"][data-drip-id="${item.id}"]`)?.focus({ preventScroll: true });
             saveToHistory();
           },
         },
         item.color ? h('span', { class: 'w-drip-swatch', style: 'background:' + item.color, 'aria-hidden': 'true' }) : null,
-        h('span', { text: item.label }))),
-      )));
+        h('span', { text: mirrorOnly ? mirrorStyles.get(item.id) : item.label }))),
+      ); }));
   }
 
   function renderFaceControls() {
@@ -2012,7 +2037,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
   }
 
   function save() {
-    if(importedFigure || sculptBackup || generatedActor)return;
+    if(mirrorOnly || importedFigure || sculptBackup || generatedActor)return;
     if (playableOnly) Object.assign(preview, selectPlayableAvatar(preview));
     const identity = identityEntry();
     preview.identityId = identity.id;
@@ -2107,7 +2132,7 @@ export function openAvatarStudio({ avatar, wardrobe = null, playableOnly = false
       if(importedFigure){event.preventDefault();toggleSculpt();return;}
       close();
     }
-    if (event.key === 'z' && (event.ctrlKey || event.metaKey)) {
+    if (!mirrorOnly && event.key === 'z' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
     }
