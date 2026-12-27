@@ -83,6 +83,7 @@ import { createCoopGuests } from './coop-session.js';
 import { awaitingStarterGarageDeparture, CHAPTER_ONE_KIT, openingKitStatus } from '../entry.js';
 import { loadPlayableFigure, resolvePlayableIdentity } from './identity-library.js';
 import { createHouseholdVisual } from './household-cast.js';
+import { createChesterRowanVisual, ROWAN_ID } from './chester-rowan-visual.js';
 /**
  * TGG World playable session.
  *
@@ -1041,7 +1042,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     actors:
       (playerFigure ? 1 : 0) +
       (districtCast?.loaded || 0) +
-      (traffic?.count?.peds || 0) + nearHumanReservation.snapshot().actors +
+      (traffic?.count?.peds || 0) + (nearHumanReservation.snapshot().owner===ROWAN_ID?0:nearHumanReservation.snapshot().actors) +
       npcs.length,
   });
   let studioShowcase = null;
@@ -1664,7 +1665,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
     const visual = data.pilotNpc ? createPilotCastVisual({npc:data.pilotNpc,fallback,disposeFallback:figure=>engine.disposeScene(figure)})
       : sceneInfo?.home?.npcs?.some(actor=>actor.id===displayId)
-      ? createHouseholdVisual(displayId, { fallback, mobile: !!engine.settings.mobile, disposeFallback: figure => engine.disposeScene(figure) }) : null;
+      ? createHouseholdVisual(displayId, { fallback, mobile: !!engine.settings.mobile, disposeFallback: figure => engine.disposeScene(figure) })
+      : displayId===ROWAN_ID&&sceneInfo?.connectedChester
+      ? createChesterRowanVisual({fallback,config,reservation:nearHumanReservation,disposeFallback:figure=>engine.disposeScene(figure)}) : null;
     const mesh = visual?.root || fallback;
     mesh.userData.castCharacterId = character.id;
     const baseY=data.pilotNpc?data.position.y:0;
@@ -14231,7 +14234,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const diff = ((yaw - npc.mesh.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         npc.mesh.rotation.y += diff * Math.min(1, delta * 5);
       }
-      if (!npc.visual?.update(delta, talking)) {
+      if (!npc.visual?.update(delta, talking, near)) {
         const figure = npc.visual?.fallback || npc.mesh;
         animateAvatar(figure, { speed: 0, time, talking });
         updateStudioFace(figure, { time, talking });
@@ -15841,6 +15844,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugChesterDowntownVisitors:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?sceneInfo?.downtownShoppers?.snapshot?.()||null:null,
     debugNearHumanDetail:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?nearHumanReservation.snapshot():null,
     debugParkJoggers:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?sceneInfo?.parkJoggerDetail?.snapshot?.()||null:null,
+    debugRowanVisual:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?(npcs.find(n=>n.data.id===ROWAN_ID)?.visual?.snapshot?.()||null):null,
     debugLocalBus:()=>localBus?.read()||null,
     debugSouthboundStandby:()=>Boolean(southboundStandby),
     debugExpressCoach:()=>expressRuntime?{

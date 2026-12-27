@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 const [path,out]=process.argv.slice(2);
 const source=await readFile(path,'utf8');
 const gitBlob=content=>createHash('sha1').update('blob '+Buffer.byteLength(content)+'\0').update(content).digest('hex');
-assert.equal(gitBlob(source),'f3bd012ea2a6424a1fbc6badfe68dcd5cbdafde1');
+assert.equal(gitBlob(source),'725e6e2db87a6787afd3e28352d9395fa65446ca');
 const needle='    debugRenderAudit(options = {}) {';
 assert.equal(source.split(needle).length,2);
 const hook=`
