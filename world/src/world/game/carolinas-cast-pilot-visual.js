@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
+import {createNyceNearVisual,NYCE_VISUAL_ID} from './chester-nyce-visual.js';
+export {NYCE_VISUAL_ID};
 
 // The reusable Quaternius outfit and clips are licensed fictional game assets.
 // Clone only the accent material per NPC; do not modify the shared GLB cache.
-export function createPilotCastVisual({npc,fallback,disposeFallback}) {
+export function createPilotCastVisual({npc,fallback,disposeFallback,reservation}) {
+  if(npc.id===NYCE_VISUAL_ID&&reservation)return createNyceNearVisual({npc,fallback,disposeFallback,reservation});
   const root=new THREE.Group();
   root.name='tgg-cast-'+npc.id;
   root.add(fallback);
