@@ -1,0 +1,59 @@
+name: TGG Trust Shield Evidence v1.1
+on:
+  pull_request:
+    branches: [codex/tgg-trust-studio-release-candidate-v1-20261214]
+    paths:
+      - 'tgg-trust/**'
+      - '.github/workflows/tgg-trust-shield-evidence.yml'
+permissions:
+  contents: read
+concurrency:
+  group: tgg-trust-shield-v11-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  offline-proof:
+    if: github.event.pull_request.head.repo.full_name == 'tggm803sc/tggm' && github.head_ref == 'dot/tgg-trust-shield-evidence-v1-1-20261227'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TGG_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      TGG_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      GIT_TERMINAL_PROMPT: '0'
+      GIT_NO_LAZY_FETCH: '1'
+    steps:
+      - name: Exact isolated source only, no persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Existing security contracts and synthetic provenance/tamper tests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TGG_HEAD_SHA"
+          test -z "$(git diff --name-only HEAD)"
+          node --check tgg-trust/engine.mjs
+          node --check tgg-trust/cli.mjs
+          node --check tgg-trust/evidence.mjs
+          node --check tgg-trust/dashboard.mjs
+          node --test tgg-review/engine.test.mjs tgg-intelligence/patch-preview.test.mjs tgg-trust/engine.test.mjs tgg-trust/evidence.test.mjs
+      - name: Existing exact PR diff plus immutable tracked source scan
+        env:
+          TGG_TRUST_OUTPUT_ROOT: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node tgg-review/cli.mjs --base "$TGG_BASE_SHA" --head "$TGG_HEAD_SHA" --out "$RUNNER_TEMP/tgg-trust-v11-review"
+          node tgg-trust/cli.mjs --head "$TGG_HEAD_SHA" --review "$RUNNER_TEMP/tgg-trust-v11-review/review.json" --out "$RUNNER_TEMP/tgg-trust-v11" | tee "$RUNNER_TEMP/tgg-trust-v11-pin.log"
+          manifest_pin=$(node --input-type=module -e 'import {readFileSync} from "node:fs";const row=readFileSync(process.argv[1],"utf8").split("\n").find(x=>x.startsWith("TGG_TRUST_STUDIO "));if(!row)throw Error("missing source receipt");const pin=JSON.parse(row.slice("TGG_TRUST_STUDIO ".length)).evidenceManifestSha256;if(!/^[a-f0-9]{64}$/.test(pin))throw Error("invalid manifest pin");console.log(pin)' "$RUNNER_TEMP/tgg-trust-v11-pin.log")
+          node tgg-trust/evidence.mjs --dir "$RUNNER_TEMP/tgg-trust-v11" --head "$TGG_HEAD_SHA" --manifest-sha256 "$manifest_pin"
+          test -z "$(git diff --name-only HEAD)"
+      - name: Upload only sealed redacted static review artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tgg-trust-shield-v11-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/tgg-trust-v11/
+          retention-days: 7
+          if-no-files-found: error
