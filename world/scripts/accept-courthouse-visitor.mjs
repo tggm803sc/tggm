@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import { createCareerSave,SAVE_KEY,writeSave } from '../src/world/save.js';
 import { createPlayerProfile,defaultAvatarConfig } from '../src/world/avatar-config.js';
 import { skipMovingDay } from '../src/world/entry.js';
+import { LADDER_STEPS } from '../src/world/game/render-budget.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 const [entry,out,probe]=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.hostname,'127.0.0.1');assert.ok(['before','after'].includes(probe));await mkdir(out,{recursive:true});
@@ -43,22 +44,28 @@ try{
  // from the southern pedestrian approach. Both variants use the exact lens.
  const camera={x:-198.5,y:1.65,z:-176.9,tx:-198.5,ty:1.0,tz:-172.6};
  await page.evaluate(camera=>window.__TGG_WORLD__.session.debugObserve(camera),camera);
- const frames=await page.evaluate(()=>new Promise((resolve,reject)=>{
-  let serial=-1,settle=0;const rows=[],start=performance.now();
+ const frames=await page.evaluate(maxStep=>new Promise((resolve,reject)=>{
+  let serial=-1,settle=0,lastQuality='';const rows=[],start=performance.now();
   function sample(){
    const s=window.__TGG_WORLD__.session,a=s.debugRenderAudit({frameEvidence:true}),v=s.debugChesterDowntownVisitors(),p=v.people[0];
-   if(a.serial!==serial){serial=a.serial;settle++;}
+   if(a.serial!==serial){
+     serial=a.serial;
+     const quality=JSON.stringify(a.quality);
+     if(quality!==lastQuality){lastQuality=quality;settle=0;rows.length=0;}
+     else settle++;
+   }
    // Same authored midpoint, moving east; don't compare opposing animation/route phases.
-   if(settle>4&&p?.moving&&Math.abs(p.x+198.5)<.65&&p.heading>0&&p.heading<Math.PI&&a.calls>0&&a.triangles>0&&rows.at(-1)?.render.serial!==a.serial){
+   if(a.quality.qualityStep===maxStep&&settle>4&&p?.moving&&Math.abs(p.x+198.5)<.65&&p.heading>0&&p.heading<Math.PI&&a.calls>0&&a.triangles>0&&rows.at(-1)?.render.serial!==a.serial){
     rows.push({render:a,visitor:v});
    }
    if(rows.length>=6){resolve(rows);return;}
    if(performance.now()-start>90000){reject(Error('No matched completed route frames '+JSON.stringify({rows:rows.length,visitor:v,render:a})));return;}
    requestAnimationFrame(sample);
   }requestAnimationFrame(sample);
- }));
+ }),LADDER_STEPS.length);
  const shot=await page.screenshot({path:out+'/'+probe+'-visitor.jpg',type:'jpeg',quality:90});
  const hash=createHash('sha256').update(shot).digest('hex');
+ const raw=shot.toString('base64');for(let i=0;i<raw.length;i+=10000)console.log('VISITOR FRAME '+probe+' '+i+' '+raw.slice(i,i+10000));
  console.log('REAL VISITOR '+JSON.stringify({probe,first,hash,render:frames.map(x=>({calls:x.render.calls,triangles:x.render.triangles,quality:x.render.quality,pose:x.visitor.people[0]}))}));
  for(const {render,visitor} of frames){
   assert.equal(render.player.mode,'foot');assert.ok(Math.hypot(render.player.x-end.x,render.player.z-end.z)<.02);

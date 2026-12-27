@@ -49,6 +49,7 @@ jobs:
             const read=id=>JSON.parse(fs.readFileSync("/tmp/courthouse-visitor-proof/"+id+".json"));
             const a=read("before"),b=read("after");assert.notEqual(a.hash,b.hash);
             assert.equal(a.frames.length,6);assert.equal(b.frames.length,6);
+            for(const receipt of [a,b])assert.equal(new Set(receipt.frames.map(v=>v.render.serial)).size,6,"six distinct completed frames");
             for(let i=0;i<6;i++){
               const x=a.frames[i].render,y=b.frames[i].render;
               assert.deepEqual(x.quality,y.quality,"quality unchanged");
