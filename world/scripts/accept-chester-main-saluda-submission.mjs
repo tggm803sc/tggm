@@ -23,6 +23,16 @@ const stateClass=r=>r.events.some(e=>e.calls>0&&e.kind==='near')?'near':r.events
 const signature=r=>JSON.stringify({actor:{ids:[...r.actor.ids].sort(),proxyCount:r.actor.proxyCount,nearActive:r.actor.nearActive},
  submitted:r.events.filter(e=>e.calls>0).map(({ancestry,kind,count,calls,triangles})=>({ancestry,kind,count,calls,triangles})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))});
 const frameKey=r=>JSON.stringify([signature(r),r.q.quality,r.q.camera,r.q.calls,r.q.triangles,r.q.player.mode,r.q.player.bodyRole,r.timeOfDay,r.weather]);
+// First successor attempt recorded sub-picometre idle camera arithmetic noise
+// (4.51e-13m and 2.78e-14 quaternion component); retain exact screenshot
+// bracket keys and compare fixed frame cameras within 1e-8 only.
+function sameCamera(a,b){
+ for(const key of ['near','far','fov'])assert.equal(a[key],b[key]);
+ for(const key of ['position','quaternion']){
+  assert.equal(a[key].length,b[key].length);
+  assert.ok(a[key].every((value,i)=>Math.abs(value-b[key][i])<=1e-8),'fixed camera numerical equivalence '+key);
+ }
+}
 const maxima=rows=>({calls:Math.max(...rows.map(r=>r.q.calls)),triangles:Math.max(...rows.map(r=>r.q.triangles))});
 const grouped=rows=>{const m=new Map();for(const r of rows){const k=signature(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r);}return m;};
 if(entry==='compare'){
@@ -34,6 +44,7 @@ if(entry==='compare'){
  for(let i=0;i<views.length;i++){
   const x=a.fixed[i],y=b.fixed[i];assert.equal(x.id,y.id);assert.deepEqual(x.pose.player,y.pose.player);
   assert.ok(Math.hypot(x.pose.camera.x-y.pose.camera.x,x.pose.camera.y-y.pose.camera.y,x.pose.camera.z-y.pose.camera.z)<.02,'matched fixed camera');
+  sameCamera(x.samples[0].q.camera,y.samples[0].q.camera);
   assert.deepEqual(x.quality,y.quality,'matched actual render profile');assert.equal(x.timeOfDay,y.timeOfDay,'same actual day phase');assert.equal(x.weather,y.weather,'same actual weather');
   if(x.id!=='near'){
    assert.deepEqual(x.rays.target.point,y.rays.target.point,'same target geometry');assert.equal(x.rays.target.name,y.rays.target.name);
@@ -147,7 +158,7 @@ try{
    }
    assert.equal(restoration.restored,true);assert.deepEqual(restoration.issues,[]);
    assert.ok(samples.every((r,i)=>!i||r.serial>samples[i-1].serial));
-   for(const r of samples){assert.deepEqual(r.q.quality,samples[0].q.quality);assert.equal(r.timeOfDay,samples[0].timeOfDay);assert.equal(r.weather,samples[0].weather);assert.deepEqual(r.q.camera,samples[0].q.camera);}
+   for(const r of samples){assert.deepEqual(r.q.quality,samples[0].q.quality);assert.equal(r.timeOfDay,samples[0].timeOfDay);assert.equal(r.weather,samples[0].weather);sameCamera(r.q.camera,samples[0].q.camera);}
    const rays=v.id==='near'?null:await page.evaluate(v=>{const s=window.__TGG_WORLD__.session;return {target:s.debugPick(v.target)[0],control:s.debugPick(v.control)[0]};},v);
    if(rays){
     assert.equal(rays.target.name,v.id==='historic'?'chester-historic-pavers':'chester-downtown-brick-sidewalks');
