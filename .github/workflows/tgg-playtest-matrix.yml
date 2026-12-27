@@ -6,6 +6,11 @@ on:
       - '.github/workflows/tgg-playtest-matrix.yml'
       - 'world/scripts/**playtest**'
       - 'world/src/world/**playtest**'
+      - 'world/src/world/game/interiors.js'
+      - 'world/src/world/game/session.js'
+      - 'world/src/world/game/*-interior.js'
+      - 'world/src/world/game/door-exits.js'
+      - 'world/scripts/merge-playtest-shards.mjs'
       - 'world/test/playtest-*'
       - 'tgg-cloud/beta/**'
   workflow_dispatch:
@@ -13,20 +18,71 @@ on:
       extended:
         description: Include extended disposable checkpoints beyond smoke
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
   group: tgg-playtest-matrix-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  venue-contracts:
+    # Keep legacy venue regressions independently visible even if a runtime defect
+    # is found, so actual browser scorecards still run and the workflow fails.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - run: node --test world/test/playtest-venue-repair.test.js world/test/door-exits.test.js
+  actual-venue-return:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - name: Build disposable venue test
+        working-directory: world
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Real keyboard entrance and north-door return
+        working-directory: world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 --strictPort >/tmp/venue-return.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42864/world.html -o /dev/null
+          node scripts/accept-playtest-venue-return.mjs http://127.0.0.1:42864/world.html /tmp/venue-return-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-venue-return-proof
+          path: /tmp/venue-return-proof
+          if-no-files-found: warn
+          retention-days: 7
   scorecard:
     # Playwright 1.56.1 does not support Chromium installation on Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [tv-1080p, desktop-720p, mobile, xbox]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +100,7 @@ jobs:
       - name: Test report and matrix contracts
         id: contracts
         run: |
-          node --test tgg-cloud/beta/reports.test.mjs tgg-cloud/beta/portal.test.mjs world/test/playtest-matrix.test.js world/test/playtest-recorder.test.js
+          node --test tgg-cloud/beta/reports.test.mjs tgg-cloud/beta/portal.test.mjs world/test/playtest-matrix.test.js world/test/playtest-recorder.test.js world/test/playtest-execution.test.js world/test/playtest-shards.test.js
       - name: Build a disposable World QA bundle
         id: build
         working-directory: world
@@ -58,11 +114,11 @@ jobs:
             emptyOutDir:true,outDir:'.proof/playtest-build',
             rollupOptions:{...config.build.rollupOptions,input:{world:'world.html'}}}});
           JS
-      - name: Run serial Chromium profiles against loopback only
+      - name: Run one Chromium profile against loopback only
         id: matrix
         working-directory: world
         env:
-          TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
+          TGG_MATRIX_EXTENDED: ${{ github.event_name == 'pull_request' || inputs.extended }}
         run: |
           mkdir -p .proof/playtest-matrix
           python3 -m http.server 4173 --bind 127.0.0.1 --directory .proof/playtest-build > .proof/playtest-matrix/http.log 2>&1 &
@@ -72,13 +128,13 @@ jobs:
             if curl --fail --silent http://127.0.0.1:4173/world.html >/dev/null; then break; fi
             sleep .25
           done
-          args=()
+          args=(--profile "${{ matrix.profile }}")
           if [[ "$TGG_MATRIX_EXTENDED" == true ]]; then args+=(--all); fi
           npm run playtest:matrix -- --base http://127.0.0.1:4173/world.html --save-scope family-house --timeout 90000 --out .proof/playtest-matrix "${args[@]}"
       - name: Ensure JSON and Markdown scorecards exist
         if: always()
         env:
-          TGG_MATRIX_EXTENDED: ${{ inputs.extended }}
+          TGG_MATRIX_EXTENDED: ${{ github.event_name == 'pull_request' || inputs.extended }}
           NODE_OUTCOME: ${{ steps.node.outcome }}
           INSTALL_OUTCOME: ${{ steps.install.outcome }}
           CONTRACT_OUTCOME: ${{ steps.contracts.outcome }}
@@ -111,8 +167,44 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tgg-playtest-matrix-${{ github.sha }}
+          name: scorecard-${{ matrix.profile }}
           path: world/.proof/playtest-matrix/
           if-no-files-found: error
           retention-days: 5
           include-hidden-files: true
+
+  merge-scorecard:
+    if: always()
+    needs: scorecard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+        working-directory: world
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: scorecard-*
+          path: .proof/shards
+      - name: Validate and merge all 172 row identities
+        env:
+          TGG_MATRIX_EXTENDED: ${{ github.event_name == 'pull_request' || inputs.extended }}
+          SHARD_RESULT: ${{ needs.scorecard.result }}
+        run: |
+          status=0
+          node world/scripts/merge-playtest-shards.mjs .proof/shards .proof/merged "$TGG_MATRIX_EXTENDED" || status=$?
+          if [[ "$SHARD_RESULT" != success ]]; then status=1; fi
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-playtest-matrix-${{ github.sha }}
+          path: .proof/merged/
+          if-no-files-found: error
+          retention-days: 5

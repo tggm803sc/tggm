@@ -317,7 +317,11 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     });
   }
   renderer.setPixelRatio(pixelRatioFor());
-  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight), false);
+  // CSS owns the visible rectangle; pixel ratio and dynamic resolution own
+  // only the backing buffer, so a reload/resize never leaves stale inline px.
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
   // Three r155+ uses physical light units; these intensities are candela.
   const hemi = new THREE.HemisphereLight('#8ea4c6', '#241d18', 1.15);
   const ambient = new THREE.AmbientLight('#4b5a70', 0.3);
@@ -716,7 +720,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
 
   function resize() {
     const width = container.clientWidth;
-    const height = Math.max(container.clientHeight, 1);
+    const height = container.clientHeight;
+    if (width <= 0 || height <= 0) return; // wait for the mounted/visible host
     const aspect = width / height;
     camera.aspect = aspect;
     // Portrait phones would otherwise get a ~30° horizontal view and read as a
@@ -730,13 +735,23 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     }
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(pixelRatioFor(adaptiveScale));
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
     // The composer owns its pass sizes, including AO, in physical pixels.
     resizePostChain(composer, renderer, width, height);
   }
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(container);
-  window.addEventListener('orientationchange', resize);
+  // ResizeObserver covers element changes. Also cover a browser/OS viewport,
+  // fullscreen transitions and browsers without ResizeObserver.
+  let viewportResizeFrame = 0;
+  const scheduleViewportResize = () => {
+    if (!viewportResizeFrame) viewportResizeFrame = requestAnimationFrame(() => { viewportResizeFrame = 0; resize(); });
+  };
+  window.addEventListener('resize', scheduleViewportResize);
+  window.addEventListener('orientationchange', scheduleViewportResize);
+  window.visualViewport?.addEventListener('resize', scheduleViewportResize);
+  document.addEventListener('fullscreenchange', scheduleViewportResize);
+  document.addEventListener('webkitfullscreenchange', scheduleViewportResize);
   resize();
   setupPost();
 
@@ -1413,7 +1428,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       environmentToken += 1;
       if (frame) cancelAnimationFrame(frame);
       observer?.disconnect();
-      window.removeEventListener('orientationchange', resize);
+      window.removeEventListener('resize', scheduleViewportResize);
+      window.removeEventListener('orientationchange', scheduleViewportResize);
+      window.visualViewport?.removeEventListener('resize', scheduleViewportResize);
+      document.removeEventListener('fullscreenchange', scheduleViewportResize);
+      document.removeEventListener('webkitfullscreenchange', scheduleViewportResize);
+      if (viewportResizeFrame) cancelAnimationFrame(viewportResizeFrame);
       teardownPost();
       scene.environment = null;
       hdrTargets.dispose();

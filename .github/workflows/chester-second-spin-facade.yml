@@ -1,0 +1,129 @@
+name: TGG Chester Second Spin facade art
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-second-spin-art.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/scripts/accept-second-spin-facade.mjs'
+      - 'world/test/chester-second-spin-art.test.mjs'
+      - '.github/workflows/chester-second-spin-facade.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-second-spin-art.test.mjs test/chester-career-route.test.js test/chester-market-world.test.js test/chester-social-seating.test.js test/foot-physics.test.js
+  browser-ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ba628e30e65fca8d3eb90fc3c329643f0885ca91
+          path: original-facade
+          sparse-checkout: |
+            world/src/world/game/chester.js
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: candidate/world
+        run: |
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: candidate/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          # Actual original route on the exact unchanged combined candidate source.
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43615 >/tmp/second-spin-route.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43615/world.html -o /dev/null
+          node scripts/accept-chester-early-local-set-continuity.mjs 'http://127.0.0.1:43615/world.html?qa=family-house' /tmp/chester-second-spin-facade/actual-original-route
+      - name: Verify same candidate tree and substitute only the pinned pre-facade source
+        run: |
+          mkdir -p /tmp/chester-second-spin-facade
+          file=world/src/world/game/chester.js
+          test "$(git -C candidate rev-parse HEAD)" = "$(git -C baseline rev-parse HEAD)"
+          test "$(git -C original-facade rev-parse HEAD)" = "ba628e30e65fca8d3eb90fc3c329643f0885ca91"
+          test "$(git -C original-facade hash-object "$file")" = "d52abc45ab09c1e2cb805653591d9c55792e3c0b"
+          test "$(git -C candidate hash-object "$file")" = "440d48d24ad9bb3e5787e4e0bcf34efd4c82b88d"
+          test "$(git -C candidate hash-object world/src/world/game/chester-second-spin-art.js)" = "7ab348a7c6040f1223941358cc99e0bc68230c2a"
+          cp "original-facade/$file" "baseline/$file"
+          test "$(git -C baseline diff --name-only HEAD)" = "$file"
+          test -z "$(git -C candidate diff --name-only HEAD)"
+          cmp baseline/world/src/world/game/session.js candidate/world/src/world/game/session.js
+          cmp baseline/world/src/world/chester-career-route.js candidate/world/src/world/chester-career-route.js
+          cmp baseline/world/src/world/life/neighborhood.js candidate/world/src/world/life/neighborhood.js
+          cmp baseline/world/scripts/accept-chester-early-local-set-continuity.mjs candidate/world/scripts/accept-chester-early-local-set-continuity.mjs
+          cmp baseline/world/scripts/accept-second-spin-facade.mjs candidate/world/scripts/accept-second-spin-facade.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const hash=s=>createHash('sha256').update(s).digest('hex');
+          const git=(lane,...args)=>execFileSync('git',['-C',lane,...args],{encoding:'utf8'}).trim();
+          const file='world/src/world/game/chester.js',art='world/src/world/game/chester-second-spin-art.js';
+          const hashes=[];
+          for(const lane of ['baseline','candidate']){
+            const source=readFileSync(lane+'/world/src/world/game/session.js','utf8');
+            const oracle=readFileSync(lane+'/world/scripts/storefront-frame-oracle.mjs','utf8');
+            const start=source.indexOf('    debugRenderAudit(options = {}) {'),end=source.indexOf('      const groups = {',start);
+            assert(start>=0&&end>start);const hook=source.slice(start,end);
+            assert.equal(source.split('    debugRenderAudit(options = {}) {').length,2,'one existing approved observer, never reinjected');
+            assert.equal(hash(hook),'67b7385b0b6d6f850a3e80884257ae34cab911988069fb260b76b8ed6d8eb669');
+            assert.equal(hash(oracle),'7ce7b08f172add7c039489cd149175d1b379a8c3a1ec66ced0901fa6a5d8e647');
+            hashes.push({lane,head:git(lane,'rev-parse','HEAD'),sessionSha256:hash(source),hookSha256:hash(hook),oracleSha256:hash(oracle),facadeBlob:git(lane,'hash-object',file),unusedOrUsedArtBlob:git(lane,'hash-object',art),trackedChanges:git(lane,'diff','--name-only','HEAD')});
+          }
+          assert.equal(hashes[0].head,hashes[1].head);assert.equal(hashes[0].sessionSha256,hashes[1].sessionSha256);
+          assert.equal(hashes[0].unusedOrUsedArtBlob,hashes[1].unusedOrUsedArtBlob);
+          assert.equal(hashes[0].trackedChanges,file);assert.equal(hashes[1].trackedChanges,'');
+          writeFileSync('/tmp/chester-second-spin-facade/variant-provenance.json',JSON.stringify({originalFacadeCommit:'ba628e30e65fca8d3eb90fc3c329643f0885ca91',observerSource:'ef49648bf724d8ed21f8fc3764966821fc8e4a14',hashes,scope:'Same candidate tree both variants; only original pre-facade chester.js substituted in baseline. Existing exact observer and oracle verified, no injection.'},null,2));
+          JS
+      - working-directory: baseline/world
+        run: |
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: candidate/world
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: baseline/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43616 >/tmp/second-spin-baseline.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43616/world.html -o /dev/null
+          node scripts/accept-second-spin-facade.mjs capture 'http://127.0.0.1:43616/world.html?qa=family-house' /tmp/chester-second-spin-facade/baseline baseline
+      - working-directory: candidate/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43617 >/tmp/second-spin-candidate.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43617/world.html -o /dev/null
+          node scripts/accept-second-spin-facade.mjs capture 'http://127.0.0.1:43617/world.html?qa=family-house' /tmp/chester-second-spin-facade/candidate candidate
+          node scripts/accept-second-spin-facade.mjs compare /tmp/chester-second-spin-facade/baseline /tmp/chester-second-spin-facade/candidate /tmp/chester-second-spin-facade/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-second-spin-facade-proof
+          path: /tmp/chester-second-spin-facade

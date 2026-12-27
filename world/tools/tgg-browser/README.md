@@ -35,6 +35,29 @@ node tools/tgg-browser/run.mjs \
 Common options: `--only routes,assets,career,mission,vehicle,mobile,regressions,builder,interiors`,
 `--label <name>`, `--video`, `--headful`.
 
+### Watch a visible desktop playtest without a boxed game
+
+The TGG Engine Studio 2027 launcher’s disposable Vision QA option now offers **1 desktop (fill browser)**, preserving the existing **2 Android portrait** and **3 desktop fixed QA** modes. Vision screenshots use CSS coordinates and stale-size actions are discarded if the window changes during inference.
+
+Use `--headful --window-viewport` when watching a TGG Browser desktop run on the Studio monitor.
+This asks Chromium to maximize on launch and disables Playwright's fixed viewport
+for desktop/laptop sessions; the actual browser client area drives the game canvas.
+If the window is resized or the page reloads, the same context continues to use that
+client area. Mobile and explicitly custom viewport profiles remain emulated, and the
+ordinary deterministic desktop test profile remains 1440×900 unless opted in.
+
+For an existing TGG Browser client creating its own session, pass `windowViewport:
+true` to `createEngine(...)` or use `engine.session({viewport: 'window'})`. Choose
+the native window profile at context creation, before gameplay. It does not alter
+any career or save key, or call the browser Fullscreen API. Browser chrome may still
+be visible until the user chooses browser fullscreen (for example F11). A running
+session created with an already-emulated viewport cannot be assumed to be in this
+mode. Do not start a duplicate live career to switch it; apply the option to the
+next approved disposable preview or have the controlling host clear its existing
+emulation safely.
+
+This is browser viewport behavior, not a native Windows/TV performance claim.
+
 The default `--base` is the shipped GitHub Pages game, so a bare run tests the
 live build; pass `--base http://127.0.0.1:8080` to test a local `world/dist`.
 `npm run browser:live` runs the suite against Pages. The `interiors` task frames
