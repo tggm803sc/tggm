@@ -1,0 +1,65 @@
+name: TGG original courthouse visitor mobile rig
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/courthouse-visitor.js'
+      - 'world/src/world/game/chester-downtown-shoppers.js'
+      - 'world/scripts/accept-courthouse-visitor.mjs'
+      - 'world/test/courthouse-visitor.test.js'
+      - '.github/workflows/courthouse-visitor.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/courthouse-visitor.test.js test/world-chester-downtown-shoppers.test.js
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          git fetch --no-tags --depth=1 origin 359b4febe333b5fa6e19008e1065ce1f14a457ae
+          git show 359b4febe333b5fa6e19008e1065ce1f14a457ae:world/src/world/game/chester-downtown-shoppers.js > src/world/game/chester-downtown-shoppers.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/courthouse-visitor-base.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/world.html -o /dev/null
+          node scripts/accept-courthouse-visitor.mjs 'http://127.0.0.1:42874/world.html?qa=family-house' /tmp/courthouse-visitor-proof before
+          kill "$server_pid"
+          wait "$server_pid" || true
+          git checkout -- src/world/game/chester-downtown-shoppers.js
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42874 > /tmp/courthouse-visitor-head.log 2>&1 &
+          server_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42874/world.html -o /dev/null
+          node scripts/accept-courthouse-visitor.mjs 'http://127.0.0.1:42874/world.html?qa=family-house' /tmp/courthouse-visitor-proof after
+          node --input-type=module -e '
+            import assert from "node:assert/strict";import fs from "node:fs";
+            const read=id=>JSON.parse(fs.readFileSync("/tmp/courthouse-visitor-proof/"+id+".json"));
+            const a=read("before"),b=read("after");assert.notEqual(a.hash,b.hash);
+            assert.equal(a.frames.length,6);assert.equal(b.frames.length,6);
+            for(let i=0;i<6;i++){
+              const x=a.frames[i].render,y=b.frames[i].render;
+              assert.deepEqual(x.quality,y.quality,"quality unchanged");
+              assert.deepEqual([x.player.x,x.player.y,x.player.z,x.player.heading],[y.player.x,y.player.y,y.player.z,y.player.heading]);
+              assert.deepEqual(x.camera,y.camera,"same audit lens and pose");
+              assert.ok(y.calls-x.calls<=8,"one visitor draw delta");
+              assert.ok(y.triangles-x.triangles<=45000,"one visitor triangle delta");
+              console.log("MATCHED ACTUAL FRAME",JSON.stringify({i,drawDelta:y.calls-x.calls,triangleDelta:y.triangles-x.triangles}));
+            }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: courthouse-visitor-actual-ab
+          path: /tmp/courthouse-visitor-proof

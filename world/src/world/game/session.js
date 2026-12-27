@@ -15828,6 +15828,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugHomeDetails:()=>homeDetails.snapshot(),
     debugSeatedTvRemote:()=>seatedTvRemote.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
+    debugChesterDowntownVisitors:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?sceneInfo?.downtownShoppers?.snapshot?.()||null:null,
     debugLocalBus:()=>localBus?.read()||null,
     debugSouthboundStandby:()=>Boolean(southboundStandby),
     debugExpressCoach:()=>expressRuntime?{
