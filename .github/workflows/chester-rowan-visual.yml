@@ -47,7 +47,7 @@ jobs:
             import assert from "node:assert/strict";import fs from "node:fs";
             const read=id=>JSON.parse(fs.readFileSync("/tmp/rowan-proof/"+id+".json"));
             const a=read("before"),b=read("after");
-            assert.notEqual(a.full,b.full);assert.notEqual(a.face,b.face);assert.equal(a.bark,b.bark);assert.deepEqual(a.path,b.path);
+            assert.notEqual(a.full,b.full);assert.notEqual(a.face,b.face);assert.equal(a.originalBark,b.originalBark);assert.equal(a.originalPromptAbsent,true);assert.equal(b.originalPromptAbsent,true);assert.deepEqual(a.path,b.path);
             for(const receipt of [a,b]){assert.equal(receipt.frames.length,6);assert.equal(new Set(receipt.frames.map(v=>v.render.serial)).size,6);}
             for(let i=0;i<6;i++){
               const x=a.frames[i].render,y=b.frames[i].render;
@@ -63,5 +63,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: chester-rowan-actual-ab-dialogue
+          name: chester-rowan-actual-ab-sidewalk
           path: /tmp/rowan-proof

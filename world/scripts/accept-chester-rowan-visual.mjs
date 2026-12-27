@@ -1,6 +1,6 @@
 /** Actual original Ms. Rowan A/B on the existing public north sidewalk;
- * fixed audit lens is QA only. Normal short walk, original bark, natural
- * dismissal and Continue. No new story, cash, route, or wardrobe save edits. */
+ * fixed audit lens is QA only. Normal short walk, original public sidewalk
+ * prompt absence, authored bark data and Continue. No new story, cash, route, or wardrobe save edits. */
 import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -90,15 +90,34 @@ try{
    }}finally{pad.axes[0]=pad.axes[1]=0;}
   },target);
   const arrived=await walk(end);assert.ok(arrived.distance>2.5);
-  await page.waitForFunction(()=>/talk to Ms\. Rowan/i.test(document.querySelector('.w-prompt-label')?.textContent||''));
-  await page.evaluate(()=>Object.assign(window.__rowanPad.buttons[2],{pressed:true,touched:true,value:1}));
-  try{await page.waitForFunction(()=>{const s=document.querySelector('.w-subtitles:not(.hidden)');return s?.textContent?.includes('Ms. Rowan')&&s.textContent.includes('Drive safe. Everybody drives too fast on Main.');});}
-  finally{await page.evaluate(()=>Object.assign(window.__rowanPad.buttons[2],{pressed:false,touched:false,value:0}));}
-  const bark=await page.locator('.w-subtitles:not(.hidden)').innerText();
-  if(probe==='after')await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugRowanVisual()?.clip==='Interact');
-  const talk=await actor();const talkHash=await capture('bark');
-  // Existing nonmodal bark dismisses naturally, never a new Cancel control.
-  await page.waitForFunction(()=>!document.querySelector('.w-subtitles:not(.hidden)')&&!window.__TGG_WORLD__.session.debugLiveDialogue());
+  // Existing connected Chester homeObjectives own the public-sidewalk prompt;
+  // ambientNpcTalk is not routed here. Observe actual ordinary UI without
+  // inventing a talk action or triggering the authored Interact clip.
+  const sidewalkProof=await page.evaluate(()=>new Promise(resolve=>{
+    let count=0,last=-1;const observations=[];
+    function frame(){const s=window.__TGG_WORLD__.session,r=s.debugRenderAudit({frameEvidence:true});
+      if(r.serial!==last){last=r.serial;count++;observations.push({
+        serial:r.serial,label:document.querySelector('.w-prompt-label')?.textContent||'',
+        subtitles:document.querySelector('.w-subtitles:not(.hidden)')?.textContent||'',
+        dialogue:s.debugLiveDialogue(),pose:s.debugPose().player});}
+      if(count===6)return resolve(observations);requestAnimationFrame(frame);
+    }requestAnimationFrame(frame);
+  }));
+  for(const observation of sidewalkProof){
+    assert.ok(!/talk to Ms\\. Rowan/i.test(observation.label),"no invented public talk prompt");
+    assert.ok(!observation.subtitles.includes('Drive safe. Everybody drives too fast on Main.'));
+    assert.ok(!observation.dialogue);
+    assert.ok(Math.hypot(observation.pose.x-row.x,observation.pose.z-row.z)<3.4);
+  }
+  const originalBark=row.lines.near;assert.equal(originalBark,'Drive safe. Everybody drives too fast on Main.');
+  const near=await actor();
+  if(probe==='after'){
+    assert.equal(near.lease.owner,row.id);assert.equal(near.visual.role,'idle');
+    assert.equal(near.visual.clip,'Idle');assert.ok(near.visual.clipTime>=0);
+    const times=frames.map(v=>v.visual.clipTime);
+    assert.equal(new Set(times).size,6,"actual authored idle animation advances across completed frames");
+  }
+  const nearHash=await capture('near');
   const returned=await walk(start);assert.ok(returned.distance>2.5);
   const final=await read();
   assert.equal(final.profile.cash,before.profile.cash);assert.equal(final.profile.reputation,before.profile.reputation);
@@ -108,8 +127,8 @@ try{
   if(probe==='after')await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugRowanVisual()?.active===true);
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  const receipt={actualBrowser:true,probe,path,first,frames,full,face,talkHash,bark,talk,arrived,returned,ordinarySaveUntouched:true,originalRouteAndBark:true};
-  await writeFile(out+'/'+probe+'.json',JSON.stringify(receipt,null,2));console.log('ROWAN ACTUAL '+JSON.stringify({probe,full,face,bark,talk,arrived,returned,frames:frames.map(x=>({calls:x.render.calls,triangles:x.render.triangles,visual:x.visual}))}));
- }catch(error){console.log('ROWAN HOLD '+JSON.stringify({error:String(error),actor:await actor().catch(()=>null),pose:await page.evaluate(()=>window.__TGG_WORLD__?.session?.debugPose?.()).catch(()=>null),errors,external,consoleErrors}));await page.screenshot({path:out+'/'+probe+'-failure.jpg',type:'jpeg'});throw error;}
+  const receipt={actualBrowser:true,probe,path,first,frames,full,face,nearHash,originalBark,near,sidewalkProof,arrived,returned,ordinarySaveUntouched:true,originalPromptAbsent:true};
+  await writeFile(out+'/'+probe+'.json',JSON.stringify(receipt,null,2));console.log('ROWAN ACTUAL '+JSON.stringify({probe,full,face,originalBark,near,sidewalkProof,arrived,returned,frames:frames.map(x=>({calls:x.render.calls,triangles:x.render.triangles,visual:x.visual}))}));
+ }catch(error){console.log('ROWAN HOLD '+JSON.stringify({error:String(error),actor:await actor().catch(()=>null),pose:await page.evaluate(()=>window.__TGG_WORLD__?.session?.debugPose?.()).catch(()=>null),prompt:await page.evaluate(()=>({label:document.querySelector('.w-prompt-label')?.textContent||'',subtitles:document.querySelector('.w-subtitles:not(.hidden)')?.textContent||''})).catch(()=>null),errors,external,consoleErrors}));await page.screenshot({path:out+'/'+probe+'-failure.jpg',type:'jpeg'});throw error;}
  finally{await context.close();}
 }finally{await browser.close();}
