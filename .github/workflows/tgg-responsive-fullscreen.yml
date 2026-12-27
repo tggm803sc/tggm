@@ -1,0 +1,43 @@
+name: TGG World Responsive Fullscreen
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/fullscreen.js'
+      - 'world/src/world/ui/fullscreen-button.js'
+      - 'world/src/world/game/engine.js'
+      - 'world/src/world/world.css'
+      - 'world/game-studio/test/fullscreen-display-preference.test.mjs'
+      - 'world/scripts/accept-responsive-fullscreen.mjs'
+      - '.github/workflows/tgg-responsive-fullscreen.yml'
+permissions:
+  contents: read
+jobs:
+  viewport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test game-studio/test/fullscreen-display-preference.test.mjs
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42875 --strictPort >/tmp/tgg-fullscreen-server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42875/world.html -o /dev/null
+          node scripts/accept-responsive-fullscreen.mjs http://127.0.0.1:42875/world.html /tmp/tgg-viewport-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: tgg-viewport-reload-proof
+          path: /tmp/tgg-viewport-proof
+          retention-days: 7

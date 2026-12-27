@@ -1,0 +1,46 @@
+name: TGG Chester complete Local Set playable route
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-complete-local-set.mjs'
+      - 'world/src/world/chester-career-route.js'
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/game/chester-outer-walk-link.js'
+      - 'world/src/world/game/chester-church-east-walk.js'
+      - 'world/src/world/game/chester-church-gadsden-crossings.js'
+      - 'world/src/world/game/chester-hudson-saluda.js'
+      - 'world/src/world/game/chester-courthouse-walk.js'
+      - 'world/src/world/game/session.js'
+      - '.github/workflows/chester-complete-local-set.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-career-route.test.js test/chester-state-park-trail.test.js test/foot-physics.test.js test/chester-courthouse-walk.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42875 > /tmp/chester-complete-local-set-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42875/world.html -o /dev/null
+          node scripts/accept-chester-complete-local-set.mjs 'http://127.0.0.1:42875/world.html?qa=family-house' /tmp/chester-complete-local-set-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-complete-local-set-evidence
+          path: /tmp/chester-complete-local-set-proof

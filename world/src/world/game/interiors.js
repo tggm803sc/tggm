@@ -12,6 +12,9 @@ import { concertLook } from './concert-staging.js';
 import * as THREE from 'three';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
+import { buildEastLofts } from './east-lofts-interior.js';
+import { buildEastTower } from './east-tower-interior.js';
+import { buildWestAnnex } from './west-annex-interior.js';
 import { buildUptownArenaInterior } from './uptown-arena.js';
 import { dressInterior, lightPool } from './interior-dressing.js';
 import { buildVaultSignature } from './signature-furniture.js';
@@ -70,7 +73,31 @@ function panel(root, w, h, d, mat, position, rotationY = 0) {
   return mesh;
 }
 
+const AUTHORED_ROOMS = new Map([
+  ['east-lofts', buildEastLofts],
+  ['east-tower', buildEastTower],
+  ['west-annex', buildWestAnnex],
+]);
+
 export function buildInterior(venue, { settings, detail = true } = {}) {
+  const authored = AUTHORED_ROOMS.get(venue.id);
+  if (authored) {
+    const room = authored({ settings });
+    const exit = objectiveRing(1.5);
+    exit.position.set(venue.exit.x, 0, venue.exit.z);
+    const activity = objectiveRing(2.1);
+    activity.position.set(venue.activity.x, 0, venue.activity.z);
+    room.root.add(exit, activity);
+    return {
+      ...room, venue, exit: venue.exit, activity: venue.activity,
+      shift: venue.shift, npcs: [venue.npc, ...(venue.extraNpcs || [])].filter(Boolean),
+      rings: { exit, activity },
+      doorExit: defineDoorExit({
+        ...room.doorExit, from: `scene-venue-${venue.id}`,
+        spawn: { x: venue.entrance.x, z: venue.entrance.z + 2.2, heading: Math.PI },
+      }),
+    };
+  }
   if (venue.kind === 'crown') return buildCrownInterior(venue, { settings });
   if (venue.id === 'uptown-arena') return buildUptownArenaInterior(venue, { settings });
   const club=uptownClub(venue.id);
@@ -697,11 +724,11 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.add(shiftSign);
   }
 
-  const npc = {
+  const npc = venue.npc ? {
     ...venue.npc,
     position: venue.npc.position,
     barks: venue.npc.barks,
-  };
+  } : null;
   const extraNpcs = (venue.extraNpcs || []).map((extra) => ({
     ...extra,
     position: extra.position,
@@ -719,7 +746,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     colliders,
     cameraBlockers,
     doors,
-    npcs: [npc, ...extraNpcs],
+    npcs: [npc, ...extraNpcs].filter(Boolean),
     venue,
     spawn: venue.spawn,
     exit: venue.exit,

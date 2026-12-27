@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {HOME_TV_CHANNELS,tvProgramAt,tvGuide} from './home-tv-program.js';
+import {paintSportsCourt,holdReducedSportsArtwork} from './tv-sports-court.js';
+import {paintMovieStory,holdReducedMovieArtwork} from './tv-movie-story.js';
+import {paintNewsPresenter} from './tv-news-presenter.js';
 export {HOME_TV_CHANNELS} from './home-tv-program.js';
 
 const fixtures=rows=>Object.freeze(rows.map(row=>Object.freeze(row)));
@@ -84,47 +87,40 @@ function paintTv(ctx,w,h,frame,channel=null,programClock={}){
       ctx.fillRect(w*.05+i*w*.03,h*.46-bar*.5,w*.013,bar);
     }
   }else if(shot===3){
-    // Original animated movie poster scene: moving road lines, skyline and sun.
-    ctx.globalAlpha=1;ctx.fillStyle='#f1ba79';ctx.beginPath();
-    ctx.arc(w*(.68+.05*Math.sin(age)),h*.31,h*.15,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#382335';
-    for(let i=0;i<8;i++){const tall=(.08+.13*Math.abs(Math.sin(i*1.7+program.gameMinute*.05)))*h;ctx.fillRect(i*w*.14,h*.45-tall,w*.12,tall);}
-    ctx.beginPath();ctx.moveTo(w*.4,h*.43);ctx.lineTo(w*.60,h*.43);ctx.lineTo(w*.93,h*.75);ctx.lineTo(w*.07,h*.75);ctx.closePath();ctx.fillStyle='#1a1c28';ctx.fill();
-    ctx.fillStyle='#e8be77';
-    for(let i=0;i<4;i++){const p=(i/4+age*.32)%1;ctx.fillRect(w*.50-p*w*.025,h*.44+p*h*.30,w*.01+p*w*.04,h*.012+p*h*.024);}
-    ctx.fillStyle='#0e1926';ctx.fillRect(w*.18+Math.sin(age)*w*.025,h*.56,w*.18,h*.10);
-    // Two original silhouetted actors in the fictional movie scene.
-    for(let i=0;i<2;i++){const x=w*(.17+i*.12)+Math.sin(age+i)*w*.017,y=h*.46+Math.sin(age*3+i)*h*.018;
-      ctx.fillStyle=i?'#a97b69':'#d1a27a';ctx.beginPath();ctx.arc(x,y,h*.046,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='#1e2634';ctx.fillRect(x-w*.035,y+h*.044,w*.07,h*.16);ctx.fillStyle='#3b2532';ctx.fillRect(x-w*.011,y+h*.020,w*.022,h*(.006+.010*beat));}
+    ctx.globalAlpha=1;paintMovieStory(ctx,w,h,frame,program);
   }else if(shot===4){
-    // Fictional local newsroom graphics; no external headline feed.
-    ctx.globalAlpha=1;ctx.fillStyle='#28557a';ctx.fillRect(w*.04,h*.20,w*.92,h*.45);
-    for(let i=0;i<7;i++){ctx.fillStyle=i%2?'#36698a':'#234a67';ctx.fillRect(w*(.06+i*.13),h*.22,w*.11,h*.30);}
-    ctx.fillStyle='#d2a67a';ctx.beginPath();ctx.arc(w*.72,h*.33,h*.075,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#151e33';ctx.fillRect(w*.62,h*.41,w*.20,h*.15);
-    // Animated anchor mouth and guest head; visual fictional talk, not recorded footage.
-    ctx.fillStyle='#583b3f';ctx.fillRect(w*.702,h*.355,w*.037,h*(.008+.019*beat));
-    ctx.fillStyle='#ad826e';ctx.beginPath();ctx.arc(w*.50,h*(.33+.01*Math.sin(age*3)),h*.062,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle='#593440';ctx.fillRect(w*.435,h*.40,w*.13,h*.16);ctx.fillStyle='#492e3b';ctx.fillRect(w*.488,h*.35,w*.025,h*(.008+.013*Math.abs(Math.sin(age*5))));
-    ctx.fillStyle='#e9bd6e';ctx.fillRect(w*.10,h*.55,w*.80,h*.07);
-    ctx.fillStyle='#b6def1';ctx.font='700 '+Math.round(w*.055)+'px sans-serif';ctx.fillText('LOCAL BULLETIN',w*.08,h*.31,w*.43);
+    // Original local illustrated presenter; silent caption-inspired motion, not audio lip sync.
+    ctx.globalAlpha=1;
+    paintNewsPresenter(ctx,w,h,frame,program);
   }else{
-    // Toy fictional basketball broadcast with court, moving markers and game-clock score.
-    ctx.globalAlpha=1;ctx.fillStyle='#c18855';ctx.fillRect(w*.08,h*.20,w*.84,h*.45);
-    ctx.strokeStyle='#f6dfc0';ctx.strokeRect(w*.11,h*.23,w*.78,h*.39);
-    ctx.beginPath();ctx.moveTo(w*.5,h*.23);ctx.lineTo(w*.5,h*.62);ctx.stroke();
-    ctx.beginPath();ctx.ellipse(w*.5,h*.42,w*.10,h*.10,0,0,Math.PI*2);ctx.stroke();
-    for(let i=0;i<6;i++){ctx.fillStyle=i<3?'#215c95':'#902f43';ctx.beginPath();ctx.arc(w*(.2+i*.12+.025*Math.sin(age*2+i)),h*(.35+.16*Math.abs(Math.sin(i+age))),h*.026,0,Math.PI*2);ctx.fill();}
-    const {homeScore,awayScore,quarter}=program.score;
-    ctx.fillStyle='#0a1420';ctx.fillRect(w*.27,h*.24,w*.46,h*.14);
-    ctx.fillStyle='#fcf1d5';ctx.font='700 '+Math.round(w*.065)+'px sans-serif';ctx.fillText(homeScore+' : '+awayScore+'  Q'+quarter,w*.31,h*.34,w*.39);
+    ctx.globalAlpha=1;paintSportsCourt(ctx,w,h,frame,program);paintSportsScore(ctx,w,h,program);
   }
   ctx.globalAlpha=1;ctx.fillStyle='#080916';ctx.fillRect(0,h*.70,w,h*.30);
   ctx.fillStyle='#ffe4ba';ctx.font='700 '+Math.round(w*.067)+'px sans-serif';ctx.fillText(title,w*.03,h*.96,w*.69);
   ctx.font='600 '+Math.round(w*.045)+'px sans-serif';ctx.fillText(program.program,w*.03,h*.81,w*.94);
   ctx.fillStyle='#fcac9c';ctx.font='600 '+Math.round(w*.042)+'px sans-serif';ctx.fillText('CH '+(shot+1)+' · FICTIONAL',w*.03,h*.14,w*.70);
   ctx.fillText(program.clock,w*.77,h*.96,w*.20);
+}
+
+// Same-scene reduced-motion movie: keep the actual artwork pixels intact.
+function paintMovieClockFooter(ctx,w,h,program){
+  ctx.globalAlpha=1;ctx.fillStyle='#080916';ctx.fillRect(0,h*.70,w,h*.30);
+  ctx.fillStyle='#ffe4ba';ctx.font='700 '+Math.round(w*.067)+'px sans-serif';ctx.fillText('TGG MOVIES',w*.03,h*.96,w*.69);
+  ctx.font='600 '+Math.round(w*.045)+'px sans-serif';ctx.fillText(program.program,w*.03,h*.81,w*.94);
+  ctx.fillStyle='#fcac9c';ctx.font='600 '+Math.round(w*.042)+'px sans-serif';ctx.fillText(program.clock,w*.77,h*.96,w*.20);
+}
+
+function paintSportsScore(ctx,w,h,program){
+  const {homeScore,awayScore,quarter}=program.score;
+  ctx.globalAlpha=1;ctx.fillStyle='#0a1420';ctx.fillRect(w*.27,h*.24,w*.46,h*.14);
+  ctx.fillStyle='#fcf1d5';ctx.font='700 '+Math.round(w*.065)+'px sans-serif';ctx.fillText(homeScore+' : '+awayScore+'  Q'+quarter,w*.31,h*.34,w*.39);
+}
+function paintSportsClockFooter(ctx,w,h,program){
+  paintSportsScore(ctx,w,h,program);
+  ctx.globalAlpha=1;ctx.fillStyle='#080916';ctx.fillRect(0,h*.70,w,h*.30);
+  ctx.fillStyle='#ffe4ba';ctx.font='700 '+Math.round(w*.067)+'px sans-serif';ctx.fillText('TGG SPORTS',w*.03,h*.96,w*.69);
+  ctx.font='600 '+Math.round(w*.045)+'px sans-serif';ctx.fillText(program.program,w*.03,h*.81,w*.94);
+  ctx.fillStyle='#fcac9c';ctx.font='600 '+Math.round(w*.042)+'px sans-serif';ctx.fillText(program.clock,w*.77,h*.96,w*.20);
 }
 
 const cylinder=new THREE.Object3D();
@@ -198,6 +194,7 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     tv={name,material,texture,previousMap:material.map,previousColor:material.color.clone(),previousToneMapped:material.toneMapped,canvas,ctx,
       seconds:0,frame:0,reduced,channel:null,programClock,paintCount:1};
     tv.programRevision=homeTvFrame(0,tv.channel,programClock).program.revision;
+    tv.paintedMovieProgram=null;tv.paintedSportsProgram=null;
     paintTv(ctx,canvas.width,canvas.height,0,tv.channel,tv.programClock);
     material.map=texture;material.color.copy(tempColor.set('#ffffff'));material.toneMapped=false;
     material.needsUpdate=true;
@@ -208,7 +205,10 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     const current=homeTvFrame(tv.frame,tv.channel,tv.programClock).shot;
     tv.channel=(current+direction+HOME_TV_CHANNELS.length)%HOME_TV_CHANNELS.length;
     tv.frame=0;tv.seconds=0;
-    tv.programRevision=homeTvFrame(0,tv.channel,tv.programClock).program.revision;
+    const selected=homeTvFrame(0,tv.channel,tv.programClock);
+    tv.programRevision=selected.program.revision;
+    tv.paintedMovieProgram=selected.shot===3?selected.program.programId:null;
+    tv.paintedSportsProgram=selected.shot===5?selected.program.programId:null;
     paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,0,tv.channel,tv.programClock);
     tv.paintCount++;tv.texture.needsUpdate=true;
     return true;
@@ -251,10 +251,18 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
       if(programClock)tv.programClock=programClock;
       if(!tv.reduced)tv.seconds+=dt;
       const frame=tv.reduced?0:Math.floor(tv.seconds*12);
-      const revision=homeTvFrame(frame,tv.channel,tv.programClock).program.revision;
+      const next=homeTvFrame(frame,tv.channel,tv.programClock),revision=next.program.revision;
       // Render no more than existing 12fps; reduced-motion draws only on program/time changes or tuning.
-      if(frame!==tv.frame||(tv.reduced&&revision!==tv.programRevision)){tv.frame=frame;tv.programRevision=revision;
-        paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame,tv.channel,tv.programClock);tv.paintCount++;tv.texture.needsUpdate=true;}
+      if(frame!==tv.frame||(tv.reduced&&revision!==tv.programRevision)){
+        const hold=holdReducedMovieArtwork({reduced:tv.reduced,frame,previousFrame:tv.frame,shot:next.shot,programId:next.program.programId,paintedProgram:tv.paintedMovieProgram});
+        const holdSports=holdReducedSportsArtwork({reduced:tv.reduced,frame,previousFrame:tv.frame,shot:next.shot,programId:next.program.programId,paintedProgram:tv.paintedSportsProgram});
+        tv.frame=frame;tv.programRevision=revision;
+        if(hold)paintMovieClockFooter(tv.ctx,tv.canvas.width,tv.canvas.height,next.program);
+        else if(holdSports)paintSportsClockFooter(tv.ctx,tv.canvas.width,tv.canvas.height,next.program);
+        else paintTv(tv.ctx,tv.canvas.width,tv.canvas.height,frame,tv.channel,tv.programClock);
+        tv.paintedMovieProgram=next.shot===3?next.program.programId:null;
+        tv.paintedSportsProgram=next.shot===5?next.program.programId:null;
+        tv.paintCount++;tv.texture.needsUpdate=true;}
     }
     if(water){
       const gap=Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset);

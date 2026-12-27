@@ -5,6 +5,8 @@ on:
       - 'world/src/world/game/seated-tv-remote.js'
       - 'world/src/world/game/tv-caption-voice.js'
       - 'world/src/world/game/home-tv-program.js'
+      - 'world/src/world/game/tv-news-presenter.js'
+      - 'world/test/tv-news-presenter.test.js'
       - 'world/src/world/game/home-detail-effects.js'
       - 'world/src/world/game/family-home.js'
       - 'world/src/world/game/session.js'
@@ -33,7 +35,7 @@ jobs:
           cache: npm
           cache-dependency-path: world/package-lock.json
       - run: npm ci
-      - run: node --test test/seated-tv-remote.test.js test/home-tv-program.test.js test/home-detail-effects.test.js test/family-television.test.js
+      - run: node --test test/seated-tv-remote.test.js test/home-tv-program.test.js test/home-detail-effects.test.js test/family-television.test.js test/tv-news-presenter.test.js
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -65,3 +67,10 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           node scripts/accept-seated-tv.mjs http://127.0.0.1:4173/world.html "$RUNNER_TEMP/tgg-seated-tv" ${{ matrix.input }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tgg-news-seat-tv-${{ matrix.input }}
+          path: ${{ runner.temp }}/tgg-seated-tv
+          if-no-files-found: ignore
+          retention-days: 7
