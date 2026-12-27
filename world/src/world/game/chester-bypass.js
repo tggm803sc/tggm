@@ -230,6 +230,34 @@ export function buildChesterBypass(roadMat,{mobile=false}={}) {
       pole.name='chester-barbershop-original-pole';pole.position.set(x-1.75,1.80,front+.18);
       root.add(pole);
     }
+    // Original dimensional sneaker plaque on the existing Kicks masonry.
+    // No branded marks, external textures, animation, or changes to the door.
+    if(id==='chester-kicks'){
+      const paintGeometry=(geometry,color)=>{
+        const shade=new THREE.Color(color);
+        const rgb=new Float32Array(geometry.getAttribute('position').count*3);
+        for(let i=0;i<rgb.length;i+=3)shade.toArray(rgb,i);
+        geometry.setAttribute('color',new THREE.BufferAttribute(rgb,3));return geometry;
+      };
+      const profile=(points,depth,color,z=0)=>{
+        const shape=new THREE.Shape();points.forEach(([px,py],i)=>i?shape.lineTo(px,py):shape.moveTo(px,py));shape.closePath();
+        const geometry=new THREE.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:false,curveSegments:1});
+        geometry.translate(0,0,z);return paintGeometry(geometry,color);
+      };
+      const upper=profile([[-.65,-.25],[-.65,.04],[-.52,.29],[-.28,.29],[-.15,.17],[-.01,.08],[.19,.01],[.36,-.035],[.56,-.07],[.65,-.17],[.61,-.24],[-.55,-.26]],.045,'#d9c7a8');
+      const outsole=profile([[-.65,-.19],[.65,-.19],[.65,-.24],[.58,-.29],[-.58,-.29],[-.65,-.25]],.02,'#39464d',.045);
+      const laces=[[-.20,.105],[-.035,.035],[.13,-.025]].map(([px,py])=>{
+        const indexed=new THREE.BoxGeometry(.13,.026,.016);
+        const geometry=indexed.toNonIndexed();indexed.dispose();
+        geometry.rotateZ(-.38);geometry.translate(px,py,.062);
+        return paintGeometry(geometry,'#514965');
+      });
+      const geometry=mergeGeometries([upper,outsole,...laces]);
+      upper.dispose();outsole.dispose();laces.forEach(g=>g.dispose());
+      const plaque=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.79,metalness:.05}));
+      plaque.name='chester-kicks-original-sneaker-plaque';plaque.position.set(x-1.80,1.72,front);
+      root.add(plaque);
+    }
     sign(id+'-fascia',label.toUpperCase()+'\n'+service,13,1.03,x,3.12,front+.073,0,color);
     surface(id+'-frontage',x,(front+29.1)/2,w+.6,29.1-front,sidewalk,.082);
     buildings.push({x,z:buildingZ,w,d,label});
