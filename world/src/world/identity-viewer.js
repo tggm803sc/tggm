@@ -21,6 +21,8 @@ import {
 
 const params = new URLSearchParams(window.location.search);
 const requested = params.get('asset');
+// Existing viewer, dedicated QA build only; production never activates this hook.
+const femaleBatchQA=import.meta.env.VITE_TGG_FAMILY_HOUSE_QA==='1'&&requested==='female-suit'&&params.get('qa')==='female-suit-batch';
 
 const ANGLES = [
   { id: 'front', label: 'Front', yaw: 0 },
@@ -102,8 +104,9 @@ const clock = new THREE.Clock();
 let figure = null;
 let focus = null;
 
-function renderAll() {
+function renderAll(capture=false) {
   if (!focus) return;
+  const result=[];
   renderers.forEach(({ renderer, camera, angle }) => {
     const distance = focus.radius * 2.5;
     camera.fov = 30;
@@ -115,12 +118,16 @@ function renderAll() {
     );
     camera.lookAt(focus.center.x, focus.y, focus.center.z);
     renderer.render(scene, camera);
+    if(capture){const gl=renderer.getContext(),width=gl.drawingBufferWidth,height=gl.drawingBufferHeight,rgba=new Uint8Array(width*height*4);
+      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+      result.push({angle:angle.id,width,height,rgba,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles});}
   });
+  return result;
 }
 
 function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
-  figure?.mixer?.update(delta);
+  if(!femaleBatchQA)figure?.mixer?.update(delta);
   if (!document.hidden) renderAll();
   requestAnimationFrame(animate);
 }
@@ -158,6 +165,43 @@ async function main() {
   const center = box.getCenter(new THREE.Vector3());
   focus = { size, center, y: center.y, radius: Math.max(size.y, 0.6) };
   renderAll();
+  if(femaleBatchQA){
+    const {batchFemaleSuitForReview,poseFemaleSuitFigure,compareFemaleSuitPose}=await import('./game/female-suit-compat-batch.js');
+    const reference=figure,candidate=createAuthoredFigure({resource,role:'idle'});
+    const batch=batchFemaleSuitForReview(candidate);
+    const poseReport=[];
+    for(const role of ['idle','walk','talk'])for(const fraction of [.1,.45,.75]){
+      poseReport.push(compareFemaleSuitPose(reference,candidate,batch,role,fraction));
+    }
+    function show(mode,role,fraction,capture=false){
+      const selected=mode==='before'?reference:candidate;
+      scene.remove(reference.lod);scene.remove(candidate.lod);scene.add(selected.lod);
+      const pose=poseFemaleSuitFigure(selected,role,fraction);
+      scene.updateMatrixWorld(true);
+      return {pose,frames:renderAll(capture)};
+    }
+    function compareRender(role,fraction){
+      const a=show('before',role,fraction,true),b=show('after',role,fraction,true);
+      const pairs=a.frames.map((x,i)=>{
+        const y=b.frames[i];if(x.width!==y.width||x.height!==y.height)throw Error('render resolution changed');
+        let sum=0,changed=0,nonBackground=0;
+        for(let j=0;j<x.rgba.length;j+=4){
+          let peak=0;
+          for(let k=0;k<3;k++){const d=Math.abs(x.rgba[j+k]-y.rgba[j+k]);sum+=d;peak=Math.max(peak,d);}
+          if(peak>8)changed++;
+          if(x.rgba[j]>35||x.rgba[j+1]>35||x.rgba[j+2]>40)nonBackground++;
+        }
+        return {angle:x.angle,width:x.width,height:x.height,meanAbs:sum/(x.width*x.height*3),changedFraction:changed/(x.width*x.height),
+          nonBackground,beforeCalls:x.calls,afterCalls:y.calls,beforeTriangles:x.triangles,afterTriangles:y.triangles};
+      });
+      return {role,fraction,beforePose:a.pose,afterPose:b.pose,pairs};
+    }
+    window.__femaleSuitBatchQA={report:batch.report,poseReport,
+      compareRender,showPose:(mode,role,fraction)=>{const x=show(mode,role,fraction);status.textContent='QA '+mode+' · '+role+' · '+fraction;return x.pose;},
+      restore:()=>{scene.remove(candidate.lod);batch.restore();candidate.dispose();scene.add(reference.lod);renderAll();
+        return {originalParts:batch.report.beforeParts,restored:true};}};
+    show('before','idle',.1);
+  }
 
   status.textContent = `Loaded ${entry.label} — ${size.y.toFixed(2)} m, ${renderers.length} angles.`;
   window.__identityEvidence = {
