@@ -59,6 +59,10 @@ export function buildChesterHighCampus(settings={}) {
   surface('chester-high-front-walk',782,99.75,24.6,1.45,.092,concrete);
   surface('chester-high-stadium-path',794.7,108.56,2.0,16.6,.091,concrete);
   surface('chester-high-stadium-gateway',789.3,116.7,12.7,2.1,.093,concrete);
+  // Close only the two pavement gaps at the fictional public visitor turn.
+  // Match the adjacent grades; original walks and all solid boxes remain intact.
+  surface('chester-high-public-visitor-return-a',794.875,99.6425,1.15,1.235,.092,concrete);
+  surface('chester-high-public-visitor-return-b',793.575,100.7375,.25,.525,.091,concrete);
   for(const x of [773.3,775.7,778.1,780.5,782.9,785.3,787.7])piece('chester-high-parking-stripe',x,.070,94.5,.06,.009,4.8,stripe);
   for(let i=0;i<5;i++)piece('chester-high-front-crosswalk',781.2+i*.41,.071,98.25,.21,.009,1.25,stripe);
 
