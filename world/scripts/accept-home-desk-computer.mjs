@@ -102,9 +102,10 @@ async function alignRightMonitorHeading(page){
  if(input!=='keyboard')return;
  const target=Math.PI/2,tol=.025;
  const difference=h=>Math.atan2(Math.sin(target-h),Math.cos(target-h));
- const start=await pose(page),deadline=Date.now()+30000;
+ const readHeadingPose=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}).player);
+ const start=await readHeadingPose(),deadline=Date.now()+30000;
  for(;;){
-  const p=await pose(page),error=difference(p.heading);
+  const p=await readHeadingPose(),error=difference(p.heading);
   assert.equal(p.mode,'foot');assert.equal(p.speed,0);
   assert.ok(Math.hypot(p.x-start.x,p.z-start.z)<.02,'terminal turns do not move capsule');
   if(Math.abs(error)<=tol)return;
@@ -113,7 +114,7 @@ async function alignRightMonitorHeading(page){
   await page.keyboard.down(key);
   try{
    await page.waitForFunction(({target,tol,sign})=>{
-    const h=window.__TGG_WORLD__.session.debugPose().player.heading;
+    const h=window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}).player.heading;
     const e=Math.atan2(Math.sin(target-h),Math.cos(target-h));
     return Math.abs(e)<=tol||Math.sign(e)!==sign;
    },{target,tol,sign},{timeout:Math.max(1,deadline-Date.now()),polling:'raf'});
