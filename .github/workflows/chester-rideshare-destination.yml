@@ -1,0 +1,41 @@
+name: TGG Chester full named curb rideshare proof
+on:
+  pull_request:
+    paths:
+      - 'world/scripts/accept-chester-rideshare-destination.mjs'
+      - 'world/test/chester-rideshare-destination-receipt.test.js'
+      - '.github/workflows/chester-rideshare-destination.yml'
+      - 'world/src/world/game/rideshare-route.js'
+      - 'world/src/world/tgg-ride.js'
+permissions:
+  contents: read
+jobs:
+  rideshare-destination:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/rideshare-cabins.test.js test/chester-rideshare-destination-receipt.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42878 > /tmp/chester-rideshare-destination.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:42878/world.html -o /dev/null
+          node scripts/accept-chester-rideshare-destination.mjs 'http://127.0.0.1:42878/world.html?qa=family-house' /tmp/chester-rideshare-destination
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-rideshare-destination-evidence
+          path: /tmp/chester-rideshare-destination
