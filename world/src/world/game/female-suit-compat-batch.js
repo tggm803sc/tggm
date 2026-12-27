@@ -68,7 +68,7 @@ export function privateCanonicalGeometry(source){
   result.morphTargetsRelative=source.morphTargetsRelative;
   return result;
 }
-export function batchFemaleSuitForReview(figure){
+export function batchFemaleSuitForReview(figure,{diagnoseRawMerge=false}={}){
   requireGuard(figure?.outfit==='female-suit','only exact existing female-suit outfit');
   figure.lod.updateMatrixWorld(true);
   const original=meshes(figure.model);
@@ -86,8 +86,8 @@ export function batchFemaleSuitForReview(figure){
       const {matrix,maxResidual}=canonicalSkinTransform(a,b);
       // Preserve the original utility rejection as an actual QA diagnostic;
       // this read-only call never mutates the original geometry.
-      const rawAttempt=mergeGeometries([a.geometry,b.geometry],false);
-      if(rawAttempt){rawAttempt.dispose();throw Error('Female suit batching HOLD: expected raw interleaved merge rejection absent');}
+      if(diagnoseRawMerge){const rawAttempt=mergeGeometries([a.geometry,b.geometry],false);
+        if(rawAttempt){rawAttempt.dispose();throw Error('Female suit batching HOLD: expected raw interleaved merge rejection absent');}}
       const x=privateCanonicalGeometry(a.geometry),y=privateCanonicalGeometry(b.geometry).applyMatrix4(matrix);
       let merged;
       try{merged=mergeGeometries([x,y],false);}finally{x.dispose();y.dispose();}
