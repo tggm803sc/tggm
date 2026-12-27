@@ -54,7 +54,7 @@ jobs:
           test "$(git hash-object src/world/game/chester-rowan-visual.js)" = bae15b64f921c41b1b7ce9581c65be6e84b37720
           test "$(git hash-object src/world/game/female-suit-compat-batch.js)" = 7a585d83765a70ed40f6540b0a0c6b42cb577a60
           test "$(git hash-object src/world/identity-viewer.js)" = 9a6cbc7f5899d6e2156f67efb2d21b3344efe34a
-          test "$(git hash-object src/world/game/chester-bypass.js)" = 79973407d25e61cc2337afac925079c4b0068c55
+          test "$(git hash-object src/world/game/chester-bypass.js)" = 0c4ce5e218222944aa967ae0ae9c16e34d94b0b0
           test "$(git hash-object "$material")" = 363d20ed27b0f8ab237776c090a41c877caabb74
           test "$(git hash-object "$session")" = 725e6e2db87a6787afd3e28352d9395fa65446ca
           test "$(git hash-object src/world/game/chester-downtown-shoppers.js)" = 94775bf334bca6fcb8f4dc30c4175302878c181e
