@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
-import { canonicalSkinTransform,batchFemaleSuitForReview } from '../src/world/game/female-suit-compat-batch.js';
+import { canonicalSkinTransform,batchFemaleSuitForReview,privateCanonicalGeometry } from '../src/world/game/female-suit-compat-batch.js';
 const bytes=readFileSync(new URL('../src/world/assets/characters/cast/female-suit.glb',import.meta.url));
 test('exact licensed female source is unchanged, ten primitives / 6482 triangles / four 62-joint ordered skins',()=>{
  const hash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
@@ -30,4 +30,23 @@ test('mismatched joint identity, world binding and one inconsistent inverse bind
  ({a,b}=fixture());b.matrixWorld.makeTranslation(1,0,0);assert.throws(()=>canonicalSkinTransform(a,b),/same world/);
  ({a,b}=fixture());b.skeleton.boneInverses[40].elements[12]+=.1;assert.throws(()=>canonicalSkinTransform(a,b),/all-joint inverse bind/);
  assert.throws(()=>batchFemaleSuitForReview({outfit:'male-suit'}),/female-suit outfit/);
+});
+
+test('private deinterleave preserves raw normalized skin bytes and decodes float position without source writes',()=>{
+ const g=new THREE.BufferGeometry(),position=new THREE.InterleavedBuffer(new Int16Array([16384,0,-16384,99,32767,-32767,0,77]),4);
+ const weight=new THREE.InterleavedBuffer(new Uint8Array([128,127,0,0,9,64,191,0,0,8]),5);
+ g.setAttribute('position',new THREE.InterleavedBufferAttribute(position,3,0,true));
+ g.setAttribute('normal',new THREE.InterleavedBufferAttribute(position,3,0,true));
+ g.setAttribute('skinWeight',new THREE.InterleavedBufferAttribute(weight,4,0,true));
+ g.setAttribute('skinIndex',new THREE.InterleavedBufferAttribute(weight,4,0,false));g.setIndex([0,1,0]);
+ const x=privateCanonicalGeometry(g);
+ assert.ok(x.attributes.position.array instanceof Float32Array);
+ assert.equal(x.attributes.position.normalized,false);
+ assert.ok(Math.abs(x.attributes.position.getX(0)-g.attributes.position.getX(0))<1e-7);
+ assert.deepEqual(Array.from(x.attributes.skinWeight.array),[128,127,0,0,64,191,0,0]);
+ assert.equal(x.attributes.skinWeight.normalized,true);assert.equal(x.attributes.skinIndex.normalized,false);
+ x.applyMatrix4(new THREE.Matrix4().makeTranslation(2,0,0));assert.ok(x.attributes.position.getX(0)>2);
+ assert.deepEqual(Array.from(position.array),[16384,0,-16384,99,32767,-32767,0,77]);
+ assert.deepEqual(Array.from(weight.array),[128,127,0,0,9,64,191,0,0,8]);
+ x.dispose();g.dispose();
 });

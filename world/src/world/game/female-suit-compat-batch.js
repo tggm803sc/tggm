@@ -40,6 +40,34 @@ function compatibleGeometry(a,b){
   requireGuard(keys.includes('skinIndex')&&keys.includes('skinWeight'),'unchanged skin indices and weights');
   requireGuard((a.groups?.length||0)<=1&&(b.groups?.length||0)<=1,'no multi-material geometry groups');
 }
+/** Private straight attribute layout only. Preserve raw index/weight/color
+ * data and integer normalization; position/normal get decoded Float32 to avoid
+ * clamping a translated bind point in the source's normalized Int16 storage. */
+export function privateCanonicalGeometry(source){
+  requireGuard(!!source.index&&!Object.keys(source.morphAttributes).length,'indexed no-morph source');
+  requireGuard(source.drawRange.start===0&&source.drawRange.count>=source.index.count,'full source draw range');
+  const result=new THREE.BufferGeometry();
+  const getter=['getX','getY','getZ','getW'];
+  for(const [name,attr] of Object.entries(source.attributes)){
+    requireGuard(attr.itemSize>=1&&attr.itemSize<=4&&attr.count===source.attributes.position.count,'bounded attribute layout '+name);
+    if(name==='position'||name==='normal'){
+      const decoded=new Float32Array(attr.count*attr.itemSize);
+      for(let i=0;i<attr.count;i++)for(let c=0;c<attr.itemSize;c++)decoded[i*attr.itemSize+c]=attr[getter[c]](i);
+      result.setAttribute(name,new THREE.BufferAttribute(decoded,attr.itemSize,false));continue;
+    }
+    const interleaved=attr.isInterleavedBufferAttribute===true,src=interleaved?attr.data.array:attr.array;
+    const raw=new src.constructor(attr.count*attr.itemSize);
+    for(let i=0;i<attr.count;i++)for(let c=0;c<attr.itemSize;c++){
+      raw[i*attr.itemSize+c]=src[interleaved?i*attr.data.stride+attr.offset+c:i*attr.itemSize+c];
+    }
+    const next=new THREE.BufferAttribute(raw,attr.itemSize,attr.normalized);
+    if(attr.gpuType!==undefined)next.gpuType=attr.gpuType;
+    result.setAttribute(name,next);
+  }
+  result.setIndex(source.index.clone());
+  result.morphTargetsRelative=source.morphTargetsRelative;
+  return result;
+}
 export function batchFemaleSuitForReview(figure){
   requireGuard(figure?.outfit==='female-suit','only exact existing female-suit outfit');
   figure.lod.updateMatrixWorld(true);
@@ -56,10 +84,14 @@ export function batchFemaleSuitForReview(figure){
       requireGuard(a.visible===b.visible&&a.castShadow===b.castShadow&&a.receiveShadow===b.receiveShadow&&a.layers.mask===b.layers.mask,'same visibility/render policy');
       compatibleGeometry(a.geometry,b.geometry);
       const {matrix,maxResidual}=canonicalSkinTransform(a,b);
-      const x=a.geometry.clone(),y=b.geometry.clone().applyMatrix4(matrix);
+      // Preserve the original utility rejection as an actual QA diagnostic;
+      // this read-only call never mutates the original geometry.
+      const rawAttempt=mergeGeometries([a.geometry,b.geometry],false);
+      if(rawAttempt){rawAttempt.dispose();throw Error('Female suit batching HOLD: expected raw interleaved merge rejection absent');}
+      const x=privateCanonicalGeometry(a.geometry),y=privateCanonicalGeometry(b.geometry).applyMatrix4(matrix);
       let merged;
       try{merged=mergeGeometries([x,y],false);}finally{x.dispose();y.dispose();}
-      requireGuard(!!merged,'compatible merged geometry');
+      requireGuard(!!merged,'compatible merged geometry '+a.material.name);
       merged.computeBoundingBox();merged.computeBoundingSphere();
       const mesh=new THREE.SkinnedMesh(merged,a.material);
       mesh.name='tgg-female-suit-batch-'+a.material.name;
