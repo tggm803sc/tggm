@@ -1,0 +1,87 @@
+name: Chester Walnut railroad continuity
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-walnut-railroad.js'
+      - 'world/test/chester-walnut-railroad.test.js'
+      - 'world/scripts/accept-walnut-continuity.mjs'
+      - '.github/workflows/walnut-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-walnut-railroad.test.js test/chester-bus-service.test.js test/chester-gadsden-depot.test.js test/chester-passenger-plaza.test.js test/chester-connected-world.test.js
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: test-source
+          sparse-checkout: world/scripts/accept-walnut-continuity.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4007c4f4e0700f08c1825266db6f73bad369166e
+          path: baseline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: baseline/world
+        run: |
+          cp ../../test-source/world/scripts/accept-walnut-continuity.mjs scripts/
+          npm ci
+          VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - working-directory: baseline/world
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/walnut-baseline-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-walnut-continuity.mjs http://127.0.0.1:42864/world.html /tmp/walnut-baseline-proof baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: walnut-original-baseline-proof
+          path: /tmp/walnut-baseline-proof
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 42864 > /tmp/walnut-fixed-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:42864/world.html >/dev/null && break; sleep 1; done
+          node scripts/accept-walnut-continuity.mjs http://127.0.0.1:42864/world.html /tmp/walnut-fixed-proof fixed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: walnut-fixed-continuity-proof
+          path: /tmp/walnut-fixed-proof

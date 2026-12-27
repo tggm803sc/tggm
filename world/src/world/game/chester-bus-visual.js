@@ -109,7 +109,7 @@ export function mountChesterBus(root, offset, low = false, levelAt = () => 0, hu
     sync(state, delta) {
       bus.position.set(state.x, levelAt(state.x,state.z), state.z);
       bus.rotation.y = state.heading;
-      const transfer=state.atStop&&state.stop.id==='springsteen-transfer';
+      const transfer=state.atStop&&state.stop?.id==='springsteen-transfer';
       door.rotation.y += ((state.atStop&&!transfer ? -1.2 : 0) - door.rotation.y) * Math.min(1, delta*12);
       transferDoor.rotation.y += ((transfer ? 1.2 : 0)-transferDoor.rotation.y)*Math.min(1,delta*12);
       for (const wheel of wheels) wheel.rotation.x += (state.speed/.43)*delta;

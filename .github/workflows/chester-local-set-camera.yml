@@ -1,0 +1,39 @@
+name: TGG Chester Local Set localized camera clearance
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-local-set-camera.js'
+      - 'world/src/world/game/session.js'
+      - 'world/test/chester-local-set-camera.test.js'
+      - 'world/scripts/accept-chester-local-set-camera.mjs'
+      - '.github/workflows/chester-local-set-camera.yml'
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-local-set-camera.test.js test/foot-camera.test.js test/chester-storefront-camera.test.js test/chester-career-route.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43047 > /tmp/chester-local-set-camera.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43047/world.html -o /dev/null
+          node scripts/accept-chester-local-set-camera.mjs 'http://127.0.0.1:43047/world.html?qa=family-house' /tmp/chester-local-set-camera-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-local-set-camera-proof
+          path: /tmp/chester-local-set-camera-proof

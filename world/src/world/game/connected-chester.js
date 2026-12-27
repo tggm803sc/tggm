@@ -86,6 +86,7 @@ function translatedWalnut(railroad,dz) {
   if(!railroad||!dz)return railroad;
   return {...railroad,
     obstacleBoxes:()=>rectRows(railroad.obstacleBoxes(),dz),
+    pedestrianObstacleBoxes:player=>rectRows(railroad.pedestrianObstacleBoxes(point(player,-dz)),dz),
     update(delta,context={}){
       return railroad.update(delta,{player:point(context.player,-dz),vehicle:point(context.vehicle,-dz),
         onBell:context.onBell?event=>context.onBell(point(event,dz)):undefined});
@@ -134,9 +135,10 @@ function normalized(info,dz){
   };
 }
 
-export function buildConnectedChester({settings={},streetFrame=false}={}){
+export function buildConnectedChester({settings={},streetFrame=false,nearHumanReservation=null}={}){
   const rawHome=buildFamilyHome({settings,includeThresholdView:false});
   const rawStreet=buildNeighbourhood({settings,includeStackhouse:false});
+  if(nearHumanReservation)rawStreet.downtownShoppers.setReservation?.(nearHumanReservation);
   rawStreet.chesterSocial=buildChesterSocialSeats({
     root:rawStreet.root,colliders:rawStreet.colliders,roads:rawStreet.map.roads,
     load:typeof document==='undefined'?null:loadAuthoredCharacter,

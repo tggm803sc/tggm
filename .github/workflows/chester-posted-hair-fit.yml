@@ -1,0 +1,89 @@
+name: TGG Chester posted haircut fit
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/player-drip-mesh.js'
+      - 'world/test/chester-posted-hair-clearance.test.js'
+      - 'world/scripts/accept-chester-posted-hair-fit.mjs'
+      - '.github/workflows/chester-posted-hair-fit.yml'
+permissions:
+  contents: read
+jobs:
+  matched-browser:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        build: [baseline, candidate]
+        profile: [desktop, mobile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify same candidate and isolate only original pre-fit mesh
+        env:
+          TGG_BUILD: ${{ matrix.build }}
+        run: |
+          base=757d476775208f50dbc4611044869e72327477d6
+          candidate=$(git rev-parse HEAD)
+          path=world/src/world/game/player-drip-mesh.js
+          localpath=src/world/game/player-drip-mesh.js
+          git fetch --no-tags --depth=1 origin "$base"
+          git cat-file -e "$base^{commit}"
+          old=$(git rev-parse "$base:$path")
+          new=$(git hash-object "$localpath")
+          test "$old" = "dfc8f53f38338a938b0ec789e54ccf3a9733d649"
+          test "$new" = "0f6de16f3e32a488cabfe57638d1b09f8abf057d"
+          test -z "$(git diff --name-only HEAD)"
+          if test "$TGG_BUILD" = baseline; then
+            git show "$base:$path" > "$localpath"
+            test "$(git hash-object "$localpath")" = "$old"
+            test "$(git diff --name-only HEAD)" = "$path"
+          else
+            test "$(git hash-object "$localpath")" = "$new"
+            test -z "$(git diff --name-only HEAD)"
+          fi
+          changed=$(git diff --name-only HEAD)
+          active=$(git hash-object "$localpath")
+          test "$(git rev-parse HEAD)" = "$candidate"
+          printf 'TGG_HAIR_RUNTIME_SHA=%s\nTGG_HAIR_VARIANT=%s\n' "$candidate" "$TGG_BUILD" >> "$GITHUB_ENV"
+          mkdir -p /tmp/chester-hair-fit
+          node --input-type=module -e 'import {writeFileSync} from "node:fs";const [runtimeSha,variant,originalCommit,originalBlob,candidateBlob,activeBlob,trackedChanges]=process.argv.slice(1);writeFileSync("/tmp/chester-hair-fit/variant-provenance.json",JSON.stringify({runtimeSha,variant,originalCommit,originalBlob,candidateBlob,activeBlob,trackedChanges:trackedChanges?trackedChanges.split("\n"):[],scope:"Same exact candidate checkout; only original pre-fit player-drip-mesh.js substituted in baseline."},null,2))' "$candidate" "$TGG_BUILD" "$base" "$old" "$new" "$active" "$changed"
+      - run: npm ci
+      - if: matrix.build == 'candidate' && matrix.profile == 'desktop'
+        run: node --test test/chester-posted-hair-clearance.test.js test/chester-haircut.test.js test/carolinas-cast-pilot.test.js test/live-wardrobe.test.js
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - env:
+          TGG_CHROME: /usr/bin/google-chrome
+          TGG_HAIR_PROFILE: ${{ matrix.profile }}
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43045 > /tmp/chester-hair-fit-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43045/world.html -o /dev/null
+          node scripts/accept-chester-posted-hair-fit.mjs 'http://127.0.0.1:43045/world.html?qa=family-house' /tmp/chester-hair-fit
+      - name: Keep exact visual variant tracked delta
+        env:
+          TGG_BUILD: ${{ matrix.build }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$TGG_HAIR_RUNTIME_SHA"
+          if test "$TGG_BUILD" = baseline; then
+            test "$(git diff --name-only HEAD)" = "world/src/world/game/player-drip-mesh.js"
+            test "$(git hash-object src/world/game/player-drip-mesh.js)" = "dfc8f53f38338a938b0ec789e54ccf3a9733d649"
+          else
+            test -z "$(git diff --name-only HEAD)"
+            test "$(git hash-object src/world/game/player-drip-mesh.js)" = "0f6de16f3e32a488cabfe57638d1b09f8abf057d"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-hair-fit-${{ matrix.build }}-${{ matrix.profile }}
+          path: /tmp/chester-hair-fit

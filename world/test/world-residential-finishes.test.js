@@ -43,7 +43,12 @@ test('mobile home keeps room-specific contact maps and the visible new finishes'
   assert.ok(root.getObjectByName('porch-shrub-bed')?.isMesh);
   const atlases=[];
   root.traverse(m=>{ if(m.material?.name?.startsWith('residential-atlas-')) atlases.push(m.material.name); });
-  assert.deepEqual(atlases.sort(),['residential-atlas-display','residential-atlas-picture','residential-atlas-textile']);
+  assert.deepEqual(atlases.sort(),['residential-atlas-picture','residential-atlas-textile']);
+  // The live desk replaces the static display atlas with two panel surfaces.
+  const panels=root.getObjectByName('family-desk-monitor-panels');
+  assert.ok(panels?.isMesh && panels.visible && panels.userData.dynamic);
+  assert.equal(panels.geometry.groups.length,2);
+  assert.deepEqual(panels.userData.screenNames,['family-desk-monitor-left','family-desk-monitor-right']);
   // The optional #408 ensuite is a separate raised slab, not a standard room floor.
   for (const room of HOME_ROOMS.filter(room => room.id !== 'parents-ensuite')) {
     const floor=root.getObjectByName('floor-'+room.id);

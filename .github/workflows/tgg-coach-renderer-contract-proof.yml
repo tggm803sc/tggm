@@ -1,0 +1,43 @@
+name: TGG coach renderer and authored contract proof
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-bus-visual.js'
+      - 'world/test/carolinas-express-session.test.js'
+      - 'world/test/chester-bus-service.test.js'
+      - 'world/test/chester-shadow-streetlights.test.js'
+      - 'world/test/world-residential-finishes.test.js'
+      - 'world/test/tgg-scene-package.test.js'
+      - '.github/workflows/tgg-coach-renderer-contract-proof.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact candidate checkout and source identity
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$(git diff --name-only HEAD)"
+          git rev-parse HEAD
+          for path in src/world/game/chester-bus-visual.js test/carolinas-express-session.test.js test/chester-bus-service.test.js test/chester-shadow-streetlights.test.js test/world-residential-finishes.test.js test/tgg-scene-package.test.js; do
+            printf '%s ' "$path"
+            git hash-object "$path"
+          done
+      - run: npm ci
+      - name: Existing coach seam, local transit, authored geometry and scene review tests
+        run: node --test test/carolinas-express-session.test.js test/chester-bus-service.test.js test/chester-shadow-streetlights.test.js test/world-residential-finishes.test.js test/tgg-scene-package.test.js
+      - name: Keep tracked sources unchanged
+        run: test -z "$(git diff --name-only HEAD)"
