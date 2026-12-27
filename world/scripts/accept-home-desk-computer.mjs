@@ -96,6 +96,58 @@ async function walk(world,target){
   }
  }}finally{if(touch)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
 }
+// QA-only: align the actual standing capsule with normal keyboard turns. The
+// same authored right-monitor angle is reached independently in both builds.
+async function alignRightMonitorHeading(page){
+ if(input!=='keyboard')return;
+ const target=Math.PI/2,tol=.025;
+ const difference=h=>Math.atan2(Math.sin(target-h),Math.cos(target-h));
+ const deadline=Date.now()+30000,trace=[];
+ const read=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true}));
+ const flush=()=>writeFile(out+'/heading-'+variant+'-'+trace[0]?.serial+'.json',JSON.stringify(trace,null,2));
+ const stationary=async afterSerial=>{
+  const rows=await page.evaluate(async({afterSerial,timeout})=>{
+   const s=window.__TGG_WORLD__.session,read=()=>s.debugRenderAudit({frameEvidence:true});
+   const start=performance.now(),observed=[];let previous=afterSerial,stable=[];
+   while(performance.now()-start<timeout){
+    await new Promise(requestAnimationFrame);const row=read();
+    if(row.serial<=previous)continue;previous=row.serial;observed.push(row);
+    const p=row.player,base=stable[0]?.player;
+    const valid=p.mode==='foot'&&p.speed===0&&p.bodyRole==='idle'&&p.animation?.weight>=.95;
+    if(!valid){stable=[];continue;}
+    if(base&&Math.hypot(p.x-base.x,p.z-base.z)>.002)stable=[];
+    stable.push(row);
+    if(stable.length===3)return {observed,stable};
+   }return {observed,stable,error:'stationary frames deadline'};
+  },{afterSerial,timeout:Math.max(1,deadline-Date.now())});
+  trace.push({event:'stationary-after-release',...rows});await flush();
+  assert.equal(rows.error,undefined,'actual three stationary completed frames after release');
+  assert.equal(rows.stable.length,3);
+  return rows.stable.at(-1);
+ };
+ const initial=await read();trace.push({event:'initial',serial:initial.serial,frame:initial});await flush();
+ const settled=await stationary(initial.serial),start=settled.player;
+ assert.ok(Math.hypot(start.x-notes.x,start.z-notes.z)<.18,'actual settled notes approach radius');
+ let frame=settled;
+ for(;;){
+  const p=frame.player,error=difference(p.heading);
+  assert.equal(p.mode,'foot');assert.equal(p.speed,0);
+  assert.ok(Math.hypot(p.x-start.x,p.z-start.z)<.02,'terminal turns do not move capsule');
+  if(Math.abs(error)<=tol){trace.push({event:'aligned',frame,error});await flush();return;}
+  assert.ok(Date.now()<deadline,'normal terminal keyboard heading did not converge');
+  const key=error>0?'a':'d',sign=Math.sign(error);
+  trace.push({event:'key-down',key,frame,error});await flush();
+  await page.keyboard.down(key);
+  try{
+   await page.waitForFunction(({target,tol,sign,serial})=>{
+    const row=window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true});
+    const e=Math.atan2(Math.sin(target-row.player.heading),Math.cos(target-row.player.heading));
+    return row.serial>serial&&(Math.abs(e)<=tol||Math.sign(e)!==sign);
+   },{target,tol,sign,serial:frame.serial},{timeout:Math.max(1,deadline-Date.now()),polling:'raf'});
+  }finally{await page.keyboard.up(key);const release=await read();trace.push({event:'key-up',key,frame:release});await flush();frame=release;}
+  frame=await stationary(frame.serial);
+ }
+}
 async function sourceCapture(page,label){
  const raw=await page.evaluate(()=>{
   const c=window.__deskAtlas;if(!c||c.width!==512||c.height!==144)return [];
@@ -148,6 +200,10 @@ async function matchedPicture(page,label){
   assert.ok(!result.error,result.error);
   assert.ok(png?.startsWith('data:image/png;base64,'));
   validateCapture(result.series,label);
+   if(label==='baseline-static-right'||label==='checked'){
+    const all=[...result.series.samples,result.series.beforeScreenshot,result.series.afterScreenshot,...result.sync.flatMap(x=>[x.before,x.frame,x.after])];
+    for(const f of all){const h=f.player.heading;assert.ok(Math.abs(Math.atan2(Math.sin(Math.PI/2-h),Math.cos(Math.PI/2-h)))<=.025,label+' actual completed terminal heading');}
+   }
   assert.equal(result.sync.length,3);
   for(const [i,row] of result.sync.entries()){
    assert.deepEqual(row.frame,row.after,label+' exact synchronous canvas render metadata '+i);
@@ -189,7 +245,7 @@ try{
  const world=await fixture(),{page}=world;
  const before=await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry}));
  if(baseline){
-  const render=await picture(page,'baseline-static-left');await walk(world,notes);const rightRender=await picture(page,'baseline-static-right');await checkInvariant(world,before);
+  const render=await picture(page,'baseline-static-left');await walk(world,notes);if(input==='keyboard')await alignRightMonitorHeading(page);const rightRender=await picture(page,'baseline-static-right');await checkInvariant(world,before);
   await writeFile(out+'/baseline.json',JSON.stringify({render,rightRender,actualBrowser:true},null,2));
  }else{
   await waitState(page,{powered:false,app:'off',checked:false});
@@ -198,8 +254,8 @@ try{
   await act(page,/switch on the desk computer/i,{powered:true,app:'home',checked:false});
   const on=await sourceCapture(page,'on'),onRender=await picture(page,'on');
   assert.ok(Math.hypot((await pose(page)).x-initialPose.x,(await pose(page)).z-initialPose.z)<.02,'standing use does not move capsule');
-  await walk(world,notes);await act(page,/open TGG Notes/i,{powered:true,app:'notes',checked:false});const note=await sourceCapture(page,'notes');
-  await act(page,/check the demo plan item/i,{powered:true,app:'notes',checked:true});const checked=await sourceCapture(page,'checked'),checkedRender=await picture(page,'checked');
+  await walk(world,notes);if(input==='keyboard')await alignRightMonitorHeading(page);await act(page,/open TGG Notes/i,{powered:true,app:'notes',checked:false});const note=await sourceCapture(page,'notes');
+  await act(page,/check the demo plan item/i,{powered:true,app:'notes',checked:true});const checked=await sourceCapture(page,'checked');if(input==='keyboard'){await alignRightMonitorHeading(page);await waitState(page,{powered:true,app:'notes',checked:true});}const checkedRender=await picture(page,'checked');
   const paints=(await state(page)).paintCount;await page.waitForTimeout(700);assert.equal((await state(page)).paintCount,paints,'idle never redraws the panels');
   await act(page,/uncheck the demo plan item/i,{powered:true,app:'notes',checked:false});const unchecked=await sourceCapture(page,'unchecked');
   assert.deepEqual(unchecked,note);await walk(world,power);await act(page,/switch off the desk computer/i,{powered:false,app:'off',checked:false});
