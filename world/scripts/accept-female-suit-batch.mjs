@@ -25,6 +25,8 @@ try{
  const original=await load('?asset=female-suit');assert.equal(await page.evaluate(()=>typeof window.__femaleSuitBatchQA),'undefined');
  const defaultParts=await page.evaluate(()=>{let count=0;window.__identityFigure.model.traverse(n=>{if(n.isSkinnedMesh)count++;});return count;});
  assert.equal(defaultParts,10);receipt.original=original;receipt.defaultParts=defaultParts;
+ receipt.originalInventory=await page.evaluate(()=>{const rows=[];window.__identityFigure.model.traverse(n=>{if(n.isSkinnedMesh)rows.push({name:n.name,parent:n.parent?.name,material:n.material?.name,surface:n.material?.userData?.tggCastVisual,vertices:n.geometry.attributes.position.count,triangles:n.geometry.index.count/3,joints:n.skeleton.bones.length,attributes:Object.keys(n.geometry.attributes),bind:n.bindMatrix.toArray()});});return rows;});
+ console.log('ACTUAL FEMALE INVENTORY '+JSON.stringify(receipt.originalInventory));
  await load('?asset=female-suit&qa=female-suit-batch');
  if(mode==='production'){
    assert.equal(await page.evaluate(()=>typeof window.__femaleSuitBatchQA),'undefined','production query never activates QA');

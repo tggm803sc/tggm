@@ -46,7 +46,7 @@ export function batchFemaleSuitForReview(figure){
   const original=meshes(figure.model);
   requireGuard(original.length===10&&triangles(original)===6482,'exact ten primitives / 6482 triangles');
   requireGuard(new Set(original.map(key)).size===10,'stable unique primitive identities');
-  const locate=(part,mat)=>{const found=original.filter(m=>m.parent?.name?.endsWith('_'+part)&&m.material?.name===mat);
+  const locate=(part,mat)=>{const found=original.filter(m=>(m.name==='Suit_'+part||m.parent?.name==='Suit_'+part)&&m.material?.name===mat);
     requireGuard(found.length===1,part+' '+mat+' primitive');return found[0];};
   const pairs=[[locate('Body','Skin'),locate('Feet','Skin')],[locate('Body','Black'),locate('Legs','Black')]];
   const plans=[];
@@ -84,7 +84,7 @@ export function batchFemaleSuitForReview(figure){
   }figure.lod.updateMatrixWorld(true);}
   if(after.length!==8||triangles(after)!==6482){restore();throw Error('Female suit batching HOLD: exact eight parts / unchanged triangles');}
   return {mapping,report:{asset:'female-suit',beforeParts:10,afterParts:8,triangles:6482,
-    groups:plans.map(p=>({material:p.mesh.material.name,members:[p.aParent.name,p.bParent.name],maxBindResidual:p.maxResidual}))},restore};
+    groups:plans.map(p=>({material:p.mesh.material.name,members:[p.aParent.name+'/'+p.a.name,p.bParent.name+'/'+p.b.name],maxBindResidual:p.maxResidual}))},restore};
 }
 export function poseFemaleSuitFigure(figure,role,fraction){
   requireGuard(['idle','walk','talk'].includes(role)&&Number.isFinite(fraction)&&fraction>=0&&fraction<1,'bounded pose');
