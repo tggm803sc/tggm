@@ -5,12 +5,21 @@ import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {chromium} from 'playwright';
+import * as THREE from 'three';
+import {createCrowd} from '../src/world/game/crowd-figures.js';
 import {createCareerSave,SAVE_KEY,writeSave} from '../src/world/save.js';
 import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-config.js';
 import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
 
 const [entry,out,phase]=process.argv.slice(2);
+// Exact existing low-profile courthouse shopper render signature, independent
+// of the material change. It naturally enters the west camera's 38m range.
+const visitorRoot=new THREE.Group(),visitor=createCrowd({count:1,seed:68,coats:['#c69572','#557262','#746e9a']});
+visitor.addTo(visitorRoot);visitor.setVisible(1);
+const visitorCost={calls:0,triangles:0};
+visitorRoot.traverse(m=>{if(m.isInstancedMesh&&m.visible&&m.count>0){visitorCost.calls++;visitorCost.triangles+=(m.geometry.index?.count??m.geometry.getAttribute('position').count)/3*m.count;}});
+assert.deepEqual(visitorCost,{calls:6,triangles:4774});
 const views=[
  {id:'east',x:-158.96,z:-189.10,y:0,heading:-2.3,target:{x:.2,y:.6},control:{x:.5,y:.7}},
  {id:'west',x:-166.34,z:-196.63,y:0,heading:-.85,target:{x:.5,y:.6},control:{x:.5,y:.4}},
@@ -29,6 +38,21 @@ if(entry==='compare'){
   assert.deepEqual(x.rays.control,y.rays.control,'adjacent concrete control unchanged');
   if(x.id==='historic')assert.deepEqual(x.rays.target,y.rays.target,'historic brick control unchanged');
   assert.equal(x.meshes,y.meshes,'same number of scene meshes');
+  if(x.id==='west'){
+    const maxima=rows=>({calls:Math.max(...rows.map(r=>r.calls)),triangles:Math.max(...rows.map(r=>r.triangles))});
+    for(const view of [x,y]){
+      const a=view.shopper.states.absent,p=view.shopper.states.present;
+      assert.ok(a.length>=12&&p.length>=12,'both distinct natural shopper states measured');
+      assert.ok(view.shopper.evidence.some(e=>e.state==='present'&&e.picks.length>0)&&view.shopper.evidence.some(e=>e.state==='absent'&&!e.picks.length),'actual ray provenance for both natural states');
+      const aa=maxima(a),pp=maxima(p);
+      assert.deepEqual({calls:pp.calls-aa.calls,triangles:pp.triangles-aa.triangles},visitorCost,'natural visitor render increment independently matches exact original source');
+    }
+    for(const state of ['absent','present']){
+      const aa=maxima(x.shopper.states[state]),bb=maxima(y.shopper.states[state]);
+      assert.ok(bb.calls-aa.calls<=3,'original small render draw budget, same natural '+state+' state');
+      assert.ok(bb.triangles-aa.triangles<=400,'original triangle budget, same natural '+state+' state');
+    }
+  }
   assert.ok(y.maxCalls-x.maxCalls<=3,'original small render draw budget');
   assert.ok(y.maxTriangles-x.maxTriangles<=400,'original triangle budget');
  }
@@ -75,22 +99,58 @@ try{
    // adaptive 4→5 transition. Use existing completed-render serial provenance,
    // full live quality, and never compare incomplete/adapting renderer frames.
    await page.waitForFunction(()=>{const f=window.__TGG_WORLD__.session.debugRenderAudit({frameEvidence:true});return f.player.mode==='foot'&&f.player.speed===0&&f.quality.profile==='mobile-low'&&f.quality.qualityStep===5;},null,{timeout:80000});
-   const capture=await page.evaluate(()=>new Promise((resolve,reject)=>{
+   const capture=await page.evaluate(v=>new Promise((resolve,reject)=>{
+    // The west view includes a naturally culled courthouse visitor. Detect it
+    // using the existing read-only world ray against its entire known route,
+    // not by guessing a state from the measured cost or hiding any actor.
+    const west=v.id==='west',states={absent:[],present:[]},evidence=[],raw=[];
+    let signature=null,shopperState=null;
+    function shopperRays(q,s){
+      const [cx,cy,cz]=q.camera.position,[qx,qy,qz,qw]=q.camera.quaternion;
+      const ix=-qx,iy=-qy,iz=-qz,tan=Math.tan(q.camera.fov*Math.PI/360),aspect=innerWidth/innerHeight,found=[];
+      for(let i=0;i<=30;i++)for(const y of [.63,1.03,1.43]){
+        const t=i/30,vx=-201.08+6.02*t-cx,vy=y-cy,vz=-172.04-1.27*t-cz;
+        // Rotate the world vector by the camera quaternion inverse.
+        const tx=2*(iy*vz-iz*vy),ty=2*(iz*vx-ix*vz),tz=2*(ix*vy-iy*vx);
+        const x=vx+qw*tx+iy*tz-iz*ty,yy=vy+qw*ty+iz*tx-ix*tz,z=vz+qw*tz+ix*ty-iy*tx;
+        if(z>=0)continue;
+        const sx=(x/(-z*tan*aspect)+1)/2,sy=(1-yy/(-z*tan))/2;
+        if(sx<=0||sx>=1||sy<=0||sy>=1)continue;
+        const hit=s.debugPick({x:sx,y:sy}).find(h=>h.trail.includes('chester-downtown-shoppers'));
+        if(hit)found.push({screen:[sx,sy],hit});
+      }
+      return found;
+    }
     const s=window.__TGG_WORLD__.session,started=performance.now(),observations=[];let previous=s.debugRenderAudit({frameEvidence:true}).serial,rows=[],key=null;
     const frame=()=>{const q=s.debugRenderAudit({frameEvidence:true}),state=s.debugState;
      if(q.serial>previous){
       previous=q.serial;const quality=JSON.stringify(q.quality);
       if(quality!==key){observations.push({serial:q.serial,hour:state.hour,quality:q.quality});rows=[];key=quality;}
-      if(q.quality.profile==='mobile-low'&&q.quality.qualityStep===5&&state.hour>=12&&state.hour<=12.6&&q.calls>0&&q.triangles>0)
-       rows.push({serial:q.serial,pose:s.debugPose(),calls:q.calls,triangles:q.triangles,hour:state.hour,timeOfDay:state.timeOfDay,weather:state.weather.id,quality:q.quality});
-      if(rows.length>=18)return resolve({samples:rows.slice(-12),settled:rows.slice(0,-12),observations});
+      if(q.quality.profile==='mobile-low'&&q.quality.qualityStep===5&&state.hour>=12&&state.hour<=12.85&&q.calls>0&&q.triangles>0){
+       const row={serial:q.serial,pose:s.debugPose(),calls:q.calls,triangles:q.triangles,hour:state.hour,timeOfDay:state.timeOfDay,weather:state.weather.id,quality:q.quality};
+       rows.push(row);
+       if(west){
+         const next=q.calls+':'+q.triangles;
+         if(next!==signature||shopperState===null){
+           signature=next;const picks=shopperRays(q,s);shopperState=picks.length?'present':'absent';
+           evidence.push({serial:q.serial,hour:state.hour,calls:q.calls,triangles:q.triangles,state:shopperState,picks:picks.slice(0,6)});
+         }
+         raw.push({...row,state:shopperState});states[shopperState].push(row);
+       }
+      }
+      if(west&&states.absent.length>=12&&states.present.length>=12){
+        // Retain all observed completed frames for each natural state; no
+        // late frame is omitted. Aggregate budget includes both state maxima.
+        return resolve({samples:raw,settled:[],observations,shopper:{states,evidence,raw}});
+      }
+      if(!west&&rows.length>=18)return resolve({samples:rows.slice(-12),settled:rows.slice(0,-12),observations,shopper:null});
      }
-     if(performance.now()-started>90000||state.hour>12.6)return reject(Error('No stable distinct completed fixed renders '+JSON.stringify({observations,count:rows.length})));
+     if(performance.now()-started>150000||state.hour>12.85)return reject(Error('No stable distinct completed fixed renders and both natural shopper states '+JSON.stringify({observations,count:rows.length,states:{absent:states.absent.length,present:states.present.length},evidence})));
      requestAnimationFrame(frame);
     };requestAnimationFrame(frame);
-   }));
+   }),v);
    const samples=capture.samples;
-   assert.equal(samples.length,12);assert.ok(samples.every(s=>s.pose.player.speed===0&&Math.hypot(s.pose.player.x-v.x,s.pose.player.z-v.z)<.04));
+   if(v.id==='west'){assert.ok(samples.length>=24);assert.ok(capture.shopper.states.absent.length>=12&&capture.shopper.states.present.length>=12);}else assert.equal(samples.length,12);assert.ok(samples.every(s=>s.pose.player.speed===0&&Math.hypot(s.pose.player.x-v.x,s.pose.player.z-v.z)<.04));
    for(let i=0;i<samples.length;i++){const s=samples[i];assert.deepEqual(s.quality,samples[0].quality);assert.equal(s.timeOfDay,samples[0].timeOfDay);assert.equal(s.weather,samples[0].weather);if(i)assert.ok(s.serial>samples[i-1].serial,'distinct completed render serial');}
    const rays=await page.evaluate(v=>{const s=window.__TGG_WORLD__.session;return {target:s.debugPick(v.target)[0],control:s.debugPick(v.control)[0]};},v);
    assert.equal(rays.target.name,v.id==='historic'?'chester-historic-pavers':'chester-downtown-brick-sidewalks');
@@ -106,7 +166,7 @@ try{
    assert.ok(afterScreenshot.serial>=beforeScreenshot.serial&&beforeScreenshot.serial>=samples.at(-1).serial);
    const meshes=await page.evaluate(()=>window.__TGG_WORLD__.session.debugRenderAudit().meshes);
    for(let i=0;i<base64.length;i+=10000)console.log('SALUDA CONCRETE FRAME '+phase+' '+v.id+' '+i+' '+base64.slice(i,i+10000));
-   return {id:v.id,pose:samples[0].pose,rays,quality:samples[0].quality,timeOfDay:samples[0].timeOfDay,weather:samples[0].weather,maxCalls:Math.max(...samples.map(s=>s.calls)),maxTriangles:Math.max(...samples.map(s=>s.triangles)),meshes,samples,settled:capture.settled,qualityObservations:capture.observations,beforeScreenshot,afterScreenshot,hash};
+   return {id:v.id,pose:samples[0].pose,rays,quality:samples[0].quality,timeOfDay:samples[0].timeOfDay,weather:samples[0].weather,maxCalls:Math.max(...samples.map(s=>s.calls)),maxTriangles:Math.max(...samples.map(s=>s.triangles)),meshes,samples,settled:capture.settled,qualityObservations:capture.observations,shopper:capture.shopper,beforeScreenshot,afterScreenshot,hash};
   });report.fixed.push(result);
  }
  await session({...views[0],id:'walk'},async(page,resume)=>{
