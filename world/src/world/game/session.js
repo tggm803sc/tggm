@@ -19,7 +19,7 @@ import { EXTENDED_CAST_PILOTS, EXTENDED_CAST_PILOT_REGISTRY, extendedPilotPlan, 
 import { CAROLINAS_CAST_PILOT, pilotCastCheckpointAt, pilotCastPlacements, pilotCastProgress, pilotCastView, pilotKickIndex } from './carolinas-cast-pilot.js';
 import { getAuthoredCastNpc } from './carolinas-authored-cast.js';
 import { LORD_G_RUN,dressLordGRoute,lordGCheckpoint,lordGDrivingHint,lordGParked } from './lord-g-midnight-run.js';
-import { createPilotCastVisual } from './carolinas-cast-pilot-visual.js';
+import { createPilotCastVisual, NYCE_VISUAL_ID } from './carolinas-cast-pilot-visual.js';
 import { applyAuthoredBodySculpt } from './avatar-body-fit.js';
 import { controllerPlaytestActions } from './playtest-recorder.js';
 import { CHESTER_PRACTICE_MIXES, readChesterRehearsal } from '../life/chester-rehearsal.js';
@@ -1042,7 +1042,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     actors:
       (playerFigure ? 1 : 0) +
       (districtCast?.loaded || 0) +
-      (traffic?.count?.peds || 0) + (nearHumanReservation.snapshot().owner===ROWAN_ID?0:nearHumanReservation.snapshot().actors) +
+      (traffic?.count?.peds || 0) + ([ROWAN_ID,NYCE_VISUAL_ID].includes(nearHumanReservation.snapshot().owner)?0:nearHumanReservation.snapshot().actors) +
       npcs.length,
   });
   let studioShowcase = null;
@@ -1663,7 +1663,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? (formal ? 'female-suit' : 'female-punk')
       : (formal ? 'male-suit' : 'male-hoodie');
     const fallback = buildStudioCharacter({ ...config, castOutfit }, { scale: 0.98, detail: engine.settings.mobile ? 'mobile' : 'hero' });
-    const visual = data.pilotNpc ? createPilotCastVisual({npc:data.pilotNpc,fallback,disposeFallback:figure=>engine.disposeScene(figure)})
+    const visual = data.pilotNpc ? createPilotCastVisual({npc:data.pilotNpc,fallback,disposeFallback:figure=>engine.disposeScene(figure),
+        ...(data.pilotNpc.id===NYCE_VISUAL_ID?{reservation:nearHumanReservation}:{})})
       : sceneInfo?.home?.npcs?.some(actor=>actor.id===displayId)
       ? createHouseholdVisual(displayId, { fallback, mobile: !!engine.settings.mobile, disposeFallback: figure => engine.disposeScene(figure) })
       : displayId===ROWAN_ID&&sceneInfo?.connectedChester
@@ -15845,6 +15846,35 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugNearHumanDetail:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?nearHumanReservation.snapshot():null,
     debugParkJoggers:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?sceneInfo?.parkJoggerDetail?.snapshot?.()||null:null,
     debugRowanVisual:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?(npcs.find(n=>n.data.id===ROWAN_ID)?.visual?.snapshot?.()||null):null,
+    ...(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?{debugNyceVisual:()=>{
+      const pilots=npcs.filter(n=>n.data.pilotNpc),actor=pilots.find(n=>n.data.id==='nyce-the-rapper');
+      if(!actor)return null;
+      const modelRows=[];actor.mesh.updateMatrixWorld(true);
+      actor.mesh.traverseVisible(m=>{if(m.isMesh)modelRows.push(m);});
+      const support=[Infinity,Infinity],minY=[Infinity,Infinity],samples=[0,0];let unknown=0;
+      const shoes=modelRows.filter(m=>m.isSkinnedMesh&&['Cube000','Cube000_1'].includes(m.name)&&m.material?.userData?.tggCastVisual==='shoe');
+      for(const m of shoes){
+        const a=m.geometry.attributes.skinIndex,w=m.geometry.attributes.skinWeight,p=new THREE.Vector3();
+        for(let i=0;i<m.geometry.attributes.position.count;i++){
+          const weights=[0,0];
+          for(const f of ['getX','getY','getZ','getW']){
+            const name=m.skeleton.bones[a[f](i)].name,k=/^(?:Foot|LowerLeg)L$/.test(name)?0:/^(?:Foot|LowerLeg)R$/.test(name)?1:-1;
+            if(k>=0)weights[k]+=w[f](i);
+          }
+          const side=weights[0]>.5?0:weights[1]>.5?1:-1;
+          p.fromBufferAttribute(m.geometry.attributes.position,i);m.applyBoneTransform(i,p);m.localToWorld(p);
+          const floor=groundAt(footSurfaces,p.x,p.z,{feetY:Infinity});
+          if(side<0||!floor){unknown++;continue;}
+          samples[side]++;minY[side]=Math.min(minY[side],p.y);support[side]=Math.min(support[side],p.y-floor.top);
+        }
+      }
+      return {id:actor.data.id,position:actor.mesh.position.toArray(),heading:actor.mesh.rotation.y,
+        visual:actor.visual?.snapshot?.()??null,authored:!!actor.visual?.authored,
+        parts:modelRows.length,triangles:modelRows.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count)/3,0),
+        foot:{samples,support,minY,unknown,shoeParts:shoes.length},
+        pilotActors:pilots.map(n=>({id:n.data.id,authored:!!n.visual?.authored,actualMixers:n.visual?.snapshot?.()?.actualMixers??null})),
+        lease:nearHumanReservation.snapshot()};
+    }}:{}),
     debugLocalBus:()=>localBus?.read()||null,
     debugSouthboundStandby:()=>Boolean(southboundStandby),
     debugExpressCoach:()=>expressRuntime?{

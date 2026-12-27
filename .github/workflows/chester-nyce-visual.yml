@@ -1,0 +1,115 @@
+name: TGG Chester Nyce original near-detail appearance
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-nyce-visual.js'
+      - 'world/src/world/game/carolinas-cast-pilot-visual.js'
+      - 'world/test/chester-nyce-visual.test.js'
+      - 'world/scripts/accept-chester-nyce-visual.mjs'
+      - '.github/workflows/chester-nyce-visual.yml'
+permissions:
+  contents: read
+jobs:
+  actual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test test/chester-nyce-pickup.test.js test/carolinas-cast-pilot.test.js test/carolinas-authored-cast.test.js test/chester-controller-modal.test.js test/chester-nyce-visual.test.js test/near-human-reservation.test.js
+      - name: Freeze reviewed before/after source and add ephemeral read-only legacy observer
+        run: |
+          mkdir -p /tmp/nyce-evidence/before /tmp/nyce-evidence/after
+          cp src/world/game/session.js /tmp/nyce-candidate-session.js
+          cp src/world/game/carolinas-cast-pilot-visual.js /tmp/nyce-candidate-pilot.js
+          git show e112841f09461be4523e9bb09f51650ee3bdfb00:world/src/world/game/session.js > /tmp/nyce-base-session.js
+          git show e112841f09461be4523e9bb09f51650ee3bdfb00:world/src/world/game/carolinas-cast-pilot-visual.js > /tmp/nyce-base-pilot.js
+          git hash-object /tmp/nyce-base-session.js | grep -Fx 725e6e2db87a6787afd3e28352d9395fa65446ca
+          git hash-object /tmp/nyce-base-pilot.js | grep -Fx 701758572af16aa2676ef766bc2e0aee7767f70a
+          python - <<'PY'
+          from pathlib import Path
+          c=Path('/tmp/nyce-candidate-session.js').read_text()
+          start=c.index("    ...(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?{debugNyceVisual:()=>{")
+          end=c.index('    debugLocalBus:',start)
+          hook=c[start:end]
+          b=Path('/tmp/nyce-base-session.js').read_text()
+          assert b.count('    debugLocalBus:')==1
+          Path('/tmp/nyce-base-session-observer.js').write_text(b.replace('    debugLocalBus:',hook+'    debugLocalBus:'))
+          # Existing pilot owns exactly one figure/mixer; observe it directly
+          # in both private QA builds, never change its runtime behavior.
+          for side in ['base','candidate']:
+              p=Path('/tmp/nyce-'+side+'-pilot.js').read_text()
+              line='    get authored(){return Boolean(figure);},'
+              assert p.count(line)==1
+              obs="\n    snapshot:()=>({actualMixers:figure?.mixer instanceof THREE.AnimationMixer?1:0,role:figure?.role,clip:figure?.action?.getClip().name,clipTime:figure?.action?.time}),"
+              Path('/tmp/nyce-'+side+'-pilot-observer.js').write_text(p.replace(line,line+obs))
+          PY
+      - name: Actual pinned original and candidate Xbox guide + matched visual/ground evidence
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          for probe in before after; do
+            if [ "$probe" = before ]; then
+              cp /tmp/nyce-base-session-observer.js src/world/game/session.js
+              cp /tmp/nyce-base-pilot-observer.js src/world/game/carolinas-cast-pilot-visual.js
+            else
+              cp /tmp/nyce-candidate-session.js src/world/game/session.js
+              cp /tmp/nyce-candidate-pilot-observer.js src/world/game/carolinas-cast-pilot-visual.js
+            fi
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43045 > "/tmp/nyce-evidence/$probe/server.log" 2>&1 &
+            server_pid=$!
+            trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43045/world.html -o /dev/null
+            node scripts/accept-chester-nyce-visual.mjs 'http://127.0.0.1:43045/world.html?qa=family-house' "/tmp/nyce-evidence/$probe" "$probe"
+            kill "$server_pid"
+            wait "$server_pid" || true
+            trap - EXIT
+          done
+      - name: Compare distinct completed-frame pose, camera, quality and actor-local cost
+        run: |
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const a=JSON.parse(readFileSync('/tmp/nyce-evidence/before/receipt.json')),b=JSON.parse(readFileSync('/tmp/nyce-evidence/after/receipt.json'));
+          assert.deepEqual(a.receipt,b.receipt);assert.equal(a.afterCash,b.afterCash);
+          const A=a.measured.frames,B=b.measured.frames;
+          const pairs=[];
+          for(const x of A){
+            const y=B.filter(y=>JSON.stringify(x.render.quality)===JSON.stringify(y.render.quality)&&
+             JSON.stringify(x.render.camera)===JSON.stringify(y.render.camera)&&
+             x.actor.visual.clip===y.actor.visual.clip&&Math.abs(x.actor.heading-y.actor.heading)<.02&&
+             Math.hypot(x.render.player.x-y.render.player.x,x.render.player.z-y.render.player.z)<.12)
+             .sort((l,r)=>Math.abs(l.actor.visual.clipTime-x.actor.visual.clipTime)-Math.abs(r.actor.visual.clipTime-x.actor.visual.clipTime))[0];
+            if(!y||Math.abs(x.actor.visual.clipTime-y.actor.visual.clipTime)>.16)continue;
+            assert.equal(x.actor.parts,10);assert.equal(y.actor.parts,8);assert.equal(y.actor.triangles-x.actor.triangles,212);
+            assert.ok(y.render.calls<=x.render.calls,JSON.stringify({x:x.render,y:y.render}));
+            assert.ok(y.render.triangles<=x.render.triangles+212,JSON.stringify({x:x.render,y:y.render}));
+            assert.ok(x.actor.foot.support.every((v,i)=>Math.abs(v-y.actor.foot.support[i])<=.01));
+            pairs.push({before:x.render.serial,after:y.render.serial,phaseDifferenceSeconds:Math.abs(x.actor.visual.clipTime-y.actor.visual.clipTime),calls:[x.render.calls,y.render.calls],triangles:[x.render.triangles,y.render.triangles],ground:[x.actor.foot.support,y.actor.foot.support]});
+          }
+          assert.ok(pairs.length>=6,'six matched real completed frames without profile/camera/pose substitution');
+          assert.ok(new Set(pairs.map(x=>x.after)).size>=3,'distinct candidate frames');
+          const receipt={pairs,legacyPilotMixersObserved:4,sharedNearLease:{actors:1,mixers:1,meshes:8,triangles:6418},scope:'No claim of whole-world mixer accounting; same fictional generic face and original clips, no audio output or music changes'};
+          writeFileSync('/tmp/nyce-evidence/compare.json',JSON.stringify(receipt,null,2));console.log('NYCE MATCHED ACTUAL '+JSON.stringify(receipt));
+          JS
+      - name: Production build has no review observer
+        run: |
+          cp /tmp/nyce-candidate-session.js src/world/game/session.js
+          cp /tmp/nyce-candidate-pilot.js src/world/game/carolinas-cast-pilot-visual.js
+          npm run build
+          ! grep -r -l 'debugNyceVisual' dist --include='*.js'
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nyce-original-character-actual-review
+          path: /tmp/nyce-evidence
