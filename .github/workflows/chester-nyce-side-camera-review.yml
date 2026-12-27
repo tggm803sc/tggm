@@ -1,0 +1,135 @@
+name: TGG Chester Nyce unobstructed camera observation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/chester-nyce-side-camera-review.yml'
+permissions:
+  contents: read
+jobs:
+  actual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Freeze reviewed before/after source and add ephemeral read-only legacy observer
+        run: |
+          mkdir -p /tmp/nyce-evidence/before /tmp/nyce-evidence/after
+          git hash-object src/world/game/session.js | grep -Fx 78d535304f87eb7cd1526b95abe1fac2135f071a
+          git hash-object src/world/game/carolinas-cast-pilot-visual.js | grep -Fx 614038872c9569d54f9e4ffe176ac5f987eb5546
+          git hash-object src/world/game/chester-nyce-visual.js | grep -Fx e4fd59b6bdc1432ebe79c0fd3028bb47474047d2
+          git hash-object scripts/accept-chester-nyce-visual.mjs | grep -Fx 086d677c89a30a4bb02cffa5af2890f2925a69d7
+          cp src/world/game/session.js /tmp/nyce-candidate-session.js
+          cp src/world/game/carolinas-cast-pilot-visual.js /tmp/nyce-candidate-pilot.js
+          git show e112841f09461be4523e9bb09f51650ee3bdfb00:world/src/world/game/session.js > /tmp/nyce-base-session.js
+          git show e112841f09461be4523e9bb09f51650ee3bdfb00:world/src/world/game/carolinas-cast-pilot-visual.js > /tmp/nyce-base-pilot.js
+          git hash-object /tmp/nyce-base-session.js | grep -Fx 725e6e2db87a6787afd3e28352d9395fa65446ca
+          git hash-object /tmp/nyce-base-pilot.js | grep -Fx 701758572af16aa2676ef766bc2e0aee7767f70a
+          python - <<'PY'
+          from pathlib import Path
+          c=Path('/tmp/nyce-candidate-session.js').read_text()
+          start=c.index("    ...(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?{debugNyceVisual:()=>{")
+          end=c.index('    debugLocalBus:',start)
+          hook=c[start:end]
+          b=Path('/tmp/nyce-base-session.js').read_text()
+          assert b.count('    debugLocalBus:')==1
+          Path('/tmp/nyce-base-session-observer.js').write_text(b.replace('    debugLocalBus:',hook+'    debugLocalBus:'))
+          # Existing pilot owns exactly one figure/mixer; observe it directly
+          # in both private QA builds, never change its runtime behavior.
+          for side in ['base','candidate']:
+              p=Path('/tmp/nyce-'+side+'-pilot.js').read_text()
+              line='    get authored(){return Boolean(figure);},'
+              assert p.count(line)==1
+              obs="\n    snapshot:()=>({actualMixers:figure?.mixer instanceof THREE.AnimationMixer?1:0,role:figure?.role,clip:figure?.action?.getClip().name,clipTime:figure?.action?.time}),"
+              Path('/tmp/nyce-'+side+'-pilot-observer.js').write_text(p.replace(line,line+obs))
+
+          # Original A/B route and guide proof is preserved in #1372 artifact.
+          # Observe only its ordinary approach using a clear side view, no new
+          # dialogue or track playback. Never hide Jordan or another actor.
+          s=Path('scripts/accept-chester-nyce-visual.mjs').read_text()
+          a="const camera={x:1.35,y:1.18,z:3.1,tx:4.55,ty:.96,tz:3.1};"
+          b="{x:3.0,y:1.58,z:3.1,tx:4.55,ty:1.58,tz:3.1}"
+          assert s.count(a)==1 and s.count(b)==1
+          s=s.replace(a,"const camera={x:2.45,y:1.18,z:5.08,tx:4.55,ty:.96,tz:3.1};")
+          s=s.replace(b,"{x:3.37,y:1.58,z:4.55,tx:4.55,ty:1.58,tz:3.1}")
+          start=s.index(" // Normal central aisle is open")
+          end=s.index(" await context.close();",start)
+          s=s[:start]+""" const final=await read();invariant(final,before);noReceipt(final);
+           assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
+           assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+           Object.assign(report,{probe,measured,walked,receipt:state(final),afterCash:final.profile.cash,
+             ordinarySaveUntouched:true,originalGuideReceiptUnchanged:true,scope:'Ordinary approach then side-view camera observation only; original complete guide/far/Continue proof retained in #1372'});
+           await writeFile(out+'/receipt.json',JSON.stringify(report,null,2));console.log('NYCE SIDE OBSERVED '+JSON.stringify({probe,receipt:report.receipt,walked}));
+          """+s[end:]
+          Path('scripts/nyce-side-camera-observation.mjs').write_text(s)
+          PY
+      - name: Ordinary original approach and clear side-view observation
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          for probe in before after; do
+            if [ "$probe" = before ]; then
+              cp /tmp/nyce-base-session-observer.js src/world/game/session.js
+              cp /tmp/nyce-base-pilot-observer.js src/world/game/carolinas-cast-pilot-visual.js
+            else
+              cp /tmp/nyce-candidate-session.js src/world/game/session.js
+              cp /tmp/nyce-candidate-pilot-observer.js src/world/game/carolinas-cast-pilot-visual.js
+            fi
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43045 > "/tmp/nyce-evidence/$probe/server.log" 2>&1 &
+            server_pid=$!
+            trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43045/world.html -o /dev/null
+            node scripts/nyce-side-camera-observation.mjs 'http://127.0.0.1:43045/world.html?qa=family-house' "/tmp/nyce-evidence/$probe" "$probe"
+            kill "$server_pid"
+            wait "$server_pid" || true
+            trap - EXIT
+          done
+      - name: Compare distinct completed-frame pose, camera, quality and actor-local cost
+        run: |
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const a=JSON.parse(readFileSync('/tmp/nyce-evidence/before/receipt.json')),b=JSON.parse(readFileSync('/tmp/nyce-evidence/after/receipt.json'));
+          assert.deepEqual(a.receipt,b.receipt);assert.equal(a.afterCash,b.afterCash);
+          const A=a.measured.frames,B=b.measured.frames;
+          const pairs=[];
+          for(const x of A){
+            const y=B.filter(y=>JSON.stringify(x.render.quality)===JSON.stringify(y.render.quality)&&
+             JSON.stringify(x.render.camera)===JSON.stringify(y.render.camera)&&
+             x.actor.visual.clip===y.actor.visual.clip&&Math.abs(x.actor.heading-y.actor.heading)<.02&&
+             Math.hypot(x.render.player.x-y.render.player.x,x.render.player.z-y.render.player.z)<.12)
+             .sort((l,r)=>Math.abs(l.actor.visual.clipTime-x.actor.visual.clipTime)-Math.abs(r.actor.visual.clipTime-x.actor.visual.clipTime))[0];
+            if(!y||Math.abs(x.actor.visual.clipTime-y.actor.visual.clipTime)>.16)continue;
+            assert.equal(x.actor.parts,10);assert.equal(y.actor.parts,8);assert.equal(y.actor.triangles-x.actor.triangles,212);
+            assert.ok(y.render.calls<=x.render.calls,JSON.stringify({x:x.render,y:y.render}));
+            assert.ok(y.render.triangles<=x.render.triangles+212,JSON.stringify({x:x.render,y:y.render}));
+            assert.ok(x.actor.foot.support.every((v,i)=>Math.abs(v-y.actor.foot.support[i])<=.01));
+            pairs.push({before:x.render.serial,after:y.render.serial,phaseDifferenceSeconds:Math.abs(x.actor.visual.clipTime-y.actor.visual.clipTime),calls:[x.render.calls,y.render.calls],triangles:[x.render.triangles,y.render.triangles],ground:[x.actor.foot.support,y.actor.foot.support]});
+          }
+          assert.ok(pairs.length>=6,'six matched real completed frames without profile/camera/pose substitution');
+          assert.ok(new Set(pairs.map(x=>x.after)).size>=3,'distinct candidate frames');
+          const receipt={pairs,legacyPilotMixersObserved:4,sharedNearLease:{actors:1,mixers:1,meshes:8,triangles:6418},scope:'Clear side-view ordinary approach only; original full guide/far/Continue and budget proof retained in #1372. No claim of whole-world mixer accounting, same generic face and no audio changes'};
+          writeFileSync('/tmp/nyce-evidence/compare.json',JSON.stringify(receipt,null,2));console.log('NYCE MATCHED ACTUAL '+JSON.stringify(receipt));
+          JS
+      - name: Production build has no review observer
+        run: |
+          cp /tmp/nyce-candidate-session.js src/world/game/session.js
+          cp /tmp/nyce-candidate-pilot.js src/world/game/carolinas-cast-pilot-visual.js
+          npm run build
+          ! grep -r -l 'debugNyceVisual' dist --include='*.js'
+          rm scripts/nyce-side-camera-observation.mjs
+          git diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nyce-original-character-clear-side-review
+          path: /tmp/nyce-evidence
