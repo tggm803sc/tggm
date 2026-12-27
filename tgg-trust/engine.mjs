@@ -15,13 +15,18 @@ const EXT=/\.(?:[cm]?[jt]sx?|py|sh|bash|json|jsonc|ya?ml|tf|hcl|toml|ini|conf|xm
 const NAME=/(?:^|\/)(?:Dockerfile(?:\.[^/]*)?|Containerfile|Makefile|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|requirements(?:-[^/]*)?\.txt|package\.json)$/i;
 const SAFE_REGISTRY=new Set(['registry.npmjs.org','npm.pkg.github.com']);
 const SHA=/^[a-f0-9]{40}$/i;
+const LOCK_NAME=/(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|requirements(?:-[^/]*)?\.txt|Pipfile\.lock|poetry\.lock|uv\.lock|Cargo\.lock|composer\.lock|Gemfile\.lock|go\.sum|gradle\.lockfile)$/i;
+const LICENSES=new Set(['MIT','Apache-2.0','BSD-2-Clause','BSD-3-Clause','ISC','MPL-2.0','Unlicense','0BSD','CC0-1.0','CC-BY-4.0','CC-BY-SA-4.0','GPL-2.0-only','GPL-2.0-or-later','GPL-3.0-only','GPL-3.0-or-later','LGPL-2.1-only','LGPL-2.1-or-later','LGPL-3.0-only','LGPL-3.0-or-later','AGPL-3.0-only','AGPL-3.0-or-later','BlueOak-1.0.0','Zlib','Python-2.0','WTFPL']);
+const SKIP_REASONS=new Set(['file_count_limit','outside_repo','not_regular_file','per_file_limit','symlink_path_component','binary_content','missing_after_checkout','file_or_total_byte_limit','unsupported_git_tree_entry','invalid_utf8','total_byte_limit']);
+const credentialLike=value=>/(?:gh[pousr]_|github_pat_|sk[-_]|tgm_|tgc_|xox[baprs]-|AIza|AKIA|ASIA)[a-z0-9_-]{8,}|[a-z0-9]{32,}/i.test(value);
+const lockKind=file=>LOCK_NAME.test(file)?(/(?:^|\/)(?:package-lock|npm-shrinkwrap)\.json$/i.test(file)?'npm':'unsupported'):null;
 const WINDOW=18;
 
 export function eligibleSource(name){
   try{publicPath(name);}catch{return false;}
   if(name.split('/').some(x=>/^(?:node_modules|dist|build|coverage|vendor|\.git)$/i.test(x)))return false;
   if(/(?:^|\/)(?:\.env(?:\..+)?|[^/]+\.(?:pem|key|p12|pfx|keystore|jks|der|sqlite|db)|credentials?\.[^/]+|secrets?\.[^/]+)$/i.test(name))return false;
-  return EXT.test(name)||NAME.test(name)||name.startsWith('.github/workflows/');
+  return EXT.test(name)||NAME.test(name)||LOCK_NAME.test(name)||name.startsWith('.github/workflows/');
 }
 export const LIMITS=Object.freeze({maxFiles:MAX_FILES,maxPerFileBytes:MAX_FILE_BYTES,maxTotalBytes:MAX_TOTAL_BYTES,maxFindings:MAX_FINDINGS,maxComponents:MAX_COMPONENTS});
 const digest=value=>crypto.createHash('sha256').update(value).digest('hex').slice(0,16);
@@ -126,40 +131,66 @@ function detectLines(file,content){
   return findings;
 }
 export function packageInventory(file,content){
-  const components=[],findings=[];
-  if(!file.endsWith('package-lock.json'))return {components,findings,processed:false};
+  const components=[],findings=[],kind=lockKind(file);
+  if(!kind)return {components,findings,processed:false,coverage:null};
+  const coverage={path:publicPath(file),kind,status:'HOLD',reason:null,entriesSeen:0,entriesAccepted:0,entriesSkipped:0,
+    entriesTruncated:0,unknownLicense:0,unknownIntegrity:0};
+  const partial=(rule,why,action,reason)=>{
+    coverage.reason=reason;findings.push(issue(rule,'medium','coverage',file,null,why,action));
+    return {components,findings,processed:false,coverage};
+  };
+  if(kind!=='npm')return partial('unsupported-lockfile','This tracked dependency input is not parsed by the npm-only inventory.',
+    'Review separately with an appropriate offline package inventory.','unsupported_manager');
   let parsed;
   try{parsed=JSON.parse(content);}catch{
-    return {components,findings:[issue('invalid-lockfile','medium','dependencies',file,null,
-      'Package lock cannot be parsed.','Regenerate a reviewed, reproducible lockfile.')],processed:false};
+    return partial('invalid-lockfile','Package lock cannot be parsed.','Regenerate a reviewed, reproducible lockfile.','malformed');
   }
-  if(!parsed||typeof parsed!=='object'||!parsed.packages||typeof parsed.packages!=='object')
-    return {components,findings:[issue('unsupported-lockfile','medium','dependencies',file,null,
-      'Lockfile lacks supported npm package inventory.','Review lockfileVersion and package manager.')],processed:false};
-  const entries=Object.entries(parsed.packages);
+  if(!parsed||typeof parsed!=='object'||![2,3].includes(parsed.lockfileVersion)||
+    !parsed.packages||typeof parsed.packages!=='object'||Array.isArray(parsed.packages))
+    return partial('unsupported-lockfile','Lockfile lacks supported npm v2/v3 package inventory.',
+      'Review lockfileVersion and package manager.','unsupported_npm_format');
+  const entries=Object.entries(parsed.packages).filter(([at])=>at!=='');
+  coverage.entriesSeen=entries.length;
+  coverage.entriesTruncated=Math.max(0,entries.length-MAX_COMPONENTS);
   for(const [at,p] of entries.slice(0,MAX_COMPONENTS)){
-    if(!at||!p||typeof p!=='object')continue;
-    const name=at.replace(/^.*?node_modules\//,'').slice(0,180);
-    const version=typeof p.version==='string'?p.version.slice(0,80):'unknown';
-    if(!/^[\w@.+/-]{1,180}$/.test(name)||!(/^[\w.+~^:-]{1,80}$/.test(version)))continue;
-    const entry={name,version,lockfile:file,license:typeof p.license==='string'?p.license.slice(0,70):null,
-      integrityPresent:typeof p.integrity==='string'&&p.integrity.length>16,
-      installScript:Boolean(p.hasInstallScript)};
-    components.push(entry);
-    if(p.hasInstallScript)findings.push(issue('dependency-install-script','low','dependencies',file,null,
+    const last=at.lastIndexOf('node_modules/');
+    const name=last<0?'':at.slice(last+'node_modules/'.length);
+    const version=typeof p?.version==='string'?p.version:'';
+    // Only canonical dependency identifiers and bounded semantic-version
+    // declarations are emitted. Never echo malformed or secret-like metadata.
+    if(!p||typeof p!=='object'||Array.isArray(p)||
+      !/^(?:@[a-z0-9][a-z0-9._-]{0,79}\/)?[a-z0-9][a-z0-9._-]{0,179}$/i.test(name)||
+      credentialLike(name)||version.length>80||
+      !/^\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?$/i.test(version)||credentialLike(version)){
+      coverage.entriesSkipped++;continue;
+    }
+    // Conservative finite allowlist: unknown expressions, URLs and arbitrary
+    // license strings are withheld, not treated as valid declarations.
+    const license=typeof p.license==='string'&&LICENSES.has(p.license)?p.license:null;
+    const integrityPresent=typeof p.integrity==='string'&&/^sha(?:1|256|384|512)-[A-Za-z0-9+/=]{16,}(?:\s+sha(?:1|256|384|512)-[A-Za-z0-9+/=]{16,})*$/.test(p.integrity);
+    if(!license)coverage.unknownLicense++;
+    if(!integrityPresent)coverage.unknownIntegrity++;
+    coverage.entriesAccepted++;
+    components.push({name,version,lockfile:file,license,integrityPresent,installScript:p.hasInstallScript===true});
+    if(p.hasInstallScript===true)findings.push(issue('dependency-install-script','low','dependencies',file,null,
       'A locked dependency has an install script; this is not proof of malware.','Review package provenance and lifecycle scripts.'));
     if(typeof p.resolved==='string'&&p.resolved.startsWith('http')){
-      try{const u=new URL(p.resolved);if(u.protocol!=='https:'||!SAFE_REGISTRY.has(u.hostname))
+      try{const u=new URL(p.resolved);if(u.protocol!=='https:'||!SAFE_REGISTRY.has(u.hostname)||u.username||u.password)
         findings.push(issue('nonstandard-dependency-source','medium','supply-chain',file,null,
-        'Locked dependency fetched from a nonstandard or insecure registry.','Review and allowlist the intended package registry.'));}catch{
+        'Locked dependency fetched from a nonstandard, credential-bearing or insecure registry.','Review and allowlist the intended package registry.'));}catch{
         findings.push(issue('invalid-dependency-source','medium','supply-chain',file,null,
-          'Locked dependency has an invalid source URL.','Pin reviewed HTTPS registry origin.'));
-      }
+          'Locked dependency has an invalid source URL.','Pin reviewed HTTPS registry origin.'));}
     }
   }
-  if(entries.length>MAX_COMPONENTS)findings.push(issue('dependency-inventory-truncated','medium','coverage',file,null,
+  if(coverage.entriesTruncated)findings.push(issue('dependency-inventory-truncated','medium','coverage',file,null,
     'Package inventory exceeds bounded parser budget.','Perform a larger independent inventory before release.'));
-  return {components,findings,processed:true};
+  if(coverage.entriesSkipped)findings.push(issue('dependency-metadata-withheld','medium','coverage',file,null,
+    'Malformed, unsupported or secret-like dependency identifiers were withheld.','Review the original lockfile locally; no raw metadata included.'));
+  if(coverage.unknownLicense||coverage.unknownIntegrity)findings.push(issue('dependency-declaration-unknown','low','coverage',file,null,
+    'One or more dependencies lack a recognized license or integrity declaration.','Review original package metadata; presence is not legal or digest verification.'));
+  coverage.status=coverage.entriesTruncated||coverage.entriesSkipped||coverage.unknownLicense||coverage.unknownIntegrity?'HOLD':'PARSED_DECLARATIONS';
+  coverage.reason=coverage.status==='HOLD'?'incomplete_declarations':null;
+  return {components,findings,processed:true,coverage};
 }
 function importsOf(content){
   const values=[];let match;
@@ -195,7 +226,7 @@ function usedBy(graph,name){
 export function scanRepository({files=[],headSha='0'.repeat(40),review=null,skipped=[]}={}){
   if(!SHA.test(headSha)||!Array.isArray(files)||files.length>MAX_FILES||!Array.isArray(skipped))
     throw Error('trust_invalid_or_oversized_input');
-  const safe=[],localSkipped=skipped.map(x=>({path:publicPath(x.path),reason:String(x.reason).slice(0,80)}));
+  const safe=[],localSkipped=skipped.map(x=>({path:publicPath(x.path),reason:SKIP_REASONS.has(x.reason)?x.reason:'other_skip'}));
   let bytes=0;
   for(const f of files){
     if(!f||!eligibleSource(f.path)||typeof f.content!=='string')throw Error('trust_invalid_file');
@@ -206,13 +237,15 @@ export function scanRepository({files=[],headSha='0'.repeat(40),review=null,skip
     bytes+=size;safe.push({path:publicPath(f.path),content:f.content});
   }
   safe.sort((a,b)=>a.path.localeCompare(b.path));
-  const graph=dependencyGraph(safe),found=[],components=[];
-  let npmLocks=0;
+  const graph=dependencyGraph(safe),found=[],components=[],lockfiles=[];
+  let npmLocks=0,staticLineLimits=0;
   for(const f of safe){
     found.push(...detectLines(f.path,f.content));
-    if(f.path.endsWith('package-lock.json')){
+    const lines=f.content.split('\n');
+    if(lines.length>8000||lines.some(line=>line.length>20000))staticLineLimits++;
+    if(lockKind(f.path)){
       const pkg=packageInventory(f.path,f.content);npmLocks+=Number(pkg.processed);
-      found.push(...pkg.findings);components.push(...pkg.components);
+      found.push(...pkg.findings);components.push(...pkg.components);lockfiles.push(pkg.coverage);
     }
   }
   const unique=new Map();
@@ -225,7 +258,19 @@ export function scanRepository({files=[],headSha='0'.repeat(40),review=null,skip
     rank[f.severity]>=4?'P0':rank[f.severity]===3?'P1':rank[f.severity]===2?'P2':'P3'}));
   const deps=[...new Map(components.map(c=>[c.lockfile+':'+c.name+'@'+c.version,c])).values()]
     .slice(0,MAX_COMPONENTS).sort((a,b)=>a.name.localeCompare(b.name)||a.version.localeCompare(b.version));
-  const incomplete=localSkipped.length>0||all.length>MAX_FINDINGS||components.length>MAX_COMPONENTS;
+  const skippedLocks=localSkipped.filter(f=>lockKind(f.path)).length;
+  const knownLockDirs=new Set(lockfiles.filter(f=>f.kind==='npm').map(f=>path.posix.dirname(f.path)));
+  const manifestsWithoutLocalLock=safe.filter(f=>/(?:^|\/)package\.json$/i.test(f.path)&&!knownLockDirs.has(path.posix.dirname(f.path))).length;
+  const dependencyHold=skippedLocks>0||lockfiles.some(f=>f.status==='HOLD')||components.length>MAX_COMPONENTS||lockfiles.length>200||manifestsWithoutLocalLock>0;
+  const dependencyCoverage={status:dependencyHold?'HOLD':lockfiles.length?'PARSED_DECLARATIONS':'NO_SUPPORTED_LOCK_EVIDENCE',
+    inventoryScope:'recognized tracked npm v2/v3 lockfile declarations only',lockfilesSeen:lockfiles.length+skippedLocks,
+    npmLockfilesParsed:npmLocks,unsupportedOrMalformed:lockfiles.filter(f=>f.status==='HOLD'&&f.reason!=='incomplete_declarations').length,
+    skippedLockfiles:skippedLocks,manifestsWithoutLocalLock,unknownLicense:lockfiles.reduce((n,f)=>n+f.unknownLicense,0),
+    unknownIntegrity:lockfiles.reduce((n,f)=>n+f.unknownIntegrity,0),entriesSkipped:lockfiles.reduce((n,f)=>n+f.entriesSkipped,0),
+    entriesTruncated:lockfiles.reduce((n,f)=>n+f.entriesTruncated,0)+Math.max(0,components.length-MAX_COMPONENTS),
+    lockfiles:lockfiles.slice(0,200),lockfileRowsOmitted:Math.max(0,lockfiles.length-200),
+    legalLicenseValidated:false,artifactIntegrityVerified:false,cveDatabaseChecked:false};
+  const incomplete=localSkipped.length>0||all.length>MAX_FINDINGS||components.length>MAX_COMPONENTS||dependencyHold||staticLineLimits>0||dependencyCoverage.lockfileRowsOmitted>0;
   const severe=trimmed.filter(x=>rank[x.severity]>=3).length;
   const reviewPriority=review?.triage?.priority||null;
   const overall=incomplete?'REVIEW_INCOMPLETE':severe>0?'SECURITY_REVIEW_REQUIRED':'NO_HIGH_STATIC_SIGNAL';
@@ -233,13 +278,13 @@ export function scanRepository({files=[],headSha='0'.repeat(40),review=null,skip
     schema:'tgg.trust.v1',status:overall,engine:'deterministic-keyless-static-analysis',
     source:{repository:'tggm803sc/tggm',headSha,readOnly:true,networkCalls:0,
       sourceUploads:0,executedUntrustedProjectCode:false},
-    coverage:{totalSelected:files.length,scanned:safe.length,bytesScanned:bytes,
+    coverage:{totalSelected:files.length+skipped.length,scanned:safe.length,bytesScanned:bytes,staticLineLimits,
       skipped:localSkipped.length,skippedFiles:localSkipped.slice(0,50),
       findingsTruncated:Math.max(0,all.length-MAX_FINDINGS),
       componentsTruncated:Math.max(0,components.length-MAX_COMPONENTS),
       complete:!incomplete,npmLockfilesParsed:npmLocks,staticImportGraphOnly:true},
     findings:trimmed,
-    dependencies:{inventory:deps,total:deps.length,cveDatabaseConsulted:false,
+    dependencies:{inventory:deps,total:deps.length,coverage:dependencyCoverage,cveDatabaseConsulted:false,
       malwareTested:false,sbomFormat:'tgg-internal-package-inventory-v1'},
     risk:{highOrCriticalSignals:severe,priority:incomplete?'MANUAL':severe>0?'P1':reviewPriority||'P3',
       requiresHumanReview:true,fixesApplied:0},

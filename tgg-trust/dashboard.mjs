@@ -62,7 +62,9 @@ export function renderTrustDashboard({report,review,queue,fixes=[]}={}){
     rows(findings.filter(f=>f.impactedByStaticImports?.length).slice(0,90));
   const secureHtml='<p class="warn">No actual exploit reproduced. Secret values and matched code lines are deliberately absent from the artifact.</p>'+
     rows(findings.filter(f=>['code','secrets','workflow','supply-chain'].includes(f.category)));
-  const depsHtml='<p class="hint">Internal inventory parsed from npm package-lock files. No current CVE lookup or malware verdict was performed. SBOM JSON is separate and not a CycloneDX or SPDX certification.</p>'+
+  const depCoverage=report.dependencies.coverage||{};
+  const depsHtml='<p class="hint">Bounded npm v2/v3 lockfile declarations only. No current CVE lookup, legal license assessment, verified package digest or malware verdict was performed. Inventory is not CycloneDX or SPDX certification.</p>'+
+    '<p class="warn">Dependency evidence: '+esc(depCoverage.status||'HOLD')+' · known lock inputs '+esc(depCoverage.lockfilesSeen||0)+' · unknown licenses '+esc(depCoverage.unknownLicense||0)+' · missing/unknown integrity '+esc(depCoverage.unknownIntegrity||0)+' · unsupported/malformed '+esc(depCoverage.unsupportedOrMalformed||0)+' · manifest without local lock '+esc(depCoverage.manifestsWithoutLocalLock||0)+' · skipped/truncated entries '+esc((depCoverage.entriesSkipped||0)+(depCoverage.entriesTruncated||0))+'</p>'+
     '<table><thead><tr><th>Package</th><th>Version</th><th>Lockfile</th><th>Integrity</th><th>Install script</th></tr></thead><tbody>'+dep+'</tbody></table>'+
     (report.dependencies.total>150?'<p>First 150 packages displayed; full bounded inventory in dependency-inventory.json.</p>':'');
   const cloudHtml='<p class="hint">Offline heuristics for Compose, Dockerfile, Terraform and GitHub Actions. No cloud account was connected and no container or deployed app was tested.</p>'+
@@ -70,6 +72,7 @@ export function renderTrustDashboard({report,review,queue,fixes=[]}={}){
   const verifyHtml='<p class="hint">Review recommendations only; these are not executed user journeys or a live pentest.</p>'+
     '<ul><li>Retest workflows with explicit least-privilege permissions.</li>'+
     '<li>Check relevant repository CI at exact commit SHA.</li>'+
+    '<li>Verify evidence-manifest.json with its independently pinned SHA-256 and exact source head using the offline verifier. Matching bytes are not approval.</li>'+
     '<li>Audit dependency vulnerabilities separately against an up-to-date advisory feed.</li>'+
     '<li>Run sandboxed browser scenarios on disposable app instances only after permission.</li>'+
     '<li>Obtain independent owner sign-off before merge and production execution.</li></ul>'+
