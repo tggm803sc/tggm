@@ -7,6 +7,7 @@ import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-confi
 import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
 import {HOME_FURNITURE_SEATS} from '../src/world/game/furniture-seating.js';
+import {canWatchFamilyTv} from '../src/world/life/family-visits.js';
 import {FAMILY_TV_REMOTE_SEAT} from '../src/world/game/seated-tv-remote.js';
 const [entry,out,input='keyboard']=process.argv.slice(2),url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');
@@ -180,12 +181,84 @@ try{
  if(touch){await remote.getByRole('button',{name:'Put remote down and stand'}).tap();}
  else if(pad){await page.evaluate(()=>window.__tvPad([],[0,-.8,0,0]));try{await wait('stand');}finally{await page.evaluate(()=>window.__tvPad([],[]));}}
  else {await page.keyboard.down('w');try{await wait('stand');}finally{await page.keyboard.up('w');}}
- await wait('stand');await remote.waitFor({state:'hidden'});await assertDisarmed(last);
+ await wait('stand');await assertDisarmed(last);
+ // Physical remote release and automatic speech disarm are independent of
+ // the standing-only channel dock permitted in the authored viewing area.
+ const deadline=Date.now()+80000,remaining=()=>Math.max(1,deadline-Date.now());
+ const frame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+ const standingState=()=>page.evaluate(()=>{
+  const s=window.__TGG_WORLD__.session,p=s.debugPose(),foot=s.debugFoot(),dock=document.querySelector('.w-home-tv-remote');
+  const shown=e=>!!e&&!e.hidden&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible';
+  const controls=[...dock.querySelectorAll('button,summary')].filter(shown).map(e=>e.getAttribute('aria-label')||e.textContent);
+  return {scene:p.scene,mode:p.mode,pose:p.player,foot,ground:s.debugGroundAt(foot.x,foot.z),seat:s.debugSeating().player,
+   remote:s.debugSeatedTvRemote(),dockVisible:shown(dock),controls,autoPressed:dock.querySelector('[aria-label="Toggle automatic local TV dialogue"]')?.getAttribute('aria-pressed')??null};
+ });
+ const inside=s=>canWatchFamilyTv({x:s.foot.x,z:s.foot.z});
+ const neutralVoice=await records();
+ assert.deepEqual(neutralVoice.cancelIds,neutralVoice.calls.map(c=>c.id),'all synthetic utterances canceled exactly once');
+ await page.waitForFunction(()=>{const s=window.__TGG_WORLD__.session;return s.debugSeating().player===null&&s.debugFoot().grounded&&s.debugSeatedTvRemote().phase==='idle';},null,{timeout:remaining()});
+ await frame();await frame();await frame();
+ const stood=await standingState();
+ const checkStand=s=>{
+  assert.equal(s.scene,'scene-family-home');assert.equal(s.mode,'foot');assert.equal(s.seat,null);
+  assert.equal(s.remote.phase,'idle');assert.equal(s.remote.held,false);assert.equal(s.remote.restored,true);
+  assert.equal(s.foot.grounded,true);assert.ok(Number.isFinite(s.foot.groundTop)&&s.ground,'standing capsule has actual ground');
+  assert.ok(Math.abs(s.foot.y-s.foot.groundTop)<=.12,'standing capsule follows ground');
+  assert.ok(s.autoPressed==='false'||s.autoPressed===null);
+  for(const name of ['Put remote down and stand','TV remote power','Toggle automatic local TV dialogue'])assert.ok(!s.controls.includes(name),'seated-only control absent: '+name);
+ };
+ checkStand(stood);
+ const walkedOut=[];
+ if(stood.dockVisible){
+  assert.equal(inside(stood),true,'visible standing-only dock is inside authored watch area');
+  assert.deepEqual([...stood.controls].sort(),['Next TV channel','Previous TV channel','Program guide','Speak TV caption with local voice'].sort(),'only existing standing manual controls');
+  // Move east from the actual sofa approach onto the open living-room floor.
+  // Use the normal input profile; never write player position.
+  const targetX=-3.95,targetZ=stood.foot.z,held=new Set();
+  const setKeys=async wanted=>{
+   for(const key of [...held])if(!wanted.includes(key)){await page.keyboard.up(key);held.delete(key);}
+   for(const key of wanted)if(!held.has(key)){await page.keyboard.down(key);held.add(key);}
+  };
+  let cdp=null,started=false,stick=null;
+  try{
+   if(touch){
+    stick=await page.getByLabel('Movement stick').boundingBox();assert.ok(stick);
+    cdp=await ctx.newCDPSession(page);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:stick.x+stick.width/2,y:stick.y+stick.height/2}]});started=true;
+   }
+   for(;;){
+    const s=await standingState();walkedOut.push({x:s.foot.x,y:s.foot.y,z:s.foot.z,grounded:s.foot.grounded,groundTop:s.foot.groundTop,dockVisible:s.dockVisible});
+    checkStand(s);assert.ok(Math.abs(s.foot.z-targetZ)<=.35,'normal walk remains on east living-room approach');
+    if(s.foot.x>=targetX)break;
+    assert.ok(Date.now()<deadline,'normal walk failed to reach exterior of watch rectangle');
+    const heading=s.pose.yaw+s.pose.orbitYaw,angle=Math.atan2(targetX-s.foot.x,targetZ-s.foot.z)-heading;
+    const error=Math.atan2(Math.sin(angle),Math.cos(angle));
+    if(pad)await page.evaluate(([x,y])=>window.__tvPad([],[x,y,0,0]),[Math.abs(error)>.07?-Math.sign(error)*Math.min(.8,Math.max(.18,Math.abs(error)*1.5)):0,Math.abs(error)<.10?-.6:0]);
+    else if(touch){
+     const speed=stick.width*.25;
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:stick.x+stick.width/2-Math.sin(error)*speed,y:stick.y+stick.height/2-Math.cos(error)*speed}]});
+    }else await setKeys(Math.abs(error)>.10?[error>0?'a':'d']:['w']);
+    await frame();
+   }
+  }finally{
+   if(pad)await page.evaluate(()=>window.__tvPad([],[]));
+   if(started)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   if(cdp)await cdp.detach();
+   await setKeys([]);
+  }
+  assert.ok(walkedOut.length>1&&walkedOut.at(-1).x-stood.foot.x>.20,'actual normal movement beyond watch area');
+ }else assert.equal(inside(stood),false,'already-hidden dock is observed outside authored watch area');
+ await remote.waitFor({state:'hidden',timeout:remaining()});
+ await frame();await frame();
+ const walkedAway=await standingState();checkStand(walkedAway);
+ assert.equal(inside(walkedAway),false);assert.equal(walkedAway.dockVisible,false);
+ assert.deepEqual(await records(),neutralVoice,'no new auto speech during standing or walking out');
+ const standingDockProof={stood,walkedOut,walkedAway,allOwnedCanceledExactlyOnce:true,noNewSpeechAfterStand:true};
+ await writeFile(out+'/'+input+'-standing-dock.json',JSON.stringify(standingDockProof,null,2));
  assert.equal((await snap()).remote.phase,'idle');assert.equal((await snap()).remote.restored,true);
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
  assert.deepEqual(await page.evaluate(()=>({cash:window.__TGG_WORLD__.save.profile.cash,entry:window.__TGG_WORLD__.save.world.entry})),{cash:before.cash,entry:before.entry});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  assert.ok((await records()).calls.every(x=>x.text===x.liveCaption&&x.local&&x.rate===1));
- const receipt={input,actualBrowser:true,syntheticVoiceOnly:true,actualAudiblePlayback:false,offByDefault:true,networkOnlyRefused:true,originalNewsProgramTransition:true,manualSpeakPreserved:true,channelDisarm:true,explicitCancel:true,powerDisarm:true,standDisarm:true,records:await records(),trustedAutoClicks:await page.evaluate(()=>window.__tvAutoClickTrace),initialGeometry,finalGeometry,physicalRemoteGripGap:grip.remote.gripGap,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,externalMediaRequests:0};
+ const receipt={input,actualBrowser:true,syntheticVoiceOnly:true,actualAudiblePlayback:false,offByDefault:true,networkOnlyRefused:true,originalNewsProgramTransition:true,manualSpeakPreserved:true,channelDisarm:true,explicitCancel:true,powerDisarm:true,standDisarm:true,records:await records(),trustedAutoClicks:await page.evaluate(()=>window.__tvAutoClickTrace),initialGeometry,finalGeometry,physicalRemoteGripGap:grip.remote.gripGap,standingDockProof,ordinarySaveUnchanged:true,renderDrawCalls:photo.calls,externalMediaRequests:0};
  await writeFile(out+'/'+input+'-auto-voice.json',JSON.stringify(receipt,null,2));console.log('PASS TGG local auto voice',JSON.stringify(receipt));
 }catch(error){console.error('VOICE ACTION TRACE',JSON.stringify({records:await records().catch(()=>null),clicks:await page.evaluate(()=>window.__tvAutoClickTrace).catch(()=>null)}));console.error(await snap().catch(()=>null));console.error('prompt',await page.locator('.w-prompt').innerText().catch(()=>null));throw error;}finally{await browser.close();}
