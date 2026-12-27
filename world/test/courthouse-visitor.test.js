@@ -9,7 +9,7 @@ const fixture=()=>{
  let loads=0,disposals=0,updates=0,resolve;
  const loaded=new Promise(r=>resolve=r);
  const c=buildChesterDowntownShoppers({settings:{mobile:true},loadVisitor:()=>{loads++;return loaded;},
- createVisitor:()=>{const model=new THREE.Group();return {model,update(){updates++;},snapshot:()=>({role:'walk'}),dispose(){disposals++;model.removeFromParent();}};}});
+ createVisitor:()=>{const model=new THREE.Group();return {model,update(){updates++;},snapshot:()=>({role:'walk',triangles:100,meshes:1}),dispose(){disposals++;model.removeFromParent();}};}});
  return {c,resolve,counts:()=>({loads,disposals,updates})};
 };
 test('near licensed visitor replaces exactly one original proxy and restores it beyond range',async()=>{
@@ -22,8 +22,8 @@ test('near licensed visitor replaces exactly one original proxy and restores it 
  const p=a.people[0],original=sampleChesterDowntownShopper(CHESTER_DOWNTOWN_SHOPPER_ROUTES[1],a.time);
  assert.equal(p.x,original.x);assert.equal(p.z,original.z);assert.equal(p.heading,original.heading);
  c.update(.2,far);assert.equal(c.snapshot().proxyCount,1);assert.equal(c.snapshot().visitorVisual.active,false);
- c.update(.2,near);assert.equal(c.snapshot().proxyCount,0);assert.equal(counts().loads,1);
- c.dispose();c.dispose();assert.equal(counts().disposals,1);
+ c.update(.2,near);await settle();c.update(.2,near);assert.equal(c.snapshot().proxyCount,0);assert.equal(counts().loads,2);
+ c.dispose();c.dispose();assert.equal(counts().disposals,2);
 });
 test('removed Chester root disposes clone once; fresh root independently creates it',async()=>{
  const scene=new THREE.Group();

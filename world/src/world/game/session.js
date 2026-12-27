@@ -105,6 +105,7 @@ import { CLT_SCENE, HUB_SCENE, TOUR_SPOTS, readWorldTour, worldTourView } from '
 import { buildStudio } from './studio.js';
 import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
 import { buildConnectedChester } from './connected-chester.js';
+import { createNearHumanReservation } from './near-human-reservation.js';
 import { buildChesterParkForestArchitecture } from './chester-architecture-residential.js';
 import { buildChesterKumlerInterior,CHESTER_KUMLER_SCENE,CHESTER_KUMLER_DOOR } from './chester-kumler-hall.js';
 import { buildChesterArchitectureInterior,CHESTER_ARCH_RECORDS,CHESTER_ARCH_STUDIO,CHESTER_RECORD_CRATES } from './chester-architecture-interiors.js';
@@ -1031,15 +1032,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * (the player figure, the district cast, the traffic crowd and the scene's NPC
    * hosts) instead of estimated from the scene graph.
    */
+  const nearHumanReservation=createNearHumanReservation();
   const budgetCounts = () => ({
     mixers:
       (playerFigure?.mixer ? 1 : 0) +
-      (districtCast?.mixers || 0) +
+      (districtCast?.mixers || 0) + nearHumanReservation.snapshot().mixers +
       npcs.filter((npc) => npc.mixer).length,
     actors:
       (playerFigure ? 1 : 0) +
       (districtCast?.loaded || 0) +
-      (traffic?.count?.peds || 0) +
+      (traffic?.count?.peds || 0) + nearHumanReservation.snapshot().actors +
       npcs.length,
   });
   let studioShowcase = null;
@@ -1168,6 +1170,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.setNextgenScene?.();
       sceneInfo.chesterSocial?.dispose?.();
       releaseArcadeWorld();
+      // Release shared-source character clones before generic scene disposal.
+      nearHumanReservation.clear();
+      sceneInfo.downtownShoppers?.dispose?.();
+      sceneInfo.parkJoggerDetail?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -2506,7 +2512,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildTourHub(readWorldTour(save)?.hub);
       sceneInfo.setStadiumVisual?.(worldTourView(save, tourContext()).stadium, engine.profile, stageDisplaySettings());
     } else if (sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood') {
-      sceneInfo = buildConnectedChester({ settings:engine.settings, streetFrame:sceneId==='scene-neighborhood' });
+      sceneInfo = buildConnectedChester({ settings:engine.settings, streetFrame:sceneId==='scene-neighborhood',nearHumanReservation });
       sceneInfo.bypassMotorsCounter=sceneInfo.motorsYard;
       sceneInfo.motorsYard=mountChesterMotorsYard(sceneInfo);
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_BUILD_UNIT);
@@ -2529,7 +2535,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     } else if (sceneId === CHESTER_KUMLER_SCENE) {
       sceneInfo=buildChesterKumlerInterior();
     } else if (sceneId === CHESTER_STATE_PARK_SCENE_ID) {
-      sceneInfo=buildChesterStatePark({settings:engine.settings});
+      sceneInfo=buildChesterStatePark({settings:engine.settings,nearHumanReservation});
       const forest=buildChesterParkForestArchitecture({trail:sceneInfo.trail,keepClear:sceneInfo.colliders,settings:engine.settings});
       sceneInfo.root.add(forest.root);
       sceneInfo.colliders.push(...forest.colliders);
@@ -2881,6 +2887,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.setNextgenScene?.();
       sceneInfo.chesterSocial?.dispose?.();
       releaseArcadeWorld();
+      // Release shared-source character clones before generic scene disposal.
+      nearHumanReservation.clear();
+      sceneInfo.downtownShoppers?.dispose?.();
+      sceneInfo.parkJoggerDetail?.dispose?.();
       engine.scene.remove(sceneInfo.root);
       engine.disposeScene(sceneInfo.root);
     }
@@ -15829,6 +15839,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugSeatedTvRemote:()=>seatedTvRemote.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
     debugChesterDowntownVisitors:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?sceneInfo?.downtownShoppers?.snapshot?.()||null:null,
+    debugNearHumanDetail:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?nearHumanReservation.snapshot():null,
+    debugParkJoggers:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?sceneInfo?.parkJoggerDetail?.snapshot?.()||null:null,
     debugLocalBus:()=>localBus?.read()||null,
     debugSouthboundStandby:()=>Boolean(southboundStandby),
     debugExpressCoach:()=>expressRuntime?{
