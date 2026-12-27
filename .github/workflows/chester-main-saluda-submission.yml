@@ -1,0 +1,96 @@
+name: Chester Main Saluda actual submitted render comparison
+on:
+  pull_request:
+    paths:
+      - 'world/src/world/game/chester-downtown-finish.js'
+      - 'world/scripts/verify-chester-main-saluda-submission.mjs'
+      - 'world/scripts/prepare-chester-main-saluda-submission-qa.mjs'
+      - 'world/scripts/accept-chester-main-saluda-submission.mjs'
+      - '.github/workflows/chester-main-saluda-submission.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node --test scripts/verify-chester-main-saluda-submission.mjs test/chester-courthouse-walk.test.js test/chester-hudson-saluda.test.js test/chester-church-gadsden-crossings.test.js test/chester-connected-world.test.js
+  actual-submissions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Exact isolated QA A/B and production-hook exclusion
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          BASE=4a78bf5660354d3d9d6da01f6103e599ee38b3e1
+          proof=/tmp/main-saluda-submission-proof
+          mkdir -p "$proof"
+          material=src/world/game/chester-downtown-finish.js
+          session=src/world/game/session.js
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git diff --name-only "$BASE" HEAD -- src public game-runtime.js package.json package-lock.json | tee "$proof/runtime-diff.txt"
+          test "$(cat "$proof/runtime-diff.txt")" = 'world/src/world/game/chester-downtown-finish.js'
+          test "$(git hash-object "$material")" = 363d20ed27b0f8ab237776c090a41c877caabb74
+          test "$(git hash-object "$session")" = f3bd012ea2a6424a1fbc6badfe68dcd5cbdafde1
+          test "$(git hash-object src/world/game/chester-downtown-shoppers.js)" = 94775bf334bca6fcb8f4dc30c4175302878c181e
+          test "$(git hash-object src/world/game/courthouse-visitor.js)" = 659ba21e0dd793898e49731facba0c8de5b92d08
+          test "$(git hash-object src/world/game/near-human-reservation.js)" = ca06aacdcd849d06db965c3377a59d6136334e1e
+          test "$(git hash-object src/world/game/chester-state-park.js)" = 4efb81f9982583d6936e5a66d46a991cc10f3fc2
+          test "$(git hash-object src/world/game/chester-architecture-downtown.js)" = b9ff2f1e45899eb784717d269eb21e985e00d88b
+          cp "$session" "$proof/session-original.qa-copy"
+          cp "$material" "$proof/material-candidate.qa-copy"
+          trap 'cp "$proof/session-original.qa-copy" "$session"; cp "$proof/material-candidate.qa-copy" "$material"; if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || true; fi' EXIT
+          git show "$BASE:world/src/world/game/chester-downtown-finish.js" > "$material"
+          test "$(git hash-object "$material")" = 583e828228e8903c36bc14d18f4bc112023e4679
+          node scripts/prepare-chester-main-saluda-submission-qa.mjs "$session" "$proof/temporary-observer.json"
+          qaHash=$(git hash-object "$session")
+          for phase in before after; do
+            if [ "$phase" = after ]; then cp "$proof/material-candidate.qa-copy" "$material"; fi
+            test "$(git hash-object "$session")" = "$qaHash"
+            echo "$phase session $qaHash material $(git hash-object "$material")" >> "$proof/ab-build-provenance.txt"
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43083 > "$proof/$phase-server.log" 2>&1 &
+            server=$!
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43083/world.html -o /dev/null
+            node scripts/accept-chester-main-saluda-submission.mjs 'http://127.0.0.1:43083/world.html?qa=family-house' "$proof" "$phase"
+            kill "$server"; wait "$server" || true; server=
+          done
+          node scripts/accept-chester-main-saluda-submission.mjs compare "$proof"
+          cp "$proof/session-original.qa-copy" "$session"
+          cp "$proof/material-candidate.qa-copy" "$material"
+          test "$(git hash-object "$session")" = f3bd012ea2a6424a1fbc6badfe68dcd5cbdafde1
+          git diff --exit-code -- src public game-runtime.js package.json package-lock.json
+          ! grep -F 'debugChesterRenderSubmissions1354' "$session"
+          npm run build
+          if grep -R -F -l 'debugChesterRenderSubmissions1354' dist/assets; then echo 'Unexpected temporary QA hook in production bundle'; exit 1; fi
+          echo 'Production build observer absent; original runtime session and character/Annex blobs unchanged.' > "$proof/production-hook-exclusion.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-main-saluda-submission-proof
+          path: |
+            /tmp/main-saluda-submission-proof
+            !/tmp/main-saluda-submission-proof/session-original.qa-copy
+            !/tmp/main-saluda-submission-proof/material-candidate.qa-copy
+          retention-days: 7
