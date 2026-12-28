@@ -1,0 +1,48 @@
+name: Chester ambient fleet body-shape comparison
+on:
+  push:
+    branches: ['dot/chester-fleet-body-visual-20261228']
+    paths: ['world/src/world/game/chester-traffic-fleet.js','world/test/fleet-body-shape.test.mjs','world/scripts/accept-chester-fleet-body.mjs','.github/workflows/chester-fleet-body-isolated.yml']
+permissions:
+  contents: read
+jobs:
+  exact-fleet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Exact previously verified fleet and geometry contracts
+        run: |
+          mkdir -p qa
+          git show 1fb7dc0c5fcd61b031ae15b5d54b0415773b8d06:world/src/world/game/chester-traffic-fleet.js > qa/original-chester-traffic-fleet.js
+          node --test test/chester-traffic-fleet.test.js test/fleet-body-shape.test.mjs test/vehicle-motion.test.js test/world-vehicle-driving.test.js test/render-cadence.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/accept-chester-fleet-body.mjs "$RUNNER_TEMP/fleet-visual"
+      - run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Protected normal drive/stop with ambient traffic
+        env:
+          VITE_TGG_FAMILY_HOUSE_QA: '1'
+          TGG_WORLD_PATH: ${{ github.workspace }}/world
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4210 --strictPort > "$RUNNER_TEMP/fleet-preview.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for n in $(seq 1 60); do curl --fail --silent http://127.0.0.1:4210/world.html >/dev/null && break; sleep 1; done
+          node scripts/verify-chester-fleet-drive-stop.mjs http://127.0.0.1:4210/world.html "$RUNNER_TEMP/fleet-drive"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-fleet-body-visual-proof
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/fleet-visual
+            ${{ runner.temp }}/fleet-drive

@@ -40,7 +40,7 @@ const SHAPES=immutable({
 function loft(stations,w,h,l){
  const pos=[],uv=[],indices=[];
  const R=[
-  [-.81,0],[.81,0],[.992,.16],[1,.69],[.89,.94],[.70,1],[-.70,1],[-.89,.94],[-1,.69],[-.992,.16],
+  [-.81,0],[.81,0],[.929,.04],[.992,.16],[.999,.38],[1,.69],[.963,.835],[.89,.94],[.803,.986],[.70,1],[-.70,1],[-.803,.986],[-.89,.94],[-.963,.835],[-1,.69],[-.999,.38],[-.992,.16],[-.929,.04],
  ];
  for(const [j,[z,width,lo,hi]] of stations.entries()){
   for(const [i,[x,y]] of R.entries()){
@@ -154,10 +154,12 @@ function shell(f,kind,s,w,h,l,finish){
  const bodyLow=Math.max(.31/h,.226);
  const nose=s.belt-(isBox?.077:.124);
  const rearHeight=isPickup?s.belt-.234:s.belt-.014;
- tint([[-.982,.866,bodyLow+.062,rearHeight-.017],[-.892,.966,bodyLow+.014,rearHeight],
+ const bodyStations=[[-.982,.866,bodyLow+.062,rearHeight-.017],[-.892,.966,bodyLow+.014,rearHeight],
   [isPickup?-.40:-.56,.987,bodyLow,isPickup?rearHeight:s.belt],[isPickup?-.31:-.35,1,bodyLow,s.belt],
   [.35,.997,bodyLow,s.belt],[.67,.98,bodyLow+.012,s.belt-(isBox?.027:.046)], [.862,.955,bodyLow+.025,nose+.012],
-  [.975,.853,bodyLow+.066,nose]]);
+  [.975,.853,bodyLow+.066,nose]];
+ tint(bodyStations);
+
  // A shallow correctly bounded grille, name-free bumpers, roof geometry,
  // sill seams. Cargo bed rails go above a recessed deck instead of adding a
  // third solid cabin-sized paint box.
@@ -165,6 +167,21 @@ function shell(f,kind,s,w,h,l,finish){
  box(w*1.13,h*.018,.031,rim,0,h*(nose-.080),l*.984);
  box(w*1.529,h*.055,.040,graphite,0,h*(rearHeight-.107),-l*.978);
  box(w*1.25,h*.031,.038,darkTrim,0,h*(nose-.160),l*.979);
+ if(kind==='sedan'||kind==='cruiser'){
+  // An original, flush lower rocker detail bridges the existing stations.
+  // Each narrow strip lies just outside the .16 ring contour, never beyond
+  // the existing body's full-width envelope; no extra mesh/material batch.
+  const lo=.16,hi=.174,offset=.0015;
+  const profile=t=>t<.16?.929+(t-.04)*(.992-.929)/(.16-.04):.992+(t-.16)*(.999-.992)/(.38-.16);
+  for(const side of [-1,1]){
+   const pos=[],uv=[],indices=[];
+   for(const [j,[z,width,bottom,top]] of bodyStations.slice(1,7).entries()){
+    for(const q of [lo,hi]){pos.push(side*(profile(q)*width+offset)*w,(bottom+q*(top-bottom))*h,z*l);uv.push(j/5,q===lo?0:1);}
+    if(j){const a=(j-1)*2,b=a+1,c=j*2,e=c+1;indices.push(...(side===1?[a,b,e,a,e,c]:[a,e,b,a,c,e]));}
+   }
+   const trim=new THREE.BufferGeometry();trim.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));trim.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));trim.setIndex(indices);trim.computeVertexNormals();part(trim,darkTrim);
+  }
+ }
  if(isPickup){
   const bedLen=l*.49, y=h*(s.belt-.098), bedZ=-l*.649;
   for(const side of [-1,1]){
