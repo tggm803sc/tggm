@@ -5717,7 +5717,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(interactPressed)openRoomBuild('808');
         return;
       }
-      const seat=footState.grounded&&availableFurnitureSeat(sceneInfo.furnitureSeats||[],player,solidColliders());
+      const seat=mode==='foot'&&footState.grounded&&availableFurnitureSeat((sceneInfo.furnitureSeats||[]).filter(freePlayerSeat),player,solidColliders());
       if(seat&&playerIdentityStatus!=='loading'){
         setPrompt('Press E to sit on the '+seat.label);
         if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
@@ -14616,7 +14616,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       currentMissionId === CHAPTER_NINE_PRODUCER_MISSION
     ) studioObjectives(delta);
     else if (!currentMissionId && currentSceneId === 'scene-studio') {
-      if (mode === 'foot' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius) {
+      const seat = mode==='foot' && footState.grounded && availableFurnitureSeat((sceneInfo.furnitureSeats||[]).filter(freePlayerSeat),player,solidColliders());
+      if (furnitureSeat) setSeatedPrompt();
+      else if (seat && playerIdentityStatus !== 'loading') {
+        setPrompt('Press E to sit on the '+seat.label);
+        if(interactPressed){interactPressed=false;startFurnitureSeat(seat);}
+      } else if (mode === 'foot' && sceneInfo.console && distance(player, sceneInfo.console) <= sceneInfo.console.radius) {
         setPrompt('E · Open console  |  J/K trim · U/I lows · N/M highs');
         if (interactPressed) { interactPressed = false; void openStudioConsole(); }
       } else ambientNpcTalk();
