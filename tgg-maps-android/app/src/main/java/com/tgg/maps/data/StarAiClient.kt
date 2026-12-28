@@ -13,6 +13,12 @@ import java.util.concurrent.TimeUnit
 
 data class StarAiReply(val text: String, val source: String)
 
+data class OllamaModelTest(val endpoint: String, val model: String, val ok: Boolean, val error: String? = null) {
+    fun status(): String = if (ok) "Selected model replied successfully. No trip data was sent." else error ?: "Model test failed."
+}
+
+private data class OllamaChatResult(val text: String? = null, val error: String? = null)
+
 data class OllamaProbe(
     val endpoint: String,
     val reachable: Boolean,
@@ -25,7 +31,7 @@ data class OllamaProbe(
         val requested = model.trim().ifEmpty { "llama3.2" }
         val tag = if (':' in requested) requested else "$requested:latest"
         return if (requested in models || tag in models) {
-            "Ollama reachable. Selected model available. Send a chat message to test generation."
+            "Ollama reachable. Selected model available. Test model reply separately (no trip data)."
         } else {
             "Ollama reachable, but the selected model is not installed. Choose an available model."
         }
@@ -86,45 +92,73 @@ class StarAiClient(
         }
     }
 
-    suspend fun ask(prompt: String, context: String = ""): StarAiReply = withContext(Dispatchers.IO) {
+    private fun selectedModel(): String = modelProvider().trim().ifEmpty { "llama3.2" }
+
+    /** User-triggered generation check. The fixed synthetic prompt contains no
+     * current position, trip, prior messages, or user input. It may cold-load
+     * the selected model; never run automatically or retry in the background. */
+    suspend fun testModelReply(): OllamaModelTest = withContext(Dispatchers.IO) {
+        val url = baseUrl()
+        val model = selectedModel()
+        val result = postChat(
+            url, model, "Reply with: TGG OK", "", diagnostic = true,
+        )
+        OllamaModelTest(url, model, result.text != null, result.error)
+    }
+
+    // Local fallback may still use the trip context on-device. Sending that
+    // context to the configured model requires an explicit caller opt-in.
+    suspend fun ask(prompt: String, context: String = "", shareContext: Boolean = false): StarAiReply = withContext(Dispatchers.IO) {
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isEmpty()) return@withContext StarAiReply(localFallback("", context), "local")
+        val result = postChat(baseUrl(), selectedModel(), cleanPrompt, if (shareContext) context else "")
+        if (result.text != null) StarAiReply(result.text, "ollama")
+        else StarAiReply("${result.error ?: "Model reply unavailable."}\n${localFallback(cleanPrompt, context)}", "local")
+    }
+
+    private fun postChat(
+        url: String, model: String, prompt: String, context: String, diagnostic: Boolean = false,
+    ): OllamaChatResult {
         try {
             val messages = JSONArray()
-                .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-                .put(
-                    JSONObject().put("role", "user").put(
-                        "content",
-                        if (context.isBlank()) cleanPrompt else "$cleanPrompt\n\nTrip context:\n$context"
-                    )
-                )
-            val body = JSONObject()
-                .put("model", modelProvider().trim().ifEmpty { "llama3.2" })
-                .put("messages", messages)
-                .put("stream", false)
-                .toString()
-                .toRequestBody(JSON)
-            val request = Request.Builder()
-                .url(baseUrl() + "/api/chat")
+                .put(JSONObject().put("role", "system").put("content", if (diagnostic) "A short local connectivity test." else SYSTEM_PROMPT))
+                .put(JSONObject().put("role", "user").put(
+                    "content", if (context.isBlank()) prompt else "$prompt\n\nTrip context:\n$context"
+                ))
+            val jsonBody = JSONObject().put("model", model).put("messages", messages).put("stream", false)
+            if (diagnostic) jsonBody.put("options", JSONObject().put("num_predict", 8).put("temperature", 0))
+            val request = Request.Builder().url(url + "/api/chat")
                 .header("User-Agent", UserAgent.VALUE)
-                .post(body)
-                .build()
-            http.newCall(request).execute().use { response ->
+                .post(jsonBody.toString().toRequestBody(JSON)).build()
+            // A manual cold-model check can take longer than a normal chat.
+            // This changes no automatic chat timeout and does not retry.
+            val callClient = if (diagnostic) http.newBuilder()
+                .readTimeout(45, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build() else http
+            callClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    return@withContext StarAiReply(localFallback(cleanPrompt, context), "local")
+                    val msg = if (response.code == 404)
+                        "Model chat returned HTTP 404. Check the selected model and Ollama endpoint."
+                    else "Model chat returned HTTP ${response.code}."
+                    return OllamaChatResult(error = msg)
                 }
                 val json = JSONObject(response.body?.string().orEmpty())
                 val text = json.optJSONObject("message")?.optString("content").orEmpty()
-                    .ifBlank { json.optString("response") }
-                    .trim()
-                if (text.isEmpty()) {
-                    StarAiReply(localFallback(cleanPrompt, context), "local")
-                } else {
-                    StarAiReply(text, "ollama")
-                }
+                    .ifBlank { json.optString("response") }.trim()
+                return if (text.isEmpty()) OllamaChatResult(error = "Ollama returned an empty model reply.")
+                else OllamaChatResult(text = text)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: org.json.JSONException) {
+            return OllamaChatResult(error = "Ollama returned an invalid model reply.")
+        } catch (_: IllegalArgumentException) {
+            return OllamaChatResult(error = "Invalid Ollama URL. Check saved settings.")
+        } catch (_: java.io.InterruptedIOException) {
+            return OllamaChatResult(error = "Model reply timed out. The model may still be loading or busy.")
+        } catch (_: java.io.IOException) {
+            return OllamaChatResult(error = "Could not connect to the model endpoint. Check the server and private network.")
         } catch (_: Exception) {
-            StarAiReply(localFallback(cleanPrompt, context), "local")
+            return OllamaChatResult(error = "Model reply failed. Try Test Ollama to check the saved endpoint.")
         }
     }
 
@@ -156,7 +190,7 @@ class StarAiClient(
                 }
             }
             else ->
-                "Ollama is not reachable, so Star AI is answering offline. " +
+                "Star AI is answering offline. " +
                     "It can help with routes, ETA, offline maps, voice directions, rerouting and TGG Connect. " +
                     "Start Ollama and set its URL in Settings for full local model answers."
         }

@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,8 @@ import com.tgg.maps.ui.theme.TggText
 @Composable
 fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
     var input by remember { mutableStateOf("") }
+    // Explicit opt-in is not persisted and resets when leaving this screen.
+    var shareTripContext by remember { mutableStateOf(false) }
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -57,7 +60,7 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
                 ?.firstOrNull()
                 ?.trim()
                 .orEmpty()
-            if (spoken.isNotEmpty()) vm.askStar(spoken)
+            if (spoken.isNotEmpty()) vm.askStar(spoken, shareTripContext)
         } else {
             vm.askStar("Voice input returned no text. Type a command or try the mic again.")
         }
@@ -107,8 +110,13 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
                 "Find gas",
                 "Walking mode",
             ).forEach { prompt ->
-                TggChip(text = prompt, onClick = { vm.askStar(prompt) })
+                TggChip(text = prompt, onClick = { vm.askStar(prompt, shareTripContext) })
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = shareTripContext, onCheckedChange = { shareTripContext = it })
+            Text("Share current trip and position with local model", style = MaterialTheme.typography.bodySmall,
+                color = TggDim, modifier = Modifier.padding(start = 8.dp).weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -143,9 +151,10 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
             )
             TggActionButton(
                 text = "Send",
+                enabled = !state.starBusy && !state.ollamaModelTestBusy,
                 onClick = {
                     if (input.isNotBlank()) {
-                        vm.askStar(input)
+                        vm.askStar(input, shareTripContext)
                         input = ""
                     }
                 },
@@ -162,7 +171,7 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
             TggActionButton(
                 text = if (state.ollamaProbeBusy) "Testing…" else "Test Ollama",
                 onClick = { vm.probeOllama() },
-                enabled = !state.ollamaProbeBusy,
+                enabled = !state.ollamaProbeBusy && !state.ollamaModelTestBusy,
             )
             Text(
                 text = vm.getSettings().ollamaModel,
@@ -172,7 +181,18 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+        TggActionButton(
+            text = if (state.ollamaModelTestBusy) "Testing model reply…" else "Test model reply · no trip data",
+            onClick = { vm.testSavedOllamaModel() },
+            enabled = !state.starBusy && !state.ollamaProbeBusy && !state.ollamaModelTestBusy,
+            modifier = Modifier.fillMaxWidth(),
+        )
         val saved = vm.getSettings()
+        state.ollamaModelTest?.takeIf { it.endpoint == saved.ollamaUrl.trim().trimEnd('/') &&
+            it.model == saved.ollamaModel.trim().ifEmpty { "llama3.2" } }?.let { result ->
+            Text(result.status(), style = MaterialTheme.typography.bodySmall,
+                color = if (result.ok) TggOk else TggGoldBright)
+        }
         state.ollamaProbe?.takeIf { it.endpoint == saved.ollamaUrl.trim().trimEnd('/') }?.let { probe ->
             Text(probe.statusFor(saved.ollamaModel), style = MaterialTheme.typography.bodySmall,
                 color = TggGoldBright, modifier = Modifier.padding(top = 6.dp))
