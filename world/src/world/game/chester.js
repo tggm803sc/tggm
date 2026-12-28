@@ -652,6 +652,8 @@ function buildChesterPlantings(root) {
 // next street before the simulation hands off, not a floating image or portal.
 function chesterRoadMaterial(settings) {
   const mat=travelRoadMaterial(settings);
+  // Wet-film review applies only to this authored Chester road family.
+  mat.userData.tggChesterRoad = true;
   if (!mat.map) {
     mat.map=chesterFinish('aggregate');
     mat.color.setHex(0xffffff);

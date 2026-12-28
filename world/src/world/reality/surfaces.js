@@ -16,6 +16,7 @@
  */
 import * as THREE from 'three';
 import { pbr } from '../game/street-kit.js';
+import { roadWetTargets } from './travel-wet-response.mjs';
 
 const cache = new Map();
 
@@ -142,6 +143,7 @@ export function applyWetness(materials = [], wetness = 0, { surface = true, refl
   materials.forEach((material) => {
     const dry = dryState(material);
     if (!dry) return;
+    const targets = roadWetTargets(material);
     // The session owns the road's dry/wet colour, roughness and metalness
     // (`refreshWeather` → `applyRoadWetness`). The reality layer may only add
     // the reflection lift, so the two never write different numbers into the
@@ -149,17 +151,17 @@ export function applyWetness(materials = [], wetness = 0, { surface = true, refl
     if (surface && dry.color && material.color?.isColor) {
       // Wet asphalt is darker and slightly cooler; 0.62 is the floor that still
       // reads as asphalt rather than a black hole under a streetlight.
-      material.color.copy(dry.color).multiplyScalar(1 - 0.38 * wet);
+      material.color.copy(dry.color).multiplyScalar(1 - targets.darken * wet);
     }
     if (surface && dry.roughness !== null) {
       // Dry 0.96 → wet 0.34: the whole point of the layer.
-      material.roughness = dry.roughness - (dry.roughness - 0.34) * wet;
+      material.roughness = dry.roughness - (dry.roughness - targets.roughness) * wet;
     }
     if (surface && dry.metalness !== null) {
-      material.metalness = dry.metalness + (0.22 - dry.metalness) * wet;
+      material.metalness = dry.metalness + (targets.metalness - dry.metalness) * wet;
     }
     if (reflection && dry.envMapIntensity !== null) {
-      material.envMapIntensity = dry.envMapIntensity + (1.35 - dry.envMapIntensity) * wet;
+      material.envMapIntensity = dry.envMapIntensity + (targets.envMapIntensity - dry.envMapIntensity) * wet;
     }
     material.needsUpdate = false;
   });

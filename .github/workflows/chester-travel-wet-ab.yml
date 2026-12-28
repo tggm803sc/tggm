@@ -1,0 +1,97 @@
+name: Chester private-review wet asphalt A/B
+on:
+  push:
+    branches: ['dot/chester-wet-road-1373-20261228']
+    paths:
+      - 'world/src/world/game/chester.js'
+      - 'world/src/world/reality/surfaces.js'
+      - 'world/src/world/reality/travel-wet-response.mjs'
+      - 'world/test/travel-wet-*.test.mjs'
+      - 'world/scripts/*chester-travel-wet*.mjs'
+      - 'world/docs/chester-travel-wet-ab.md'
+      - '.github/workflows/chester-travel-wet-ab.yml'
+permissions:
+  contents: read
+jobs:
+  exact-ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact narrow source and texture provenance
+        run: |
+          set -euo pipefail
+          base=1ae1816f17333ed199b1dde72661be435d0b514e
+          test "$(git merge-base "$base" HEAD)" = "$base"
+          test "$(git diff --name-only "$base" HEAD -- src public game-runtime.js package.json package-lock.json)" = "$(printf '%s\n' world/src/world/game/chester.js world/src/world/reality/surfaces.js world/src/world/reality/travel-wet-response.mjs)"
+          test "$(git hash-object src/world/game/chester.js)" = 6808e45ee673fab6f8b60b5b8f73ae9b4d555b96
+          test "$(git hash-object src/world/reality/surfaces.js)" = 927a4abe73d14b740fab95cb3c2123a113e9e187
+          test "$(git hash-object src/world/reality/travel-wet-response.mjs)" = e97376d6ed3f983ddd35a9230bd22a52c150d2e0
+          test "$(git hash-object src/world/game/session.js)" = 725e6e2db87a6787afd3e28352d9395fa65446ca
+          test "$(git hash-object src/world/game/travel-road-surface.js)" = 08a7e84653ad0a4201f3cc5b42ab0afbf889bbcd
+          test "$(git hash-object src/world/weather.js)" = b6b19f2948ed301ef712147e10bc56354b1867a3
+          test "$(git hash-object package-lock.json)" = 7e824c25a3818338d59ec840fb3b77cd623afb31
+          test "$(git hash-object public/assets/2026/web/asphalt_02_diff_1k.jpg)" = adf4efb358f056052f14620feb5a333415a4d5c3
+          test "$(git hash-object public/assets/2026/web/asphalt_02_nor_1k.jpg)" = 7f4c62ba60c71f7c41f21c05f7ae45a389850066
+          test "$(git hash-object public/assets/2026/web/asphalt_02_rough_1k.jpg)" = 9b8a0f692416a14a4b09f5bba0f6da8a67f98e76
+          test "$(git hash-object public/assets/2026/web/asphalt_02_ao_1k.jpg)" = 061ecf604a0ba8c6d6ff6de29b63be9c5f29dfdd
+          test "$(git hash-object public/assets/2026/web/asphalt_02_arm_1k.jpg)" = 405a1a484ae378ad1285429e24ee6168ccea3b8f
+      - run: npm ci
+      - name: Pure and actual Three material contracts, original route/weather tests
+        run: node --test test/travel-wet-response.test.mjs test/travel-wet-material.test.mjs test/world-weather.test.js test/tgg-weather-graphics.test.js test/chester-connected-world.test.js test/chester-connected-streets.test.js test/chester-road-session.test.js test/chester-corridor-frontage.test.js
+      - name: Frozen before and candidate capture
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          base=1ae1816f17333ed199b1dde72661be435d0b514e
+          proof="$RUNNER_TEMP/chester-wet-ab-proof"
+          saved="$RUNNER_TEMP/chester-wet-ab-source"
+          mkdir -p "$proof" "$saved"
+          session=src/world/game/session.js
+          chester=src/world/game/chester.js
+          surface=src/world/reality/surfaces.js
+          cp "$session" "$saved/session"; cp "$chester" "$saved/chester"; cp "$surface" "$saved/surface"
+          restore() { cp "$saved/session" "$session"; cp "$saved/chester" "$chester"; cp "$saved/surface" "$surface"; if [ -n "${server:-}" ]; then kill "$server" 2>/dev/null || true; fi; }
+          trap restore EXIT
+          git show "$base:world/$chester" > "$chester"
+          git show "$base:world/$surface" > "$surface"
+          test "$(git hash-object "$chester")" = 440d48d24ad9bb3e5787e4e0bcf34efd4c82b88d
+          test "$(git hash-object "$surface")" = 5c3de52a3cbfa9f00a7eb8620ba593afda2b1242
+          node scripts/prepare-chester-travel-wet-qa.mjs "$session" > "$proof/temporary-observer.txt"
+          qaHash="$(git hash-object "$session")"
+          for phase in before after; do
+            if [ "$phase" = after ]; then cp "$saved/chester" "$chester"; cp "$saved/surface" "$surface"; fi
+            test "$(git hash-object "$session")" = "$qaHash"
+            printf '%s session %s chester %s surface %s\n' "$phase" "$qaHash" "$(git hash-object "$chester")" "$(git hash-object "$surface")" >> "$proof/provenance.txt"
+            VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+            node --input-type=module -e "import {assertNoPrivateBuildAssets} from './scripts/public-build-assets.mjs';assertNoPrivateBuildAssets('dist')"
+            node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 43087 > "$proof/$phase-server.log" 2>&1 &
+            server=$!
+            curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43087/world.html -o /dev/null
+            node scripts/accept-chester-travel-wet-ab.mjs 'http://127.0.0.1:43087/world.html?qa=family-house' "$proof" "$phase"
+            node scripts/accept-chester-business-frontage.mjs 'http://127.0.0.1:43087/world.html?qa=family-house' "$proof/$phase-normal-route"
+            kill "$server"; wait "$server" || true; server=
+          done
+          node scripts/accept-chester-travel-wet-ab.mjs compare "$proof"
+          restore
+          test "$(git hash-object "$session")" = 725e6e2db87a6787afd3e28352d9395fa65446ca
+          git diff --exit-code -- src public package.json package-lock.json
+          npm run build
+          if grep -R -F -l 'debugChesterWetSurfaceQA' dist/assets; then echo 'Unexpected temporary observer in ordinary build'; exit 1; fi
+          echo 'Production observer absent, original fixture route receipts captured separately.' > "$proof/production-absence.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-travel-wet-ab-proof
+          path: ${{ runner.temp }}/chester-wet-ab-proof
+          retention-days: 7
