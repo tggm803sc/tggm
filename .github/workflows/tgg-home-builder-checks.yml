@@ -14,4 +14,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test world/src/world/game/home-builder.test.mjs
+      - run: node --test world/src/world/game/home-builder.test.mjs world/src/world/game/home-builder-session.test.mjs
