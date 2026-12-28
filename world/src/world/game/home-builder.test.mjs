@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createPlacementEditor} from './home-builder-placement.mjs';
+import {editRoom} from './home-builder-architecture.mjs';
+import {createBlueprint,encodeBlueprint,decodeBlueprint,setSimulatedDevice} from './home-builder-blueprint.mjs';
+import {setFinish,setRoomLight} from './home-builder-interior.mjs';
+import {suggestFurniture} from './home-builder-architect.mjs';
+import {exportUnrealRooms} from './home-builder-unreal-export.mjs';
+import {builderKeyAction,builderGamepadActions,moveFocus,builderRenderBudget} from './home-builder-input.mjs';
+const room={id:'bedroom',minX:0,maxX:4,minZ:0,maxZ:4};
+const item={id:'a',catalogId:'bed',roomId:'bedroom',x:2.1,z:2,w:1,d:2,rotation:90};
+test('placement snap, collision, bounds and history',()=>{const e=createPlacementEditor([room]);assert.equal(e.put(item).item.x,2);assert.equal(e.put({...item,id:'b'}).reason,'collision');assert.equal(e.put({...item,x:0}).reason,'boundary');assert.ok(e.undo());assert.equal(e.snapshot().length,0);assert.ok(e.redo());assert.equal(e.snapshot().length,1);});
+test('architecture overlap and minimum size',()=>{assert.equal(editRoom([room],{...room,id:'b'},room).reason,'room-overlap');assert.equal(editRoom([],{...room,maxX:.5},room).reason,'minimum-size');assert.ok(editRoom([],room,room).ok);});
+test('blueprint roundtrip and simulated devices',()=>{const d=createBlueprint('house',[room]);const next=setSimulatedDevice(d,'tv',true);assert.deepEqual(decodeBlueprint(encodeBlueprint(next)),next);assert.equal(d.devices.length,0);assert.throws(()=>decodeBlueprint('{}'));});
+test('interior validation',()=>{const d=createBlueprint('house',[room]);assert.equal(setFinish(d,'bedroom','floor','wood').surfaces.length,1);assert.throws(()=>setFinish(d,'bedroom','floor','wood','bad'));assert.equal(setRoomLight(d,'bedroom').devices[0].kelvin,3000);assert.throws(()=>setRoomLight(d,'bedroom',{intensity:3}));});
+test('offline architect suggestions',()=>{const a=suggestFurniture([room],[{id:'bed',roomIds:['bedroom'],w:1,d:2}]);assert.equal(a.length,1);assert.ok(createPlacementEditor([room]).put(a[0]).ok);});
+test('Unreal centimetre conversion',()=>{const a=exportUnrealRooms(createBlueprint('house',[room]));assert.deepEqual(a.rooms[0].sizeCm,{x:400,y:400,z:12});});
+test('remote and controller mappings',()=>{assert.equal(builderKeyAction({keyCode:10009}),'back');assert.equal(moveFocus(0,'down',4,2),2);assert.deepEqual(builderGamepadActions({buttons:[{pressed:true}]}).actions,['select']);assert.equal(builderRenderBudget('tv').shadows,false);});
