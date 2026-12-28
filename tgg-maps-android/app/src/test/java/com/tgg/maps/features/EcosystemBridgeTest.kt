@@ -15,7 +15,7 @@ class EcosystemBridgeTest {
     fun deepLinkRoundTrip() {
         val place = Place("x", "TGG HQ", "142 Main Street, Chester", GeoPoint(34.7049, -81.2143))
         val link = EcosystemBridge.buildNavigationDeepLink(place)
-        assertTrue(link.startsWith("tggmaps://navigate?"))
+        assertTrue(link.startsWith("tggmaps-preview://navigate?"))
         assertTrue(link.contains("name=TGG%20HQ"))
         val parsed = EcosystemBridge.parseNavigationDeepLink(link)
         assertNotNull(parsed)
@@ -30,11 +30,12 @@ class EcosystemBridgeTest {
     @Test
     fun badDeepLinksAreRejected() {
         assertNull(EcosystemBridge.parseNavigationDeepLink("https://example.com/navigate?lat=1&lon=2"))
-        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lat=91&lon=2"))
-        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lat=1&lon=181"))
-        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lat=abc&lon=2"))
-        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lon=2"))
-        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://other?lat=1&lon=2"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps://navigate?lat=1&lon=2"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps-preview://navigate?lat=91&lon=2"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps-preview://navigate?lat=1&lon=181"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps-preview://navigate?lat=abc&lon=2"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps-preview://navigate?lon=2"))
+        assertNull(EcosystemBridge.parseNavigationDeepLink("tggmaps-preview://other?lat=1&lon=2"))
     }
 
     @Test
