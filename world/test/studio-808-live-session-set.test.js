@@ -52,6 +52,8 @@ for(const variant of ['mission','venue']){
       const desk=root.getObjectByName('studio-808-booth-waveform');
       const wall=root.getObjectByName('studio-808-daw-wall-display');
       assert.ok(desk&&wall);
+      assert.ok(root.getObjectByName('studio-808-secondary-meter-display'));
+      assert.equal(set.userData.materialQuality,settings.mobile?'mobile-pbr':'hero-pbr');
       assert.equal(desk.material.map,wall.material.map);
       assert.equal(scene.roomMixer.snapshot().livePeak,0);
       const prev=scene.roomMixer.snapshot().travel;

@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import { createPlayerIdentityFigure, loadPlayerIdentity } from './player-identity.js';
 import { COOP_OUTFITS, DEFAULT_COOP_PROFILE, sanitizeCoopProfile } from './coop-profile.mjs';
+import { mountStudioRecordingPanel } from './studio-coop-panel.js';
 
 const KEY = /^[a-f0-9]{32}$/;
 const PATH = '/__tgg/coop/';
@@ -109,10 +110,10 @@ export function mountCoopPanel(container, session) {
   const panel = document.createElement('details');
   panel.className = 'w-coop-panel';
   panel.innerHTML = `<summary>Private co-op</summary><div>
-    <p>Staged lobby: invite friends to a city hangout or a studio jam. Your career stays separate.</p>
+    <p>Private lobby: invite friends to a city hangout, studio jam, or group recording. Your career stays separate. <a href="./film-studio/studio-clips.html" target="_blank" rel="noopener">Open TGG Video Creator</a>.</p>
     <label>Room nickname (optional)<input data-room-alias maxlength="24" placeholder="Guest" autocomplete="off" spellcheck="false"></label>
     <label>Room outfit<select data-room-outfit></select></label>
-    <label>Room type<select data-room-kind><option value="city">City hangout</option><option value="jam">Studio jam</option></select></label>
+    <label>Room type<select data-room-kind><option value="city">City hangout</option><option value="jam">Studio jam</option><option value="recording">Studio 808 recording</option></select></label>
     <label>Room seats<select data-room-capacity><option value="4">4 players</option><option value="2">2 players</option></select></label>
     <small>Room profile and scores are temporary. Nothing is written to either career.</small>
     <button type="button" data-action="create">Create room</button>
@@ -221,6 +222,8 @@ export function mountCoopPanel(container, session) {
     }
     tools.hidden = !answer;
     jam.hidden = answer?.kind !== 'jam';
+    studioRecording.sync(answer?.kind==='recording'?answer.studio:null);
+    tools.querySelector('[data-round-tools]').hidden=answer?.kind==='recording';
     for (const cue of cues) playPad(cue);
     const cueText = cues.map(cue => cue.alias + ': ' + CUE_LABELS[cue.type]).join(' · ');
     if (cueFeed.textContent !== cueText) cueFeed.textContent = cueText;
@@ -285,6 +288,13 @@ export function mountCoopPanel(container, session) {
   let destroyed = false;
   let lastGood = 0;
 
+  const studioRecording=mountStudioRecordingPanel(tools,{pose:()=>session.coopPose(),transport:async(operation,payload)=>{
+    if(!entered||destroyed)throw Error('Recording room disconnected.');
+    const g=generation;const answer=await call(operation,{room:entered.room,member:entered.member,...payload});
+    if(g!==generation||destroyed)throw Error('Recording room changed.');
+    return answer;
+  }});
+
   async function call(operation, payload) {
     const res = await fetch(PATH + operation, {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -304,6 +314,7 @@ export function mountCoopPanel(container, session) {
     session.coopGuests([]);
     showPeers([]);
     showTools(null);
+    studioRecording.reset();
     muteJamSound();
     feedback.textContent = '';
     actionPending = false;
@@ -418,5 +429,6 @@ export function mountCoopPanel(container, session) {
     playPad(answer?.cue);
   };
 
-  return () => { destroyed = true; leave(false); panel.remove(); };
+  return () => { destroyed = true; leave(false); studioRecording.destroy(); panel.remove(); };
 }
+

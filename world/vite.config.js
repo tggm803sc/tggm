@@ -171,6 +171,7 @@ export default defineConfig({
         animatorsSupervisor: 'animators-supervisor/index.html',
         gameSupervisor: 'game-studio/index.html',
         digitalProductionSupervisor: 'film-studio/digital-production.html',
+        studioVideoCreator: 'film-studio/studio-clips.html',
         conceptDesignerSupervisor: 'film-studio/concept-designer.html',
         studiosAssetReview: 'film-studio/asset-review.html',
       },
@@ -178,3 +179,4 @@ export default defineConfig({
   },
   assetsInclude: ['**/*.glb', '**/*.gltf', '**/*.hdr'],
 });
+

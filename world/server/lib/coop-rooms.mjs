@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { sanitizeCoopProfile } from '../../src/world/game/coop-profile.mjs';
+import { studioState, studioView, studioMemberLeft, studioPresenceChanged, dispatchStudioRecording } from './studio-coop-recording.mjs';
 
 // Room state and rewards are disposable. This module does not import any
 // career datastore, account service, game editor, or management interface.
@@ -7,7 +8,7 @@ const TTL = 15_000;
 const MAX_ROOMS = 24;
 const MAX_CLIENTS = 32;
 const CAPACITIES = new Set([2, 4]);
-const TYPES = new Set(['city', 'jam']);
+const TYPES = new Set(['city', 'jam', 'recording']);
 const CUES = new Set(['count-in', 'ready', 'encore', 'pad-low', 'pad-mid', 'pad-high']);
 const isPad = value => value.startsWith('pad-');
 const BEATS = [650, 1300, 1950, 2600];
@@ -15,7 +16,7 @@ const token = () => randomBytes(16).toString('hex');
 const code = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const scene = value => typeof value === 'string' && /^scene-[a-z0-9-]{1,44}$/.test(value);
 const number = (value, limit) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit;
-export const COOP_ROUTE = /^\/__tgg\/coop\/(create|join|pulse|leave|resume|moderate|jam|round|action)$/;
+export const COOP_ROUTE = /^\/__tgg\/coop\/(create|join|pulse|leave|resume|moderate|jam|round|action|studio|studio-audio)$/;
 
 export function sanitizeCoopPose(v) {
   if (!v || !scene(v.scene) || !number(v.x, 20000) || !number(v.y, 300) ||
@@ -32,6 +33,7 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
     const leaving = room.members.get(member);
     if (!leaving) return;
     reviewAuthority?.onRemove?.(room,leaving.id);
+    studioMemberLeft(room,leaving.id);
     room.members.delete(member);
     clients--;
     for (const p of room.members.values()) {
@@ -85,7 +87,7 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
       if (create && (!CAPACITIES.has(capacity) || !TYPES.has(kind))) return fail(400,'Choose a listed room and capacity.');
       if (!code(key) || (!create && !rooms.has(key))) return fail(404,'Room not found or expired.');
       if (clients >= MAX_CLIENTS || (create && rooms.size >= MAX_ROOMS)) return fail(503,'The staged lobby is full.');
-      const room = rooms.get(key) ?? { key, capacity, kind, members:new Map(), host:null, round:null };
+      const room = rooms.get(key) ?? { key, capacity, kind, members:new Map(), host:null, round:null, studio:kind==='recording'?studioState():null };
       if (room.members.size >= room.capacity) return fail(409,'This room is full.');
       const profile = sanitizeCoopProfile(body?.profile);
       if (!profile) return fail(400,'Choose a room name with letters, numbers, spaces, hyphens, or underscores, and a listed outfit.');
@@ -109,6 +111,7 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
       p.resume = token();
       p.seen = t;
       p.state = null;
+      studioPresenceChanged(room,p,t);
       p.lastPulse = -Infinity;
       room.members.set(member,p);
       return ok(credentials(room,p,member));
@@ -133,6 +136,9 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
       else set.delete(peer.id);
       return ok({});
     }
+    if (operation === 'studio' || operation === 'studio-audio') {
+      return dispatchStudioRecording(room,player,operation,body,{t,token});
+    }
     if (operation === 'jam') {
       if (room.kind !== 'jam' || !CUES.has(body.cue)) return fail(400,'Choose a studio jam cue.');
       const clock = isPad(body.cue) ? 'lastPad' : 'lastJam';
@@ -143,6 +149,7 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
       return ok({ cue:{ id:cue.id,type:cue.type,ageMs:0 } });
     }
     if (operation === 'round') {
+      if(room.kind==='recording')return fail(409,'Use the recording room transport.');
       if (player.id !== room.host) return fail(403,'Only the room host can start a round.');
       if (room.members.size < 2) return fail(409,'Invite another player first.');
       if (room.round && !room.round.receipt) return fail(409,'A round is already running.');
@@ -186,6 +193,7 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
     if (!pose) return fail(400,'Invalid player position.');
     player.lastPulse = player.seen = t;
     player.state = pose;
+    studioPresenceChanged(room,player,t);
     const others = [...room.members.values()].filter(p => p!==player);
     const visible = others.filter(p => !blocked(player,p));
     const peers = visible.filter(p => p.state?.scene === pose.scene && p.state.onFoot)
@@ -197,7 +205,8 @@ export function createCoopRooms({ now = Date.now, reviewAuthority = null } = {})
         id:c.id, alias:p.profile.alias, type:c.type, ageMs:t-c.sentAt,
       })));
     return ok({ peers, roster, cues, count:room.members.size, capacity:room.capacity,
-      kind:room.kind, host:room.host===player.id, round:roundView(room,player,t) });
+      kind:room.kind, host:room.host===player.id, round:roundView(room,player,t),
+      ...(room.studio?{studio:studioView(room,player,t)}:{}) });
   };
 }
 
@@ -232,7 +241,8 @@ export function createCoopMiddleware() {
     try {
       for await (const chunk of req) {
         bytes += chunk.length;
-        if (bytes > 1024) return send(413,{ error:'Room message is too large.' });
+        const limit=match[1]==='studio-audio'?20*1024:1024;
+        if (bytes > limit) return send(413,{ error:'Room message is too large.' });
         chunks.push(chunk);
       }
       const result = rooms(match[1],JSON.parse(Buffer.concat(chunks).toString('utf8')));
@@ -242,3 +252,4 @@ export function createCoopMiddleware() {
     }
   };
 }
+

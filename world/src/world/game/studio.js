@@ -2,6 +2,7 @@
  * Studio 808 — interior control room and the session scene.
  */
 import * as THREE from 'three';
+import { finishStudioSurface } from './studio-material-kit.js';
 import { roofVolume } from './weather-exclusion.js';
 import { box, material, signBoard } from './meshes.js';
 import { defineDoorExit } from './door-exits.js';
@@ -98,7 +99,11 @@ export function installStudioRoomMixer(root, {deskY=1.164,deskZ=3.41,screenY=2.5
     screen.position.set(x,y,z);screen.rotation.y=facing;screen.name=name;root.add(screen);
     return screen;
   }
-  addDisplay(0,screenY,screenZ,desktopScreen?.width??3.4,desktopScreen?.height??1.6,'studio-808-booth-waveform');
+  if(desktopScreen?.dual){
+    const w=desktopScreen.width/2-.075;
+    addDisplay(-desktopScreen.width/4-.06,screenY,screenZ,w,desktopScreen.height,'studio-808-booth-waveform');
+    addDisplay(desktopScreen.width/4+.06,screenY,screenZ,w,desktopScreen.height,'studio-808-secondary-meter-display');
+  }else addDisplay(0,screenY,screenZ,desktopScreen?.width??3.4,desktopScreen?.height??1.6,'studio-808-booth-waveform');
   if (wallScreen) addDisplay(wallScreen.x,wallScreen.y,wallScreen.z,wallScreen.width,wallScreen.height,'studio-808-daw-wall-display');
   return roomMixer;
 }
@@ -115,6 +120,7 @@ export function buildStudio({ settings = {} } = {}) {
   floor.name='studio-808-session-polished-floor';
   floor.receiveShadow=true;root.add(floor);
   const wallMat=material('#394448',{roughness:.95});
+  finishStudioSurface(wallMat,'plaster',{mobile:!withPracticals,repeat:[3,1]});
   function wall(w,h,d,x,y,z,tag) {
     root.add(box(w,h,d,wallMat,[x,y,z]));
     if(tag)colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag});
@@ -130,7 +136,7 @@ export function buildStudio({ settings = {} } = {}) {
   root.add(box(width,.20,depth,material('#222c31'),[0,height,0]));
   mountStudioSessionSet(root,colliders,floor,{variant:'mission',settings});
   const roomMixer=installStudioRoomMixer(root,{
-    deskY:1.164,deskZ:3.41,screenY:1.92,screenZ:3.80,facing:Math.PI,desktopScreen:{width:2.65,height:1.12},
+    deskY:1.164,deskZ:3.41,screenY:1.92,screenZ:3.80,facing:Math.PI,desktopScreen:{width:3.3,height:.91,dual:true},
     wallScreen:{x:2.9,y:3.76,z:depth/2-.24,width:3.6,height:1.38},
   });
   const doorSign=signBoard('STUDIO 808','EXIT · STUDIO ROW',{width:2.0,height:.42,color:'#b9ddcc',background:'#132126'});

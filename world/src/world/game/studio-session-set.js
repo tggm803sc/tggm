@@ -4,6 +4,8 @@
  * dimensions are in world metres. No imported game props, music or textures.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { finishStudioSurface, studioMaterial, studioContactTexture } from './studio-material-kit.js';
 
 const MISSION = Object.freeze({
   width: 16, depth: 13, ceiling: 4.6, deskZ: 3.2, deskWidth: 6.8, deskDepth: 1.86,
@@ -17,43 +19,10 @@ const VENUE = Object.freeze({
 });
 export const STUDIO_SESSION_LAYOUTS = Object.freeze({ mission: MISSION, venue: VENUE });
 
-function hash(x, y) {
-  return ((Math.imul(x + 17, 374761393) ^ Math.imul(y + 79, 668265263)) >>> 0) / 4294967295;
-}
-
-/** A small deterministic, seamless timber atlas; never downloads an image. */
-export function finishStudioFloor(floor, layout = MISSION) {
-  const n = 256, pixels = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) {
-    const row = Math.floor(y / 16);
-    const shift = (row % 4) * 32;
-    for (let x = 0; x < n; x++) {
-      const plank = Math.floor(((x + shift) % n) / 128);
-      const base = 65 + Math.floor(hash(plank, row) * 28);
-      const grain = Math.sin(x * .24 + Math.sin(y * .7) * 1.8) * 3 + (hash(x, y) - .5) * 9;
-      const seam = y % 16 === 0 || (x + shift) % 128 === 0;
-      const i = (y * n + x) * 4;
-      pixels[i] = seam ? 42 : base + grain;
-      pixels[i + 1] = seam ? 39 : base + grain - 7;
-      pixels[i + 2] = seam ? 36 : base + grain - 15;
-      pixels[i + 3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(pixels, n, n);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(layout.width / 3.2, layout.depth / 3.2);
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.anisotropy = 4;
-  map.needsUpdate = true;
-  floor.material.color.set('#ffffff');
-  floor.material.map = map;
-  floor.material.roughness = .72;
-  floor.material.needsUpdate = true;
-  floor.receiveShadow = true;
-  return map;
+/** PBR albedo, roughness and fine normal detail for the actual floor mesh. */
+export function finishStudioFloor(floor, layout = MISSION, mobile=false) {
+  finishStudioSurface(floor.material,'floor',{mobile,repeat:[layout.width/3.2,layout.depth/3.2]});
+  floor.receiveShadow=true;return floor.material.map;
 }
 
 function standard(color, options = {}) {
@@ -95,22 +64,33 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   g.userData.role = 'studio-808-live-session-set';
   if (variant === 'mission') root.userData.signature = { group:g };
   root.add(g);
-  finishStudioFloor(floor, l);
+  const mobile=!!(settings.mobile || settings.dynamicLights===0 || /mobile|low/i.test(settings.id||settings.profile||''));
+  finishStudioFloor(floor,l,mobile);
   const { width, depth, ceiling, deskZ: dz, deskWidth: dw, deskDepth: dd, topY: ty, view: v } = l;
   const z = (offset) => dz + offset * v;
-  const dark = standard('#20262a', { metalness: .22, roughness: .48 });
+  const dark = studioMaterial('graphite',{mobile});
   const black = standard('#10161a', { roughness: .65 });
-  const steel = standard('#7b8788', { metalness: .65, roughness: .37 });
+  const steel = studioMaterial('brushed',{mobile});
   const brass = standard('#ac8356', { metalness: .7, roughness: .41 });
-  const leather = standard('#283639', { roughness: .92 });
-  const foam = standard('#273237', { roughness: 1 });
-  const timber = standard('#73513a', { roughness: .78 });
+  const leather = studioMaterial('leather',{mobile,repeat:[2,2]});
+  const foam = studioMaterial('acoustic',{mobile,repeat:[3,3]});
+  const timber = studioMaterial('walnut',{mobile});
   const cream = standard('#d6d3c9');
-  const mint = new THREE.MeshBasicMaterial({ color: '#87ddce' });
+  const mint = new THREE.MeshBasicMaterial({ color: '#b4e8db' });
   const amber = new THREE.MeshBasicMaterial({ color: '#ffbe77' });
   const red = new THREE.MeshBasicMaterial({ color: '#d65c51' });
   const glass = standard('#a1d2d3', { transparent: true, opacity: .16, roughness: .13, depthWrite: false, side: THREE.DoubleSide });
   const b = (w,h,d,x,y,z,mat,name) => rectangle(g,[w,h,d],mat,[x,y,z],name);
+  const round=(w,h,d,x,y,z,mat,name,r=.04)=>{
+    const mesh=physical(g,new RoundedBoxGeometry(w,h,d,mobile?1:2,Math.min(r,w/2,h/2,d/2)),mat,[x,y,z],name);
+    mesh.castShadow=!mobile; return mesh;
+  };
+  const contactMap=studioContactTexture();
+  const contactMaterial=new THREE.MeshBasicMaterial({map:contactMap,transparent:true,depthWrite:false});
+  const contact=(x,z,w,d)=>{
+    const mesh=physical(g,new THREE.PlaneGeometry(w,d),contactMaterial,[x,.012,z],'studio-808-baked-contact');
+    mesh.rotation.x=-Math.PI/2;
+  };
   const block = (w,h,d,x,y,z,mat,tag) => {
     const mesh = b(w,h,d,x,y,z,mat,tag);
     colliders.push({ minX:x-w/2, maxX:x+w/2, minZ:z-d/2, maxZ:z+d/2, tag });
@@ -120,16 +100,18 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   colliders.push({minX:-(dw-.14)/2,maxX:(dw-.14)/2,minZ:dz-(dd-.12)/2,maxZ:dz+(dd-.12)/2,tag:'console'});
   // Recessed knee space with two independent cabinet pedestals, not a solid
   // decorative wall. The conservative collision keeps feet out of equipment.
-  b(dw-.12,.34,dd-.12,0,ty-.24,dz,black,'studio-808-console-apron');
+  round(dw-.12,.34,dd-.12,0,ty-.24,dz,black,'studio-808-console-apron',.055);
   for(const x of [-dw*.36,dw*.36]){
-    b(dw*.21,ty-.30,dd-.20,x,(ty-.30)/2,dz,dark,'studio-808-console-pedestal');
+    round(dw*.21,ty-.30,dd-.20,x,(ty-.30)/2,dz,dark,'studio-808-console-pedestal',.065);
+    contact(x,dz,dw*.29,dd*1.3);
     b(dw*.21-.10,.09,.06,x,.50,z(dd/2-.095),steel);
   }
   b(dw*.62,.18,.18,0,.22,z(-dd/2+.18),dark,'studio-808-desk-crossbrace');
-  b(dw,.12,dd,0,ty-.06,dz,dark,'studio-808-console-top');
-  b(dw,.075,.10,0,ty-.01,z(dd/2-.045),brass,'studio-808-desk-edge');
+  round(dw,.12,dd,0,ty-.06,dz,dark,'studio-808-console-top',.035);
+  round(dw,.105,.16,0,ty-.03,z(dd/2-.065),timber,'studio-808-desk-edge',.04);
+  b(dw-.1,.015,.06,0,ty+.017,z(dd/2-.035),brass);
   for (const x of [-dw/2+.07,dw/2-.07]) b(.14,.18,dd,x,ty-.035,dz,timber);
-  const n = (settings.mobile || settings.dynamicLights === 0 || /mobile|low/i.test(settings.id || settings.profile || '')) ? 24 : 32;
+  const n = mobile ? 24 : 32;
   const faders = [], rails = [], knobs = [], leds = [], meterFrames = [], buttons = [];
   for (let i=0; i<n; i++) {
     const x = -dw/2+.32+(dw-.64)*i/(n-1);
@@ -151,12 +133,13 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   batch(g,'studio-808-meter-lamps',new THREE.BoxGeometry(.064,.025,.03),mint,leds);
   // Nearfield monitors with inset woofers and tweeters face the engineer.
   for (const x of [-dw*.41,dw*.41]) {
-    b(.72,.95,.55,x,ty+.48,z(-dd/2+.30),black,'studio-808-nearfield');
+    round(.72,.95,.55,x,ty+.48,z(-dd/2+.30),black,'studio-808-nearfield',.05);
     for (const [r,h] of [[.225,ty+.35],[.095,ty+.73]]) {
-      const cone = cylinder(g,r,.045,steel,[x,h,z(-dd/2+.60)]);
+      const cone = cylinder(g,r,.055,steel,[x,h,z(-dd/2+.60)]);
       cone.rotation.x=Math.PI/2;
-      const inset = cylinder(g,r*.71,.052,black,[x,h,z(-dd/2+.635)]);
+      const inset = physical(g,new THREE.CylinderGeometry(r*.45,r*.75,.057,24),black,[x,h,z(-dd/2+.635)]);
       inset.rotation.x=Math.PI/2;
+      const cap=physical(g,new THREE.SphereGeometry(r*.30,16,10),dark,[x,h,z(-dd/2+.68)]);cap.scale.z=.35;
     }
   }
   // Desktop accessories: keyboard, mouse, written notes, drinks, talkback mic.
@@ -167,6 +150,24 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   const talk = cylinder(g,.023,.42,steel,[dw/2-.85,ty+.22,z(-.25)]);
   talk.rotation.z=.22;
   cylinder(g,.07,.12,black,[dw/2-.9,ty+.44,z(-.25)],'studio-808-talkback');
+
+  // Ergonomic engineer chair, separate padded seat and curved back, caster base.
+  const cx=-dw*.28,cz=z(dd/2+.78);
+  colliders.push({minX:cx-.45,maxX:cx+.45,minZ:cz-.45,maxZ:cz+.45,tag:'studio-808-chair'});
+  contact(cx,cz,1.35,1.35);
+  round(.79,.13,.67,cx,.54,cz,leather,'studio-808-engineer-chair-seat',.07);
+  const back=round(.76,.86,.13,cx,1.06,cz+v*.32,leather,'studio-808-engineer-chair-back',.065);
+  back.rotation.x=-v*.12;
+  cylinder(g,.045,.47,steel,[cx,.28,cz]);
+  for(let i=0;i<5;i++){
+    const angle=i/5*Math.PI*2,dx=Math.sin(angle)*.27,dz2=Math.cos(angle)*.27;
+    const leg=round(.055,.07,.54,cx+dx,.10,cz+dz2,black,'',.025);leg.rotation.y=angle;
+    const wheel=cylinder(g,.067,.07,black,[cx+dx*1.77,.067,cz+dz2*1.77]);wheel.rotation.z=Math.PI/2;
+  }
+  for(const dx of [-.40,.40]){
+    round(.055,.24,.055,cx+dx,.74,cz,steel,'',.02);
+    round(.105,.075,.46,cx+dx,.88,cz,leather,'',.035);
+  }
 
   // A real visible booth (not transparent glass on top of a solid wall).
   const {boothX:bx,boothZ:bz,boothW:bw,boothD:bd}=l;
@@ -199,7 +200,13 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   cylinder(g,.028,1.55,steel,[mx,.80,mz],'studio-808-mic-stand');
   const boom=cylinder(g,.022,.60,steel,[mx,1.65,mz+v*.23],'studio-808-mic-boom');
   boom.rotation.x=Math.PI/2.6;
-  physical(g,new THREE.CapsuleGeometry(.075,.16,4,10),black,[mx,1.58,mz+v*.43],'studio-808-vocal-mic');
+  physical(g,new THREE.CapsuleGeometry(.075,.16,6,16),steel,[mx,1.58,mz+v*.43],'studio-808-vocal-mic');
+  for(let i=0;i<7;i++){
+    const ring=physical(g,new THREE.TorusGeometry(.075,.006,6,20),black,[mx,1.54+i*.023,mz+v*.43]);
+    ring.rotation.x=Math.PI/2;
+  }
+  const shock=physical(g,new THREE.TorusGeometry(.12,.012,8,24),steel,[mx,1.48,mz+v*.43]);
+  shock.rotation.x=Math.PI/2;
   const pop=physical(g,new THREE.TorusGeometry(.17,.018,8,24),black,[mx,1.58,mz+v*.64],'studio-808-pop-filter');
   pop.name='studio-808-pop-filter';
   b(1.2,.045,.08,bx,2.98,bz,amber,'studio-808-booth-light');
@@ -207,6 +214,7 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   // A rack with metal faceplates, switches and diffuse status lights.
   const rz=z(-dd/2-.28), rx=l.rackX;
   block(1.15,2.3,.82,rx,1.15,rz,black,'rack');
+  contact(rx,rz,1.7,1.4);
   for(let i=0;i<9;i++) {
     const y=.23+i*.23;
     b(1.02,.196,.045,rx,y,rz+v*.432,i%2?dark:steel,'studio-808-outboard-unit');
@@ -216,9 +224,10 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   // Upholstered lounge away from the circulation and interaction ring.
   const {loungeX:lx,loungeZ:lz,loungeW:lw}=l;
   block(lw,.49,1.04,lx,.245,lz,leather,'sofa');
-  b(lw,.66,.20,lx,.80,lz-.43,leather,'studio-808-sofa-back');
-  for(let i=0;i<3;i++) b(lw/3-.055,.18,.77,lx-lw/3+i*lw/3,.56,lz+.04,leather);
-  for(const x of [lx-lw/2+.11,lx+lw/2-.11]) b(.23,.45,1.01,x,.63,lz,leather);
+  round(lw,.66,.20,lx,.80,lz-.43,leather,'studio-808-sofa-back',.075);
+  contact(lx,lz,lw+1,1.8);
+  for(let i=0;i<3;i++) round(lw/3-.055,.18,.77,lx-lw/3+i*lw/3,.56,lz+.04,leather,'studio-808-sofa-cushion',.075);
+  for(const x of [lx-lw/2+.11,lx+lw/2-.11]) round(.23,.45,1.01,x,.63,lz,leather,'studio-808-sofa-arm',.07);
   block(1.28,.43,.68,lx,.215,lz+1.45,dark,'studio-808-coffee-table');
   b(1.32,.055,.72,lx,.46,lz+1.45,timber);
   cylinder(g,.075,.25,mint,[lx-.32,.61,lz+1.48],'studio-808-bottle');
@@ -243,6 +252,17 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
     b(1.32,2.30,.13,x,2.20,rearWall,foam,'studio-808-control-wall-absorber');
     b(1.38,.04,.16,x,3.37,rearWall+v*.015,brass);
   }
+  // Vertical walnut strips and an original gold master plaque separate the
+  // work area from the soft fabric absorbers.
+  const wallSlats=[];
+  const span=variant==='venue'?2.8:1.65,center=variant==='venue'?5.35:5.95;
+  for(let k=0;k<Math.floor(span/.15);k++)wallSlats.push([center-span/2+.075+k*.15,1.95,rearWall+v*.10]);
+  batch(g,'studio-808-control-walnut-wall',new THREE.BoxGeometry(.07,3.4,.09),timber,wallSlats);
+  const plaqueX=variant==='venue'?8.6:5.75,plaqueZ=rearWall+v*.20;
+  round(.82,.98,.07,plaqueX,2.8,plaqueZ,black,'studio-808-master-plaque',.016);
+  const record=cylinder(g,.29,.035,brass,[plaqueX,2.88,plaqueZ+v*.055],'studio-808-gold-master');record.rotation.x=Math.PI/2;
+  const label=cylinder(g,.095,.041,black,[plaqueX,2.88,plaqueZ+v*.078]);label.rotation.x=Math.PI/2;
+  b(.49,.08,.023,plaqueX,2.45,plaqueZ+v*.055,brass);
   const soffitZ=dz-v*.20;
   b(dw+.9,.17,2.65,0,ceiling-.17,soffitZ,dark,'studio-808-control-soffit');
   for(const x of [-dw*.34,0,dw*.34]) {
@@ -250,6 +270,7 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   }
   g.userData.layout=variant;
   g.userData.channels=n;
+  g.userData.materialQuality=mobile?'mobile-pbr':'hero-pbr';
   return g;
 }
 

@@ -11,6 +11,7 @@ import { concertLook } from './concert-staging.js';
  * and data; the session owns the activity and the save owns the outcome.
  */
 import * as THREE from 'three';
+import { finishStudioSurface } from './studio-material-kit.js';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
 import { buildEastLofts } from './east-lofts-interior.js';
@@ -121,6 +122,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.add(floor);
 
   const wallMat = material(palette.wall, { roughness: 0.85 });
+  if(venue.id==='studio-808')finishStudioSurface(wallMat,'plaster',{mobile:!!(settings.mobile||settings.dynamicLights===0),repeat:[3,1]});
   solid(root, colliders, WIDTH, HEIGHT, 0.6, wallMat, [0, HEIGHT / 2, -HALF_D], 'wall-north');
   // The south wall is two jambs with a real opening between them: the venue door
   // used to be a painted panel over a solid slab, so no walker could ever pass
@@ -403,7 +405,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   } else if (venue.id === 'studio-808') {
     mountStudioSessionSet(root,colliders,floor,{variant:'venue',settings});
     roomMixer=installStudioRoomMixer(root,{
-      deskY:1.325,deskZ:-5.74,screenY:2.00,screenZ:-6.72,facing:0,desktopScreen:{width:2.70,height:1.12},
+      deskY:1.325,deskZ:-5.74,screenY:2.00,screenZ:-6.72,facing:0,desktopScreen:{width:3.4,height:.91,dual:true},
       wallScreen:{x:0,y:3.52,z:-HALF_D+.43,width:5.1,height:1.65},
     });
     // Warm booth light from the room's existing two practicals; no new lights.
