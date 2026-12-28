@@ -15,9 +15,10 @@ const ALIASES=immutable({saloon:'sedan',estate:'suv',patrol:'cruiser',delivery:'
 const FAMILY=Object.keys(CHESTER_FLEET_SPECS);
 const resolve=k=>FAMILY.includes(k)?k:Object.hasOwn(ALIASES,k)?ALIASES[k]:'sedan';
 const standard=(color,roughness=.67,metalness=.08)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
-const paint=hex=>standard(hex,.44,.28);
+// Keep the existing inexpensive MeshStandard batches; gently sharpen original coachwork highlights.
+const paint=hex=>{const m=standard(hex,.33,.36);m.envMapIntensity=1.05;return m;};
 const COMMON=immutable({
- glass:standard('#314753',.31,.18),
+ glass:standard('#314753',.21,.16),
  rubber:standard('#171c1e',.95,0),
  rim:standard('#879194',.40,.52),
  graphite:standard('#2b3438',.78,.08),
@@ -138,6 +139,14 @@ function cabin(f,kind,shape,w,h,l,finish){
   for(const side of [-1,1])box(w*.118,h*.016,.039,rim,side*w*.128,h*.653,-l*.943);
  }
 }
+// Original TGG low-detail ring: rounded shoulders and open bead, derived
+// from the authored Horizon tyre design principles, not a copied asset.
+// Same 16 angular sections, exactly the original .204m width and radius.
+function fleetTyre(radius){
+ return new THREE.LatheGeometry([
+  [.54,-.083],[.88,-.102],[1,-.060],[1,.060],[.88,.102],[.54,.083]
+ ].map(([factor,y])=>new THREE.Vector2(radius*factor,y)),16);
+}
 function shell(f,kind,s,w,h,l,finish){
  const {box,tint,part}=f;
  const {graphite,rim,rubber,tint:darkTrim}=COMMON;
@@ -171,12 +180,12 @@ function shell(f,kind,s,w,h,l,finish){
  for(const side of [-1,1]){
   const axle=isVan?.617:s.wheelbase;
   for(const z of [-axle*l,axle*l]){
-   // Wheel contact exactly at zero. Silver hub cap remains outside the tire
-   // but within the same declared width. All four tires use one submission.
+   // Same deterministic wheel contact and axle; alloy face now recessed
+   // behind the rounded tyre shoulder. Keep every existing material batch.
    const r=s.tyre,tx=side*(w-.115);
-   part(new THREE.CylinderGeometry(r,r,.204,16),rubber,tx,r,z,0,0,Math.PI/2);
-   part(new THREE.CylinderGeometry(r*.57,r*.57,.022,12),rim,side*(w-.014),r,z,0,0,Math.PI/2);
-   part(new THREE.CylinderGeometry(r*.21,r*.21,.027,9),darkTrim,side*(w-.014),r,z,0,0,Math.PI/2);
+   part(fleetTyre(r),rubber,tx,r,z,0,0,Math.PI/2);
+   part(new THREE.CylinderGeometry(r*.57,r*.57,.022,12),rim,side*(w-.032),r,z,0,0,Math.PI/2);
+   part(new THREE.CylinderGeometry(r*.21,r*.21,.027,9),darkTrim,side*(w-.031),r,z,0,0,Math.PI/2);
   }
  }
  return {nose,rearHeight};
