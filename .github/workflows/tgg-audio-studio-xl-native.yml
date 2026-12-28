@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: tgg-audio-studio-xl-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 defaults:
   run:
     working-directory: tools/tgg-audio-studio-xl

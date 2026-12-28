@@ -6,7 +6,7 @@ const qa=process.argv.includes('--qa-smoke');
 const qaArg=process.argv.find(a=>a.startsWith('--qa-dir='));
 const qaDir=qaArg?path.resolve(qaArg.slice(9)):null;
 if(qa&&!qaDir)throw Error('--qa-smoke requires --qa-dir=ABSOLUTE_PATH');
-if(qa){fs.mkdirSync(qaDir,{recursive:true});app.setPath('userData',path.join(qaDir,'profile'));app.commandLine.appendSwitch('use-fake-device-for-media-stream');app.commandLine.appendSwitch('use-fake-ui-for-media-stream');app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required')}
+if(qa){app.disableHardwareAcceleration();fs.mkdirSync(qaDir,{recursive:true});app.setPath('userData',path.join(qaDir,'profile'));app.commandLine.appendSwitch('use-fake-device-for-media-stream');app.commandLine.appendSwitch('use-fake-ui-for-media-stream');app.commandLine.appendSwitch('autoplay-policy','no-user-gesture-required')}
 app.setName('TGG Audio Studio XL');
 protocol.registerSchemesAsPrivileged([{scheme:APP_SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}]);
 let win=null,qaDownloads=[],quitTimer=null;
