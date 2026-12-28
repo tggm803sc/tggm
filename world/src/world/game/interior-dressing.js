@@ -257,6 +257,10 @@ export function dressInterior(root, {
   ceiling = 5.4,
   profile = 'pc',
   rug = true,
+  overhead = true,
+  pools = true,
+  wallArt = true,
+  planting = true,
 } = {}) {
   if (!root || typeof root.add !== 'function') throw new TypeError('dressInterior needs a THREE.Object3D root');
   const budget = dressingBudget(profile);
@@ -282,7 +286,7 @@ export function dressInterior(root, {
 
   // Pendants run down the room in one line, evenly spaced, never over the
   // activity end where the camera looks through them.
-  for (let i = 0; i < budget.pendants; i += 1) {
+  for (let i = 0; overhead && i < budget.pendants; i += 1) {
     const t = budget.pendants === 1 ? 0.5 : i / (budget.pendants - 1);
     const x = centerX + (t - 0.5) * width * 0.52;
     const pendant = ceilingPendant({ color: i % 3 === 2 ? trim : light, ceiling, drop: 1.0 + (i % 2) * 0.18 });
@@ -291,7 +295,7 @@ export function dressInterior(root, {
     placed.push('pendant');
   }
 
-  for (let i = 0; i < budget.pools; i += 1) {
+  for (let i = 0; pools && i < budget.pools; i += 1) {
     const t = budget.pools === 1 ? 0.5 : i / (budget.pools - 1);
     const x = centerX + (t - 0.5) * width * 0.5;
     const pool = lightPool(Math.min(width * 0.3, 6), Math.min(depth * 0.26, 4.6), i % 3 === 2 ? trim : light, { opacity: 0.24 });
@@ -308,7 +312,7 @@ export function dressInterior(root, {
     [bounds.minX + 0.9, bounds.maxZ - 0.9],
     [bounds.maxX - 0.9, bounds.maxZ - 0.9],
   ];
-  for (let i = 0; i < Math.min(budget.plants, corners.length); i += 1) {
+  for (let i = 0; planting && i < Math.min(budget.plants, corners.length); i += 1) {
     const [x, z] = corners[i];
     const plant = pottedPlant({ scale: 0.9 + (i % 2) * 0.14, leaf: i % 2 ? '#2d5340' : '#345f42' });
     plant.position.set(x, 0, z);
@@ -320,14 +324,15 @@ export function dressInterior(root, {
   }
 
   // Framed art on the long walls, above head height, facing the room.
-  for (let i = 0; i < budget.art; i += 1) {
+  for (let i = 0; wallArt && i < budget.art; i += 1) {
     const piece = framedArt(1.3 + (i % 2) * 0.4, 1.0 + (i % 2) * 0.3, { art: i % 2 ? accent : trim });
     piece.position.set(bounds.minX + (width * (0.28 + i * 0.2)), Math.min(ceiling - 1.1, 3.0), bounds.minZ + 0.09);
     root.add(piece);
   }
-  if (budget.art > 0) placed.push('art');
+  if (wallArt && budget.art > 0) placed.push('art');
 
   root.userData.dressing = { kind, placed: placed.length, budget };
 
   return { placed, budget, meshes: placed.length };
 }
+

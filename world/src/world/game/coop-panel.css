@@ -26,3 +26,31 @@
   .w-hud-buttons > .w-coop-panel > div { top: calc(100% + 6px); bottom: auto; margin: 0; max-height: min(55dvh, 440px); }
   .w-hud-buttons > .w-coop-panel > summary { min-height: 44px; align-content: center; }
 }
+
+
+/* Studio 808 recording controls remain scrollable and touch-friendly. */
+.w-coop-panel > div{max-height:calc(100dvh - 110px);overflow-y:auto;overscroll-behavior:contain;}
+.w-studio-coop-recording{margin-top:10px;border-top:1px solid #557768;padding-top:8px;}
+.w-studio-coop-recording h3,.w-studio-coop-recording h4{margin:6px 0;color:#e9c58a;}
+.w-studio-coop-recording button{min-height:40px;margin:3px 0;width:100%;}
+.w-studio-coop-recording audio{width:100%;max-width:250px;}
+.w-studio-coop-recording small{display:block;line-height:1.4;margin:5px 0;color:#b6c9bf;}
+.w-studio-coop-recording ul{padding:0;list-style:none;}
+.w-studio-coop-recording li{padding:6px 0;border-top:1px solid #426256;}
+.w-studio-coop-recording [data-studio-countdown]{color:#f5d296;font-variant-numeric:tabular-nums;}
+.w-coop-panel [hidden]{display:none!important;}
+
+/* Keep capture out of the action rail's flex sizing: its extra width must
+   never displace Phone, Pause or the central mission interaction prompt. */
+.w-gameplay-capture{right:142px;}
+.w-gameplay-capture>div{max-width:min(230px,80vw);background:#1d211f;border-color:#796747;}
+.w-gameplay-capture summary{background:#1e211f;border-color:#796747;}
+.w-hud-buttons > .w-gameplay-capture{position:absolute;inset:auto 0 calc(100% + 8px) auto;width:max-content;}
+.w-hud-buttons > .w-gameplay-capture > div{max-height:min(55dvh,440px);}
+@media(max-width:910px),(pointer:coarse){
+  .w-hud-buttons > .w-gameplay-capture{inset:calc(100% + 6px) 0 auto auto;}
+  .w-hud-buttons > .w-gameplay-capture > div{max-height:min(55dvh,calc(100dvh - 165px));}
+}
+/* Full-screen driving moves the rail to the top on desktop as well. */
+.w-driving-view .w-hud-buttons > .w-gameplay-capture{inset:calc(100% + 6px) 0 auto auto;}
+.w-driving-view .w-hud-buttons > .w-gameplay-capture > div{top:calc(100% + 6px);bottom:auto;margin:0;}

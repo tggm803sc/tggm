@@ -38,6 +38,7 @@
     "check:tgg-graphics": "node --test test/tgg-graphics-supervisor.test.js test/tgg-weather-graphics.test.js"
   },
   "dependencies": {
+    "pdfjs-dist": "4.10.38",
     "three": "0.160.0"
   },
   "devDependencies": {

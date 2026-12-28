@@ -1,5 +1,6 @@
 import { KEON_VAULT } from './keon-skyline-hook.js';
 import { installStudioRoomMixer } from './studio.js';
+import { mountStudioSessionSet, studioSessionCrew } from './studio-session-set.js';
 import { concertLook } from './concert-staging.js';
 /**
  * TGG World — interior scenes for the four enterable Midtown venues.
@@ -10,6 +11,7 @@ import { concertLook } from './concert-staging.js';
  * and data; the session owns the activity and the save owns the outcome.
  */
 import * as THREE from 'three';
+import { finishStudioSurface } from './studio-material-kit.js';
 import { box, material, objectiveRing, signBoard } from './meshes.js';
 import { buildCrownInterior } from './crown-venue.js';
 import { buildEastLofts } from './east-lofts-interior.js';
@@ -102,7 +104,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   if (venue.id === 'uptown-arena') return buildUptownArenaInterior(venue, { settings });
   const club=uptownClub(venue.id);
   const basePalette=PALETTES[venue.kind] || PALETTES.club;
-  const palette=club ? {...basePalette,trim:club.color,light:club.wash,accent:club.accent} : basePalette;
+  const palette=club ? {...basePalette,trim:club.color,light:club.wash,accent:club.accent} : venue.id==='studio-808' ? {...basePalette,wall:'#394448',trim:'#c49a64',accent:'#8fdbd4',light:'#e7efeb'} : basePalette;
   const isVault = venue.id === 'the-vault';
   const buildBuy = venue.id==='studio-808'?{x:5,z:-2.1,radius:.62}:null;
   const root = new THREE.Group();
@@ -120,6 +122,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.add(floor);
 
   const wallMat = material(palette.wall, { roughness: 0.85 });
+  if(venue.id==='studio-808')finishStudioSurface(wallMat,'plaster',{mobile:!!(settings.mobile||settings.dynamicLights===0),repeat:[3,1]});
   solid(root, colliders, WIDTH, HEIGHT, 0.6, wallMat, [0, HEIGHT / 2, -HALF_D], 'wall-north');
   // The south wall is two jambs with a real opening between them: the venue door
   // used to be a painted panel over a solid slab, so no walker could ever pass
@@ -135,7 +138,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   if(venue.id==='studio-808')for(const mesh of root.children)if(mesh.material===wallMat)mesh.userData.buildSurface='wall';
 
   // Ceiling strips instead of a full roof, so the camera never clips inside.
-  [-4, 0, 4].forEach((x) => {
+  if (venue.id !== 'studio-808') [-4, 0, 4].forEach((x) => {
     panel(root, 0.4, 0.12, DEPTH - 3, emissive(isVault ? '#aab6c0' : palette.trim, isVault ? 0.17 : 0.6), [x, HEIGHT - 0.4, 0]);
   });
 
@@ -173,11 +176,12 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   root.add(doorSign);
   const exitRing = objectiveRing(1.5);
   exitRing.position.set(venue.exit.x, 0, venue.exit.z);
+  if(venue.id==='studio-808')exitRing.userData.pulse.beam.visible=false;
   root.add(exitRing);
 
   // Venue marquee over the activity end.
-  const marquee = signBoard(venue.name, venue.blurb, { width: 12, height: 2.2, color: isVault ? '#efc284' : palette.trim, background: '#090c12' });
-  marquee.position.set(0, 4.2, -HALF_D + 0.35);
+  const marquee = signBoard(venue.name, venue.id==='studio-808'?'TRU G PRODUCTIONS · RECORDING':venue.blurb, { width: venue.id==='studio-808'?5.4:12, height: venue.id==='studio-808'?.68:2.2, color: isVault ? '#efc284' : palette.trim, background: '#090c12' });
+  marquee.position.set(0, venue.id==='studio-808'?4.77:4.2, -HALF_D + 0.35);
   root.add(marquee);
 
   const lights = [];
@@ -398,6 +402,19 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     const nowPlaying = signBoard('NOW PLAYING', 'SIDE B · LISTENING ROOM', { width: 6, height: 1.6, color: '#9fe8d8', background: '#0a1517' });
     nowPlaying.position.set(0, 3.6, -HALF_D + 0.8);
     root.add(nowPlaying);
+  } else if (venue.id === 'studio-808') {
+    mountStudioSessionSet(root,colliders,floor,{variant:'venue',settings});
+    roomMixer=installStudioRoomMixer(root,{
+      deskY:1.325,deskZ:-5.74,screenY:2.00,screenZ:-6.72,facing:0,desktopScreen:{width:3.4,height:.91,dual:true},
+      wallScreen:{x:0,y:3.55,z:-HALF_D+.49,width:5.1,height:1.85},
+    });
+    // Warm booth light from the room's existing two practicals; no new lights.
+    lights[0].color.set('#ffe0b6');
+    lights[0].intensity=175;
+    lights[0].position.set(1.4,4.25,-2.1);
+    lights[1].color.set('#ffd2a0');
+    lights[1].intensity=105;
+    lights[1].position.set(-6.6,3.4,-6.4);
   } else if (venue.kind === 'studio') {
     // Control room: console, live-room glass, meters and the empty frame.
     solid(root, colliders, 9, 1.1, 2.2, prop('#1b1d21'), [0, 0.55, -6.1], 'console');
@@ -679,6 +696,9 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     bounds,
     ceiling: HEIGHT,
     profile: settings?.id || settings?.profile || 'pc',
+    rug: venue.id !== 'studio-808',
+    overhead: venue.id !== 'studio-808', pools: venue.id !== 'studio-808',
+    wallArt: venue.id !== 'studio-808', planting: venue.id !== 'studio-808',
   });
 
   // Per-venue working detail: the door furniture, ceiling services and the
@@ -699,11 +719,13 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   if(buildBuy){
     const marker=objectiveRing(.47);
     marker.name='studio-808-build-buy';
+    marker.userData.pulse.beam.visible=false;
     marker.position.set(buildBuy.x,.01,buildBuy.z);
     root.add(marker);
   }
   const activityRing = objectiveRing(2.1);
   activityRing.position.set(venue.activity.x, 0, venue.activity.z);
+  if(venue.id==='studio-808')activityRing.userData.pulse.beam.visible=false;
   root.add(activityRing);
 
   const uptown=club ? buildUptownRoom(root,colliders,club,settings) : null;
@@ -746,7 +768,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     colliders,
     cameraBlockers,
     doors,
-    npcs: [npc, ...extraNpcs].filter(Boolean),
+    npcs: [npc, ...extraNpcs, ...(venue.id==='studio-808'?studioSessionCrew('venue'):[])].filter(Boolean),
     venue,
     spawn: venue.spawn,
     exit: venue.exit,
@@ -893,3 +915,4 @@ function buildUptownRoom(root, colliders, club, settings) {
     },
   };
 }
+
