@@ -15,7 +15,7 @@
 
     <application
         android:name=".TggMapsApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
@@ -32,12 +32,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Deep link bridge: tggmaps://navigate?lat=..&lon=..&name=.. -->
+            <!-- Deep link bridge: tggmaps-preview://navigate?lat=..&lon=..&name=.. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tggmaps" />
+                <data android:scheme="tggmaps-preview" />
             </intent-filter>
             <!-- Share a trip link to other TGG apps as plain text. -->
             <intent-filter>
