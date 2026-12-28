@@ -13,8 +13,19 @@ page.on('pageerror',e=>receipt.errors.push(String(e)));page.on('console',e=>{if(
 await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin==='http://127.0.0.1:4179'||['blob:','data:'].includes(u.protocol))return r.continue();receipt.external.push(u.origin);return r.abort()});
 await page.goto('http://127.0.0.1:4179/qa/fleet-visual.html');await page.waitForFunction(()=>window.fleetReady===true,null,{timeout:60000});
 for(const kind of ['sedan','pickup','suv','cruiser','van'])for(const view of ['three-quarter','wheel-side']){
- let prior=null;for(const side of ['before','after']){const frame=await page.evaluate(([k,s,v])=>window.renderFleet(k,s,v),[kind,side,view]);assert.ok(!frame.contextLost&&frame.calls>0&&frame.triangles>0);if(prior){assert.deepEqual(frame.camera,prior.camera);assert.deepEqual(frame.quaternion,prior.quaternion);assert.equal(frame.calls,prior.calls)}else prior=frame;
- const file=kind+'-'+view+'-'+side+'.png';await page.locator('canvas').screenshot({path:resolve(out,file)});receipt.frames.push({kind,view,side,file,...frame});
- }}
+ const pair=[];
+ for(const side of ['before','after']){
+  const frame=await page.evaluate(([k,s,v])=>window.renderFleet(k,s,v),[kind,side,view]);
+  const file=kind+'-'+view+'-'+side+'.png';await page.locator('canvas').screenshot({path:resolve(out,file)});
+  const record={kind,view,side,file,...frame};receipt.frames.push(record);pair.push(record);
+ }
+ for(const f of pair){
+  assert.equal(f.submissions.length,3);assert.ok(f.submissions.every(x=>!x.contextLost));
+  assert.deepEqual(f.submissions[1],f.submissions[2],'two warm submissions must stabilize');
+  assert.equal(f.calls,f.expected.calls,'actual warm draw count equals original mesh batches + floor');
+  assert.equal(f.triangles,f.expected.triangles,'actual warm triangles equal full measured source submission + floor');
+ }
+ assert.deepEqual(pair[0].camera,pair[1].camera);assert.deepEqual(pair[0].quaternion,pair[1].quaternion);assert.equal(pair[0].calls,pair[1].calls,'actual equal warm calls, never loosened');
+ }
 assert.deepEqual(receipt.errors,[]);assert.deepEqual(receipt.external,[]);assert.equal(receipt.frames.length,20);receipt.status='PASS';
 }finally{await browser.close();await server.close();await writeFile(resolve(out,'visual-receipt.json'),JSON.stringify(receipt,null,2));}

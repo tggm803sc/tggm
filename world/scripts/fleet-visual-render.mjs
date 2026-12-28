@@ -18,5 +18,16 @@ window.renderFleet=(kind,side,view)=>{
  const spec=orig[kind];if(JSON.stringify(spec)!==JSON.stringify(next[kind]))throw Error('dimension parity');
  active=(side==='before'?previous:current)({kind});scene.add(active);
  if(view==='three-quarter'){camera.position.set(5.8,3.1,6.6);camera.lookAt(0,.75,0)}else{camera.position.set(5.2,1.1,1.7);camera.lookAt(0,.55,0)}
- camera.updateMatrixWorld(true);renderer.render(scene,camera);return {camera:camera.position.toArray(),quaternion:camera.quaternion.toArray(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,contextLost:renderer.getContext().isContextLost()};
+ camera.updateMatrixWorld(true);
+ // Equal cold and warm submissions, no runtime asset/material changes.
+ // First encounter with the HDR may lazily generate PMREM in Three r160.
+ const submissions=[];
+ for(let i=0;i<3;i++){
+  renderer.render(scene,camera);
+  submissions.push({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,contextLost:renderer.getContext().isContextLost()});
+ }
+ let sourceCalls=1,sourceTriangles=2; // The one authored review floor plane.
+ active.traverse(o=>{if(o.isMesh){sourceCalls++;sourceTriangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3}});
+ const warm=submissions[2];
+ return {camera:camera.position.toArray(),quaternion:camera.quaternion.toArray(),...warm,submissions,expected:{calls:sourceCalls,triangles:sourceTriangles}};
 };window.fleetReady=true;
