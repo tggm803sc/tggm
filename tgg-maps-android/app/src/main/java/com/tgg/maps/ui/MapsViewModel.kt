@@ -17,6 +17,7 @@ import com.tgg.maps.data.NavigationApi
 import com.tgg.maps.data.OfflineGraphManager
 import com.tgg.maps.data.SettingsStore
 import com.tgg.maps.data.OllamaProbe
+import com.tgg.maps.data.OllamaModelTest
 import com.tgg.maps.data.StarAiClient
 import com.tgg.maps.data.StarAiReply
 import com.tgg.maps.data.TggConnectClient
@@ -121,6 +122,8 @@ data class MapsUiState(
     val starBusy: Boolean = false,
     val ollamaProbeBusy: Boolean = false,
     val ollamaProbe: OllamaProbe? = null,
+    val ollamaModelTestBusy: Boolean = false,
+    val ollamaModelTest: OllamaModelTest? = null,
     val connectOverview: ConnectOverview? = null,
     val connectBusy: Boolean = false,
     val connectMessage: String? = null,
@@ -942,16 +945,17 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------- Star AI / hands-free
 
-    fun askStar(prompt: String) {
+    fun askStar(prompt: String, shareTripContext: Boolean = false) {
         val clean = prompt.trim()
         if (clean.isEmpty()) return
+        val command = VoiceCommands.parse(clean)
+        if ((command is VoiceCommand.AskQuestion || command is VoiceCommand.None) && (_state.value.ollamaModelTestBusy || _state.value.starBusy)) return
         _state.update {
             it.copy(
                 starMessages = it.starMessages + ChatMessage(fromUser = true, text = clean),
                 starBusy = false,
             )
         }
-        val command = VoiceCommands.parse(clean)
         if (command !is VoiceCommand.AskQuestion && command !is VoiceCommand.None) {
             handleVoiceCommand(command, clean)
             return
@@ -959,7 +963,7 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(starBusy = true) }
         viewModelScope.launch {
             val context = buildTripContext(_state.value)
-            val reply: StarAiReply = starAiClient.ask(clean, context)
+            val reply: StarAiReply = starAiClient.ask(clean, context, shareContext = shareTripContext)
             _state.update {
                 it.copy(
                     starMessages = it.starMessages + ChatMessage(
@@ -1097,7 +1101,7 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun probeOllama(endpoint: String = settings.ollamaUrl) {
-        if (_state.value.ollamaProbeBusy) return
+        if (_state.value.ollamaProbeBusy || _state.value.ollamaModelTestBusy) return
         _state.update { it.copy(ollamaProbeBusy = true, ollamaProbe = null) }
         viewModelScope.launch {
             try {
@@ -1105,6 +1109,20 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(ollamaProbe = result) }
             } finally {
                 _state.update { it.copy(ollamaProbeBusy = false) }
+            }
+        }
+    }
+
+    // Only the explicit privacy-safe control calls this fixed model probe.
+    fun testSavedOllamaModel() {
+        if (_state.value.starBusy || _state.value.ollamaProbeBusy || _state.value.ollamaModelTestBusy) return
+        _state.update { it.copy(ollamaModelTestBusy = true, ollamaModelTest = null) }
+        viewModelScope.launch {
+            try {
+                val result = starAiClient.testModelReply()
+                _state.update { it.copy(ollamaModelTest = result) }
+            } finally {
+                _state.update { it.copy(ollamaModelTestBusy = false) }
             }
         }
     }

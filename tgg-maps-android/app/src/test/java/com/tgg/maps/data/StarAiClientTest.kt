@@ -84,7 +84,7 @@ class StarAiClientTest {
             )
         )
         val client = StarAiClient(OkHttpClient(), { baseUrl + "/" }, { "llama3.2" })
-        val reply = client.ask("How do I get there?", "Distance: 2 km")
+        val reply = client.ask("How do I get there?", "Distance: 2 km", shareContext = true)
         assertEquals("ollama", reply.source)
         assertEquals("Turn right on Main St.", reply.text)
         val request = server.takeRequest()
@@ -97,6 +97,58 @@ class StarAiClientTest {
         assertEquals("system", messages.getJSONObject(0).getString("role"))
         assertEquals("user", messages.getJSONObject(1).getString("role"))
         assertTrue(messages.getJSONObject(1).getString("content").contains("Distance: 2 km"))
+    }
+
+    @Test
+    fun modelReplyTestUsesOnlyFixedPromptAndBoundedOutput() = runTest {
+        server.enqueue(MockResponse().setBody("""{"message":{"content":"TGG OK"}}"""))
+        val client = StarAiClient(OkHttpClient(), { baseUrl }, { "llama3.2:latest" })
+        val result = client.testModelReply()
+        assertTrue(result.ok)
+        assertTrue(result.status().contains("No trip data"))
+        assertEquals("llama3.2:latest", result.model)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/chat", request.requestUrl?.encodedPath)
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("llama3.2:latest", body.getString("model"))
+        assertEquals(8, body.getJSONObject("options").getInt("num_predict"))
+        assertFalse(body.getBoolean("stream"))
+        assertEquals("Reply with: TGG OK", body.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertFalse(body.toString().contains("Trip context"))
+    }
+
+    @Test
+    fun ordinaryQuestionDoesNotSendTripContextWithoutOptIn() = runTest {
+        server.enqueue(MockResponse().setBody("""{"message":{"content":"Hello"}}"""))
+        val client = StarAiClient(OkHttpClient(), { baseUrl })
+        val localContext = "Current position: 1.2345, 6.7890\nDestination: Private fixture"
+        assertEquals("ollama", client.ask("Hello", localContext).source)
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("Hello", body.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertFalse(body.toString().contains("1.2345"))
+        assertFalse(body.toString().contains("Private fixture"))
+    }
+
+    @Test
+    fun modelErrorsDistinguishHttpAndMissingReplyWithoutRawResponseDisclosure() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"private server payload"}"""))
+        server.enqueue(MockResponse().setBody("""{"message":{"content":""}}"""))
+        server.enqueue(MockResponse().setBody("not-json"))
+        val client = StarAiClient(OkHttpClient(), { baseUrl })
+        val missing = client.testModelReply()
+        assertFalse(missing.ok)
+        assertTrue(missing.status().contains("HTTP 404"))
+        assertFalse(missing.status().contains("private server payload"))
+        server.takeRequest()
+        val empty = client.ask("route", "Distance: 2 km")
+        assertEquals("local", empty.source)
+        assertTrue(empty.text.contains("empty model reply"))
+        assertTrue(empty.text.contains("Distance: 2 km"))
+        assertFalse(server.takeRequest().body.readUtf8().contains("Distance: 2 km"))
+        val invalid = client.testModelReply()
+        assertFalse(invalid.ok)
+        assertTrue(invalid.status().contains("invalid model reply"))
     }
 
     @Test
@@ -120,6 +172,6 @@ class StarAiClientTest {
         val routeAnswer = client.localFallback("route eta", "Distance: 4.2 km\nETA: 7 min")
         assertTrue(routeAnswer.contains("Distance: 4.2 km"))
         assertTrue(routeAnswer.contains("ETA: 7 min"))
-        assertTrue(client.localFallback("hello", "").contains("Ollama is not reachable"))
+        assertTrue(client.localFallback("hello", "").contains("Star AI is answering offline"))
     }
 }
