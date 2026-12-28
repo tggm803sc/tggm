@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tgg.maps.preview"
+        applicationId = "com.tgg.maps.aipreview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2027.2.0-preview"
+        versionCode = 3
+        versionName = "2027.2.1-ai-preview"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
