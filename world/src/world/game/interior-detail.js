@@ -564,6 +564,9 @@ const KIND_DETAIL = {
   },
 
   studio(ctx) {
+    // Studio 808's shared set already authors these accessories at the real
+    // desk height. Retain the shell pass but do not double-place clutter.
+    if(ctx.venue?.id==='studio-808')return;
     const { group } = ctx;
     // Small working clutter the control room was missing.
     [1.2, 1.9].forEach((x) => {
@@ -628,3 +631,4 @@ export function buildInteriorDetail(venue = {}, {
   });
   return { group, meshes, kind };
 }
+

@@ -1,0 +1,267 @@
+/**
+ * Original TGG Studio 808 recording-session set.
+ * One authored equipment kit serves the mission and walk-in venue; all
+ * dimensions are in world metres. No imported game props, music or textures.
+ */
+import * as THREE from 'three';
+
+const MISSION = Object.freeze({
+  width: 16, depth: 13, ceiling: 4.6, deskZ: 3.2, deskWidth: 6.8, deskDepth: 1.86,
+  topY: 1.15, view: -1, boothX: -5.85, boothZ: 3.85, boothW: 3.05, boothD: 4.0,
+  rackX: 5.3, loungeX: 5.55, loungeZ: -3.2, loungeW: 3.1,
+});
+const VENUE = Object.freeze({
+  width: 26, depth: 18, ceiling: 5.4, deskZ: -6.1, deskWidth: 9, deskDepth: 2.2,
+  topY: 1.31, view: 1, boothX: -9.7, boothZ: -6.2, boothW: 4.2, boothD: 4.5,
+  rackX: 6.5, loungeX: 9.4, loungeZ: 0, loungeW: 4.3,
+});
+export const STUDIO_SESSION_LAYOUTS = Object.freeze({ mission: MISSION, venue: VENUE });
+
+function hash(x, y) {
+  return ((Math.imul(x + 17, 374761393) ^ Math.imul(y + 79, 668265263)) >>> 0) / 4294967295;
+}
+
+/** A small deterministic, seamless timber atlas; never downloads an image. */
+export function finishStudioFloor(floor, layout = MISSION) {
+  const n = 256, pixels = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    const row = Math.floor(y / 16);
+    const shift = (row % 4) * 32;
+    for (let x = 0; x < n; x++) {
+      const plank = Math.floor(((x + shift) % n) / 128);
+      const base = 65 + Math.floor(hash(plank, row) * 28);
+      const grain = Math.sin(x * .24 + Math.sin(y * .7) * 1.8) * 3 + (hash(x, y) - .5) * 9;
+      const seam = y % 16 === 0 || (x + shift) % 128 === 0;
+      const i = (y * n + x) * 4;
+      pixels[i] = seam ? 42 : base + grain;
+      pixels[i + 1] = seam ? 39 : base + grain - 7;
+      pixels[i + 2] = seam ? 36 : base + grain - 15;
+      pixels[i + 3] = 255;
+    }
+  }
+  const map = new THREE.DataTexture(pixels, n, n);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(layout.width / 3.2, layout.depth / 3.2);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  floor.material.color.set('#ffffff');
+  floor.material.map = map;
+  floor.material.roughness = .72;
+  floor.material.needsUpdate = true;
+  floor.receiveShadow = true;
+  return map;
+}
+
+function standard(color, options = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: .8, ...options });
+}
+function physical(root, geometry, mat, position, name) {
+  const mesh = new THREE.Mesh(geometry, mat);
+  mesh.position.set(...position);
+  mesh.name = name || '';
+  mesh.receiveShadow = true;
+  root.add(mesh);
+  return mesh;
+}
+function rectangle(root, size, mat, position, name) {
+  return physical(root, new THREE.BoxGeometry(...size), mat, position, name);
+}
+function cylinder(root, radius, height, mat, position, name) {
+  return physical(root, new THREE.CylinderGeometry(radius, radius, height, 12), mat, position, name);
+}
+function batch(root, name, geometry, mat, placements) {
+  const mesh = new THREE.InstancedMesh(geometry, mat, placements.length);
+  mesh.name = name;
+  const dummy = new THREE.Object3D();
+  placements.forEach(([x,y,z], i) => {
+    dummy.position.set(x,y,z); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  root.add(mesh);
+  return mesh;
+}
+
+/** Visual set and matching collider descriptions; the caller owns the scene,
+ * its mixer, actual audio permissions, missions, and player controller. */
+export function mountStudioSessionSet(root, colliders, floor, { variant = 'mission', settings = {} } = {}) {
+  const l = STUDIO_SESSION_LAYOUTS[variant];
+  if (!l) throw new RangeError('Unknown Studio 808 layout');
+  const g = new THREE.Group();
+  g.name = 'signature-studio-808';
+  g.userData.role = 'studio-808-live-session-set';
+  if (variant === 'mission') root.userData.signature = { group:g };
+  root.add(g);
+  finishStudioFloor(floor, l);
+  const { width, depth, ceiling, deskZ: dz, deskWidth: dw, deskDepth: dd, topY: ty, view: v } = l;
+  const z = (offset) => dz + offset * v;
+  const dark = standard('#20262a', { metalness: .22, roughness: .48 });
+  const black = standard('#10161a', { roughness: .65 });
+  const steel = standard('#7b8788', { metalness: .65, roughness: .37 });
+  const brass = standard('#ac8356', { metalness: .7, roughness: .41 });
+  const leather = standard('#283639', { roughness: .92 });
+  const foam = standard('#273237', { roughness: 1 });
+  const timber = standard('#73513a', { roughness: .78 });
+  const cream = standard('#d6d3c9');
+  const mint = new THREE.MeshBasicMaterial({ color: '#87ddce' });
+  const amber = new THREE.MeshBasicMaterial({ color: '#ffbe77' });
+  const red = new THREE.MeshBasicMaterial({ color: '#d65c51' });
+  const glass = standard('#a1d2d3', { transparent: true, opacity: .16, roughness: .13, depthWrite: false, side: THREE.DoubleSide });
+  const b = (w,h,d,x,y,z,mat,name) => rectangle(g,[w,h,d],mat,[x,y,z],name);
+  const block = (w,h,d,x,y,z,mat,tag) => {
+    const mesh = b(w,h,d,x,y,z,mat,tag);
+    colliders.push({ minX:x-w/2, maxX:x+w/2, minZ:z-d/2, maxZ:z+d/2, tag });
+    return mesh;
+  };
+  // Wide floating desk, walnut/brass side cheeks, thirty-two channel strips.
+  colliders.push({minX:-(dw-.14)/2,maxX:(dw-.14)/2,minZ:dz-(dd-.12)/2,maxZ:dz+(dd-.12)/2,tag:'console'});
+  // Recessed knee space with two independent cabinet pedestals, not a solid
+  // decorative wall. The conservative collision keeps feet out of equipment.
+  b(dw-.12,.34,dd-.12,0,ty-.24,dz,black,'studio-808-console-apron');
+  for(const x of [-dw*.36,dw*.36]){
+    b(dw*.21,ty-.30,dd-.20,x,(ty-.30)/2,dz,dark,'studio-808-console-pedestal');
+    b(dw*.21-.10,.09,.06,x,.50,z(dd/2-.095),steel);
+  }
+  b(dw*.62,.18,.18,0,.22,z(-dd/2+.18),dark,'studio-808-desk-crossbrace');
+  b(dw,.12,dd,0,ty-.06,dz,dark,'studio-808-console-top');
+  b(dw,.075,.10,0,ty-.01,z(dd/2-.045),brass,'studio-808-desk-edge');
+  for (const x of [-dw/2+.07,dw/2-.07]) b(.14,.18,dd,x,ty-.035,dz,timber);
+  const n = (settings.mobile || settings.dynamicLights === 0 || /mobile|low/i.test(settings.id || settings.profile || '')) ? 24 : 32;
+  const faders = [], rails = [], knobs = [], leds = [], meterFrames = [], buttons = [];
+  for (let i=0; i<n; i++) {
+    const x = -dw/2+.32+(dw-.64)*i/(n-1);
+    // Let the three actual mixer caps have their own travel rather than
+    // burying them in decorative controls.
+    if ([0,-1.18,1.18].some(k => Math.abs(x-k)<.18)) continue;
+    rails.push([x,ty+.012,z(.32)]);
+    faders.push([x,ty+.042,z(.22+(i%4)*.075)]);
+    for (let row=0; row<4; row++) knobs.push([x,ty+.045,z(-.05-row*.15)]);
+    meterFrames.push([x,ty+.17,z(-dd/2+.12)]);
+    buttons.push([x,ty+.027,z(.58)]);
+    for (let row=0; row<5; row++) leds.push([x,ty+.13+row*.043,z(-dd/2+.055)]);
+  }
+  batch(g,'studio-808-channel-rails',new THREE.BoxGeometry(.045,.022,.45),black,rails);
+  batch(g,'studio-808-channel-faders',new THREE.BoxGeometry(.13,.058,.11),steel,faders);
+  batch(g,'studio-808-channel-knobs',new THREE.CylinderGeometry(.061,.061,.055,10),dark,knobs);
+  batch(g,'studio-808-meter-bridge',new THREE.BoxGeometry(.15,.29,.11),black,meterFrames);
+  batch(g,'studio-808-channel-select',new THREE.BoxGeometry(.10,.035,.09),amber,buttons);
+  batch(g,'studio-808-meter-lamps',new THREE.BoxGeometry(.064,.025,.03),mint,leds);
+  // Nearfield monitors with inset woofers and tweeters face the engineer.
+  for (const x of [-dw*.41,dw*.41]) {
+    b(.72,.95,.55,x,ty+.48,z(-dd/2+.30),black,'studio-808-nearfield');
+    for (const [r,h] of [[.225,ty+.35],[.095,ty+.73]]) {
+      const cone = cylinder(g,r,.045,steel,[x,h,z(-dd/2+.60)]);
+      cone.rotation.x=Math.PI/2;
+      const inset = cylinder(g,r*.71,.052,black,[x,h,z(-dd/2+.635)]);
+      inset.rotation.x=Math.PI/2;
+    }
+  }
+  // Desktop accessories: keyboard, mouse, written notes, drinks, talkback mic.
+  b(.75,.035,.26,-.66,ty+.03,z(.75),black,'studio-808-keyboard');
+  b(.13,.06,.20,.64,ty+.035,z(.73),black);
+  b(.38,.018,.30,2.0,ty+.015,z(.70),cream);
+  cylinder(g,.09,.16,cream,[dw/2-.45,ty+.08,z(.55)],'studio-808-cup');
+  const talk = cylinder(g,.023,.42,steel,[dw/2-.85,ty+.22,z(-.25)]);
+  talk.rotation.z=.22;
+  cylinder(g,.07,.12,black,[dw/2-.9,ty+.44,z(-.25)],'studio-808-talkback');
+
+  // A real visible booth (not transparent glass on top of a solid wall).
+  const {boothX:bx,boothZ:bz,boothW:bw,boothD:bd}=l;
+  const front=bz+v*bd/2, rear=bz-v*bd/2;
+  const left=bx-bw/2, right=bx+bw/2, bh=3.12;
+  b(bw,.026,bd,bx,.014,bz,foam,'studio-808-booth-carpet');
+  block(bw,bh,.13,bx,bh/2,rear,dark,'booth-rear-wall');
+  block(.13,bh,bd,left,bh/2,bz,dark,'booth-side-wall');
+  block(.10,bh,bd,right,bh/2,bz,glass,'booth-glass');
+  b(.14,.18,bd,right,bh-.09,bz,steel);
+  b(.14,.55,bd,right,.275,bz,dark);
+  for(const pz of [rear,front])b(.15,bh,.12,right,bh/2,pz,steel);
+  // The doorway is on the engineer side of the front wall and stays wide
+  // enough for a capsule. Side glass and opening are real collision geometry.
+  const doorWidth=1.5, windowWidth=bw-doorWidth;
+  const windowX=left+windowWidth/2;
+  block(windowWidth,bh,.10,windowX,bh/2,front,glass,'booth-glass-south');
+  b(windowWidth,.69,.12,windowX,.345,front,dark);
+  b(windowWidth,.12,.13,windowX,bh-.06,front,brass);
+  for (const x of [left,left+windowWidth,right]) b(.10,bh,.12,x,bh/2,front,steel);
+  b(bw,.15,.14,bx,bh+.03,front,dark,'studio-808-booth-header');
+  b(bw,.045,.05,bx,bh-.12,front+v*.072,amber,'studio-808-booth-warm-edge');
+  // Warm slatted acoustic back wall behind the performer; no blank fake view.
+  const slats=[];
+  for(let i=0;i<Math.floor(bw/.14);i++) slats.push([left+.12+i*.14,1.65,rear+v*.10]);
+  batch(g,'studio-808-walnut-diffusers',new THREE.BoxGeometry(.08,2.66,.11),timber,slats);
+  for(let i=0;i<5;i++) b(.07,1.6,.48,left+.11,1.77,rear+v*(.4+i*.6),foam);
+  const mx=bx-.35, mz=bz-v*.55;
+  cylinder(g,.24,.045,black,[mx,.035,mz],'studio-808-mic-base');
+  cylinder(g,.028,1.55,steel,[mx,.80,mz],'studio-808-mic-stand');
+  const boom=cylinder(g,.022,.60,steel,[mx,1.65,mz+v*.23],'studio-808-mic-boom');
+  boom.rotation.x=Math.PI/2.6;
+  physical(g,new THREE.CapsuleGeometry(.075,.16,4,10),black,[mx,1.58,mz+v*.43],'studio-808-vocal-mic');
+  const pop=physical(g,new THREE.TorusGeometry(.17,.018,8,24),black,[mx,1.58,mz+v*.64],'studio-808-pop-filter');
+  pop.name='studio-808-pop-filter';
+  b(1.2,.045,.08,bx,2.98,bz,amber,'studio-808-booth-light');
+
+  // A rack with metal faceplates, switches and diffuse status lights.
+  const rz=z(-dd/2-.28), rx=l.rackX;
+  block(1.15,2.3,.82,rx,1.15,rz,black,'rack');
+  for(let i=0;i<9;i++) {
+    const y=.23+i*.23;
+    b(1.02,.196,.045,rx,y,rz+v*.432,i%2?dark:steel,'studio-808-outboard-unit');
+    for(let j=0;j<4;j++) b(.075,.075,.045,rx-.36+j*.19,y,rz+v*.461,black);
+    b(.075,.033,.035,rx+.39,y+.03,rz+v*.47,i%3?mint:red);
+  }
+  // Upholstered lounge away from the circulation and interaction ring.
+  const {loungeX:lx,loungeZ:lz,loungeW:lw}=l;
+  block(lw,.49,1.04,lx,.245,lz,leather,'sofa');
+  b(lw,.66,.20,lx,.80,lz-.43,leather,'studio-808-sofa-back');
+  for(let i=0;i<3;i++) b(lw/3-.055,.18,.77,lx-lw/3+i*lw/3,.56,lz+.04,leather);
+  for(const x of [lx-lw/2+.11,lx+lw/2-.11]) b(.23,.45,1.01,x,.63,lz,leather);
+  block(1.28,.43,.68,lx,.215,lz+1.45,dark,'studio-808-coffee-table');
+  b(1.32,.055,.72,lx,.46,lz+1.45,timber);
+  cylinder(g,.075,.25,mint,[lx-.32,.61,lz+1.48],'studio-808-bottle');
+  cylinder(g,.085,.15,cream,[lx+.30,.56,lz+1.4],'studio-808-lounge-cup');
+
+  // Ceiling cove gives the room a readable silhouette without extra dynamic
+  // lights, post-processing or a second render pass. Side panels and trim
+  // are genuine geometry, not a screenshot of another game.
+  const ox=width/2-.46, oz=depth/2-.46, cy=ceiling-.30;
+  for(const x of [-ox,ox]) {
+    b(.32,.22,depth-.75,x,cy+.06,0,dark);
+    b(.065,.045,depth-.9,x-Math.sign(x)*.15,cy-.06,0,mint,'studio-808-ceiling-cove');
+    for(let i=0;i<4;i++) b(.09,1.72,1.28,x-Math.sign(x)*.15,2.4,-depth/2+1.7+i*(depth-3.4)/3,foam,'studio-808-acoustic-panel');
+  }
+  for(const zWall of [-oz,oz]) {
+    b(width-.75,.22,.32,0,cy+.06,zWall,dark);
+    b(width-.9,.045,.065,0,cy-.06,zWall-Math.sign(zWall)*.15,mint,'studio-808-ceiling-cove');
+  }
+  const rearWall=v===1?-depth/2+.34:depth/2-.22;
+  const panelXs=variant==='venue'?[-dw*.65,dw*.58]:[-2.65,6.50];
+  for(const x of panelXs) {
+    b(1.32,2.30,.13,x,2.20,rearWall,foam,'studio-808-control-wall-absorber');
+    b(1.38,.04,.16,x,3.37,rearWall+v*.015,brass);
+  }
+  const soffitZ=dz-v*.20;
+  b(dw+.9,.17,2.65,0,ceiling-.17,soffitZ,dark,'studio-808-control-soffit');
+  for(const x of [-dw*.34,0,dw*.34]) {
+    cylinder(g,.13,.035,mint,[x,ceiling-.27,soffitZ],'studio-808-recessed-light');
+  }
+  g.userData.layout=variant;
+  g.userData.channels=n;
+  return g;
+}
+
+/** Uses the existing game cast renderer and controls, not fake silhouettes. */
+export function studioSessionCrew(variant) {
+  const venue=variant==='venue';
+  const musician=(id,name,role,x,z,heading,bark)=>({
+    id,name,label:name,role,position:{x,z},heading,
+    barks:[bark],lines:{idle:bark,near:bark},
+  });
+  return [
+    musician('keon-mercer','Keon','Artist · Vocal booth',venue?-10.05:-6.2,venue?-5.45:3.15,venue?Math.PI:0,'Run it back from the hook.'),
+    musician('skye-adeyemi','Skye','DJ · Session guest',venue?3.4:3.3,venue?-.1:-.65,venue?Math.PI:0,'Keep the session moving.'),
+  ];
+}
