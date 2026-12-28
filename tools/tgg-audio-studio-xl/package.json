@@ -1,0 +1,54 @@
+{
+  "name": "tgg-audio-studio-xl",
+  "version": "0.2.0",
+  "description": "TGG Audio Studio XL 2027 - offline 24-track digital audio workstation",
+  "author": "Tru Go Getta",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/unit-check.cjs && node tests/main-check.cjs",
+    "pack": "electron-builder --dir --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac:arm64": "electron-builder --mac dmg --arm64 --publish never",
+    "dist:mac:x64": "electron-builder --mac dmg --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.trugogetta.audiostudioxl",
+    "productName": "TGG Audio Studio XL",
+    "copyright": "Tru Go Getta",
+    "directories": {"output":"dist","buildResources":"build"},
+    "files": ["main.cjs","security.cjs","qa/smoke.cjs","app/**/*","package.json"],
+    "asar": true,
+    "forceCodeSigning": false,
+    "win": {
+      "icon":"build/icon.ico",
+      "target":[{"target":"nsis","arch":["x64"]}],
+      "artifactName":"TGG-Audio-Studio-XL-${version}-Windows-${arch}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick":false,
+      "perMachine":false,
+      "allowToChangeInstallationDirectory":true,
+      "createDesktopShortcut":true,
+      "createStartMenuShortcut":true,
+      "shortcutName":"TGG Audio Studio XL"
+    },
+    "mac": {
+      "icon":"build/icon.icns",
+      "target":"dmg",
+      "identity":"-",
+      "hardenedRuntime":false,
+      "gatekeeperAssess":false,
+      "notarize":false,
+      "category":"public.app-category.music",
+      "artifactName":"TGG-Audio-Studio-XL-${version}-macOS-${arch}.${ext}",
+      "extendInfo":{"NSMicrophoneUsageDescription":"TGG Audio Studio records microphone audio only when you start a take."}
+    },
+    "dmg":{"title":"TGG Audio Studio XL ${version}"}
+  }
+}

@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
+const {trustedUrl,assetPath,permitted,safeDownloadName}=require('../security.cjs');
+let n=0;const check=(name,f)=>{f();console.log('PASS',name);n++};
+check('Trusted local scheme/host',()=>{assert.equal(trustedUrl('tgg-studio://local/index.html'),true);for(const u of ['https://local/index.html','tgg-studio://external/index.html','tgg-studio://user@local/index.html','tgg-studio://local:123/index.html'])assert.equal(trustedUrl(u),false)});
+check('Asset allowlist denies traversal/unlisted data',()=>{assert.equal(assetPath('tgg-studio://local/').name,'index.html');for(const u of ['tgg-studio://local/../../secret','tgg-studio://local/%2e%2e/private','tgg-studio://local/main.cjs'])assert.equal(assetPath(u),null)});
+check('Camera, screen, notifications, MIDI SysEx denied',()=>{assert.equal(permitted('media',{mediaTypes:['video']}),false);assert.equal(permitted('media',{mediaTypes:['audio','video']}),false);assert.equal(permitted('display-capture'),false);assert.equal(permitted('notifications'),false);assert.equal(permitted('midiSysex'),false)});
+check('Audio-only recording and ordinary MIDI allowed',()=>{assert.equal(permitted('media',{mediaTypes:['audio']}),true);assert.equal(permitted('midi'),true)});
+check('Download extension allowlist',()=>{assert.equal(safeDownloadName('Test mix.wav'),'Test mix.wav');assert.equal(safeDownloadName('session.tgg'),'session.tgg');assert.equal(safeDownloadName('malware.exe'),null)});
+check('All allowlisted assets exist',()=>{for(const f of ['index.html','manifest.webmanifest','sw.js','icon.svg','icon-192.png','TGG-Studio-App-Icon.png'])assert.ok(fs.statSync(path.join(__dirname,'../app',f)).size)});
+console.log(n+' desktop security/asset checks passed.');

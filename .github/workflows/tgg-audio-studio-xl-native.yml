@@ -1,0 +1,140 @@
+name: TGG Audio Studio XL Native Certification
+on:
+  push:
+    branches: [codex/tgg-audio-studio-xl-native-20261227]
+    paths:
+      - 'tools/tgg-audio-studio-xl/**'
+      - '.github/workflows/tgg-audio-studio-xl-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tgg-audio-studio-xl-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    working-directory: tools/tgg-audio-studio-xl
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/tgg-audio-studio-xl
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/tgg-audio-studio-xl/package-lock.json
+      - name: Restore pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Source and security tests
+        run: npm test
+      - name: Build Windows x64 NSIS EXE
+        run: npm run dist:win
+      - name: Install EXE and run packaged smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe=Get-ChildItem ./dist/*-Setup.exe | Select-Object -First 1
+          if(!$exe){throw 'NSIS EXE missing'}
+          $dest=Join-Path $env:RUNNER_TEMP 'TGGStudioInstalled'
+          $qa=Join-Path $env:RUNNER_TEMP 'TGGStudioWindowsQA'
+          New-Item -ItemType Directory -Force $qa | Out-Null
+          $install=Start-Process -FilePath $exe.FullName -ArgumentList @('/S',"/D=$dest") -Wait -PassThru
+          if($install.ExitCode -ne 0){throw "Installer exit: $($install.ExitCode)"}
+          $app=Get-ChildItem -Path $dest -Filter 'TGG Audio Studio XL.exe' -Recurse | Select-Object -First 1
+          if(!$app){throw 'Installed application executable missing'}
+          $p=Start-Process -FilePath $app.FullName -ArgumentList @('--qa-smoke',"--qa-dir=$qa") -Wait -PassThru
+          if(Test-Path "$qa/receipt.json"){Get-Content "$qa/receipt.json"}
+          New-Item -ItemType Directory -Force "./qa-results" | Out-Null
+          Copy-Item "$qa/receipt.json" ./qa-results/receipt.json -ErrorAction SilentlyContinue
+          Copy-Item "$qa/studio-*.png" ./qa-results/ -ErrorAction SilentlyContinue
+          if($p.ExitCode -ne 0){throw "Installed QA exit: $($p.ExitCode)"}
+          $receipt=Get-Content "$qa/receipt.json" -Raw | ConvertFrom-Json
+          if($receipt.status -ne 'PASS' -or !$receipt.packaged){throw 'Packaged QA failed or incorrect target'}
+          Get-FileHash -Algorithm SHA256 $exe.FullName | Format-List | Out-File ./qa-results/SHA256.txt
+          (Get-AuthenticodeSignature $exe.FullName | Format-List | Out-String) | Out-File ./qa-results/signature.txt
+          "tested_sha=$env:GITHUB_SHA" | Out-File ./qa-results/build-identity.txt
+      - name: Upload Windows EXE and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Studio-XL-Windows-x64
+          path: |
+            tools/tgg-audio-studio-xl/dist/*-Setup.exe
+            tools/tgg-audio-studio-xl/qa-results/*
+          if-no-files-found: warn
+          retention-days: 7
+  mac-dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/tgg-audio-studio-xl
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/tgg-audio-studio-xl/package-lock.json
+      - name: Restore pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Source and security tests
+        run: npm test
+      - name: Build macOS DMG without paid developer certificate
+        run: npm run dist:mac:${{ matrix.arch }}
+      - name: Mount DMG, copy app, and run packaged smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-results
+          dmg="$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
+          test -n "$dmg" && test -f "$dmg"
+          hdiutil verify "$dmg"
+          mount="$RUNNER_TEMP/tggstudio-mount"
+          installed="$RUNNER_TEMP/tgg-installed"
+          qa="$RUNNER_TEMP/tgg-mac-qa"
+          mkdir -p "$mount" "$installed" "$qa"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          ditto "$mount/TGG Audio Studio XL.app" "$installed/TGG Audio Studio XL.app"
+          hdiutil detach "$mount"
+          trap - EXIT
+          executable="$installed/TGG Audio Studio XL.app/Contents/MacOS/TGG Audio Studio XL"
+          test -x "$executable"
+          codesign -dv --verbose=2 "$installed/TGG Audio Studio XL.app" >qa-results/signature.txt 2>&1 || true
+          set +e
+          "$executable" --qa-smoke "--qa-dir=$qa"
+          code=$?
+          set -e
+          cp "$qa/receipt.json" qa-results/receipt.json || true
+          cp "$qa"/studio-*.png qa-results/ || true
+          cat qa-results/receipt.json || true
+          if [ "$code" -ne 0 ]; then echo "Packaged app exited $code"; exit 1; fi
+          node -e 'const r=require("./qa-results/receipt.json");if(r.status!=="PASS"||!r.packaged)process.exit(1)'
+          shasum -a 256 "$dmg" >qa-results/SHA256.txt
+          printf 'tested_sha=%s\n' "$GITHUB_SHA" >qa-results/build-identity.txt
+      - name: Upload macOS DMG and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Studio-XL-macOS-${{ matrix.arch }}
+          path: |
+            tools/tgg-audio-studio-xl/dist/*.dmg
+            tools/tgg-audio-studio-xl/qa-results/*
+          if-no-files-found: warn
+          retention-days: 7
