@@ -1,0 +1,9 @@
+# TGG Creative Preview Connector (source-only)
+This original adapter contract connects existing Astro/Sage and local TGG Higgsfield planning to the existing CONNECT task format; it is not another model, browser extension, service or native MCP server.
+- Explicit reference metadata only, 4096×4096 max, hash and declared original/approved rights. No photos or user files read, uploaded or embedded. Does not interpret sketches; layout selection is deterministic from three original scene templates.
+- Existing Higgsfield procedural SVG lighting board (not a photorealistic render).
+- CONNECT task draft only, exact source SHA, canonical proposal SHA, isolated relative input/output paths, one 960×540 PNG preview; named Blender or Unreal action; human approval before claim. No adapter is registered or task submitted by this source.
+- Receipt matcher checks metadata only, never marks actual output/render/visual/gameplay proof. No automatic application or model/provider fallback.
+- Existing CONNECT registration, scoped credentials and approval must be independently configured for a future isolated worker. Before implementing execution, enforce action/approval at the live server policy, resolve dedicated roots with symlink/reparse-point checks, independently verify inputs and build identity, verify worker identity and lease, quarantine output and verify output bytes/hash, then require visual review. Do not register the placeholder adapter until those runtime gates exist. The current CONNECT generic task API is not changed here.
+- This source contains no arbitrary command, HTTP client, new listener, desktop access, install path, paid API, real model request or active editor access.
+Run: `node --test tgg-connect/creative-render-draft.test.mjs` (synthetic fixture and disposable CONNECT store only).
