@@ -23,7 +23,7 @@ data class EcosystemShare(
 )
 
 object EcosystemBridge {
-    const val DEEP_LINK_SCHEME = "tggmaps-preview"
+    const val DEEP_LINK_SCHEME = "tggmaps-ai-preview"
     const val SHARE_SCHEMA = "tgg.maps.share.v1"
 
     fun targets(): List<String> = listOf("tgg-world", "tgg-os", "tgg-phone", "tgg-watch")

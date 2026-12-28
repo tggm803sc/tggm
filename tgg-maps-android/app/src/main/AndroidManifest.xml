@@ -32,12 +32,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Deep link bridge: tggmaps-preview://navigate?lat=..&lon=..&name=.. -->
+            <!-- Deep link bridge: tggmaps-ai-preview://navigate?lat=..&lon=..&name=.. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="tggmaps-preview" />
+                <data android:scheme="tggmaps-ai-preview" />
             </intent-filter>
             <!-- Share a trip link to other TGG apps as plain text. -->
             <intent-filter>
