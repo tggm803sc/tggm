@@ -1,0 +1,113 @@
+name: TGG Audio Studio XL Apple Silicon Fallback
+on:
+  push:
+    branches: [codex/tgg-audio-studio-xl-native-20261227]
+    paths: ['.github/workflows/tgg-audio-studio-xl-arm64-fallback.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tgg-audio-studio-xl-arm64-fallback-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: tools/tgg-audio-studio-xl
+jobs:
+  arm64-cross-dmg:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/tgg-audio-studio-xl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/tgg-audio-studio-xl/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Cross-build native arm64 DMG on Intel Mac
+        run: npm run dist:mac:arm64
+      - name: Verify DMG, arm64 Mach-O and app code integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-results
+          dmg="$(find dist -maxdepth 1 -name '*.dmg' -print -quit)"
+          test -f "$dmg"
+          hdiutil verify "$dmg"
+          mount="$RUNNER_TEMP/tggstudio-arm-mount"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          app="$mount/TGG Audio Studio XL.app"
+          exe="$app/Contents/MacOS/TGG Audio Studio XL"
+          test -x "$exe"
+          file "$exe" | tee qa-results/architecture.txt
+          lipo -archs "$exe" | tee -a qa-results/architecture.txt
+          lipo -archs "$exe" | grep -q arm64
+          test -s "$app/Contents/Resources/app.asar"
+          codesign --verify --deep --strict "$app"
+          codesign -dv --verbose=2 "$app" >qa-results/signature.txt 2>&1
+          shasum -a 256 "$dmg" >qa-results/SHA256.txt
+          printf 'tested_sha=%s\n' "$GITHUB_SHA" >qa-results/build-identity.txt
+          printf '{"status":"BUILD_AND_STRUCTURE_PASS","arch":"arm64","host":"darwin-x64","runtime":"PENDING_NATIVE_ARM64","checks":["DMG verify","DMG mount","arm64 Mach-O","ASAR payload","ad hoc signature integrity"]}\n' >qa-results/receipt.json
+          hdiutil detach "$mount"
+          trap - EXIT
+      - name: Upload Apple Silicon DMG and structural receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Studio-XL-AppleSilicon-crossbuild
+          path: |
+            tools/tgg-audio-studio-xl/dist/*.dmg
+            tools/tgg-audio-studio-xl/qa-results/*
+          retention-days: 7
+          if-no-files-found: warn
+  native-arm64-runtime:
+    needs: arm64-cross-dmg
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TGG-Studio-XL-AppleSilicon-crossbuild
+          path: arm64-download
+      - name: Mount and launch exact cross-built DMG on native arm64
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          dmg="$(find arm64-download -name '*.dmg' -print -quit)"
+          test -f "$dmg"
+          hdiutil verify "$dmg"
+          mount="$RUNNER_TEMP/tggstudio-arm-runtime"
+          installed="$RUNNER_TEMP/tgg-installed"
+          qa="$RUNNER_TEMP/tgg-arm-qa"
+          mkdir -p "$mount" "$installed" "$qa" arm64-runtime
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          ditto "$mount/TGG Audio Studio XL.app" "$installed/TGG Audio Studio XL.app"
+          hdiutil detach "$mount"
+          trap - EXIT
+          exe="$installed/TGG Audio Studio XL.app/Contents/MacOS/TGG Audio Studio XL"
+          set +e
+          "$exe" --qa-smoke "--qa-dir=$qa"
+          code=$?
+          set -e
+          cp "$qa/receipt.json" arm64-runtime/receipt.json || true
+          cp "$qa"/studio-*.png arm64-runtime/ || true
+          shasum -a 256 "$dmg" >arm64-runtime/SHA256.txt
+          cat arm64-runtime/receipt.json || true
+          test "$code" -eq 0
+          /usr/bin/python3 -c 'import json;r=json.load(open("arm64-runtime/receipt.json"));assert r["status"]=="PASS" and r["packaged"] and r["arch"]=="arm64"'
+      - name: Upload native runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Studio-XL-AppleSilicon-runtime
+          path: arm64-runtime/*
+          if-no-files-found: warn
+          retention-days: 7
