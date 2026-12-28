@@ -1,0 +1,17 @@
+name: TGG Home Builder Checks
+on:
+  push:
+    branches:
+      - star/tgg-home-builder-3d-20261228
+permissions:
+  contents: read
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test world/src/world/game/home-builder.test.mjs
