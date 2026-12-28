@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {chromium} from 'playwright';
+import {PerspectiveCamera,Vector3} from 'three';
 import {createCareerSave,SAVE_KEY,writeSave} from '../src/world/save.js';
 import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-config.js';
 import {skipMovingDay} from '../src/world/entry.js';
@@ -15,13 +16,27 @@ const profiles=['performance','mobile-low'];
 const camera={x:20,y:5,z:2.5,tx:20,ty:.05,tz:9.4};
 const spot={x:20,z:5.58,y:.12,heading:0};
 const seeds={dry:24,wet:107};
+const points={
+ road:[[20,.06,10.5],[20,.06,13.5],[23,.06,10.5]],
+ control:[[19.25,.12,5.58],[19.5,.12,5.58],[19,.12,5.58],[18.75,.12,5.58],[18.5,.12,5.58],[18.25,.12,5.58]],
+ mark:[[20,.077,12.145],[20,.077,11.855],[23,.077,12.145]],
+};
+const targetNames={road:'chester-pavement-main',control:'chester-cut-sidewalks',mark:'chester-centre-lines'};
+function projectAuthored(frame,point){
+ // Actual session's recorded camera; same declared 970x690 viewport as baseline.
+ const a=frame.camera,c=new PerspectiveCamera(a.fov,970/690,a.near,a.far);
+ c.position.fromArray(a.position);c.quaternion.fromArray(a.quaternion);c.updateMatrixWorld(true);
+ const v=new Vector3(...point).project(c);
+ return {x:(v.x+1)/2,y:(1-v.y)/2,z:v.z};
+}
+
 const normal=(a,b)=>Math.abs(a-b)<=1e-8;
 if(entry==='compare'){
  const a=JSON.parse(await readFile(out+'/before.json','utf8')),b=JSON.parse(await readFile(out+'/after.json','utf8'));
  const deltas=[];
  for(let i=0;i<a.views.length;i++){
   const x=a.views[i],y=b.views[i];
-  assert.equal(x.id,y.id);assert.equal(x.profile,y.profile);assert.deepEqual(x.pose,y.pose);
+  assert.equal(x.id,y.id);assert.equal(x.profile,y.profile);assert.deepEqual(x.pose,y.pose);assert.deepEqual(x.locked,y.locked);
   assert.deepEqual(x.colliders,y.colliders);assert.deepEqual(x.ground,y.ground);
   assert.deepEqual(x.rays,y.rays);assert.deepEqual(x.weather,y.weather);
   assert.deepEqual(x.light,y.light);assert.equal(x.hour,y.hour);
@@ -55,6 +70,7 @@ if(entry==='compare'){
 assert.ok(['before','after'].includes(phase));const url=new URL(entry);
 assert.equal(url.protocol,'http:');assert.equal(url.hostname,'127.0.0.1');assert.equal(url.searchParams.get('qa'),'family-house');
 await mkdir(out,{recursive:true});const result={phase,views:[],errors:[],external:[]};
+let locked=phase==='after'?JSON.parse(await readFile(out+'/roi-lock.json','utf8')):null;
 const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 try{
  for(const profile of profiles)for(const [condition,seed] of Object.entries(seeds)){
@@ -74,21 +90,27 @@ try{
    await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose()?.scene==='scene-neighborhood'&&window.__TGG_WORLD__.loading?.().finished);
    await page.evaluate(({profile,camera})=>{const s=window.__TGG_WORLD__.session;s.applyProfile(profile);s.skipCinematic?.();s.debugObserve(camera);s.debugSetHour(10.5);},{profile,camera});
    await page.waitForFunction(()=>{const s=window.__TGG_WORLD__.session;try{return s.debugChesterWetSurfaceQA().material.maps.every(m=>m?.width>0&&m?.height>0);}catch{return false;}});
-   // Same strict authored nearest-hit centre + four corners; preserve all attempts.
-   const observation=await page.evaluate(()=>{
-    const s=window.__TGG_WORLD__.session,targets=[['road','chester-pavement-main'],['control','chester-cut-sidewalks'],['mark','chester-centre-lines']],found={},attempts=[];
-    const projected=s.debugChesterWetSurfaceQA().projections;
-    for(const [label,name] of targets){const radius=label==='mark'?.001:.008;
-     for(const {x,y,z} of projected[label]){
-      if(z< -1||z>1||x<radius||x>1-radius||y<radius||y>1-radius){attempts.push({label,name,x,y,z,radius,inside:false});continue;}
+   // Verify independent projection against original observer's actual north point.
+   // No observer/runtime changes; freeze baseline winning world points before any pixel sampling.
+   const current=await page.evaluate(()=>window.__TGG_WORLD__.session.debugChesterWetSurfaceQA());
+   const reference=projectAuthored(current.frame,[20,.12,5.58]);
+   for(const key of ['x','y','z'])assert.ok(normal(reference[key],current.projections.control[1][key]),'actual camera projection mismatch '+key);
+   const projected=Object.fromEntries(Object.entries(points).map(([label,qq])=>[label,qq.map((point,index)=>({...projectAuthored(current.frame,point),point,index}))]));
+   const observation=await page.evaluate(({projected,locked,targetNames})=>{
+    const s=window.__TGG_WORLD__.session,found={},attempts=[];
+    for(const [label,name] of Object.entries(targetNames)){const radius=label==='mark'?.001:.008;
+     for(const {x,y,z,point,index} of projected[label]){
+      if(z< -1||z>1||x<radius||x>1-radius||y<radius||y>1-radius){attempts.push({label,name,x,y,z,point,index,radius,inside:false});continue;}
       const coords=[[x,y],[x-radius,y-radius],[x-radius,y+radius],[x+radius,y-radius],[x+radius,y+radius]];
       const hits=coords.map(([a,b])=>s.debugPick({x:a,y:b}));
       const rays=hits.map(h=>h[0]),accepted=rays.every(r=>r?.name===name);
-      attempts.push({label,name,x,y,z,radius,inside:true,accepted,coords,hits});
-      if(accepted&&!found[label])found[label]={x,y,radius,rays:rays.map(({name,trail,map,materialType,geometry,point})=>({name,trail,map,materialType,geometry,point}))};
+      attempts.push({label,name,x,y,z,point,index,radius,inside:true,accepted,coords,hits});
+      // First baseline dry chooses only by strict authored ray identity, never pixels.
+      // All other profiles/weather/builds must use that one exact world-point index.
+      if(accepted&&!found[label]&&(!locked||locked[label].index===index))found[label]={x,y,radius,point,index,rays:rays.map(({name,trail,map,materialType,geometry,point})=>({name,trail,map,materialType,geometry,point}))};
      }
-    }return {found,attempts,projected,frame:s.debugChesterWetSurfaceQA().frame};
-   });
+    }return {found,attempts,projected,locked,frame:s.debugChesterWetSurfaceQA().frame};
+   },{projected,locked,targetNames});
    await writeFile(out+'/'+phase+'-'+id+'-ray-diagnostics.json',JSON.stringify(observation,null,2));
    const pick=observation.found;
    if(!pick.road||!pick.control||!pick.mark){
@@ -98,13 +120,22 @@ try{
      if(png?.startsWith('data:image/png;base64,'))await writeFile(out+'/'+phase+'-'+id+'-unqualified.png',Buffer.from(png.split(',')[1],'base64'));
      await page.screenshot({path:out+'/'+phase+'-'+id+'-unqualified-context.png'});
     }catch(e){await writeFile(out+'/'+phase+'-'+id+'-capture-error.txt',String(e));}
-    for(const [label,name] of [['road','chester-pavement-main'],['control','chester-cut-sidewalks'],['mark','chester-centre-lines']])assert.ok(pick[label],'No authored '+name+' ROI at fixed camera');
+    for(const [label,name] of Object.entries(targetNames))assert.ok(pick[label],'No authored '+name+' ROI at fixed camera and locked candidate');
+   }
+   if(!locked){
+    assert.equal(phase,'before');assert.equal(id,'performance-dry');
+    locked=Object.fromEntries(Object.entries(pick).map(([label,p])=>[label,{point:p.point,index:p.index,x:p.x,y:p.y,radius:p.radius}]));
+    await writeFile(out+'/roi-lock.json',JSON.stringify(locked,null,2));
+   }else for(const [label,p] of Object.entries(pick)){
+    const q=locked[label];
+    assert.deepEqual(p.point,q.point);assert.equal(p.index,q.index);assert.equal(p.radius,q.radius);
+    assert.ok(normal(p.x,q.x)&&normal(p.y,q.y),'locked actual projection mismatch '+label);
    }
    const evidence=await page.evaluate(({camera,spot})=>{const s=window.__TGG_WORLD__.session;s.debugSetHour(10.5);s.debugObserve(camera);const e=s.debugChesterWetSurfaceQA();return {...e,pose:s.debugPose().player,colliders:s.debugColliders,ground:[s.debugGroundAt(spot.x,spot.z),s.debugGroundAt(20,12)]};},{camera,spot});
    assert.equal(evidence.frame.quality.profile,profile);
    const expected=weatherAt({day:3,hour:10.5,seed});for(const key of ['id','rain','wetness'])assert.equal(evidence.weather[key],expected[key]);
    assert.ok(Math.hypot(evidence.pose.x-spot.x,evidence.pose.z-spot.z)<.25);
-   const view={id,profile,pose:evidence.pose,colliders:evidence.colliders,ground:evidence.ground,weather:evidence.weather,light:evidence.light,hour:evidence.hour,material:evidence.material,rays:pick,frames:[]};result.views.push(view);
+   const view={id,profile,pose:evidence.pose,colliders:evidence.colliders,ground:evidence.ground,weather:evidence.weather,light:evidence.light,hour:evidence.hour,material:evidence.material,rays:pick,locked,frames:[]};result.views.push(view);
    for(let i=0;i<6;i++){
     const frame=await page.evaluate(async({camera,pick})=>{
      const s=window.__TGG_WORLD__.session;await new Promise(r=>requestAnimationFrame(r));s.debugSetHour(10.5);s.debugObserve(camera);
@@ -128,6 +159,15 @@ try{
    }
    await page.screenshot({path:out+'/'+phase+'-'+id+'-context.png'});
    assert.equal(await page.evaluate(k=>localStorage.getItem(k),SAVE_KEY),sentinel);
+  }catch(error){
+   // Preserve any later gate failure, distinct from accepted A/B results.
+   await writeFile(out+'/'+phase+'-'+id+'-failed-gate.txt',String(error));
+   try{
+    const png=await page.evaluate(()=>window.__TGG_WORLD__?.session?.captureFrame());
+    if(png?.startsWith('data:image/png;base64,'))await writeFile(out+'/'+phase+'-'+id+'-failed-gate-unqualified.png',Buffer.from(png.split(',')[1],'base64'));
+    await page.screenshot({path:out+'/'+phase+'-'+id+'-failed-gate-context.png'});
+   }catch(e){await writeFile(out+'/'+phase+'-'+id+'-failed-gate-capture-error.txt',String(e));}
+   throw error;
   }finally{await ctx.close();await writeFile(out+'/'+phase+'.json',JSON.stringify(result,null,2));}
  }
  assert.deepEqual(result.errors,[]);assert.deepEqual(result.external,[]);
