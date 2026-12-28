@@ -25,7 +25,7 @@ function texture(data,size,repeat,space){
   return map;
 }
 const SURFACES=Object.freeze({
-  walnut:{rgb:[104,68,42],rough:.63,normal:.40,seed:7},
+  walnut:{rgb:[104,68,42],rough:.63,normal:.30,seed:7},
   graphite:{rgb:[43,47,48],rough:.68,normal:.21,seed:11},
   brushed:{rgb:[91,98,98],rough:.39,normal:.16,seed:17,metalness:.72},
   acoustic:{rgb:[36,42,43],rough:.93,normal:.48,seed:19},
@@ -39,7 +39,7 @@ function sample(kind,u,v,x,y,size,s){
   if(kind==='walnut'||kind==='floor'){
     const warp=noise(u,v,8,s.seed+3)*.065+noise(u,v,16,s.seed+4)*.014;
     const grain=Math.sin((v+warp)*Math.PI*2*53)*.38+Math.sin((v+warp)*Math.PI*2*117)*.20;
-    mark+=grain*15+low*10;height+=grain*.18;rough+=grain*.035;
+    mark+=grain*12+low*7;height+=grain*.12;rough+=grain*.035;
     if(kind==='floor'){
       const rows=12,row=Math.floor(v*rows),offset=(row%4)*.25;
       const seamX=(u+offset)%0.5,seamY=(v*rows)%1;
@@ -61,7 +61,7 @@ function sample(kind,u,v,x,y,size,s){
   return {mark,height,rough:Math.max(.12,Math.min(.98,rough+low*.08+fine*.025))};
 }
 export function studioSurface(kind,{mobile=false,repeat=[1,1]}={}){
-  const s=kind==='floor'?{...SURFACES.walnut,rgb:[90,77,65],rough:.67,seed:31}:SURFACES[kind];
+  const s=kind==='floor'?{...SURFACES.walnut,rgb:[62,49,40],rough:.59,seed:31}:SURFACES[kind];
   if(!s)throw new RangeError('Unknown studio surface');
   const n=mobile?128:(kind==='floor'?512:256),count=n*n;
   const rgb=new Uint8Array(count*4),normal=new Uint8Array(count*4),roughness=new Uint8Array(count*4),heights=new Float32Array(count);

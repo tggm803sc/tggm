@@ -73,11 +73,12 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   const steel = studioMaterial('brushed',{mobile});
   const brass = standard('#ac8356', { metalness: .7, roughness: .41 });
   const leather = studioMaterial('leather',{mobile,repeat:[2,2]});
+  const seatFabric=studioMaterial('acoustic',{mobile,repeat:[2,2]});
   const foam = studioMaterial('acoustic',{mobile,repeat:[3,3]});
   const timber = studioMaterial('walnut',{mobile});
   const cream = standard('#d6d3c9');
-  const mint = new THREE.MeshBasicMaterial({ color: '#b4e8db' });
-  const amber = new THREE.MeshBasicMaterial({ color: '#ffbe77' });
+  const mint = new THREE.MeshBasicMaterial({ color: '#b1e5d8' });
+  const amber = new THREE.MeshBasicMaterial({ color: '#ffcd8e' });
   const red = new THREE.MeshBasicMaterial({ color: '#d65c51' });
   const glass = standard('#a1d2d3', { transparent: true, opacity: .16, roughness: .13, depthWrite: false, side: THREE.DoubleSide });
   const b = (w,h,d,x,y,z,mat,name) => rectangle(g,[w,h,d],mat,[x,y,z],name);
@@ -155,9 +156,12 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   const cx=-dw*.28,cz=z(dd/2+.78);
   colliders.push({minX:cx-.45,maxX:cx+.45,minZ:cz-.45,maxZ:cz+.45,tag:'studio-808-chair'});
   contact(cx,cz,1.35,1.35);
-  round(.79,.13,.67,cx,.54,cz,leather,'studio-808-engineer-chair-seat',.07);
-  const back=round(.76,.86,.13,cx,1.06,cz+v*.32,leather,'studio-808-engineer-chair-back',.065);
+  round(.79,.13,.67,cx,.54,cz,seatFabric,'studio-808-engineer-chair-seat',.07);
+  const back=round(.76,.86,.13,cx,1.06,cz+v*.32,seatFabric,'studio-808-engineer-chair-back',.065);
   back.rotation.x=-v*.12;
+  const chairTrim=round(.80,.91,.07,cx,1.06,cz+v*.37,black,'studio-808-chair-frame',.065);chairTrim.rotation.x=-v*.12;
+  const ribs=[];for(let i=0;i<12;i++)ribs.push([cx-.31+i*.056,1.08,cz+v*.425]);
+  batch(g,'studio-808-chair-back-ribs',new THREE.BoxGeometry(.015,.68,.022),dark,ribs);
   cylinder(g,.045,.47,steel,[cx,.28,cz]);
   for(let i=0;i<5;i++){
     const angle=i/5*Math.PI*2,dx=Math.sin(angle)*.27,dz2=Math.cos(angle)*.27;
@@ -211,6 +215,9 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   pop.name='studio-808-pop-filter';
   b(1.2,.045,.08,bx,2.98,bz,amber,'studio-808-booth-light');
 
+  // Warm toe-kick strip at the booth perimeter, with original gold trim.
+  b(.05,.045,bd-.12,right+.057,.08,bz,amber,'studio-808-glass-base-light');
+  b(.065,.043,bd-.10,right+.06,2.94,bz,brass,'studio-808-glass-brass-trim');
   // A rack with metal faceplates, switches and diffuse status lights.
   const rz=z(-dd/2-.28), rx=l.rackX;
   block(1.15,2.3,.82,rx,1.15,rz,black,'rack');
@@ -233,9 +240,25 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
   cylinder(g,.075,.25,mint,[lx-.32,.61,lz+1.48],'studio-808-bottle');
   cylinder(g,.085,.15,cream,[lx+.30,.56,lz+1.4],'studio-808-lounge-cup');
 
+  // Lounge accessory details. Keep the floor clear: tabletop props and
+  // a planted shelf behind the rack stay inside already occupied space.
+  const book=round(.36,.036,.25,lx-.30,.493,lz+1.42,black,'studio-808-session-notebook',.01);book.rotation.y=.12;
+  b(.31,.015,.20,lx-.30,.52,lz+1.42,cream,'studio-808-notebook-pages');
+  cylinder(g,.06,.10,brass,[lx+.04,.53,lz+1.45],'studio-808-candle');
+  const potX=rx,potZ=rz,potY=2.3;
+  const pot=physical(g,new THREE.CylinderGeometry(.22,.17,.29,18),dark,[potX,potY+.145,potZ],'studio-808-plant-pot');
+  const foliage=standard('#435b27',{roughness:.72});
+  const leaf=new THREE.SphereGeometry(1,10,6);const leaves=new THREE.InstancedMesh(leaf,foliage,mobile?8:14);leaves.name='studio-808-plant-leaves';
+  const obj=new THREE.Object3D();for(let i=0;i<leaves.count;i++){let a=i*2.39996,r=.10+(i%4)*.06;obj.position.set(potX+Math.sin(a)*r,potY+.43+(i%3)*.105,potZ+Math.cos(a)*r);obj.scale.set(.045,.22,.09);obj.rotation.set(.5,a,.56);obj.updateMatrix();leaves.setMatrixAt(i,obj.matrix);}leaves.instanceMatrix.needsUpdate=true;g.add(leaves);
   // Ceiling cove gives the room a readable silhouette without extra dynamic
   // lights, post-processing or a second render pass. Side panels and trim
   // are genuine geometry, not a screenshot of another game.
+  // A one-sided ceiling is visible from inside but transparent from the
+  // overhead gameplay camera. It has no collider and does not trap the player.
+  if(variant==='venue'){
+    const ceilingPlane=physical(g,new THREE.PlaneGeometry(width-.58,depth-.58),dark,[0,ceiling-.04,0],'studio-808-control-ceiling');
+    ceilingPlane.rotation.x=Math.PI/2;
+  }
   const ox=width/2-.46, oz=depth/2-.46, cy=ceiling-.30;
   for(const x of [-ox,ox]) {
     b(.32,.22,depth-.75,x,cy+.06,0,dark);
@@ -252,6 +275,12 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
     b(1.32,2.30,.13,x,2.20,rearWall,foam,'studio-808-control-wall-absorber');
     b(1.38,.04,.16,x,3.37,rearWall+v*.015,brass);
   }
+  // Continuous architectural slats beside the main display. The central
+  // doorway in the mission stays entirely unobstructed.
+  const accentSlats=[];
+  const accentRanges=variant==='venue'?[[-5.4,-2.85],[2.85,5.2]]:[[-4.25,-1.35],[1.35,4.75]];
+  for(const [a,c] of accentRanges)for(let x=a;x<c;x+=.125)accentSlats.push([x,2.17,rearWall+v*.13]);
+  batch(g,'studio-808-architectural-walnut-slats',new THREE.BoxGeometry(.058,3.65,.085),timber,accentSlats);
   // Vertical walnut strips and an original gold master plaque separate the
   // work area from the soft fabric absorbers.
   const wallSlats=[];

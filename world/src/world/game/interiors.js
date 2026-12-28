@@ -406,13 +406,14 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     mountStudioSessionSet(root,colliders,floor,{variant:'venue',settings});
     roomMixer=installStudioRoomMixer(root,{
       deskY:1.325,deskZ:-5.74,screenY:2.00,screenZ:-6.72,facing:0,desktopScreen:{width:3.4,height:.91,dual:true},
-      wallScreen:{x:0,y:3.52,z:-HALF_D+.43,width:5.1,height:1.65},
+      wallScreen:{x:0,y:3.55,z:-HALF_D+.49,width:5.1,height:1.85},
     });
     // Warm booth light from the room's existing two practicals; no new lights.
-    lights[0].color.set('#e7efeb');
-    lights[0].intensity=155;
+    lights[0].color.set('#ffe0b6');
+    lights[0].intensity=175;
+    lights[0].position.set(1.4,4.25,-2.1);
     lights[1].color.set('#ffd2a0');
-    lights[1].intensity=82;
+    lights[1].intensity=105;
     lights[1].position.set(-6.6,3.4,-6.4);
   } else if (venue.kind === 'studio') {
     // Control room: console, live-room glass, meters and the empty frame.

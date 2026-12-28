@@ -6,7 +6,7 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../film-studio');
 const {chromium}=await import(process.env.TGG_QA_PLAYWRIGHT||'playwright');
-const server=createServer(async(req,res)=>{try{const name=new URL(req.url,'http://localhost').pathname.slice(1)||'studio-clips.html';if(!['studio-clips.html','studio-clips.css','studio-clips.js'].includes(name))return res.writeHead(404).end();res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'}).end(await readFile(resolve(root,name)));}catch{res.writeHead(404).end();}});
+const server=createServer(async(req,res)=>{try{const name=new URL(req.url,'http://localhost').pathname.slice(1)||'studio-clips.html';if(!['studio-clips.html','studio-clips.css','studio-clips.js','studio-creator-tools.js'].includes(name))return res.writeHead(404).end();res.writeHead(200,{'Content-Type':name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'}).end(await readFile(resolve(root,name)));}catch{res.writeHead(404).end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
  browser=await chromium.launch({headless:true,...(process.env.TGG_QA_CHROMIUM?{executablePath:process.env.TGG_QA_CHROMIUM}:{}),args:['--no-sandbox']});

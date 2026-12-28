@@ -39,7 +39,7 @@ window.makeKit=async(variant,mobile)=>{
  function collect(object){
    if(!object.isMesh)return;
    // Baked contact decals are runtime-only; native uses its own occlusion.
-   if(object.name.includes('contact-shadow'))return;
+   if(object.name.includes('contact-shadow')||object.name.includes('baked-contact'))return;
    const count=object.isInstancedMesh?object.count:1;
    for(let i=0;i<count;i++){
     const mesh=new THREE.Mesh(object.geometry,Array.isArray(object.material)?object.material.map(exportMaterial):exportMaterial(object.material));
@@ -51,16 +51,17 @@ window.makeKit=async(variant,mobile)=>{
  }
  set.traverse(collect);
  for(const m of built.root.children){
-   if(m.isMesh&&(m.name.includes('polished-floor')||m.name.includes('waveform')||m.name.includes('meter-display')||m.name.includes('daw-wall-display')))collect(m);
+   if(m.isMesh&&(m.userData.nativeStatic||m.userData.buildSurface==='wall'||m.name.includes('polished-floor')||m.name.includes('waveform')||m.name.includes('meter-display')||m.name.includes('daw-wall-display')))collect(m);
  }
  const binary=await new GLTFExporter().parseAsync(kit,{binary:true,onlyVisible:true,maxTextureSize:mobile?128:512,trs:true});
  const chunks=[];const raw=new Uint8Array(binary);for(let i=0;i<raw.length;i+=32768)chunks.push(String.fromCharCode(...raw.subarray(i,i+32768)));
- return {bytes:btoa(chunks.join('')),meshes:n,colliders:built.colliders,spawn:built.spawn,bounds:built.bounds,variant,mobile};
+ const lights=[];built.root.traverse(o=>{if(o.isLight)lights.push({type:o.type,color:'#'+o.color.getHexString(),intensity:o.intensity,position:o.getWorldPosition(new THREE.Vector3()).toArray(),distance:o.distance??null});});
+ return {bytes:btoa(chunks.join('')),meshes:n,lights,colliders:built.colliders,spawn:built.spawn,bounds:built.bounds,variant,mobile};
 };
 </script>`;
 const server=createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(url.pathname==='/')return res.writeHead(200,{'content-type':'text/html'}).end(html);const vendor=url.pathname.startsWith('/vendor/'),root=vendor?modules:world,p=resolve(root,url.pathname.slice(vendor?8:1));if(!p.startsWith(root+sep))return res.writeHead(403).end();res.writeHead(200,{'Content-Type':({'.js':'text/javascript','.mjs':'text/javascript','.json':'application/json'})[extname(p)]||'application/octet-stream'}).end(await readFile(p));}catch{res.writeHead(404).end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{await mkdir(out,{recursive:true});browser=await chromium.launch({headless:true,...(process.env.TGG_QA_CHROMIUM?{executablePath:process.env.TGG_QA_CHROMIUM}:{}),args:['--no-sandbox']});const page=await browser.newPage();page.on('pageerror',e=>console.error(e.message));await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.makeKit);const records=[];
 for(const variant of ['mission','venue']){const {bytes,...info}=await page.evaluate(v=>window.makeKit(v,false),variant);const data=Buffer.from(bytes,'base64');if(data.subarray(0,4).toString()!=='glTF')throw Error('invalid GLB magic');const name='TGG-Studio808-'+variant+'.glb';await writeFile(resolve(out,name),data);records.push({...info,filename:name,bytes:data.length,sha256:createHash('sha256').update(data).digest('hex')});}
-await writeFile(resolve(out,'manifest.json'),JSON.stringify({schema:'tgg.studio808.native-review.v1',unit:'meter',sourceAxis:'Three.js Y up; Unreal importer must convert to Z up and centimeters; validate dimensions',scope:'Static kit plus floor, DAW planes and collider coordinates; no Unreal runtime or gameplay',records},null,2));console.log(JSON.stringify(records.map(({variant,meshes,bytes,sha256})=>({variant,meshes,bytes,sha256}))));
+await writeFile(resolve(out,'manifest.json'),JSON.stringify({schema:'tgg.studio808.native-review.v1',unit:'meter',sourceAxis:'Three.js Y up; Unreal importer must convert to Z up and centimeters; validate dimensions',scope:'Static kit plus room shell, floor, DAW planes and collider/light coordinates; no Unreal runtime or gameplay',records},null,2));console.log(JSON.stringify(records.map(({variant,meshes,bytes,sha256})=>({variant,meshes,bytes,sha256}))));
 }finally{await browser?.close();server.close();}

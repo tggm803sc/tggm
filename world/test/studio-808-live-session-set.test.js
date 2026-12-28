@@ -54,7 +54,8 @@ for(const variant of ['mission','venue']){
       assert.ok(desk&&wall);
       assert.ok(root.getObjectByName('studio-808-secondary-meter-display'));
       assert.equal(set.userData.materialQuality,settings.mobile?'mobile-pbr':'hero-pbr');
-      assert.equal(desk.material.map,wall.material.map);
+      assert.notEqual(desk.material.map,wall.material.map);
+      assert.notEqual(desk.material.map,root.getObjectByName('studio-808-secondary-meter-display').material.map);
       assert.equal(scene.roomMixer.snapshot().livePeak,0);
       const prev=scene.roomMixer.snapshot().travel;
       scene.roomMixer.update({gainDb:12,lowDb:-9,highDb:5},new Uint8Array([128,196,64,128]));

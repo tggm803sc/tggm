@@ -46,6 +46,7 @@ import { advanceMindset } from './digital-mindset.js';
 const mindsetPreview = new URLSearchParams(location.search).get('mission-preview') === 'digital-mindset';
 import './game/coop-panel.css';
 import { mountCoopPanel } from './game/coop-session.js';
+import { mountGameplayCapture } from './game/gameplay-capture.js';
 import { awaitingStarterGarageDeparture, recordStarterGarageDeparture } from './entry.js';
 /**
  * TGG World — application bootstrap.
@@ -375,6 +376,7 @@ function clearRoot() {
 }
 
 let disposeCoopPanel;
+let disposeGameplayCapture;
 let couchSession=null,couchLoad=0;
 let disposeMindset;
 function teardownGame() {
@@ -385,6 +387,8 @@ function teardownGame() {
   RUNTIME.playtest = null;
   disposeMindset?.();
   disposeMindset = null;
+  disposeGameplayCapture?.();
+  disposeGameplayCapture = null;
   disposeCoopPanel?.();
   disposeCoopPanel = null;
   if (RUNTIME.session) {
@@ -3355,6 +3359,7 @@ function startGame(missionId, options = {}) {
     session.setPlaytestReview(true);
     RUNTIME.playtest.show();
   }
+  disposeGameplayCapture = mountGameplayCapture(hud.el.querySelector('.w-hud-buttons') || root,canvasHost);
   if (typeof __TGG_COOP__ !== 'undefined' && __TGG_COOP__) {
     disposeCoopPanel = mountCoopPanel(hud.el.querySelector('.w-hud-buttons') || root, session);
   }
@@ -4299,3 +4304,4 @@ window.addEventListener('beforeunload', () => {
     // storage can be blocked
   }
 });
+

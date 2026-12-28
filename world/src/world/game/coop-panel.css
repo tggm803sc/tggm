@@ -39,3 +39,8 @@
 .w-studio-coop-recording li{padding:6px 0;border-top:1px solid #426256;}
 .w-studio-coop-recording [data-studio-countdown]{color:#f5d296;font-variant-numeric:tabular-nums;}
 .w-coop-panel [hidden]{display:none!important;}
+
+.w-gameplay-capture{right:142px;}
+.w-gameplay-capture>div{max-width:min(230px,65vw);background:#1d211f;border-color:#796747;}
+.w-gameplay-capture summary{background:#1e211f;border-color:#796747;}
+@media(max-width:480px){.w-gameplay-capture{right:142px}.w-gameplay-capture>div{max-width:calc(100vw - 158px);min-width:145px}}

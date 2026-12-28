@@ -31,6 +31,11 @@ export function installStudioRoomMixer(root, {deskY=1.164,deskZ=3.41,screenY=2.5
   const ctx = screenCanvas.getContext('2d');
   const screenTexture = new THREE.CanvasTexture(screenCanvas);
   screenTexture.colorSpace = THREE.SRGBColorSpace;
+  const meterCanvas=document.createElement('canvas'),wallCanvas=document.createElement('canvas');
+  meterCanvas.width=wallCanvas.width=1024;meterCanvas.height=wallCanvas.height=512;
+  const meterCtx=meterCanvas.getContext('2d'),wallCtx=wallCanvas.getContext('2d');
+  const meterTexture=new THREE.CanvasTexture(meterCanvas),wallTexture=new THREE.CanvasTexture(wallCanvas);
+  meterTexture.colorSpace=wallTexture.colorSpace=THREE.SRGBColorSpace;
   let currentMix = roomMixState(), lastPaint = -Infinity, livePeak = 0;
   function paintMixer(samples = null) {
     if (!ctx) return;
@@ -77,6 +82,22 @@ export function installStudioRoomMixer(root, {deskY=1.164,deskZ=3.41,screenY=2.5
     ctx.fillStyle=peak>.9?'#ffc18b':'#72dec0';ctx.fillRect(22,454,980*peak,22);
     ctx.font='13px monospace';ctx.fillStyle='#a8b9ba';ctx.fillText('INPUT PEAK  '+Math.round(peak*100)+'%',22,498);
     screenTexture.needsUpdate=true;
+    if(meterCtx){
+      meterCtx.fillStyle='#10171a';meterCtx.fillRect(0,0,1024,512);meterCtx.fillStyle='#263137';meterCtx.fillRect(0,0,1024,48);
+      meterCtx.font='bold 20px sans-serif';meterCtx.fillStyle='#b9d8d0';meterCtx.fillText('TGG SOUND · CONTROL ROOM MIX',25,32);
+      for(let i=0;i<12;i++){let x=28+i*81;meterCtx.fillStyle='#242f34';meterCtx.fillRect(x,68,66,390);meterCtx.fillStyle='#0d1317';meterCtx.fillRect(x+21,84,24,262);
+      const level=i===0?peak:0;meterCtx.fillStyle='#75e7ae';meterCtx.fillRect(x+21,346-262*level,24,262*level);meterCtx.fillStyle='#aabcc1';meterCtx.font='15px monospace';meterCtx.fillText(String(i+1).padStart(2,'0'),x+20,380);meterCtx.fillStyle='#7f8c8f';meterCtx.fillRect(x+13,404,40,7);}
+      meterCtx.fillStyle='#a1b7b8';meterCtx.font='16px monospace';meterCtx.fillText('GAIN '+currentMix.gainDb+' dB  |  LOW '+currentMix.lowDb+'  |  HIGH '+currentMix.highDb,25,490);meterTexture.needsUpdate=true;
+    }
+    if(wallCtx){
+      wallCtx.fillStyle='#121416';wallCtx.fillRect(0,0,1024,512);
+      wallCtx.fillStyle='#ac8050';wallCtx.fillRect(0,0,1024,4);wallCtx.fillRect(0,508,1024,4);
+      wallCtx.fillStyle='#d5ad76';wallCtx.beginPath();wallCtx.moveTo(480,68);wallCtx.lineTo(501,94);wallCtx.lineTo(512,52);wallCtx.lineTo(523,94);wallCtx.lineTo(544,68);wallCtx.lineTo(533,111);wallCtx.lineTo(491,111);wallCtx.closePath();wallCtx.fill();
+      wallCtx.font='bold italic 112px sans-serif';wallCtx.fillText('TGG',380,226);wallCtx.font='bold 34px sans-serif';wallCtx.fillText('S O U N D',410,271);
+      wallCtx.strokeStyle='#d5ad76';wallCtx.lineWidth=2;wallCtx.beginPath();
+      for(let i=0;i<900;i++){const n=samples?.length?(samples[Math.min(samples.length-1,Math.floor(i/900*samples.length))]-128)/128:0;const y=346+n*78;i?wallCtx.lineTo(62+i,y):wallCtx.moveTo(62+i,y);}wallCtx.stroke();
+      wallCtx.font='16px monospace';wallCtx.fillStyle='#b9b1a4';wallCtx.fillText(samples?.length?'LIVE INPUT / STUDIO 808':'STUDIO 808 / READY FOR SESSION',60,457);wallTexture.needsUpdate=true;
+    }
   }
   const roomMixer = {
     chain:()=>({...currentMix}),
@@ -92,19 +113,19 @@ export function installStudioRoomMixer(root, {deskY=1.164,deskZ=3.41,screenY=2.5
   root.userData.roomMixer = roomMixer;
   paintMixer();
   const displayMaterial = new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false });
-  function addDisplay(x,y,z,w,h,name) {
+  function addDisplay(x,y,z,w,h,name,map=screenTexture) {
     const bezel=box(w+.13,h+.13,.10,material('#10171a',{metalness:.32}),[x,y,z-Math.cos(facing)*.065]);
-    bezel.rotation.y=facing; root.add(bezel);
-    const screen=new THREE.Mesh(new THREE.PlaneGeometry(w,h),displayMaterial);
+    bezel.rotation.y=facing; bezel.name=name+'-bezel';bezel.userData.nativeStatic=true;root.add(bezel);
+    const screen=new THREE.Mesh(new THREE.PlaneGeometry(w,h),map===screenTexture?displayMaterial:new THREE.MeshBasicMaterial({map,toneMapped:false}));
     screen.position.set(x,y,z);screen.rotation.y=facing;screen.name=name;root.add(screen);
     return screen;
   }
   if(desktopScreen?.dual){
     const w=desktopScreen.width/2-.075;
     addDisplay(-desktopScreen.width/4-.06,screenY,screenZ,w,desktopScreen.height,'studio-808-booth-waveform');
-    addDisplay(desktopScreen.width/4+.06,screenY,screenZ,w,desktopScreen.height,'studio-808-secondary-meter-display');
+    addDisplay(desktopScreen.width/4+.06,screenY,screenZ,w,desktopScreen.height,'studio-808-secondary-meter-display',meterTexture);
   }else addDisplay(0,screenY,screenZ,desktopScreen?.width??3.4,desktopScreen?.height??1.6,'studio-808-booth-waveform');
-  if (wallScreen) addDisplay(wallScreen.x,wallScreen.y,wallScreen.z,wallScreen.width,wallScreen.height,'studio-808-daw-wall-display');
+  if (wallScreen) addDisplay(wallScreen.x,wallScreen.y,wallScreen.z,wallScreen.width,wallScreen.height,'studio-808-daw-wall-display',wallTexture);
   return roomMixer;
 }
 
@@ -122,7 +143,7 @@ export function buildStudio({ settings = {} } = {}) {
   const wallMat=material('#394448',{roughness:.95});
   finishStudioSurface(wallMat,'plaster',{mobile:!withPracticals,repeat:[3,1]});
   function wall(w,h,d,x,y,z,tag) {
-    root.add(box(w,h,d,wallMat,[x,y,z]));
+    const mesh=box(w,h,d,wallMat,[x,y,z]);mesh.name='studio-808-shell-wall';mesh.userData.nativeStatic=true;root.add(mesh);
     if(tag)colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag});
   }
   wall(width,height,.30,0,height/2,-depth/2,'wall');
@@ -133,19 +154,19 @@ export function buildStudio({ settings = {} } = {}) {
   wall(jamb,height,.30,-1.1-jamb/2,height/2,depth/2,'wall');
   wall(jamb,height,.30,1.1+jamb/2,height/2,depth/2,'wall');
   wall(2.2,height-3.2,.30,0,3.2+(height-3.2)/2,depth/2);
-  root.add(box(width,.20,depth,material('#222c31'),[0,height,0]));
+  const ceilingMesh=box(width,.20,depth,material('#222c31'),[0,height,0]);ceilingMesh.name='studio-808-shell-ceiling';ceilingMesh.userData.nativeStatic=true;root.add(ceilingMesh);
   mountStudioSessionSet(root,colliders,floor,{variant:'mission',settings});
   const roomMixer=installStudioRoomMixer(root,{
     deskY:1.164,deskZ:3.41,screenY:1.92,screenZ:3.80,facing:Math.PI,desktopScreen:{width:3.3,height:.91,dual:true},
-    wallScreen:{x:2.9,y:3.76,z:depth/2-.24,width:3.6,height:1.38},
+    wallScreen:{x:0,y:3.37,z:4.48,width:4.7,height:1.70},
   });
   const doorSign=signBoard('STUDIO 808','EXIT · STUDIO ROW',{width:2.0,height:.42,color:'#b9ddcc',background:'#132126'});
   doorSign.position.set(0,3.52,depth/2-.27);doorSign.rotation.y=Math.PI;root.add(doorSign);
-  const practical=new THREE.PointLight('#e7efeb',withPracticals?210:115,18,2);
-  practical.position.set(0,4,0);root.add(practical);
+  const practical=new THREE.PointLight('#ffe0ba',withPracticals?165:125,18,2);
+  practical.position.set(0,3.85,.9);root.add(practical);
   if(withPracticals){
-    const booth=new THREE.PointLight('#ffce94',42,8,2);booth.position.set(-5.85,2.7,3.85);root.add(booth);
-    const rim=new THREE.PointLight('#8fdbd4',40,13,2);rim.position.set(0,2.8,2.4);root.add(rim);
+    const booth=new THREE.PointLight('#ffd3a2',72,8,2);booth.position.set(-5.85,2.7,3.85);root.add(booth);
+    const rim=new THREE.PointLight('#8fdbd4',28,13,2);rim.position.set(0,2.8,2.4);root.add(rim);
   }
   const marker=new THREE.Mesh(new THREE.RingGeometry(.9,1.15,30),
     new THREE.MeshBasicMaterial({color:'#7cf6c9',transparent:true,opacity:.6,side:THREE.DoubleSide}));
