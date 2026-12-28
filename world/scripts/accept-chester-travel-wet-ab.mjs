@@ -11,7 +11,8 @@ import {weatherAt} from '../src/world/weather.js';
 const [entry,out,phase]=process.argv.slice(2),qa='tgg-world:qa:family-house:saves:v1',sentinel='ordinary-career-wet-qa-untouched';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const profiles=['performance','mobile-low'];
-const camera={x:20,y:5,z:2.5,tx:20,ty:.05,tz:12};
+// QA camera only: exact north sidewalk projection y=.866 (prior y=1.025 outside).
+const camera={x:20,y:5,z:2.5,tx:20,ty:.05,tz:9.4};
 const spot={x:20,z:5.58,y:.12,heading:0};
 const seeds={dry:24,wet:107};
 const normal=(a,b)=>Math.abs(a-b)<=1e-8;
@@ -73,20 +74,32 @@ try{
    await page.waitForFunction(()=>window.__TGG_WORLD__?.session?.debugPose()?.scene==='scene-neighborhood'&&window.__TGG_WORLD__.loading?.().finished);
    await page.evaluate(({profile,camera})=>{const s=window.__TGG_WORLD__.session;s.applyProfile(profile);s.skipCinematic?.();s.debugObserve(camera);s.debugSetHour(10.5);},{profile,camera});
    await page.waitForFunction(()=>{const s=window.__TGG_WORLD__.session;try{return s.debugChesterWetSurfaceQA().material.maps.every(m=>m?.width>0&&m?.height>0);}catch{return false;}});
-   // Deterministic, geometry-grounded fixed ray lattice; require complete ROI support.
-   const pick=await page.evaluate(()=>{
-    const s=window.__TGG_WORLD__.session,targets=[['road','chester-pavement-main'],['control','chester-cut-sidewalks'],['mark','chester-centre-lines']],found={};
+   // Same strict authored nearest-hit centre + four corners; preserve all attempts.
+   const observation=await page.evaluate(()=>{
+    const s=window.__TGG_WORLD__.session,targets=[['road','chester-pavement-main'],['control','chester-cut-sidewalks'],['mark','chester-centre-lines']],found={},attempts=[];
     const projected=s.debugChesterWetSurfaceQA().projections;
     for(const [label,name] of targets){const radius=label==='mark'?.001:.008;
      for(const {x,y,z} of projected[label]){
-      if(z< -1||z>1||x<radius||x>1-radius||y<radius||y>1-radius)continue;
+      if(z< -1||z>1||x<radius||x>1-radius||y<radius||y>1-radius){attempts.push({label,name,x,y,z,radius,inside:false});continue;}
       const coords=[[x,y],[x-radius,y-radius],[x-radius,y+radius],[x+radius,y-radius],[x+radius,y+radius]];
-      const rays=coords.map(([a,b])=>s.debugPick({x:a,y:b})[0]);
-      if(rays.every(r=>r?.name===name)){found[label]={x,y,radius,rays:rays.map(({name,trail,map,materialType,geometry,point})=>({name,trail,map,materialType,geometry,point}))};break;}
+      const hits=coords.map(([a,b])=>s.debugPick({x:a,y:b}));
+      const rays=hits.map(h=>h[0]),accepted=rays.every(r=>r?.name===name);
+      attempts.push({label,name,x,y,z,radius,inside:true,accepted,coords,hits});
+      if(accepted&&!found[label])found[label]={x,y,radius,rays:rays.map(({name,trail,map,materialType,geometry,point})=>({name,trail,map,materialType,geometry,point}))};
      }
-     if(!found[label])throw Error('No authored '+name+' ROI at fixed camera');
-    }return found;
+    }return {found,attempts,projected,frame:s.debugChesterWetSurfaceQA().frame};
    });
+   await writeFile(out+'/'+phase+'-'+id+'-ray-diagnostics.json',JSON.stringify(observation,null,2));
+   const pick=observation.found;
+   if(!pick.road||!pick.control||!pick.mark){
+    // Failure context is deliberately unqualified, never used by A/B acceptance.
+    try{
+     const png=await page.evaluate(()=>window.__TGG_WORLD__.session.captureFrame());
+     if(png?.startsWith('data:image/png;base64,'))await writeFile(out+'/'+phase+'-'+id+'-unqualified.png',Buffer.from(png.split(',')[1],'base64'));
+     await page.screenshot({path:out+'/'+phase+'-'+id+'-unqualified-context.png'});
+    }catch(e){await writeFile(out+'/'+phase+'-'+id+'-capture-error.txt',String(e));}
+    for(const [label,name] of [['road','chester-pavement-main'],['control','chester-cut-sidewalks'],['mark','chester-centre-lines']])assert.ok(pick[label],'No authored '+name+' ROI at fixed camera');
+   }
    const evidence=await page.evaluate(({camera,spot})=>{const s=window.__TGG_WORLD__.session;s.debugSetHour(10.5);s.debugObserve(camera);const e=s.debugChesterWetSurfaceQA();return {...e,pose:s.debugPose().player,colliders:s.debugColliders,ground:[s.debugGroundAt(spot.x,spot.z),s.debugGroundAt(20,12)]};},{camera,spot});
    assert.equal(evidence.frame.quality.profile,profile);
    const expected=weatherAt({day:3,hour:10.5,seed});for(const key of ['id','rain','wetness'])assert.equal(evidence.weather[key],expected[key]);
