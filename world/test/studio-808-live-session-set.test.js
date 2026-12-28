@@ -5,6 +5,7 @@ import { buildStudio } from '../src/world/game/studio.js';
 import { buildInterior } from '../src/world/game/interiors.js';
 import { venueById } from '../src/world/venues.js';
 import { blockedByCapsule } from '../src/world/game/foot-physics.js';
+import { availableFurnitureSeat, beginFurnitureSeat, advanceFurnitureSeat, requestFurnitureStand, furniturePathClear } from '../src/world/game/furniture-seating.js';
 import { STUDIO_SESSION_LAYOUTS } from '../src/world/game/studio-session-set.js';
 
 const gradient={addColorStop(){}};
@@ -91,4 +92,33 @@ for(const variant of ['mission','venue']){
       assert.ok(bounds.max.y<=booth.ceiling);
     }
   });
+}
+
+for(const variant of ['mission','venue']){
+  for(const mobile of [false,true]){
+    test(variant+' '+(mobile?'mobile':'desktop')+' wraparound and rear couch sit/stand with actual scene colliders',t=>{
+      canvasStub(t);
+      const settings={id:mobile?'mobile-low':'pc',mobile,dynamicLights:mobile?0:4};
+      const scene=variant==='mission'?buildStudio({settings}):buildInterior(venueById('studio-808'),{settings});
+      const seats=scene.furnitureSeats;
+      assert.equal(seats.length,7);
+      assert.equal(new Set(seats.map(s=>s.id)).size,7);
+      for(const tag of ['sectional-main','sectional-return','rear-loveseat']){
+        const box=scene.colliders.find(c=>c.tag===tag);assert.ok(box,tag);
+        assert.ok(scene.root.getObjectByName('studio-808-'+tag),tag+' visible');
+        assert.ok(!scene.colliders.some(c=>c!==box&&Math.min(box.maxX,c.maxX)-Math.max(box.minX,c.minX)>1e-6&&Math.min(box.maxZ,c.maxZ)-Math.max(box.minZ,c.minZ)>1e-6),tag+' overlaps another collider');
+      }
+      for(const seat of seats){
+        const player={x:seat.approachX,z:seat.approachZ,y:0,heading:seat.heading};
+        assert.ok(free(scene,player.x,player.z),seat.id+' stand anchor');
+        assert.equal(blockedByCapsule(scene.colliders,seat.x,seat.z,0)?.tag,seat.colliderTag);
+        assert.equal(availableFurnitureSeat(seats,player,scene.colliders)?.id,seat.id);
+        assert.ok(reachable(scene,(x,z)=>Math.hypot(x-player.x,z-player.z)<.3&&furniturePathClear({x,z},player,scene.colliders)),seat.id+' approach reachable');
+        const seated=advanceFurnitureSeat(beginFurnitureSeat(seat,player),1);
+        assert.equal(seated.phase,'seated');
+        assert.equal(advanceFurnitureSeat(requestFurnitureStand(seated),1),null);
+        assert.ok(free(scene,player.x,player.z),'standing anchor still safe');
+      }
+    });
+  }
 }

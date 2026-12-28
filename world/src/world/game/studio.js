@@ -155,7 +155,7 @@ export function buildStudio({ settings = {} } = {}) {
   wall(jamb,height,.30,1.1+jamb/2,height/2,depth/2,'wall');
   wall(2.2,height-3.2,.30,0,3.2+(height-3.2)/2,depth/2);
   const ceilingMesh=box(width,.20,depth,material('#222c31'),[0,height,0]);ceilingMesh.name='studio-808-shell-ceiling';ceilingMesh.userData.nativeStatic=true;root.add(ceilingMesh);
-  mountStudioSessionSet(root,colliders,floor,{variant:'mission',settings});
+  const sessionSet=mountStudioSessionSet(root,colliders,floor,{variant:'mission',settings});
   const roomMixer=installStudioRoomMixer(root,{
     deskY:1.164,deskZ:3.41,screenY:1.92,screenZ:3.80,facing:Math.PI,desktopScreen:{width:3.3,height:.91,dual:true},
     wallScreen:{x:0,y:3.37,z:4.48,width:4.7,height:1.70},
@@ -189,6 +189,7 @@ export function buildStudio({ settings = {} } = {}) {
   }),[floor]);
   return {
     root,roomMixer,nextgenDressing,nextgenReflectors:nextgenDressing.getReflectors,colliders,npcs,
+    furnitureSeats:sessionSet.userData.furnitureSeats,
     spawn:{x:0,z:-4.5,heading:0},
     grounds:[{minX:-7.4,maxX:7.4,minZ:-6,maxZ:6,top:0,y:0,tag:'studio-floor'}],
     indoor:true,ceiling:height,

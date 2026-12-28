@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mountStudioSeating } from './studio-808-seating.js';
 import { finishStudioSurface, studioMaterial, studioContactTexture } from './studio-material-kit.js';
 
 const MISSION = Object.freeze({
@@ -229,12 +230,11 @@ export function mountStudioSessionSet(root, colliders, floor, { variant = 'missi
     b(.075,.033,.035,rx+.39,y+.03,rz+v*.47,i%3?mint:red);
   }
   // Upholstered lounge away from the circulation and interaction ring.
-  const {loungeX:lx,loungeZ:lz,loungeW:lw}=l;
-  block(lw,.49,1.04,lx,.245,lz,leather,'sofa');
-  round(lw,.66,.20,lx,.80,lz-.43,leather,'studio-808-sofa-back',.075);
-  contact(lx,lz,lw+1,1.8);
-  for(let i=0;i<3;i++) round(lw/3-.055,.18,.77,lx-lw/3+i*lw/3,.56,lz+.04,leather,'studio-808-sofa-cushion',.075);
-  for(const x of [lx-lw/2+.11,lx+lw/2-.11]) round(.23,.45,1.01,x,.63,lz,leather,'studio-808-sofa-arm',.07);
+  const {loungeX:lx,loungeZ:lz}=l;
+  const upholstery=studioMaterial('leather',{mobile,repeat:[1,1]});upholstery.color.set('#adada8');
+  const seam=standard('#8f6841',{roughness:.65});
+  const foot=standard('#493125',{roughness:.62});
+  g.userData.furnitureSeats=mountStudioSeating({variant,colliders,round,contact,leather:upholstery,cushion:leather,piping:seam,feet:foot});
   block(1.28,.43,.68,lx,.215,lz+1.45,dark,'studio-808-coffee-table');
   b(1.32,.055,.72,lx,.46,lz+1.45,timber);
   cylinder(g,.075,.25,mint,[lx-.32,.61,lz+1.48],'studio-808-bottle');

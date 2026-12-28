@@ -199,6 +199,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
   const prop = (color, options) => material(color, options);
 
   let roomMixer = null;
+  let studioSeats = null;
   if (venue.kind === 'club') {
     // Stage, DJ booth, stacks, bar.
     solid(root, colliders, 14, 0.5, 5, prop('#241d2e'), [0, 0.25, -6.6], 'stage');
@@ -403,7 +404,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     nowPlaying.position.set(0, 3.6, -HALF_D + 0.8);
     root.add(nowPlaying);
   } else if (venue.id === 'studio-808') {
-    mountStudioSessionSet(root,colliders,floor,{variant:'venue',settings});
+    studioSeats=mountStudioSessionSet(root,colliders,floor,{variant:'venue',settings}).userData.furnitureSeats;
     roomMixer=installStudioRoomMixer(root,{
       deskY:1.325,deskZ:-5.74,screenY:2.00,screenZ:-6.72,facing:0,desktopScreen:{width:3.4,height:.91,dual:true},
       wallScreen:{x:0,y:3.55,z:-HALF_D+.49,width:5.1,height:1.85},
@@ -794,6 +795,7 @@ export function buildInterior(venue, { settings, detail = true } = {}) {
     uptown,
     buildBuy,
     ...(diningSpot?{diningSpot,furnitureSeats:[diningSpot.seat]}:{}),
+    ...(studioSeats?{furnitureSeats:studioSeats}:{}),
     // Studio 808 Build/Buy needs the authored plane to participate in the foot solver.
     ...(isVault?{grounds:[{...bounds,top:0,tag:KEON_VAULT.floor}]}:{}),
     ...(buildBuy?{grounds:[{...bounds,top:0,y:0,tag:'studio-808-floor'}]}:{}),
