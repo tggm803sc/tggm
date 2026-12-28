@@ -40,7 +40,7 @@ async function createWindow(){
   win=new BrowserWindow({
     title:'TGG Audio Studio XL 2027',
     width:1440,height:950,minWidth:450,minHeight:540,
-    backgroundColor:'#101216',show:!qa,
+    backgroundColor:'#101216',show:!qa||process.platform!=='linux',useContentSize:true,
     webPreferences:{contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,allowRunningInsecureContent:false,devTools:qa,backgroundThrottling:!qa}
   });
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));

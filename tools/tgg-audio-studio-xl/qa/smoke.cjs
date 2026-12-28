@@ -6,15 +6,15 @@ function rms(buf){let sum=0;for(let i=44;i<buf.length;i+=2)sum+=(buf.readInt16LE
 async function runSmoke(win,dir,downloads){
  const wc=win.webContents,checks=[],errors=[];
  wc.on('render-process-gone',(e,d)=>errors.push('renderer gone: '+d.reason));
- wc.on('console-message',(e,d,message)=>{if(typeof d==='object'&&(d.level==='error'||d.level===3))errors.push(d.message);else if(d===3)errors.push(message)});
+ wc.on('console-message',event=>{if(event?.level==='error'||event?.level===3)errors.push(event.message)});
  const js=(s)=>wc.executeJavaScript(s,true);
  const check=async(name,fn)=>{try{const result=await fn();assert.ok(result,name);checks.push({name,status:'PASS'});console.log('PASS',name);}catch(e){checks.push({name,status:'FAIL',detail:String(e)});throw e}};
- const receipt=(status,error)=>({status,checks,errors,platform:process.platform,arch:process.arch,electron:process.versions.electron,chrome:process.versions.chrome,packaged:require('electron').app.isPackaged,testType:'Packaged Electron application; synthetic test tones, fake microphone, simulated MIDI, no physical hardware',error:error?String(error.stack||error):undefined});
+ const receipt=(status,error)=>({status,checks,errors,platform:process.platform,arch:process.arch,electron:process.versions.electron,chrome:process.versions.chrome,packaged:require('electron').app.isPackaged,testType:'Electron application; synthetic test tones, silent software playback sink, fake microphone, simulated MIDI, no physical hardware',error:error?String(error.stack||error):undefined});
  try{
   await check('Secure isolated renderer',()=>js("isSecureContext && typeof require==='undefined' && typeof process==='undefined' && document.querySelectorAll('.strip').length===9"));
   await check('Offline WebAudio signal/mute/WAV self-test',async()=>{await js('selfTest()');return js("document.getElementById('selfResult').textContent.startsWith('PASS:')")});
   await check('Decode two generated PCM test files',async()=>js(`(async()=>{const a=init();const files=[440,660].map((f,i)=>{let b=a.createBuffer(1,44100,44100),d=b.getChannelData(0);for(let j=0;j<d.length;j++)d[j]=Math.sin(j*2*Math.PI*f/44100)*.25;return new File([wav(b)],'QA track '+(i+1)+'.wav',{type:'audio/wav'})});await importFiles(files);return tracks.length===2})()`));
-  await check('Playback clock and real master analyser',async()=>{await js('play()');await pause(350);let result=await js("playing && time()>.15 && parseFloat(document.getElementById('meter-master').style.height)<100");await js('stop()');return result});
+  await check('Software playback clock and real master analyser (silent QA sink)',async()=>{await js("ctx.setSinkId({type:'none'})");await js('play()');await waitFor(()=>js("playing && time()>.15"),5000);const stats=await js("(()=>{const d=new Float32Array(masterMeter.fftSize);masterMeter.getFloatTimeDomainData(d);return {playing,clock:time(),peak:Math.max(...Array.from(d,Math.abs)),state:ctx.state}})()");console.log('PLAYBACK QA',stats);await js('stop()');return stats.playing&&stats.clock>.15&&stats.peak>.001});
   await check('Mute solo and gain controls',()=>js("updateToggle(0,'mute');updateToggle(1,'solo');const ok=!audible(tracks[0])&&audible(tracks[1]);updateToggle(0,'mute');updateToggle(1,'solo');ok"));
   await check('24-channel banked and fixed MIDI mapping',()=>js(`(()=>{const save=tracks.slice();tracks=Array.from({length:24},(_,i)=>makeTrack('QA '+i,save[0].buffer));bank=2;midiMode='banked';midiMessage({data:[0xb0,23,127]});midiMode='xl';midiMessage({data:[0xb1,16,0]});const ok=tracks[23].volume===6&&tracks[8].volume===-60;tracks=save;bank=0;midiMode='banked';selected=0;render();return ok})()`));
   await check('EQ, compression, pan and offset preserved',()=>js("tracks[0].low=4;tracks[0].ratio=2;tracks[0].pan=-.3;tracks[1].start=.25;render();duration()>=1.24"));
@@ -26,7 +26,7 @@ async function runSmoke(win,dir,downloads){
   await check('Ordinary Web MIDI API available',async()=>js("typeof navigator.requestMIDIAccess==='function'"));
   await check('No unauthorized new windows',()=>js("window.open('https://example.invalid')===null"));
   await check('Renderer no uncaught errors',()=>errors.length===0);
-  const image=await wc.capturePage();fs.writeFileSync(path.join(dir,'studio-smoke.png'),image.toPNG());
+  await js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');await pause(150);const image=await wc.capturePage();fs.writeFileSync(path.join(dir,'studio-smoke.png'),image.toPNG());
   fs.writeFileSync(path.join(dir,'receipt.json'),JSON.stringify(receipt('PASS'),null,2));
  }catch(e){try{const image=await wc.capturePage();fs.writeFileSync(path.join(dir,'studio-failure.png'),image.toPNG())}catch{};fs.writeFileSync(path.join(dir,'receipt.json'),JSON.stringify(receipt('FAIL',e),null,2));throw e}
 }
