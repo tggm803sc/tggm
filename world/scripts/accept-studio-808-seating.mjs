@@ -29,6 +29,7 @@ import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-co
 import { skipMovingDay } from '../src/world/entry.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 import { venueById } from '../src/world/venues.js';
+import { advanceMindset, studioInviteDoorActive } from '../src/world/digital-mindset.js';
 import { furniturePathClear } from '../src/world/game/furniture-seating.js';
 import { blockedByCapsule } from '../src/world/game/foot-physics.js';
 
@@ -46,7 +47,12 @@ save.world.entry={...save.world.entry,mode:'free-roam',missionId:null,suspendedM
 save.world.story={...save.world.story,flags:{...save.world.story?.flags,'signature-own':true}};
 save.settings={...save.settings,profile:'mobile-low',displayProfile:'mobile-low',reducedMotion:false,sound:false};
 const door=venueById('studio-808').entrance;
-const fixture=withWorldPosition(save,{version:1,sceneId:'scene-district',mode:'foot',
+// The Maya invitation is a supported story appointment that takes priority over
+// optional jobs or nearby NPCs. Seed its legitimate accepted state in the
+// disposable career, never in an ordinary saved career.
+const invited=advanceMindset(save,{action:'accept'},{inChester:true,onFoot:true,inMission:false},22);
+assert.ok(studioInviteDoorActive(invited,{venueId:'studio-808',onFoot:true,inMission:false}));
+const fixture=withWorldPosition(invited,{version:1,sceneId:'scene-district',mode:'foot',
   player:{x:door.x,z:door.z+1.4,y:0,heading:Math.PI},vehicle:null,seatId:null});
 const memory=new Map(), storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v)};
 assert.ok(writeSave(fixture,storage).ok);
@@ -108,10 +114,12 @@ try {
     const route=seatRoute(start,goal,colliders,{minX:-11.8,maxX:11.8,minZ:-7.8,maxZ:7.8});
     for(const p of route)await walk(p.x,p.z);
   }
+  try {
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await resume();
   assert.equal((await pose()).scene,'scene-district');
-  await prompt.getByText(/enter Studio 808/i).waitFor();
+  console.log('Exterior entry state '+JSON.stringify(await page.evaluate(()=>({pose:window.__TGG_WORLD__.session.debugPose(),prompt:document.querySelector('.w-prompt-label')?.textContent,invite:window.__TGG_WORLD__.save.world.musicMissions?.['digital-mindset']}))));
+  await prompt.getByText(/enter Studio 808 · Digital Mindset/i).waitFor();
   await padUntil(2,()=>window.__TGG_WORLD__.session.debugPose().scene==='scene-venue-studio-808');
   console.log('Entered ordinary Studio 808 venue through its actual exterior entrance');
   const before=await read();
@@ -145,6 +153,13 @@ try {
   assert.deepEqual(after.progress.missionsCompleted,before.progress.missionsCompleted);
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY),sentinel);
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
-  await writeFile(out+'/seating-receipt.json',JSON.stringify({source:'actual browser, disposable explicit fixture at real exterior door',results,path,roomExit:true,cashUnchanged:true,missionsUnchanged:true,ordinaryCareerUntouched:true,errors,outside},null,2));
+  await writeFile(out+'/seating-receipt.json',JSON.stringify({source:'actual browser, disposable accepted Maya invite fixture at real exterior door',results,path,roomExit:true,cashUnchanged:true,missionsUnchanged:true,ordinaryCareerUntouched:true,errors,outside},null,2));
   console.log('PASS actual free-roam wraparound and rear couch sit/stand and ordinary exit');
+  } catch(error) {
+    const state=await page.evaluate(()=>({pose:window.__TGG_WORLD__?.session?.debugPose?.(),seating:window.__TGG_WORLD__?.session?.debugSeating?.(),prompt:document.querySelector('.w-prompt-label')?.textContent,invite:window.__TGG_WORLD__?.save?.world?.musicMissions?.['digital-mindset']})).catch(()=>null);
+    console.error('Seating test failure state '+JSON.stringify({state,path,results,errors,outside}));
+    await writeFile(out+'/failure-receipt.json',JSON.stringify({error:String(error),state,path,results,errors,outside},null,2));
+    await page.screenshot({path:out+'/failure.png'}).catch(()=>{});
+    throw error;
+  }
 } finally { await browser.close(); }
