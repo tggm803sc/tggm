@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHomeBuilderSession} from './home-builder-session.mjs';
+const room={id:'bedroom',minX:0,maxX:4,minZ:0,maxZ:4};
+const lot={minX:0,maxX:10,minZ:0,maxZ:10};
+const catalog=[{id:'bed',w:1,d:2,roomIds:['bedroom']}];
+const session=()=>createHomeBuilderSession('family',[room],lot,catalog);
+const item={id:'a',catalogId:'bed',roomId:'bedroom',x:2,z:2,rotation:0};
+test('catalog dimensions and collision enforcement',()=>{const s=session();assert.equal(s.place({...item,catalogId:'unknown'}).ok,false);assert.equal(s.place({...item,w:99}).item.w,1);assert.equal(s.place({...item,id:'b'}).ok,false);});
+test('shared history across furniture and finishes',()=>{const s=session();s.place(item);s.finish('bedroom','floor','wood');assert.ok(s.undo());assert.equal(s.snapshot().surfaces.length,0);assert.equal(s.snapshot().furniture.length,1);assert.ok(s.redo());assert.equal(s.snapshot().surfaces.length,1);});
+test('import rejects wrong property and forged catalog dimensions',()=>{const s=session();s.place(item);const d=JSON.parse(s.export());assert.throws(()=>s.import(JSON.stringify({...d,propertyId:'other'})));d.furniture[0].w=.5;assert.throws(()=>s.import(JSON.stringify(d)));assert.equal(s.snapshot().furniture[0].w,1);});
+test('snapshot isolation and roundtrip',()=>{const s=session();s.place(item);s.light('bedroom');const d=s.snapshot();d.furniture.length=0;assert.equal(s.snapshot().furniture.length,1);const t=session();t.import(s.export());assert.deepEqual(t.snapshot(),s.snapshot());});
+test('room resize rejects invalid existing furniture',()=>{const s=session();s.place(item);assert.equal(s.room({...room,maxX:1}).ok,false);assert.equal(s.snapshot().rooms[0].maxX,4);});
