@@ -45,16 +45,16 @@ for i,(x,y) in enumerate([(-1.6,.35),(1.6,.35),(1.6,-.35),(-.95,-.35),(-1.6,-2.1
 colliders=[{"minX":-1.8,"maxX":1.8,"minY":-.5,"maxY":.5,"height":1.05},{"minX":-1.8,"maxX":-.8,"minY":-2.3,"maxY":-.5,"height":1.05}]
 seats=[]
 for i,x in enumerate([-.4,.4,1.2]):
-    seats.append({"id":"main-%d"%i,"hip":[x,-.08,.56],"approach":[x,-1.15,0],"facing":[0,-1,0]})
+    seats.append({"id":"main-%d"%i,"hip":[x,-.08,.56],"approach":[x+.08 if i==0 else x,-1.15,0],"facing":[0,-1,0]})
 for i,y in enumerate([-.95,-1.82]):
     seats.append({"id":"return-%d"%i,"hip":[-1.23,y,.56],"approach":[.05,y,0],"facing":[1,0,0]})
 for s in seats:
     h=bpy.data.objects.new("SEAT_"+s["id"],None);bpy.context.collection.objects.link(h);h.parent=root;h.location=s["hip"];h.empty_display_type="ARROWS";h.empty_display_size=.15
     h["seat_id"]=s["id"];h["approach"]=s["approach"];h["facing"]=s["facing"]
-    # Standing capsule margin 0.35m outside both blockers.
+    # Standing capsule margin 0.42m outside both blockers.
     x,y,_=s["approach"]
-    assert all(not(c["minX"]-.35<x<c["maxX"]+.35 and c["minY"]-.35<y<c["maxY"]+.35) for c in colliders),s
-meta={"asset":"TGG Studio 808 wraparound sectional","units":"m","coordinate_system":"Blender Z-up (glTF conversion: X=x,Y=z,Z=-y)","colliders":colliders,"seat_anchors":seats,"required_walkway_clearance_m":.8,"notes":"Seat anchors are data for runtime sit/stand controllers. No runtime animation, collision or room fit claimed. Position/rotate whole root together; validate each standing approach against real room furniture."}
+    assert all(not(c["minX"]-.42<x<c["maxX"]+.42 and c["minY"]-.42<y<c["maxY"]+.42) for c in colliders),s
+meta={"asset":"TGG Studio 808 wraparound sectional","units":"m","coordinate_system":"Blender Z-up (glTF conversion: X=x,Y=z,Z=-y)","colliders":colliders,"seat_anchors":seats,"required_walkway_clearance_m":.84,"notes":"Seat anchors are data for runtime sit/stand controllers. No runtime animation, collision or room fit claimed. Position/rotate whole root together; validate each standing approach against real room furniture."}
 (out/"sectional-interaction.json").write_text(json.dumps(meta,indent=2)+"\n")
 # Export only asset children/anchors, not presentation stage.
 bpy.ops.object.select_all(action="DESELECT");root.select_set(True)
