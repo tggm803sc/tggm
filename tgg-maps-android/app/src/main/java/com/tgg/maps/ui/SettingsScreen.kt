@@ -1,6 +1,7 @@
 package com.tgg.maps.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,6 +95,29 @@ fun SettingsScreen(vm: MapsViewModel, state: MapsUiState) {
                 onValueChange = { ollamaModel = it },
                 hint = "llama3.2 or any pulled local model",
             )
+            Spacer(Modifier.height(8.dp))
+            TggActionButton(
+                text = if (state.ollamaProbeBusy) "Testing Ollama…" else "Test Ollama",
+                onClick = { vm.probeOllama(ollamaUrl) },
+                enabled = !state.ollamaProbeBusy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            state.ollamaProbe?.takeIf { it.endpoint == ollamaUrl.trim().trimEnd('/') }?.let { probe ->
+                Text(probe.statusFor(ollamaModel), style = MaterialTheme.typography.bodySmall,
+                    color = TggGoldBright, modifier = Modifier.padding(top = 6.dp))
+                if (probe.models.isNotEmpty()) {
+                    Text("Available models · tap to select, then save settings",
+                        style = MaterialTheme.typography.bodySmall, color = TggDim)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        probe.models.forEach { model ->
+                            TggChip(text = model, active = model == ollamaModel, onClick = { ollamaModel = model })
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -257,14 +281,6 @@ fun SettingsScreen(vm: MapsViewModel, state: MapsUiState) {
                 onClick = { save() },
                 modifier = Modifier.weight(1f),
                 primary = true,
-            )
-            TggActionButton(
-                text = "Test Ollama",
-                onClick = {
-                    save()
-                    vm.probeOllama()
-                },
-                modifier = Modifier.weight(1f),
             )
         }
         state.settingsMessage?.let {

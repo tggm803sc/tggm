@@ -16,6 +16,7 @@ import com.tgg.maps.data.ConnectOverview
 import com.tgg.maps.data.NavigationApi
 import com.tgg.maps.data.OfflineGraphManager
 import com.tgg.maps.data.SettingsStore
+import com.tgg.maps.data.OllamaProbe
 import com.tgg.maps.data.StarAiClient
 import com.tgg.maps.data.StarAiReply
 import com.tgg.maps.data.TggConnectClient
@@ -118,6 +119,8 @@ data class MapsUiState(
         )
     ),
     val starBusy: Boolean = false,
+    val ollamaProbeBusy: Boolean = false,
+    val ollamaProbe: OllamaProbe? = null,
     val connectOverview: ConnectOverview? = null,
     val connectBusy: Boolean = false,
     val connectMessage: String? = null,
@@ -1093,25 +1096,15 @@ class MapsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun probeOllama() {
-        _state.update { it.copy(starBusy = true) }
+    fun probeOllama(endpoint: String = settings.ollamaUrl) {
+        if (_state.value.ollamaProbeBusy) return
+        _state.update { it.copy(ollamaProbeBusy = true, ollamaProbe = null) }
         viewModelScope.launch {
-            val ok = starAiClient.probe()
-            val url = settings.ollamaUrl
-            val text = if (ok) {
-                "Ollama is reachable at $url."
-            } else {
-                "Ollama is not reachable at $url. Star AI will use its offline answers."
-            }
-            _state.update {
-                it.copy(
-                    starBusy = false,
-                    starMessages = it.starMessages + ChatMessage(
-                        fromUser = false,
-                        text = text,
-                        source = if (ok) "ollama" else "local",
-                    ),
-                )
+            try {
+                val result = starAiClient.inspect(endpoint)
+                _state.update { it.copy(ollamaProbe = result) }
+            } finally {
+                _state.update { it.copy(ollamaProbeBusy = false) }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.tgg.maps.data
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -11,6 +12,25 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class StarAiReply(val text: String, val source: String)
+
+data class OllamaProbe(
+    val endpoint: String,
+    val reachable: Boolean,
+    val models: List<String> = emptyList(),
+    val error: String? = null,
+) {
+    fun statusFor(model: String): String {
+        if (!reachable) return error ?: "Ollama is unavailable."
+        if (models.isEmpty()) return "Ollama reachable. No local models installed."
+        val requested = model.trim().ifEmpty { "llama3.2" }
+        val tag = if (':' in requested) requested else "$requested:latest"
+        return if (requested in models || tag in models) {
+            "Ollama reachable. Selected model available. Send a chat message to test generation."
+        } else {
+            "Ollama reachable, but the selected model is not installed. Choose an available model."
+        }
+    }
+}
 
 /**
  * Star AI for TGG Maps 2027.
@@ -32,16 +52,37 @@ class StarAiClient(
 
     private fun baseUrl(): String = baseUrlProvider().trim().trimEnd('/')
 
-    suspend fun probe(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun probe(): Boolean = inspect().reachable
+
+    suspend fun inspect(endpoint: String = baseUrlProvider()): OllamaProbe = withContext(Dispatchers.IO) {
+        val url = endpoint.trim().trimEnd('/')
         try {
             val request = Request.Builder()
-                .url(baseUrl() + "/api/tags")
+                .url(url + "/api/tags")
                 .header("User-Agent", UserAgent.VALUE)
                 .get()
                 .build()
-            http.newCall(request).execute().use { response -> response.isSuccessful }
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext OllamaProbe(url, false, error = "Ollama returned HTTP ${response.code}.")
+                }
+                val models = JSONObject(response.body?.string().orEmpty()).getJSONArray("models")
+                val names = (0 until models.length()).mapNotNull { index ->
+                    val entry = models.optJSONObject(index) ?: return@mapNotNull null
+                    entry.optString("name").ifBlank { entry.optString("model") }.trim().takeIf { it.isNotEmpty() }
+                }.distinct().sorted()
+                OllamaProbe(url, true, names)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: org.json.JSONException) {
+            OllamaProbe(url, false, error = "The server did not return a valid Ollama model list.")
+        } catch (_: IllegalArgumentException) {
+            OllamaProbe(url, false, error = "Invalid Ollama URL. Use http:// or https:// plus the server address.")
+        } catch (_: java.net.SocketTimeoutException) {
+            OllamaProbe(url, false, error = "Ollama timed out. Check the server and private network.")
         } catch (_: Exception) {
-            false
+            OllamaProbe(url, false, error = "Cannot reach Ollama. Check Tailscale, the server address and Ollama service.")
         }
     }
 

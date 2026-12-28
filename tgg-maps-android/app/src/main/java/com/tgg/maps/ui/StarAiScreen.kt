@@ -159,14 +159,23 @@ fun StarAiScreen(vm: MapsViewModel, state: MapsUiState) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            TggActionButton(text = "Test Ollama", onClick = { vm.probeOllama() })
+            TggActionButton(
+                text = if (state.ollamaProbeBusy) "Testing…" else "Test Ollama",
+                onClick = { vm.probeOllama() },
+                enabled = !state.ollamaProbeBusy,
+            )
             Text(
-                text = vm.getSettings().ollamaUrl,
+                text = vm.getSettings().ollamaModel,
                 style = MaterialTheme.typography.bodySmall,
                 color = TggDim,
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp),
             )
+        }
+        val saved = vm.getSettings()
+        state.ollamaProbe?.takeIf { it.endpoint == saved.ollamaUrl.trim().trimEnd('/') }?.let { probe ->
+            Text(probe.statusFor(saved.ollamaModel), style = MaterialTheme.typography.bodySmall,
+                color = TggGoldBright, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
