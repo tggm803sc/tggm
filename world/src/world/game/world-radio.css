@@ -45,6 +45,8 @@
 .w-world-radio-caption { margin:.4rem 0; line-height:1.35; }
 .w-world-radio progress { display:block; height:8px; width:100%; accent-color:var(--world-station-color); }
 .w-world-radio-controls { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.w-world-radio-aux[hidden], .w-world-radio-aux button[hidden] { display:none; }
+.w-world-radio-aux .w-world-radio-status { flex:1 1 100%; }
 .w-world-radio .w-btn { min-height:44px; }
 .w-world-radio [hidden] { display:none !important; }
 .w-world-radio-help { color:#b7c4d2; font-size:.79rem; margin:.5rem 0 0; }

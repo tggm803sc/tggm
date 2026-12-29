@@ -23,6 +23,7 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
   let id = worldRadioStation(station)?.id ?? DEFAULT_WORLD_RADIO_STATION;
   let tunedAt = now();
   let listening = false;
+  let transientStation = null;
   let zone = 'outside';
   let muted = false;
   let paused = false;
@@ -206,7 +207,7 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
   }
 
   function tune(next) {
-    if (disposed || !worldRadioStation(next) || next === id) return snapshot();
+    if (disposed || transientStation || !worldRadioStation(next) || next === id) return snapshot();
     let accepted = true;
     try { if (onStation) accepted = onStation(next) !== false; } catch { accepted = false; }
     if (!accepted) {
@@ -217,6 +218,24 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
     spoken = null; published = null;
     dropScheduled(); stopVoice();
     return notify();
+  }
+
+  // The passenger selects an existing station only after an explicit AUX
+  // grant. The driver preference and its live broadcast clock are untouched.
+  function beginTransientStation(next) {
+    if(disposed||transientStation||catalogActive||!worldRadioStation(next)||next===id)return null;
+    const token={};
+    transientStation={token,id,tunedAt};
+    id=next;tunedAt=now();activeError='';spoken=null;published=null;
+    dropScheduled();stopVoice();notify();
+    return token;
+  }
+  function endTransientStation(token) {
+    if(!transientStation||transientStation.token!==token)return false;
+    const previous=transientStation;transientStation=null;
+    id=previous.id;tunedAt=previous.tunedAt;spoken=null;published=null;
+    dropScheduled();stopVoice();notify();
+    return true;
   }
 
   function setMix(next = {}) {
@@ -266,5 +285,5 @@ export function createWorldRadio({ getSave = () => null, station, onStation, now
     return level;
   }
 
-  return { snapshot, subscribe, tune, toggle, setMix, setCatalogActive, setVoiceWanted, bassLevel, destroy };
+  return { snapshot, subscribe, tune, beginTransientStation, endTransientStation, toggle, setMix, setCatalogActive, setVoiceWanted, bassLevel, destroy };
 }

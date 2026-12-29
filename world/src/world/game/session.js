@@ -48,6 +48,7 @@ import { mountDarkDaysUndertow } from './dark-days-undertow.js';
 import { createWorldFoley } from './world-foley.js';
 import { CREW_HANGOUT_CONTACTS, CREW_HANGOUTS, crewHangoutView, readCrewHangout } from '../crew-hangouts.js';
 import { createWorldRadio } from './world-radio.js';
+import { createFareAux } from './fare-aux.js';
 import { openWorldRadio } from './world-radio-ui.js';
 import { mountWorldRadioProps } from './world-radio-props.js';
 import { DEFAULT_WORLD_RADIO_STATION } from './world-radio-program.js';
@@ -525,6 +526,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return result?.ok;
     },
   });
+  const fareAux=createFareAux({radio:worldRadio,getContext:()=>{
+    const active=readRide(save).active;
+    return {active,passenger:ridePassenger,vehicle:vanMesh,vehicleType:activeVehicleType,
+      sceneId:currentSceneId,fareScene:driverFareScene(active?.request),mode,seat:playerSeatId,
+      transition:!!(seatEntry||seatExit),paused:!!(hud.paused||document.hidden||cinematicPlayer?.active||
+        cultureOpen()||wardrobePanel||sceneInfo?.venue)};
+  }});
   const foley=createWorldFoley((kind,options)=>audio.cue?.(kind,options));
   let mission = null;
   let run = null;
@@ -1100,6 +1108,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   listen(document, 'visibilitychange', () => {
     if (!document.hidden) return;
+    fareAux.release();
     worldRadio.setMix({paused:true});
     catalogPlayer.stop();
   });
@@ -1136,6 +1145,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     homeDetails.reset();
     seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
+    fareAux.release();
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     familyMeal.stop();
@@ -2878,6 +2888,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     releaseLocalBus();
     worldRadio.setMix({zone:'outside'});
     catalogPlayer.stop();
+    fareAux.release();
     radioDialog?.close?.();
     radioSpeakers=[];radioRoads=[];foley.reset();
     if (traffic) {
@@ -7328,7 +7339,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     hud.togglePhone(false);
     clearCultureInput();
     catalogPlayer.stop();
-    radioDialog=openWorldRadio({radio:worldRadio,catalogPlayer,catalogTracks:catalogTracksFor('station'),
+    radioDialog=openWorldRadio({radio:worldRadio,aux:fareAux,catalogPlayer,catalogTracks:catalogTracksFor('station'),
       container:hud.overlayRoot||container,onClose:()=>{
       radioDialog=null;clearCultureInput();if(!destroyed)engine.renderer.domElement.focus?.();
     }});
@@ -7339,6 +7350,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return radioSpeakers.find(speaker=>(speaker!==sceneInfo?.crewMeet?.source||sceneInfo.crewMeet.open)&&distance(p,speaker)<=speaker[range])||null;
   }
   function updateSharedWorldRadio(delta){
+    fareAux.tick();
     radioTick+=delta;
     if(radioTick<.2)return;
     radioTick=0;
@@ -14930,7 +14942,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
     closeCrewMeet();
-    radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
+    fareAux.release();radioDialog?.close?.();stopOffFrequencyCatalog();unlinkRadioCatalog();worldRadio.destroy();foley.reset();
     wardrobePanel?.close?.();
     surrealVideoAbort?.abort();
     stadiumDirector?.close();
