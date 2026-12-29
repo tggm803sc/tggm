@@ -59,16 +59,33 @@ export function horizonWindshield(material, rear = false) {
  * faces per window and can double the tint from a diagonal angle; the bent
  * sheet gives a clear sightline to the cabin at street-eye height instead. */
 export function horizonDoorGlass(material, side, spec) {
-  const { id, glassDepth, glassHeight, glassY, glassZ, hingeZ } = spec;
+  const { id, hingeZ } = spec;
+  const front = id.startsWith('front');
+  // The glazing is a true trapezoid, not a floating rectangle. Its lower
+  // line seats in the belt seal; upper edge follows the roof rail and A/C
+  // pillar slope. It remains on the existing animated door hinge.
   return panel(10, 5, (u, t) => {
-    const edge = side * u;
-    const taper = id.startsWith('front') ? 0.053 : 0.033;
+    const across = (side * u + 1) / 2;
+    const rear = front ? 0.035 : THREE.MathUtils.lerp(-0.956, -0.91, t);
+    const nose = front ? THREE.MathUtils.lerp(1.096, .606, t) : -.035;
     return [
-      side * (-0.001 - 0.048 * t + 0.012 * (1 - u * u) * Math.sin(t * Math.PI)),
-      glassY + (t - 0.5) * glassHeight,
-      glassZ - hingeZ + edge * glassDepth * 0.5 - taper * t * (edge + 1) * 0.5,
+      side * (-0.002 - 0.042 * t + 0.008 * (1 - u * u) * Math.sin(t * Math.PI)),
+      THREE.MathUtils.lerp(.968, 1.348, t),
+      THREE.MathUtils.lerp(rear, nose, across) - hingeZ,
     ];
   }, material, `horizon-side-glass-${id}`);
+}
+
+/** The fixed rear quarter is a tapered continuation of the rear-door
+ * window to the C-pillar, rather than a thick rectangular glass block. */
+export function horizonQuarterGlass(material, side) {
+  return panel(3, 2, (u, t) => {
+    const across = (side * u + 1) / 2;
+    const rear = THREE.MathUtils.lerp(-1.145, -.912, t);
+    const nose = THREE.MathUtils.lerp(-.956, -.89, t);
+    return [side * THREE.MathUtils.lerp(.908,.867,t),
+      THREE.MathUtils.lerp(.968,1.348,t),THREE.MathUtils.lerp(rear,nose,across)];
+  },material,`horizon-quarter-glass-${side < 0 ? 'left' : 'right'}`);
 }
 
 /** Teardrop shell, widened at the outboard lens and tucked at the hinge.
