@@ -122,6 +122,7 @@ import { addChapterOneShelf } from './chapter-one-props.js';
 import { crossFamilyDriveway, FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_RETURN_POINTS, familyGarageCamera, familyReturnStage } from './family-driveway-link.js';
 import { CHESTER_HOUSE_SETBACK, familyToChester as familyHomeToStreet, chesterToFamily as familyStreetToHome } from '../life/chester-property-layout.js';
 const FAMILY_STREET_SHIFT_Z=-CHESTER_HOUSE_SETBACK;
+import {createPrivateBathroomRoutine,createPrivateWashPose,isPrivateToiletSeat} from './family-bathroom-routines.js';
 import { createHomeDetailEffects, bathControlAt, CHESTER_BATH_FIXTURES, APARTMENT_BATH_FIXTURES,
   CHESTER_BED_REST, CHESTER_TV_SCREEN, SISTER_TV, APARTMENT_TV, createHomeTvPadDial } from './home-detail-effects.js';
 import { canReachFamilyTv, canWatchFamilyTv, familySupperStatus, readFamilyVisits, FAMILY_TV } from '../life/family-visits.js';
@@ -545,6 +546,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let furnitureApproach=null;
   let pendingBuildFromSeat=null;
   const homeDetails=createHomeDetailEffects();
+  const privateBathroom=createPrivateBathroomRoutine();
+  const privateWashPose=createPrivateWashPose();
   // Independent temporary TV; never shares the living-room power, reward or held remote.
   const sisterTv=createHomeDetailEffects();
   const sampleHomeTvPad=createHomeTvPadDial();
@@ -1143,7 +1146,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
     sceneInfo?.home?.familyLaundry?.reset();
     manualFridge?.dispose();manualFridge=null;
-    homeDetails.reset();sisterTv.reset();
+    homeDetails.reset();sisterTv.reset();privateBathroom.reset();privateWashPose.restore();
     seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
     radioDialog?.close?.();
@@ -4900,6 +4903,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const apartmentDetails=currentSceneId==='scene-apartments'&&!currentMissionId&&ownsBuildZone(save);
     const chesterDetails=familyInterior&&!currentMissionId&&save.world?.entry?.stage!=='family-home';
+    const familyPlumbing=!currentMissionId&&['bathroom','parents-ensuite'].includes(familyInterior?.id);
     const bed = currentSceneId === 'scene-apartments' ? apartmentBedRest(save) : null;
     const seats = sceneInfo?.furnitureSeats?.filter(freePlayerSeat)||[];
     const colliders = solidColliders();
@@ -4927,15 +4931,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       }
       return;
     }
-    if (footState.grounded && (chesterDetails || apartmentDetails)) {
-      const point=bathControlAt(chesterDetails?CHESTER_BATH_FIXTURES:APARTMENT_BATH_FIXTURES,player,
-        {zOffset:chesterDetails?offset:0});
+    if (footState.grounded && (familyPlumbing || apartmentDetails)) {
+      const point=bathControlAt(familyPlumbing?CHESTER_BATH_FIXTURES:APARTMENT_BATH_FIXTURES,player,
+        {zOffset:familyPlumbing?offset:0});
       if (point) {
         const on=homeDetails.snapshot().water?.id===point.id;
-        setPrompt('Press E to turn '+(on?'off':'on')+' the '+point.kind);
+        setPrompt('Press E to turn '+(on?'off':'on')+' the '+point.kind+(familyPlumbing&&point.kind==='shower'&&!on?' · step inside to bathe':''));
         if(interactPressed){
           interactPressed=false;
-          homeDetails.powerWater(sceneInfo.root,point,{zOffset:chesterDetails?offset:0,
+          homeDetails.powerWater(sceneInfo.root,point,{zOffset:familyPlumbing?offset:0,
             low:engine.settings.mobile===true||['mobile-low','performance'].includes(engine.profile),reduced:reduceItemMotion()});
         }
         return;
@@ -8899,7 +8903,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function startFurnitureSeat(seat) {
     if (!playerMesh || furnitureSeat || mode !== 'foot') return false;
     livePickup.cancel();
-    if(standOwnsFurnitureUse(seat)&&playerFigure?.identity==='casual-man-cc0'){
+    if((standOwnsFurnitureUse(seat)||isPrivateToiletSeat(seat))&&playerFigure?.identity==='casual-man-cc0'){
       // Capture the actual planted standing shoe orientation, rather than
       // sampling a mid-stride walk pose at the instant ACT is pressed.
       playerFigure.setRole('idle',{fade:0});
@@ -8915,6 +8919,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ? pelvis.getWorldPosition(new THREE.Vector3()).y - playerMesh.position.y
       : hips[0].position.y;
     if (!Number.isFinite(standingHipY) || standingHipY <= 0) return false;
+    if(isPrivateToiletSeat(seat)&&!privateBathroom.begin(seat,sceneInfo))return false;
     furnitureSeat = beginFurnitureSeat(seat, player);
     if(currentSceneId==='scene-family-home'&&seat.id.startsWith('bought:'))familyFurnitureAttentionUntil=elapsed+2.4;
     seatedChoices={done:new Set(),actions:[],after:-Infinity};
@@ -8923,7 +8928,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
     furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
       rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]),
-      loveseatFit:createLoveseatFit({figure:playerFigure,root:playerMesh,seat,floorY:player.y||0}) };
+      loveseatFit:createLoveseatFit({figure:playerFigure,root:playerMesh,seat,floorY:player.y||0,privateToilet:isPrivateToiletSeat(seat)}) };
     if(kitchenRun?.phase==='sit'&&!kitchenRun.fast&&isChesterDiningChair(seat)){
       const model=sceneInfo?.root.getObjectByName(seat.id);
       if(model?.userData.mealMovable)furnitureRig.cookingChair={model,rest:model.position.clone(),slide:0};
@@ -8980,6 +8985,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     pendingFamilyMeal=false;
     pendingRestaurantMeal=null;
     if (!furnitureSeat) return;
+    if(isPrivateToiletSeat(furnitureSeat.seat))privateBathroom.cancelSeat();
     if(furnitureRig?.cookingChair)furnitureRig.cookingChair.model.position.copy(furnitureRig.cookingChair.rest);
     if (furnitureSeat.seat.kind === 'sleep') {
       homeDetails.restoreDuvet();
@@ -9006,7 +9012,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Read reach from Jordan's seated body, not the standing capsule.
     // Objective completion is independent of the once-per-day meal reward.
     const seat = furnitureSeat.seat;
-    if(standOwnsFurnitureUse(seat))return null;
+    if(standOwnsFurnitureUse(seat)||isPrivateToiletSeat(seat))return null;
     const plan=readCrewHangout(save);
     const local=chesterCrewHangoutSpec(plan?.kind);
     if(local&&seat.id===local.seatId){
@@ -9069,6 +9075,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function setSeatedPrompt(){
     const choice=nextSeatedAction(),seat=furnitureSeat;
+    if(isPrivateToiletSeat(seat.seat)){
+      const use=privateBathroom.snapshot().use;
+      setPrompt(seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…':use?.ready?'Press E to stand and flush · move to stand':'Using toilet… · move to cancel');return;
+    }
     setPrompt(familyMeal.active?`${familyMeal.label} · move to stand`:seat.phase==='standing-up'?'Standing up…':seat.phase==='sitting-down'?'Sitting down…'
       :seat.seat.kind==='sleep'?'Press E to get out of bed · move to get up'
       :choice?'Press E to '+(choice.kind==='notebook'?'write in your studio notebook':choice.label.toLowerCase())+' · move to stand'
@@ -9167,6 +9177,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     interactPressed=false;
     const next = advanceFurnitureSeat(furnitureSeat,delta,reducedMotion);
     if (!next) {
+      if(isPrivateToiletSeat(furnitureSeat.seat))privateBathroom.finishStanding(sceneInfo,{low:engine.settings.mobile===true||engine.profile==='mobile-low',reduced:reduceItemMotion()});
       clearFurnitureSeat();
       const build=pendingBuildFromSeat;
       pendingBuildFromSeat=null;
@@ -9174,6 +9185,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return true;
     }
     furnitureSeat = next;
+    if(isPrivateToiletSeat(next.seat))privateBathroom.tickSeat(next,mealDelta,{reduced:reduceItemMotion()});
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
     const pose = furnitureSeatPose(next,standingHipY,furnitureRig.loveseatFit?.hipClearance??.08);
     if(pendingRestaurantMeal&&next.phase==='seated'){
@@ -9445,6 +9457,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       });
     }
     if (livePickup.active) livePickup.update(delta,playerMesh);
+    const runningWater=homeDetails.snapshot().water;
+    if(runningWater?.entered&&runningWater.id.startsWith('chester-')&&tick.grounded&&gaitSpeed<.02)
+      privateWashPose.apply(playerMesh,playerFigure?.model,runningWater.wetElapsed,{reduced:reduceItemMotion()});
     advanceKitchenCooking(mealDelta,kitchenMovement);
   }
 
@@ -14355,7 +14370,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       if(currentMissionId||mode!=='foot')familyLaundry.reset();
       else familyLaundry.update(delta,{paused:blocked||photoMode||!!cinematicPlayer?.active||document.hidden,reducedMotion:reduceItemMotion()});
     }
-    const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot',programClock:homeTvProgramClock()});
+    privateWashPose.restore();
+    const plumbingBlocked=blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot'||document.hidden;
+    privateBathroom.tick(sceneInfo,mealDelta,{blocked:plumbingBlocked});
+    const finishedCare=homeDetails.update(mealDelta,player,{blocked:plumbingBlocked,grounded:footState.grounded,programClock:homeTvProgramClock()});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
       if(place)applyHomeBodyCare(finishedCare,place);
@@ -14474,7 +14492,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
           streetballActiveSeconds = 0;
         }
       }
-      if (furnitureSeat?.phase === 'seated') needsSeatedMinutes += minutes;
+      if (furnitureSeat?.phase === 'seated'&&!isPrivateToiletSeat(furnitureSeat.seat)) needsSeatedMinutes += minutes;
     }
     let hourIncrement=delta/24;
     if(chesterErrandWait){
@@ -16018,7 +16036,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     },
     debugManualFridge:()=>manualFridge?.snapshot()??{active:false,targetOpen:false,open:0,stocked:false,leafDraws:0},
     debugFamilyLaundry:()=>sceneInfo?.home?.familyLaundry?.snapshot()??[],
-    debugHomeDetails:()=>homeDetails.snapshot(),
+    debugHomeDetails:()=>({...homeDetails.snapshot(),privateBathroom:privateBathroom.snapshot(),washing:privateWashPose.snapshot()}),
     debugSisterTv:()=>sisterTv.tvState(),
     debugSeatedTvRemote:()=>seatedTvRemote.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,

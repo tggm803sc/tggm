@@ -6,8 +6,9 @@ import * as THREE from 'three';
 import {AUTHORED_GROUPS,boneFor,solveTwoBoneReach} from './driving-animation.js';
 export const STUDIO_LOVESEAT_CONTEXT='studio-loveseat';
 export const standOwnsFurnitureUse=seat=>seat?.context===STUDIO_LOVESEAT_CONTEXT;
-export function createLoveseatFit({figure,root,seat,floorY}={}){
- if(!root||!figure?.model||figure.identity!=='casual-man-cc0'||!standOwnsFurnitureUse(seat)||!Number.isFinite(floorY))return null;
+export function createLoveseatFit({figure,root,seat,floorY,privateToilet=false}={}){
+ const toilet=privateToilet&&seat?.context==='bathroom-toilet';
+ if(!root||!figure?.model||figure.identity!=='casual-man-cc0'||(!standOwnsFurnitureUse(seat)&&!toilet)||!Number.isFinite(floorY))return null;
  root.updateMatrixWorld(true);
  const pelvis=boneFor(figure.model,AUTHORED_GROUPS.hips);
  if(!pelvis)return null;
@@ -30,7 +31,7 @@ export function createLoveseatFit({figure,root,seat,floorY}={}){
  // The actual loveseat is deeper than the stock sit clip. Edge-sitting
  // places the rendered pelvis toward the front, leaving thighs supported
  // while the knees and shoes clear the upholstery; capsule stays put.
- const forwardOffset=.24;
+ const forwardOffset=toilet?.025:.24;
  const arms=AUTHORED_GROUPS.upperArm.map((names,i)=>{
   const upper=boneFor(figure.model,names),lower=boneFor(figure.model,AUTHORED_GROUPS.lowerArm[i]),hand=boneFor(figure.model,AUTHORED_GROUPS.hand[i]);
   return upper&&lower&&hand?{upper,lower,hand,side:i===0?1:-1}:null;
@@ -55,7 +56,7 @@ export function createLoveseatFit({figure,root,seat,floorY}={}){
    const lateral=hip.clone().sub(seatCenter).dot(targetRight);
    // Seat is +.08m off centre in a 1m deep couch: front is +.42m
    // from the anchor. Put ankles a further .20m ahead of that edge.
-   const target=seatCenter.clone().addScaledVector(targetRight,lateral).addScaledVector(forward,.62);
+   const target=seatCenter.clone().addScaledVector(targetRight,lateral).addScaledVector(forward,toilet?.35:.62);
    target.y=floorY+leg.ankleHeight;
    const reach=solveTwoBoneReach({upper:leg.upper,lower:leg.lower,effector:leg.foot,target,weight,pole:forward});
    // Restore standing foot world orientation in the seated heading; knee
@@ -70,7 +71,7 @@ export function createLoveseatFit({figure,root,seat,floorY}={}){
   // The old cargo clip leaves one arm buried in the outer sofa arm. Rest
   // both wrists above the thighs with a down/inward elbow pole instead.
   for(const arm of arms){
-   const target=seatCenter.clone().addScaledVector(targetRight,arm.side*.12).addScaledVector(forward,.44);
+   const target=seatCenter.clone().addScaledVector(targetRight,arm.side*.12).addScaledVector(forward,toilet?.32:.44);
    target.y=seat.y+.17;
    const pole=new THREE.Vector3(0,-1,0).addScaledVector(forward,.35).addScaledVector(targetRight,-arm.side*.35);
    solveTwoBoneReach({upper:arm.upper,lower:arm.lower,effector:arm.hand,target,weight,pole});

@@ -1,0 +1,53 @@
+name: TGG Family Bathroom Routines
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/family-bathroom-routines.js
+      - world/src/world/game/family-home.js
+      - world/src/world/game/home-detail-effects.js
+      - world/src/world/game/session.js
+      - world/src/world/game/furniture-loveseat-fit.js
+      - world/src/world/game/furniture-seat-context.js
+      - world/test/family-bathroom-*.test.js
+      - world/scripts/accept-family-bathroom-routines.mjs
+      - world/scripts/accept-family-bathroom-local.mjs
+      - .github/workflows/tgg-family-bathroom-routines.yml
+permissions:
+  contents: read
+jobs:
+  bathroom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Existing household and private routine contracts
+        run: node --test test/family-bathroom-routines.test.js test/family-bathroom-occupant.test.js test/home-detail-effects.test.js test/home-surface-detail.test.js test/world-family-home-ensuite.test.js test/world-visible-needs.test.js test/family-coffee-fixture-editor.test.js test/family-sectional-fixture.test.js
+      - name: Build isolated family QA game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Actual ordinary touch and private bathroom routines
+        run: |
+          mkdir -p /tmp/tgg-family-bathroom-routines
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/tgg-family-bathroom-routines/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          set +e
+          node scripts/accept-family-bathroom-local.mjs http://127.0.0.1:4173/world.html /tmp/tgg-family-bathroom-routines/hall hall
+          hall=$?
+          node scripts/accept-family-bathroom-local.mjs http://127.0.0.1:4173/world.html /tmp/tgg-family-bathroom-routines/ensuite ensuite
+          ensuite=$?
+          test "$hall" -eq 0 && test "$ensuite" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: family-bathroom-routines-evidence
+          path: /tmp/tgg-family-bathroom-routines
+          if-no-files-found: error

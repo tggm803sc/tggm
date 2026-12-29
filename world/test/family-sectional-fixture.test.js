@@ -42,7 +42,7 @@ test('21 actual sectional parts all move 0.43m, original materials, UVs, geometr
   parts+=ranges.length+(direct?1:0);
   if(ranges.length||direct||(n.userData.fixtureRanges||[]).some(r=>r.owner===FAMILY_COFFEE_OWNER)||n.userData.fixtureOwner===FAMILY_COFFEE_OWNER)surfaces.push({n,p,original:p.array.slice(),ranges,direct,uv:n.geometry.getAttribute('uv')?.array.slice(),material:n.material,pos:n.position.clone()});
  });
- assert.equal(parts,21);assert.equal(meshCount,186);assert.equal(triangles,66482);assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1111,185,66,1117584]);
+ assert.equal(parts,21);assert.equal(meshCount,186);assert.equal(triangles,66190);assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1111,185,66,1117584]);
  assert.equal(h.furnishingDetails.rows.length,15);assert.deepEqual(h.furnishingDetails.skipped,[]);
  for(const choice of ['wall']){
   const applied=applyFamilyFixtures(h.root,plan(choice),h);assert.ok(applied.ok,applied.reason);const dz=SECTIONAL_LAYOUTS[choice].dz;

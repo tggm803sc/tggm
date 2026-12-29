@@ -210,7 +210,7 @@ test('real shower and bed ACT restore their needs only after a completed physica
   const {session,prompts}=h;
   try{
     session.start('free-roam');session.enterScene('scene-family-home');await ready(session);
-    const shower={x:-6.72,z:2.43};
+    const shower={x:-6.72,z:2.60};
     session.debugTeleport(shower.x,shower.z,Math.PI);step(session,3);
     assert.match(prompts.at(-1),/turn on the shower/);
     act(h);step(session,44);
@@ -219,6 +219,8 @@ test('real shower and bed ACT restore their needs only after a completed physica
     assert.deepEqual(calls,[],'leaving the shower early does not grant hygiene');
     session.debugTeleport(shower.x,shower.z,Math.PI);step(session,3);
     act(h);step(session,390);
+    assert.deepEqual(calls,[],'running water outside the tray cannot grant hygiene');
+    session.debugTeleport(-7.81,2.60,Math.PI/2);step(session,390);
     assert.deepEqual(calls,['shower']);
     assert.ok(readNeeds(save).hygiene>readNeeds(later()).hygiene);
     session.debugTeleport(CHESTER_BED_REST.approachX,CHESTER_BED_REST.approachZ,Math.PI);

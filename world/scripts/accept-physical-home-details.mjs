@@ -8,6 +8,7 @@ import {createPlayerProfile,defaultAvatarConfig} from '../src/world/avatar-confi
 import {collectKeys,signLease,writeApartment} from '../src/world/life/apartments.js';
 import {skipMovingDay} from '../src/world/entry.js';
 import {withWorldPosition} from '../src/world/world-position.js';
+import {walkFamilyShowerTray} from './family-shower-walk.mjs';
 import {FAMILY_TV} from '../src/world/life/family-visits.js';
 import {APARTMENT_BATH_FIXTURES,APARTMENT_TV,CHESTER_BATH_FIXTURES,CHESTER_BED_REST} from '../src/world/game/home-detail-effects.js';
 
@@ -49,7 +50,7 @@ page.setDefaultTimeout(110000);
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const snap=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugHomeDetails());
-const staged=({x,z})=>page.evaluate(([x,z])=>window.__TGG_WORLD__.session.debugTeleport(x,z,Math.PI),[x,z]);
+const staged=({x,z,heading=Math.PI})=>page.evaluate(([x,z,heading])=>window.__TGG_WORLD__.session.debugTeleport(x,z,heading),[x,z,heading]);
 async function act(name){
   const prompt=page.getByRole('button',{name});
   await prompt.waitFor({state:'visible'});
@@ -91,8 +92,9 @@ try{
   await capture('tv',apartment?{x:8.06,y:1.60,z:4.12,tx:6.44,ty:1.02,tz:4.6}
     :{x:-4.8,y:1.62,z:5.30,tx:-6,ty:1.18,tz:6.35});
   await act(/switch off the TV/i);await wait('tv');
-  await staged(shower);await act(/turn on the shower/i);await wait('water',shower.id);
+  await staged(apartment?shower:{...shower,heading:-Math.PI/2});await act(/turn on the shower/i);await wait('water',shower.id);
   assert.equal((await snap()).water?.steam,3);
+  if(!apartment){await walkFamilyShowerTray(page,{touch});await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugHomeDetails().water?.entered);}
   if(!reduced)await capture('shower',apartment?{x:8.54,y:1.53,z:.54,tx:10.24,ty:1.16,tz:.49}
     :{x:-6.37,y:1.68,z:1.39,tx:-7.81,ty:1.20,tz:2.55});
   await staged(sink);await wait('water');
