@@ -2,6 +2,8 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { Raycaster, Vector3 } from 'three';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
+import { makeSedan } from '../src/world/game/sedan.js';
+import { vehicleConfig } from '../src/world/game/vehicle-config.js';
 import { installDom } from './fixtures/headless-dom.js';
 
 const dom = installDom();
@@ -74,4 +76,56 @@ test('both Horizon displays clear the steering wheel and trim from the driver ey
       assert.ok(first?.object === screen, screen.name + ' pixel blocked at ' + u + ', ' + v);
     }
   }
+});
+
+
+test('Horizon seats visually face +Z: rearward reclined backrests, front support and unchanged cushion/entry anchors',()=>{
+  const cfg=vehicleConfig('family-sedan');
+  const h=makeSedan(cfg,{batchHorizon:false});
+  for(const [name,id] of [['front-left','driver'],['front-right','passenger'],['rear-left','rear-left'],['rear-right','rear-right']]){
+    const seat=h.getObjectByName('sedan-seat-'+name),anchor=vehicleConfig('performance-sedan').seats.find(s=>s.id===id);
+    assert.deepEqual(seat.position.toArray(),[anchor.x,0,anchor.z]);
+    const cushion=seat.userData.cushion;
+    assert.deepEqual(cushion.position.toArray(),[0,.52,0]);
+    const back=seat.children.find(m=>m.position.y===.86&&m.position.z===-.20);
+    assert.ok(back&&back.rotation.x<0);
+    back.updateMatrix();
+    const top=new Vector3(0,.32,0).applyMatrix4(back.matrix);
+    const bottom=new Vector3(0,-.32,0).applyMatrix4(back.matrix);
+    assert.ok(top.z<bottom.z&&bottom.z<cushion.position.z,'backrest tips rearward from the unchanged seat');
+    const bolsters=seat.children.filter(m=>Math.abs(m.position.x)>.1&&m.position.y===.84);
+    assert.equal(bolsters.length,2);
+    assert.ok(bolsters.every(m=>m.position.z>back.position.z),'side supports face dash');
+    const rest=seat.children.find(m=>m.position.y===1.22);
+    assert.ok(rest.position.z<back.position.z);
+  }
+});
+
+test('Horizon glass fits roof and sloped pillars in one lightweight moving sheet per door',()=>{
+  const car=makeSedan(vehicleConfig('family-sedan'),{batchHorizon:false});
+  for(const side of ['left','right']){
+    const s=side==='left'?-1:1;
+    for(const [door,hinge] of [['front',.975],['rear',-.95]]){
+      const mesh=car.getObjectByName('horizon-side-glass-'+door+'-'+side);
+      assert.equal(mesh.parent.name,'sedan-door-'+door+'-'+side);
+      assert.equal(mesh.material.transparent,true);assert.equal(mesh.material.forceSinglePass,true);
+      assert.equal(mesh.geometry.attributes.position.count,66);
+      const p=mesh.geometry.attributes.position,lo=[],hi=[];
+      for(let i=0;i<p.count;i++){
+        if(Math.abs(p.getY(i)-.968)<1e-5)lo.push(p.getZ(i)+hinge);
+        if(Math.abs(p.getY(i)-1.348)<1e-5)hi.push(p.getZ(i)+hinge);
+        assert.ok(Math.abs(s*.91+p.getX(i))<.93,'inside sedan lateral envelope');
+      }
+      assert.equal(lo.length,11);assert.equal(hi.length,11);
+      if(door==='front'){
+        assert.ok(Math.max(...lo)>1.08&&Math.max(...hi)<.62,'raked A-pillar edge');
+      }else assert.ok(Math.min(...lo)<-.95&&Math.min(...hi)>-.92,'rear glass narrows toward roof');
+    }
+    const quarter=car.getObjectByName('horizon-quarter-glass-'+side);
+    assert.ok(quarter&&quarter.geometry.index.count===36,'same twelve triangles as the old glass box');
+  }
+  const finished=buildVehicle('family-sedan');let meshes=0,triangles=0,lights=0;
+  finished.traverse(o=>{if(o.isLight)lights++;if(o.isMesh){meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3}});
+  assert.ok(meshes<=198&&triangles<=71662);assert.equal(lights,2);
+  assert.equal(buildVehicle('pickup').getObjectByName('horizon-side-glass-front-left'),undefined);
 });

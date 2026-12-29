@@ -22,7 +22,7 @@ import { lampHalo, vehicleChrome, vehicleGlass, vehiclePaint } from './vehicle-f
 import { updateVehicleMotion } from './vehicle-motion.js';
 import { buildHorizonRear } from './horizon-rear.js';
 import { buildHorizonFront } from './horizon-front.js';
-import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonMirrorCap, horizonCrown, horizonTyre, fillHorizonAlloy, buildHorizonBrakeHardware } from './horizon-bodywork.js';
+import { horizonBonnet, horizonWindshield, horizonFender, horizonDoorSkin, horizonDoorGlass, horizonQuarterGlass, horizonMirrorCap, horizonCrown, horizonTyre, fillHorizonAlloy, buildHorizonBrakeHardware } from './horizon-bodywork.js';
 
 const config = vehicleConfig(VEHICLE_TYPES.PERFORMANCE_SEDAN);
 
@@ -99,15 +99,15 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     envMapIntensity: 2,
     ...(horizon && { side: THREE.DoubleSide }),
   });
-  const sideGlassMaterial = horizon ? vehicleGlass({ color: '#9fbbbe', opacity: 0.14,
-    roughness: 0.09, metalness: 0.06, envMapIntensity: 1.22, side: THREE.DoubleSide }) : glass;
+  const sideGlassMaterial = horizon ? vehicleGlass({ color: '#9fbbbe', opacity: 0.28,
+    roughness: 0.07, metalness: 0.10, envMapIntensity: 1.35, side: THREE.DoubleSide }) : glass;
   // One render per sheet, with illumination on either viewing side.
   if (horizon) sideGlassMaterial.forceSinglePass = true;
   const hatchGlass = horizon ? windshieldGlass.clone() : glass;
   if (horizon) {
-    hatchGlass.opacity = 0.19;
+    hatchGlass.opacity = 0.28;
     hatchGlass.forceSinglePass = true;
-    windshieldGlass.opacity = 0.15;
+    windshieldGlass.opacity = 0.22;
     windshieldGlass.forceSinglePass = true;
   }
 
@@ -170,7 +170,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   // them the greenhouse reads as a roll cage rather than a four-door cabin.
   [-0.905, 0.905].forEach((x) => {
     if (horizon) {
-      const rail = new THREE.Mesh(new RoundedBoxGeometry(0.054, 0.058, 1.61, 2, 0.024), paint);
+      const rail = new THREE.Mesh(new RoundedBoxGeometry(0.054, 0.073, 1.61, 2, 0.024), paint);
       rail.position.set(x * 0.958, 1.354, -0.16);
       group.add(rail);
     } else group.add(box(0.05, 0.1, 1.6, paint, [x, 1.335, -0.16]));
@@ -192,14 +192,14 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     const sideSign = x < 0 ? -1 : 1;
     const side = sideSign < 0 ? 'left' : 'right';
     // The body keeps the fixed quarter glass, shut lines, trim and skirt.
-    group.add(box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
+    group.add(horizon ? horizonQuarterGlass(sideGlassMaterial,sideSign) : box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
     group.add(box(0.012, 0.48, 0.018, dark, [x * 1.043, 0.72, 0.045]));
     group.add(box(0.012, 0.46, 0.018, dark, [x * 1.043, 0.71, -0.98]));
     // Window dividers continue the door shut lines through the glass.
     group.add(box(0.012, 0.34, 0.018, dark, [x * 1.043, 1.14, 0.045]));
     group.add(box(0.012, 0.32, 0.018, dark, [x * 1.043, 1.13, -0.98]));
     group.add(box(0.012, 0.5, 0.02, dark, [x * 1.043, 0.72, 0.98]));
-    group.add(box(0.03, 0.035, 1.94, trim, [x * 1.035, 0.965, 0.16]));
+    group.add(box(0.03, 0.035, horizon ? 2.27 : 1.94, trim, [x * 1.035, 0.965, horizon ? -.02 : .16]));
     // Mirror mounts sit outside the glass, ahead of the A-pillar.
     if (!horizon) group.add(box(0.1, 0.025, 0.03, trim, [x * 1.0, 0.98, 0.78]));
     // Side skirt.

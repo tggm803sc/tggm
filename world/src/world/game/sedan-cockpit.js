@@ -517,6 +517,21 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
     const cushion = addShellTo(seat, width, 0.14, 0.5, 0.035, seatCover, [0, 0.52, 0]);
     seat.userData.cushion = cushion;
     seatCushions.push(cushion);
+    if(horizon){
+      // +Z is the car's forward direction. The old positive tilt leaned the
+      // backrest toward the dash, and bright rails sat on top of the cushion.
+      // A real seat reclines to -Z with support bolsters on its forward face.
+      // Retain the original cushion mesh and all entry/driver fit anchors.
+      const recline = -.20;
+      addShellTo(seat,width,.64,.145,.055,seatCover,[0,.86,-.20],[recline,0,0]);
+      for(const side of [-1,1]){
+        addShellTo(seat,.086,.49,.17,.038,seatTrim,[side*(width/2-.038),.84,-.14],[recline,0,0]);
+        addShellTo(seat,.075,.065,.39,.027,seatTrim,[side*(width/2-.04),.593,.025]);
+      }
+      addShellTo(seat,.24,.145,.12,.045,seatCover,[0,1.22,-.286],[recline,0,0]);
+      // The seam now follows the seat front instead of a floating metal rail.
+      addShellTo(seat,.012,.34,.01,.004,accent,[0,.86,-.121],[recline,0,0]);
+    }else{
     addShellTo(seat, width, 0.66, 0.13, 0.04, seatCover, [0, 0.86, -0.2], [0.12, 0, 0]);
     addShellTo(seat, 0.08, 0.5, 0.16, 0.025, seatTrim, [-(width / 2 - 0.04), 0.84, -0.18], [0.12, 0, 0]);
     addShellTo(seat, 0.08, 0.5, 0.16, 0.025, seatTrim, [width / 2 - 0.04, 0.84, -0.18], [0.12, 0, 0]);
@@ -525,6 +540,7 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [-0.14, 0.62, 0.02]);
     addShellTo(seat, 0.03, 0.02, 0.4, 0.008, aluminium, [0.14, 0.62, 0.02]);
     addShellTo(seat, 0.012, 0.36, 0.01, 0.004, accent, [0, 0.86, -0.135]);
+    }
     // Keep the named seat group and the live cushion used by seat/fit checks.
     // All other inputs here are freshly built, fixed surfaces of this seat.
     batchFixedCabin?.(seat, new Set([seatCover, seatTrim, aluminium]), cushion);
