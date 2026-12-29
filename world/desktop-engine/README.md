@@ -39,3 +39,25 @@ exact owned native control identities exercises the real virtual buttons in
 the hosted Windows verifier. This is a local pairing rehearsal, not actual
 phone-to-PC remote transport or a TeamViewer replacement. No new network,
 service, startup entry or existing Connect authority is added.
+
+### Same-user local Connect requester (opt-in fixture only)
+
+Choose **Create local Connect ticket** in the existing virtual pad while
+view-only. The native window creates one ephemeral CurrentUserOnly named pipe
+and a 60-second one-use capability. Manually copy the ticket to the existing
+Connect owner pairing screen; no clipboard API or persistent token file.
+The owner pairs one exact dedicated requester credential on Connect.
+The native window accepts only the fixed request envelope, exact session,
+capability, requester adapter ID, request ID, credential ID and expiry.
+Pairing remains view-only; owner must return to the visible fixture and select
+Allow. At that point only the fixed ten synthetic virtual-pad actions execute,
+with focus, expiry, budget, live-pipe and 30-second checks on every action.
+The same-window render/value proof emits a correlated bounded receipt.
+Take Back / peer disconnect / focus loss after Allow / expiry / completion
+close the scope; no repeated automatic grant, general key/mouse, desktop
+capture, files, network transport, startup or real app/game action. The
+native UI identifies the requested adapter from the paired metadata; actual
+credential verification is performed by Connect only. Hosted fixture uses
+same-user real named pipe and own-window UIA to prove no grant before Allow,
+wrong ticket refusal, Take Back, fixed actions and receipt; separate owner
+workstation and deployed agent-link verification remains necessary.
