@@ -131,7 +131,7 @@ export function batchStaticScene(root, {
     const key = materialSignature(mesh.material);
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { material: mesh.material, geometries: [], props: [], fixtureRanges: [], vertexCount: 0, castShadow: false, receiveShadow: false };
+      bucket = { material: mesh.material, geometries: [], props: [], fixtureRanges: [], structuralRanges: [], vertexCount: 0, castShadow: false, receiveShadow: false };
       buckets.set(key, bucket);
     }
     const prepared = prepare(geometry);
@@ -139,6 +139,9 @@ export function batchStaticScene(root, {
     prepared.computeBoundingBox?.();
     const count=prepared.getAttribute('position').count;
     if(mesh.userData.fixtureOwner)bucket.fixtureRanges.push({owner:mesh.userData.fixtureOwner,start:bucket.vertexCount,count});
+    const owned=mesh.userData.familyLivingRanges??(mesh.userData.familyLivingOwner?
+      [{id:mesh.userData.familyLivingOwner,start:0,count}]:[]);
+    for(const range of owned)bucket.structuralRanges.push({...range,start:bucket.vertexCount+range.start});
     bucket.vertexCount+=count;
     bucket.geometries.push(prepared);
     bucket.castShadow = bucket.castShadow || mesh.castShadow;
@@ -185,6 +188,7 @@ export function batchStaticScene(root, {
     mesh.receiveShadow = bucket.receiveShadow;
     mesh.userData.tggBatch = true;
     if(bucket.fixtureRanges.length)mesh.userData.fixtureRanges=bucket.fixtureRanges;
+    if(bucket.structuralRanges.length)mesh.userData.familyLivingRanges=bucket.structuralRanges;
     if (bucket.props.length) {
       mesh.userData.mergedNames = bucket.props.map((prop) => prop.name);
       named += bucket.props.length;

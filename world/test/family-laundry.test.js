@@ -15,8 +15,8 @@ test('family laundry rotates existing two drum windows; cycles, pause, manual st
  // Combined authored TV/mirror, radio shelf, and rear facade remove the
  // duplicate shed sheets and hidden siding faces. Pin the new exact lower
  // whole-scene budget; the laundry controller still owns the same two windows.
- assert.equal(h.batching.before,1094);
- assert.equal(h.batching.geometryBytes,1111680);
+ assert.equal(h.batching.before,1111);
+ assert.equal(h.batching.geometryBytes,1117584);
  assert.ok(h.batching.geometryBytes<=1122336);
  const washer=h.root.getObjectByName('laundry-washer-window'),dryer=h.root.getObjectByName('laundry-dryer-window');
  assert.ok(washer.isMesh&&dryer.isMesh);

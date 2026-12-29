@@ -1,3 +1,5 @@
+import {livingPresetForMinX,livingStructurePlan} from './family-living-structure.js';
+import { FAMILY_LIVING_WING } from './chester-property-layout.js';
 import {STUDIO_REAR_LOVESEAT} from '../game/studio-808-seating.js';
 /** Career-owned, data-only furniture blueprints. Never execute imported text.
  * Separate from developer-delivered world placements; the apartment lease
@@ -35,13 +37,13 @@ export const furnitureBaseHeight=(unit,z)=>unit===FAMILY_YARD_UNIT?(z>=13.55?0:z
 // approaches. Enlarging the plan never makes the hallway a valid wall of sofas.
 const FAMILY_PLACEMENT_ZONES=Object.freeze([
  Object.freeze({id:'living-entry',label:'Living entry',minX:-3.0,maxX:-1.25,minZ:5.50,maxZ:6.75}),
- Object.freeze({id:'living',label:'Living room',minX:-8.50,maxX:-3.0,minZ:3.76,maxZ:6.73}),
+ Object.freeze({id:'living',label:'Living room',minX:FAMILY_LIVING_WING.minX+.5,maxX:-3.0,minZ:3.76,maxZ:6.73}),
  Object.freeze({id:'bedroom-desk',label:'Bedroom · desk side',minX:-8.55,maxX:-3.55,minZ:-6.55,maxZ:-3.78}),
  Object.freeze({id:'bedroom-door',label:'Bedroom · door side',minX:-8.55,maxX:-3.55,minZ:-2.20,maxZ:-0.28}),
  Object.freeze({id:'kitchen-nook',label:'Kitchen · nook',minX:4.92,maxX:8.66,minZ:.38,maxZ:2.25}),
  Object.freeze({id:'kitchen-wall',label:'Kitchen · counter side',minX:5.70,maxX:8.66,minZ:4.68,maxZ:6.53}),
 ]);
-export const FAMILY_BUILD_ZONE=Object.freeze({minX:-8.75,maxX:8.75,minZ:-6.75,maxZ:6.75});
+export const FAMILY_BUILD_ZONE=Object.freeze({minX:FAMILY_LIVING_WING.minX+.25,maxX:8.75,minZ:-6.75,maxZ:6.75});
 const finishOptions=entries=>Object.freeze(entries.map(([id,label])=>Object.freeze({id,label})));
 export const WALL_FINISHES=finishOptions([['original','Original walls'],['limestone','Warm limestone'],['sage','Soft sage'],['brick','Exposed brick'],['plum','Studio plum'],['warm-white','Warm white']]);
 export const FLOOR_FINISHES=finishOptions([['original','Original floor'],['oak','Honey oak'],['carpet','Woven carpet'],['tile','Ceramic tile'],['charcoal-carpet','Charcoal carpet'],['pattern-tile','Patterned tile']]);
@@ -58,8 +60,16 @@ export const BUILD_SWATCHES=Object.freeze([
  Object.freeze({id:'lime-glow',label:'Lime glow',color:'#9bd953',roughness:.57,metalness:.12}),
 ]);
 export const STOREFRONT_BUILD_ZONE=Object.freeze({minX:1.5,maxX:5,minZ:-3.5,maxZ:2});
-export const buildZone=unit=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?FAMILY_BUILD_ZONE:unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:BUILD_ZONE;
-export const buildZones=unit=>unit===FAMILY_BUILD_UNIT?FAMILY_PLACEMENT_ZONES:unit===FAMILY_YARD_UNIT?YARD_PLACEMENT_ZONES:[{id:unit,label:'Furnishing area',...buildZone(unit)}];
+const familyPlacementLimits=minX=>{
+ const preset=livingPresetForMinX(minX);
+ if(!preset)throw RangeError('Invalid authored family living width');
+ return livingStructurePlan(preset).placement;
+};
+export const buildZone=(unit,livingMinX=FAMILY_LIVING_WING.minX)=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?
+ {...FAMILY_BUILD_ZONE,minX:familyPlacementLimits(livingMinX).zoneMinX}:unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:BUILD_ZONE;
+export const buildZones=(unit,livingMinX=FAMILY_LIVING_WING.minX)=>unit===FAMILY_BUILD_UNIT?
+ FAMILY_PLACEMENT_ZONES.map(zone=>zone.id==='living'?{...zone,minX:familyPlacementLimits(livingMinX).pocketMinX}:zone):
+ unit===FAMILY_YARD_UNIT?YARD_PLACEMENT_ZONES:[{id:unit,label:'Furnishing area',...buildZone(unit,livingMinX)}];
 const STOREFRONT_ACCESS=Object.freeze({minX:-1.25,maxX:1.25,minZ:-5.45,maxZ:5.55,tag:'storefront-walkway'});
 const STOREFRONT_INTERIOR=Object.freeze({minX:-5.65,maxX:5.65,minZ:-5.65,maxZ:5.65});
 const ACCESS=Object.freeze({
@@ -117,7 +127,7 @@ export function footprint(item){
  return {minX:item.x-w/2,maxX:item.x+w/2,minZ:item.z-d/2,maxZ:item.z+d/2,tag:'bought:'+item.id};
 }
 const overlaps=(a,b,pad=0)=>a.minX<b.maxX+pad&&a.maxX>b.minX-pad&&a.minZ<b.maxZ+pad&&a.maxZ>b.minZ-pad;
-export function validateRoom(raw,{colliders=[],unit,player}={}){
+export function validateRoom(raw,{colliders=[],unit,player,livingMinX=FAMILY_LIVING_WING.minX}={}){
  let room;
  if(typeof raw==='string'&&raw.length>16000)return {ok:false,reason:'Blueprint is too large.'};
  try{room=typeof raw==='string'?JSON.parse(raw):raw;}catch{return {ok:false,reason:'Invalid JSON.'};}
@@ -137,7 +147,8 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
    if(data[key]!=='original')finishes[key]=data[key];
   }
  }
- const zone=buildZone(room.unit);
+ if(room.unit===FAMILY_BUILD_UNIT&&!livingPresetForMinX(livingMinX))return {ok:false,reason:'Invalid authored family living width.'};
+ const zone=buildZone(room.unit,livingMinX);
  const storefront=storefrontIdFromUnit(room.unit);
  const bounded=n=>Number.isFinite(n)&&Math.abs(n)<1000;
  const itemKeys=['id','catalogId','x','z','rotation'];
@@ -152,7 +163,7 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
   const access=storefront?STOREFRONT_ACCESS:ACCESS[room.unit];
   if(!isCover&&access&&overlaps(b,access,.08))return {ok:false,reason:'Keep the doorway and walking route clear.'};
   const contained=area=>b.minX>=area.minX&&b.maxX<=area.maxX&&b.minZ>=area.minZ&&b.maxZ<=area.maxZ;
-  const pocket=buildZones(room.unit).find(contained);
+  const pocket=buildZones(room.unit,livingMinX).find(contained);
   if(!pocket)return {ok:false,reason:'Keep the doorway and walking route clear: furniture must fit inside the furnishing zone.'};
   if(!isCover&&player&&Number.isFinite(player.x)&&Number.isFinite(player.z)&&overlaps(b,{minX:player.x-.42,maxX:player.x+.42,minZ:player.z-.42,maxZ:player.z+.42}))return {ok:false,reason:'Keep clear of Jordan.'};
   if(isCover?covers.some(other=>overlaps(b,other,.02)):[...boxes,...colliders].some(other=>overlaps(b,other,0.05)))return {ok:false,reason:'Furniture overlaps another object.'};
@@ -162,7 +173,7 @@ export function validateRoom(raw,{colliders=[],unit,player}={}){
  const obstacles=[...colliders,...boxes];
  for(const slot of furnitureSlots({items,unit:room.unit})){
   if(slot.kind==='sleep'&&!colliders.length)continue; // Accept older saved bed layouts; live seating still runs the sweep.
-  const limits=accessLimits.get(slot.colliderTag)??(storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:room.unit===FAMILY_YARD_UNIT?{minX:-9,maxX:-1.75,minZ:-12,maxZ:10}:room.unit===FAMILY_BUILD_UNIT?{minX:-8.58,maxX:8.58,minZ:-6.58,maxZ:6.58}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58});
+  const limits=accessLimits.get(slot.colliderTag)??(storefront?STOREFRONT_INTERIOR:room.unit==='808'?{minX:2.7,maxX:7.0,minZ:-5.55,maxZ:-1.5}:room.unit===FAMILY_YARD_UNIT?{minX:-9,maxX:-1.75,minZ:-12,maxZ:10}:room.unit===FAMILY_BUILD_UNIT?{minX:slot.z>=3.5?familyPlacementLimits(livingMinX).seatMinX:-8.58,maxX:8.58,minZ:-6.58,maxZ:6.58}:{minX:6.42,maxX:17.58,minZ:2.02,maxZ:7.58});
   if(!furnitureSeatApproaches(slot).some(at=>pointIn(limits,at.x,at.z)&&
     availableFurnitureSeat([slot],{...at,y:slot.approachY},obstacles,.001)))return {ok:false,reason:'Rotate or move furniture to keep its seat approach clear.'};
  }
@@ -174,11 +185,11 @@ export function readRoom(save,unit='2b'){
  const checked=validateRoom(raw,{unit});
  return checked.ok?checked.room:emptyRoom(unit);
 }
-export function changeRoom(save,raw,{colliders=[],unit='2b',player}={}){
+export function changeRoom(save,raw,{colliders=[],unit='2b',player,livingMinX=FAMILY_LIVING_WING.minX}={}){
  const storefront=storefrontIdFromUnit(unit);
  if(storefront&&!ownsStorefront(save,storefront))return {ok:false,reason:'Purchase this storefront before furnishing it.',save};
  if(unit==='2b'&&!ownsBuildZone(save))return {ok:false,reason:'Sign the 2B lease and collect its keys first.',save};
- const checked=validateRoom(raw,{colliders,unit,player});if(!checked.ok)return {...checked,save};
+ const checked=validateRoom(raw,{colliders,unit,player,livingMinX});if(!checked.ok)return {...checked,save};
  const old=readRoom(save,unit),next=checked.room;
  const existing=new Map(old.items.map(i=>[i.id,i]));
  const fresh=new Map(next.items.map(i=>[i.id,i]));
@@ -211,7 +222,7 @@ export function furnitureSeatModel(model){
  }
  if(!Number.isFinite(model.seatY)||model.seatY<=0)return null;
  const seat=(x,z,directions,facing=0,context=null)=>({x,z,y:model.seatY,kind:'sit',facing,directions,context});
- if(model.id===STUDIO_REAR_LOVESEAT.id)return [-model.seatX,model.seatX].map(x=>seat(x,model.seatZ,[[0,1]]));
+ if(model.id===STUDIO_REAR_LOVESEAT.id)return [-model.seatX,model.seatX].map(x=>seat(x,model.seatZ,[[0,1]],0,'studio-loveseat'));
  if(form==='picnic-bench')return [-1,1].map(side=>seat(0,side*model.d*.354,
    [[0,side],[1,0],[-1,0]],side>0?Math.PI:0,'dining-set'));
  const all=[[0,1],[1,0],[-1,0],[0,-1]];

@@ -58,8 +58,8 @@ test('finished family home preserves the static mobile budget, original floor an
     if(mesh.isMesh&&mesh.material.userData?.homeSurfaceKind)kinds.add(mesh.material.userData.homeSurfaceKind);
   });
   assert.deepEqual([...kinds].sort(),['plaster','quartz','upholstery','walnut']);
-  assert.equal(home.batching.before,1094); // Combined yard removes duplicate shed sheets; original strict cap retained.
-  assert.equal(home.batching.geometryBytes,1111680);
+  assert.equal(home.batching.before,1111); // Measured native wing + gallery geometry; existing mobile caps retained.
+  assert.equal(home.batching.geometryBytes,1117584);
   assert.ok(home.batching.after<=185,home.batching.after);
   assert.ok(home.root.getObjectByName('floor-sister-bedroom').material.map.name.includes('carpet'));
   for(const name of ['sofa-seat','family-hall-console','kitchen-countertop','family-living-ceiling-fan'])
@@ -103,8 +103,8 @@ test('bedroom textiles and timber reuse the same four map pairs without fabric o
   ]);
   assert.equal(shared.size,8,'same maps as the living and kitchen surfaces');
   assert.equal(home.batching.after,185);
-  assert.equal(home.batching.before,1094); // Combined yard removes duplicate shed sheets; original strict cap retained.
-  assert.equal(home.batching.geometryBytes,1111680);
+  assert.equal(home.batching.before,1111); // Measured native wing + gallery geometry; existing mobile caps retained.
+  assert.equal(home.batching.geometryBytes,1117584);
 });
 
 

@@ -55,6 +55,11 @@ function paintedMaterial(id) {
 }
 
 const state = new WeakMap();
+/** Structural editor needs the retained per-room base material, not the
+ * temporary finish material shared by other floors or walls. */
+export function originalBuildSurfaceMaterial(scene,mesh){
+ return state.get(scene?.root)?.meshes.find(([node])=>node===mesh)?.[1]??mesh.material;
+}
 export function finishBuildRoom(scene, finishes = {}) {
   const root=scene?.root;
   if(!root)return;

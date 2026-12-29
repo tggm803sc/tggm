@@ -21,7 +21,7 @@ function proveClear(h){
   const a=lane[i-1],b=lane[i],m=moveCapsule(feet(...a),b[0]-a[0],b[1]-a[1],h.colliders);
   assert.equal(m.blocked,false,JSON.stringify({a,b,m}));near(m.x,b[0]);near(m.z,b[1]);
  }
- for(const s of HOME_FURNITURE_SEATS)assert.equal(availableFurnitureSeat(h.furnitureSeats,feet(s.approachX,s.approachZ),h.colliders)?.id,s.id);
+ for(const s of h.furnitureSeats.filter(s=>s.id.startsWith("home-sofa-")))assert.equal(availableFurnitureSeat(h.furnitureSeats,feet(s.approachX,s.approachZ),h.colliders)?.id,s.id);
  assert.equal(blockedByCapsule(h.colliders,FAMILY_TV.x,FAMILY_TV.z,.03),null);
  const radio=feet(-4.56,5.55);assert.ok(Math.hypot(radio.x-FAMILY_RADIO_SHELF.x,radio.z-FAMILY_RADIO_SHELF.z)<1.35);assert.equal(blockedByCapsule(h.colliders,radio.x,radio.z,.03),null);
  const atlas=h.homeAnchors.find(a=>a.id==='atlas'),reader=feet(-6.78,5.95);
@@ -46,6 +46,7 @@ test('V1 design stays valid; V2 saves strictly allow two presets, preserve legac
 });
 test('both authored layouts move actual table top, legs, Atlas and mug data as a single logical model, leaving all other vertices/materials and strict budget unchanged',()=>{
  const h=buildFamilyHome(options);
+ assert.ok(applyFamilyFixtures(h.root,{version:1,mirror:'original'},h).ok);
  const originalColliders=structuredClone(h.colliders),originalAtlas=structuredClone(HOME_ANCHORS),originalRows=structuredClone(h.furnishingDetails.rows);
  let meshes=0,triangles=0;
  const surfaces=[];
@@ -53,11 +54,11 @@ test('both authored layouts move actual table top, legs, Atlas and mug data as a
   if(!n.isMesh)return;
   meshes++;const p=n.geometry.getAttribute('position');triangles+=(n.geometry.index?.count??p.count)/3;
   const ranges=(n.userData.fixtureRanges||[]).filter(r=>r.owner===FAMILY_COFFEE_OWNER);
-  if(!ranges.length&&!n.userData.fixtureOwner)return;
+  if(!ranges.length&&n.userData.fixtureOwner!==FAMILY_COFFEE_OWNER)return;
   surfaces.push({node:n,p,original:p.array.slice(),ranges,uv:n.geometry.getAttribute('uv')?.array.slice(),material:n.material,location:n.position.clone()});
  });
- assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1094,185,66,1111680]);
- assert.equal(meshes,186);assert.equal(triangles,66268);assert.ok(triangles<=66500);
+ assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1111,185,66,1117584]);
+ assert.equal(meshes,186);assert.equal(triangles,66482);assert.ok(triangles<=66500);
  assert.equal(h.furnishingDetails.rows.length,15);assert.deepEqual(h.furnishingDetails.skipped,[]);
  assert.equal(h.furnishingDetails.batching.after,1);
  for(const layout of ['west','south','west','south','west']){

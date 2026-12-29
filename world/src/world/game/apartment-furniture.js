@@ -1,3 +1,4 @@
+import { readLivingStructure } from '../life/family-living-structure.js';
 import {createPortableStudioRearLoveseat} from './portable-studio-loveseat.js';
 import {STUDIO_REAR_LOVESEAT} from './studio-808-seating.js';
 import * as THREE from 'three';
@@ -230,12 +231,13 @@ export function refreshApartmentFurniture(scene,save,dispose,unit='2b'){
   scene.root.name==='scene-neighborhood'||scene.sceneId==='scene-neighborhood'?FAMILY_STREET_SHIFT_Z:0):0;
  const localColliders=offset?base.map(b=>({...b,minZ:b.minZ-offset,maxZ:b.maxZ-offset})):base;
  const room=readRoom(save,unit);
- const checked=validateRoom(room,{unit,colliders:localColliders});
+ const livingMinX=readLivingStructure(scene).wing.minX;
+ const checked=validateRoom(room,{unit,colliders:localColliders,livingMinX});
  const storefront=storefrontIdFromUnit(unit);
  const permitted=storefront?ownsStorefront(save,storefront):
   unit===FAMILY_BUILD_UNIT||outdoors(unit)||unit==='808'||ownsBuildZone(save);
  const items=!permitted?[]:checked.ok?checked.room.items:offset?
-  room.items.filter(item=>validateRoom({...room,items:[item]},{unit,colliders:localColliders}).ok):[];
+  room.items.filter(item=>validateRoom({...room,items:[item]},{unit,colliders:localColliders,livingMinX}).ok):[];
  const finishes=checked.ok&&permitted?checked.room.finishes:undefined;
  if(!outdoors(unit))finishBuildRoom(scene,finishes);
  const key=JSON.stringify([offset,items]);

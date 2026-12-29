@@ -1,0 +1,47 @@
+name: TGG Native Living Room Size
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/family-home.js
+      - world/src/world/game/family-living-structure-patch.js
+      - world/src/world/life/family-living-structure.js
+      - world/src/world/life/family-fixtures.js
+      - world/src/world/ui/furniture-build.js
+      - world/test/family-living-structure.test.js
+      - world/scripts/accept-family-living-native-size.mjs
+      - .github/workflows/tgg-family-native-living-size.yml
+permissions:
+  contents: read
+jobs:
+  physical-room-design:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Actual geometry, fixture ownership, mobile limits and saved-room validation
+        run: node --test --test-concurrency=1 test/family-living-structure.test.js test/family-sectional-fixture.test.js test/family-coffee-fixture-editor.test.js test/family-hall-gallery.test.js test/chester-floor-depth.test.js test/world-furniture-room.test.js
+      - name: Build isolated game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Native same-game physical size preview, Apply, ordinary walk, Save and Continue
+        run: |
+          mkdir -p /tmp/tgg-native-living-size
+          node scripts/slice5-localhost.mjs --solo 4173 >/tmp/tgg-native-living-size/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          TGG_CHROME="$(command -v google-chrome)" node scripts/accept-family-living-native-size.mjs http://127.0.0.1:4173/world.html /tmp/tgg-native-living-size/captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-living-room-design-evidence
+          path: /tmp/tgg-native-living-size
+          retention-days: 7
+          if-no-files-found: warn

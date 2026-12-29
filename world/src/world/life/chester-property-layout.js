@@ -2,6 +2,9 @@
 export const CHESTER_HOUSE_SETBACK = 17;
 // House-local footprint of the finished living slab (not the porch or garage).
 export const FAMILY_LIVING_SLAB = Object.freeze({minX:-9,maxX:9,minZ:-7,maxZ:7});
+// West living-room addition; separate from the original rectangular slab so
+// the street grass cutout never consumes the north side or the back yard.
+export const FAMILY_LIVING_WING = Object.freeze({minX:-12,maxX:-9,minZ:3.5,maxZ:7});
 // A rear bedroom addition leaves the original hall, backyard entrance and garage intact.
 export const FAMILY_SISTER_ROOM = Object.freeze({id:'sister-bedroom',label:'Sister’s bedroom',minX:-4.6,maxX:-1.05,minZ:-11.1,maxZ:-7.15,floor:'#827b71'});
 // More than one capsule diameter behind the rear addition, wholly inside the

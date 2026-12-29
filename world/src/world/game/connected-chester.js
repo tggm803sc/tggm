@@ -135,9 +135,9 @@ function normalized(info,dz){
   };
 }
 
-export function buildConnectedChester({settings={},streetFrame=false,nearHumanReservation=null}={}){
-  const rawHome=buildFamilyHome({settings,includeThresholdView:false});
-  const rawStreet=buildNeighbourhood({settings,includeStackhouse:false});
+export function buildConnectedChester({settings={},streetFrame=false,nearHumanReservation=null,livingPreset='wide'}={}){
+  const rawHome=buildFamilyHome({settings,includeThresholdView:false,livingPreset});
+  const rawStreet=buildNeighbourhood({settings,includeStackhouse:false,livingPreset});
   if(nearHumanReservation)rawStreet.downtownShoppers.setReservation?.(nearHumanReservation);
   rawStreet.chesterSocial=buildChesterSocialSeats({
     root:rawStreet.root,colliders:rawStreet.colliders,roads:rawStreet.map.roads,
