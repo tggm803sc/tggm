@@ -308,6 +308,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import {familyDoorView,familyDoorEasedGuard} from './family-door-camera.js';
 import { localPorch,porchVisualBoxes,porchLensSafe,porchOuterCorrection,courtScoreboardCorrection } from './chester-local-set-camera.js';
 import { dialogueGestures, liveDialogueShot } from './live-dialogue-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
@@ -10617,7 +10618,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
-    const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
+    const familyDoorCamera = onChesterLot()?familyDoorView({
+      player:{x:player.x,y:player.y||0,z:player.z},homeOffset:sceneInfo?.familyPlotOffsetZ??0,
+      roomId:homeRoomAt(player.x,homeZ)?.id,doors:interiorDoors,
+    }):null;
+    const localCameraRoom = familyDoorCamera || sceneInfo?.cameraRooms?.find(room =>
       player.x >= room.minX && player.x <= room.maxX &&
       player.z >= room.minZ && player.z <= room.maxZ &&
       (player.y || 0) < room.ceiling - 0.6);
@@ -10650,7 +10655,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
     const shopCamera=shopCameraSite(sceneInfo?.chesterShops,{x:player.x,y:player.y||0,z:player.z});
-    const cameraSolids=[...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
+    const cameraSolids=[...solidColliders(), ...(sceneInfo?.cameraBlockers || []), ...(familyDoorCamera?.boxes||[])];
     if(shopCamera){
       const local=constrainShopCamera(shopCamera,targetPoint,desired);
       targetPoint.set(local.target.x,local.target.y,local.target.z);
@@ -10767,11 +10772,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         fraction:Number(Math.min(1,boom/Math.max(.001,beforeBoom)).toFixed(3)),boom:Number(boom.toFixed(2)),
         localGuard:{site:'chester-court-scoreboard',reason:courtRepair.reason,sourceBoom:Number(beforeBoom.toFixed(2))}};
     }
+    const familyLeafGuard=familyDoorCamera?familyDoorEasedGuard({
+      view:familyDoorCamera,target:targetPoint,interpolated:cameraPosition,solved,aim,hideBody:solvedRig.hideBody,
+    }):null;
+    if(familyLeafGuard){
+      cameraPosition.set(familyLeafGuard.position.x,familyLeafGuard.position.y,familyLeafGuard.position.z);
+      cameraTarget.set(familyLeafGuard.aim.x,familyLeafGuard.aim.y,familyLeafGuard.aim.z);
+      cameraCollision={...cameraCollision,localGuard:{site:'family-'+familyDoorCamera.id,reason:familyLeafGuard.reason}};
+    }
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (nearChesterPorch) footBodyHidden=false;
     if (shopGuard) footBodyHidden=shopGuard.hideBody;
+    if (familyLeafGuard) footBodyHidden=familyLeafGuard.hideBody;
     if (porchRepair||courtRepair) footBodyHidden=false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
