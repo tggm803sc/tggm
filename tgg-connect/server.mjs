@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
 import {createSkyDrive,isSkyDrivePath} from './skydrive/routes.mjs';
+import {createControlReview,isControlReviewPath} from './control-review/routes.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -39,6 +40,9 @@ const skyDrive=await createSkyDrive({host:HOST,port:PORT,data:DATA,masterToken:T
   password:process.env.TGG_SKYDRIVE_PASSWORD,
   maxFileBytes:process.env.TGG_SKYDRIVE_MAX_FILE_BYTES===undefined?undefined:Number(process.env.TGG_SKYDRIVE_MAX_FILE_BYTES),
   quotaBytes:process.env.TGG_SKYDRIVE_QUOTA_BYTES===undefined?undefined:Number(process.env.TGG_SKYDRIVE_QUOTA_BYTES)});
+
+// Owner-visible simulation only. A new native/remote route is not mounted.
+const controlReview=createControlReview({enabled:process.env.TGG_CONTROL_REVIEW==='1',host:HOST,port:PORT});
 
 const json=(res,status,data,headers={})=>{
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
@@ -139,6 +143,7 @@ async function route(req,res){
   });
   const principal=await principalFor(req);
   if(!principal)return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
+  if(isControlReviewPath(url.pathname))return controlReview.route(req,res,url,{json,readJson,principal});
 
   if(req.method==='GET'&&url.pathname==='/v1/adapters'){
     requireScope(principal,'registry:read');

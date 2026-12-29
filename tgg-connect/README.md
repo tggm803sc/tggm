@@ -6,6 +6,14 @@ TGG CONNECT is the integration and transfer layer for the TGG ecosystem. It exte
 
 **TGG SkyDrive** extends this service with an opt-in, loopback-only file app: explicit uploads, folders, safe previews, downloads, version history and revocable folder-scoped AI filename search. It has a distinct local unlock phrase, does not scan the workstation and is disabled unless opted in. Use the separate preview launcher and dedicated healthy-drive directory described in [SkyDrive's README](skydrive/README.md). No public sync, sharing or model integration is claimed.
 
+## Selected disposable Studio permission review
+
+An opt-in [local permission rehearsal](control-review/README.md) lives in this
+existing authenticated Console. It shows exact synthetic target identity,
+read-only defaults, a finite owner approval, dual simulated acknowledgements
+and Take Back, never native input/capture or a new bridge. Disabled by default;
+no real PC session or installed transport is claimed.
+
 ## First release: core + relay + Git bridge
 
 - **Adapter contract** — a consistent capability, health, identity and task envelope for FreeBuff, Kilo, GitHub, Google AI Studio, TGG services, Android and Windows adapters.
