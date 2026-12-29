@@ -36,3 +36,11 @@ Open `index.html` from the Vite-served world app at `/game-studio/index.html`. R
 node --test game-studio/test/*.test.mjs
 npm run build
 ```
+
+### Local candidate review board
+
+The existing AI Director & Build Desk now includes one private candidate comparison screen. Public GitHub checks still report only the latest exact passing draft build and unexpired artifact, not verified gameplay or live monitor state. Record the exact current SHA from an observed build receipt; unknown current stays unknown. The candidate's full SHA and evidence source remain visible.
+
+To offer a playable private link, open Game Studio from the same existing built disposable Family House QA package (loopback only), and explicitly select that package's existing BUILD.json. The review board compares the selected exact SHA against its actual compiled clean checkout identity and dedicated compiled family-house QA save namespace. After explicit file selection, it reads only a bounded static same-origin /world.html response as inert text and matches the two QA-build identity markers emitted by Vite. The only eligible launch is that fixed same-origin /world.html. No URL entry, guessed port, arbitrary preview link, iframe, automatic gameplay execution or background probe. Standard, dirty, mismatched, remote and unsupported packages hold the link; contradictory public draft check evidence also holds. Matching package metadata is identity evidence, not actual device gameplay or save-sentinel proof.
+
+Locally select before/after PNG/JPEG/WebP evidence for the exact comparison, record concise changes, observable gameplay/visual/performance/save checks and feedback. Pass/Fail without evidence is held; the board does not attest a test merely by viewing it. Save or download metadata only, isolated to a dedicated local browser storage key. Private image bytes, filenames and playable origin are never stored or uploaded; page exit/revision change clears in-memory imagery. No merge, publish, release or game-save actions.

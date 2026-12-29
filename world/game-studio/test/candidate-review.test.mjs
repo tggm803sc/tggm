@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {isSha,isLocalReviewOrigin,draftBuildEvidence,privatePackageEvidence,confirmServedWorld,safeReviewLaunch,blankReview,readReview,comparePair,reviewSummary} from '../src/candidate-review-domain.mjs';
+const sha='a'.repeat(40),current='b'.repeat(40),tree='c'.repeat(40),origin='http://127.0.0.1:29420',save='tgg-world:qa:family-house:saves:v1';
+const packet={commit:sha,tree,sourcePR:1402,mode:'family-house-qa',origin,saveKey:save,normalSaveKeyUntouched:'tgg-world:saves:v1',viewport:'actual TGG World game',server:'repository scripts/slice5-localhost.mjs --solo',noInstall:true};
+const worldHtml='<meta name="tgg-private-review-sha" content="'+sha+'"><meta name="tgg-private-review-save-scope" content="'+save+'">';
+const ctx={origin,pathname:'/game-studio/index.html',checkout:{sha,dirty:false},saveKey:save,production:true,qaMode:true};
+test('exact same-origin compiled disposable package only; no arbitrary preview URL or port assumptions',()=>{
+ const identity=privatePackageEvidence(packet,ctx);assert.deepEqual(identity,{sha,pr:1402,qa:true,href:origin+'/world.html'});
+ assert.equal(safeReviewLaunch(identity,null),null,'served World identity must also be verified');
+ const result=confirmServedWorld(identity,worldHtml);assert.ok(result?.servedWorld);
+ assert.equal(confirmServedWorld(identity,worldHtml.replace(sha,current)),null);assert.equal(confirmServedWorld(identity,worldHtml.replace(save,'tgg-world:saves:v1')),null);assert.equal(confirmServedWorld(identity,worldHtml+worldHtml),null);
+ for(const patch of [{origin:'https://example.com'},{origin:'http://127.0.0.1:29421'},{checkout:{sha,dirty:true}},{checkout:{sha:current,dirty:false}},{saveKey:'tgg-world:saves:v1'},{qaMode:false},{production:false},{pathname:'/world.html'}])assert.equal(privatePackageEvidence(packet,{...ctx,...patch}),null);
+ for(const patch of [{commit:current},{origin:'http://127.0.0.1:10050'},{mode:'production'},{saveKey:'tgg-world:saves:v1'},{noInstall:false},{url:'https://private.example/token'}])assert.equal(privatePackageEvidence({...packet,...patch},ctx),null);
+ for(const url of ['https://public.example','https://localhost:29420','http://127.0.0.1.evil.example:29420','http://127.0.0.1:80','http://127.0.0.1:29420/path'])assert.equal(isLocalReviewOrigin(url),false);
+ assert.equal(safeReviewLaunch({...result,href:'http://127.0.0.1:29420/world.html?save=normal'},null),null);
+ assert.equal(safeReviewLaunch({...result,href:'https://public.example/world.html'},null),null);
+ assert.equal(isSha(sha+'\n'),false);
+});
+test('public build evidence is exact and not gameplay; failed/moved/mismatched builds hold link',()=>{
+ const valid=draftBuildEvidence({head:sha,pr:1402,state:'artifact-found',run:10,artifactUrl:'https://github.com/tggm803sc/tggm/actions/runs/10/artifacts/20'});
+ assert.deepEqual(valid,{sha,pr:1402,state:'artifact-found'});
+ const result=confirmServedWorld(privatePackageEvidence(packet,ctx),worldHtml);
+ assert.equal(safeReviewLaunch(result,valid),origin+'/world.html');
+ assert.equal(safeReviewLaunch(result,{...valid,state:'moved'}),null);
+ assert.equal(safeReviewLaunch(result,{...valid,sha:current}),null);
+ assert.equal(safeReviewLaunch(result,{...valid,pr:999}),null);
+ assert.equal(draftBuildEvidence({head:sha,pr:1402,state:'artifact-found',run:10,artifactUrl:'https://example.com/artifact'}).state,'not-found');
+ assert.equal(draftBuildEvidence({head:sha,pr:1402,state:'running'}).state,'running');
+});
+test('local review metadata excludes private links, image bytes and unsupported save/release fields; pair changes reset old notes',()=>{
+ const review=comparePair(blankReview(),{sha,pr:1402},current);
+ review.changes='Revised bathroom finish';review.feedback='Review on a real device';
+ review.checks.gameplay={status:'pass',evidence:''};
+ review.checks.visual={status:'pass',evidence:'Observed matched screenshot angles.'};
+ const summary=reviewSummary(review);assert.equal(summary.checks.gameplay.status,'hold');assert.equal(summary.checks.visual.status,'pass');
+ assert.ok(readReview(JSON.stringify(summary)));
+ for(const extra of [{privateLink:origin+'/world.html'},{screenshot:'data:image/png;base64,AAAA'},{releaseApproved:true},{saveKey:save}])assert.equal(readReview(JSON.stringify({...summary,...extra})),null);
+ assert.equal(comparePair(summary,{sha,pr:1402},current),summary);
+ const reset=comparePair(summary,{sha:tree,pr:1403},current);assert.equal(reset.feedback,'');assert.equal(reset.checks.visual.status,'not-run');assert.equal(reset.changes,'');
+});
