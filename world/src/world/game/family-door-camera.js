@@ -2,6 +2,7 @@
  * Open passage leaves intentionally aren't foot colliders; their visible wood
  * still cannot contain a follow-camera lens. No door physics or save writes.
  */
+import {occupiesShowerTray} from './family-bathroom-routines.js';
 import {normaliseDoorOpen} from './door-collision.js';
 import {resolveCameraCollision} from './vehicle-camera.js';
 const finite = p => p && [p.x,p.y,p.z].every(Number.isFinite);
@@ -10,6 +11,8 @@ const ZONES=Object.freeze([
    minX:-6.35,maxX:-1.2,minZ:.45,maxZ:3.35}),
  Object.freeze({id:'sister',doorId:'chester-sister-bedroom',roomIds:['sister-bedroom','hall'],
    minX:-4.65,maxX:-.90,minZ:-11.15,maxZ:-5.80}),
+ Object.freeze({id:'ensuite',doorId:'chester-parents-ensuite',roomIds:['parents-bedroom','parents-ensuite'],
+   minX:4.25,maxX:8.30,minZ:-10.15,maxZ:-6.25}),
 ]);
 
 /** Subdivide the visible oriented leaf into tiny AABBs. This is narrower than
@@ -69,4 +72,54 @@ export function familyDoorEasedGuard({view,target,interpolated,solved,aim,hideBo
   return {position:{x:safe.x,y:safe.y,z:safe.z},aim:{x:aim.x,y:aim.y,z:aim.z},reason:'shortened-open-leaf',hideBody:hideBody||separation<.42};
  }
  return null;
+}
+
+/** The observed ensuite quarter-view crossed the opened wooden door;
+ * adding that true leaf to the regular solver exposes the existing eye-only
+ * fallback in this compact room. During the two private clothed routines,
+ * offer a checked, modest in-room side view only when the ordinary rig cannot
+ * see the person or the fixture. Other rooms, ordinary movement and orbit
+ * remain entirely owned by the existing camera. */
+const ENSUITE_PRIVATE_LENSES=Object.freeze([
+ Object.freeze({x:6.50,y:1.85,z:-8.72}),
+ Object.freeze({x:6.35,y:1.90,z:-8.58}),
+ Object.freeze({x:6.55,y:1.90,z:-8.62}),
+ Object.freeze({x:6.30,y:1.90,z:-8.78}),
+ Object.freeze({x:6.65,y:1.85,z:-8.52}),
+]);
+function safePrivateRay(aim,lens,solids){
+ return finite(aim)&&finite(lens)&&!resolveCameraCollision(aim,lens,solids).collided;
+}
+export function familyEnsuitePrivateFrame({roomId,player,homeOffset=0,seated,flush,shower,baseRig,solids=[]}={}){
+ if(roomId!=='parents-ensuite'||!finite(player)||!baseRig?.position||!Number.isFinite(homeOffset))return null;
+ const toilet=seated?.seat?.id==='home-ensuite-toilet'&&['sitting-down','seated','standing-up'].includes(seated.phase);
+ const flushing=flush?.id==='home-ensuite-toilet';
+ const onTray=occupiesShowerTray({id:'chester-ensuite-shower'},player,homeOffset);
+ if(!toilet&&!flushing&&!onTray)return null;
+ // The seated rendered body is at the seat rather than the saved standing
+ // capsule. Its torso aim is ABOVE the ceramic, so only this target's own
+ // broad-phase toilet box may be omitted from a visual ray; the actual
+ // furniture collision, bowl and all other solid geometry remain unchanged.
+ const t=toilet?Math.max(0,Math.min(1,seated.amount??1)):0,w=t*t*(3-2*t);
+ const origin=seated?.origin??player;
+ const aim=toilet?{x:origin.x+(seated.seat.x-origin.x)*w,y:origin.y+1.15+(seated.seat.y+.61-origin.y-1.15)*w,z:origin.z+(seated.seat.z-origin.z)*w}:
+  flushing?{x:(player.x+7.55)/2,y:.97,z:player.z}:{x:player.x,y:player.y+1.10,z:player.z};
+ const cameraSolids=toilet||flushing?solids.filter(box=>box.tag!=='ensuite-toilet'):solids;
+ const oldDistance=Math.hypot(baseRig.position.x-player.x,baseRig.position.z-player.z);
+ if(!baseRig.hideBody&&oldDistance>=.65&&safePrivateRay(aim,baseRig.position,cameraSolids))return null;
+ for(const raw of ENSUITE_PRIVATE_LENSES){
+  const position={...raw,z:raw.z+homeOffset};
+  const boom=Math.hypot(position.x-aim.x,position.z-aim.z),fromPlayer=Math.hypot(position.x-player.x,position.z-player.z);
+  if(boom<.92||fromPlayer<.65||!safePrivateRay(aim,position,cameraSolids))continue;
+  const reason=toilet?'private-seat-open-leaf':flushing?'private-flush-open-leaf':shower?.entered?'private-wash-eye-fallback':'private-tray-eye-fallback';
+  return {position,aim,solids:cameraSolids,reason,rig:{position,aim,shoulder:true,side:0,
+    tier:'ensuite-private-side',fov:75,hideBody:false,
+    collision:{...baseRig.collision,collided:true,fallback:'ensuite-private-side',boom:Number(boom.toFixed(2)),localGuard:{site:'family-ensuite',reason}}}};
+ }
+ return null;
+}
+export function familyEnsuitePrivateEasedGuard({frame,player,lens}={}){
+ if(!frame||!finite(player)||!finite(lens))return null;
+ if(Math.hypot(lens.x-player.x,lens.z-player.z)>=.65&&safePrivateRay(frame.aim,lens,frame.solids))return null;
+ return {position:frame.position,aim:frame.aim,reason:'unsafe-eased-private-bathroom'};
 }
