@@ -784,3 +784,9 @@ section.w-unreal-export { margin-top:max(24px,env(safe-area-inset-top)); }
  overflow-x:auto;overflow-y:visible;align-items:start;
 }
 .w-build-floor-grid[data-enlarged="true"]{max-width:min(700px,100%)}
+
+/* Authored fixture editing uses the existing paused Build / Buy modal. */
+.w-build-buy-dock[data-fixture-mode="true"] { grid-template-rows:minmax(0,1fr); }
+.w-build-fixture-panel:not([hidden]) { min-height:0; display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;max-height:25vh;overflow:auto; }
+.w-build-fixture-panel h3,.w-build-fixture-panel p { margin:0; }
+.w-build-fixture-panel select { background:#18212b;color:#fff;border:1px solid #7890a5;padding:8px; }

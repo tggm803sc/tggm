@@ -186,6 +186,7 @@ import {
 } from './life/apartments.js';
 import { playApartmentSound } from './life/apartment-sound.js';
 import { finishFirstNight, firstNightArrival, firstNightClosureStatus } from './life/apartment-first-night.js';
+import { changeFamilyFixtures } from './life/family-fixtures.js';
 import { changeRoom, ownsBuildZone } from './life/furniture-room.js';
 import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
@@ -2871,6 +2872,17 @@ function startGame(missionId, options = {}) {
         persistSave();
         hud.setSave(RUNTIME.save);
         return RUNTIME.save;
+      },
+      onFamilyFixtures: draft => {
+        if(!RUNTIME.save||!['family-home','neighborhood'].includes(RUNTIME.session?.sceneName))return {ok:false,reason:'Visit the family house first.'};
+        const previous=RUNTIME.save;
+        const result=changeFamilyFixtures(previous,draft);
+        if(!result.ok)return result;
+        RUNTIME.save=result.save;
+        const written=persistSave();
+        if(!written?.ok){RUNTIME.save=previous;return {ok:false,reason:written?.message||'Design was not saved.'};}
+        hud.setSave(RUNTIME.save);
+        return {...result,save:RUNTIME.save};
       },
       onFurnitureRoom: (draft, colliders, unit='2b',player) => {
         const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':['family-living','family-yard'].includes(unit)?RUNTIME.session?.sceneName:storefrontIdFromUnit(unit)?unit:null;

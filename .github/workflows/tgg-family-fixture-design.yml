@@ -1,0 +1,39 @@
+name: TGG Family Fixture Design
+on:
+  pull_request:
+    paths: ['world/src/world/life/family-fixtures.js','world/src/world/game/session.js','world/src/world/game/family-home.js','world/src/world/main.js','world/src/world/ui/furniture-build.js','world/src/world/ui/game-shell-2027.css','world/test/family-fixture-design.test.js','world/scripts/accept-family-fixture-design.mjs','.github/workflows/tgg-family-fixture-design.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Exact authored fixture and existing sister-room contracts
+        run: node --test test/family-fixture-design.test.js test/family-sister-bedroom.test.js test/world-build-buy-pro.test.js
+      - name: Build actual disposable browser game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Real paused Build Buy, Apply, normal walk, reload and reset
+        run: |
+          mkdir -p /tmp/tgg-family-fixture-design
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-family-fixture-design/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-family-fixture-design.mjs http://127.0.0.1:4173/world.html /tmp/tgg-family-fixture-design/captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: family-fixture-design-evidence
+          path: /tmp/tgg-family-fixture-design
+          retention-days: 7
+          if-no-files-found: warn

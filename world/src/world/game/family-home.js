@@ -953,8 +953,23 @@ function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail){
   for(const x of [-2.35,-2.03])for(const z of [-10.26,-9.94])add(.043,.35,.043,x,.21,z,oak);
   // One mirror, deliberately tall and clearly distinct from the wide TV.
   // Reuses the room's original metal mirror surface (no expensive extra pass).
-  add(.065,.98,.64,-1.225,1.60,-8.53,trim,'sister-bedroom-mirror-frame');
-  add(.016,.91,.57,-1.266,1.60,-8.53,new THREE.MeshStandardMaterial({color:'#b8d0cc',metalness:.7,roughness:.15}),'sister-bedroom-mirror-glass');
+  // Keep the movable mirror as one draw: its frame and glass share vertex
+  // colors in the existing nontransparent, static mirror material.
+  const mirrorFrame=new THREE.Group();mirrorFrame.name='sister-bedroom-mirror-frame';
+  mirrorFrame.position.set(-1.225,1.60,-8.53);root.add(mirrorFrame);
+  const mirrorParts=[
+    [new RoundedBoxGeometry(.065,.98,.64,1,.021),'#4a4640',.041],
+    [new RoundedBoxGeometry(.016,.91,.57,1,.005),'#b8d0cc',0],
+  ].map(([geometry,color,offset])=>{
+    geometry.translate(offset,0,0);
+    const c=new THREE.Color(color),values=new Float32Array(geometry.attributes.position.count*3);
+    for(let i=0;i<geometry.attributes.position.count;i++)values.set([c.r,c.g,c.b],i*3);
+    geometry.setAttribute('color',new THREE.BufferAttribute(values,3));return geometry;
+  });
+  const mirror=new THREE.Mesh(mergeGeometries(mirrorParts),new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,metalness:.7,roughness:.15}));
+  mirrorParts.forEach(g=>g.dispose());
+  mirror.name='sister-bedroom-mirror-glass';mirror.userData.dynamic=true;
+  mirror.position.set(-1.266,1.60,-8.53);mirror.receiveShadow=true;root.add(mirror);
   rug(root,-2.13,-8.90,1.14,1.85,'#6c7a84');
   ceilingLamp(root,-2.64,-9.15,withPracticals);
   const door=buildPassageDoor({id:'chester-sister-bedroom',...FAMILY_SISTER_PASSAGE,open:0,hingeSide:-1});

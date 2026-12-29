@@ -129,6 +129,7 @@ import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
+import { readFamilyFixtures, applyFamilyFixtures, findFamilyMirror } from '../life/family-fixtures.js';
 import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReachYardBuild, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
 import { availableBuiltObjectUse, builtObjectActionLabel, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
@@ -2521,6 +2522,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo.bypassMotorsCounter=sceneInfo.motorsYard;
       sceneInfo.motorsYard=mountChesterMotorsYard(sceneInfo);
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_BUILD_UNIT);
+      applyFamilyFixtures(sceneInfo.home.root,readFamilyFixtures(save));
       prepareFurnitureCatalog(FAMILY_BUILD_UNIT);
       refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),FAMILY_YARD_UNIT);
       sceneInfo.openingKit = addChapterOneShelf(sceneInfo.home.root, save.world?.entry?.chapterOneKit===true);
@@ -4344,7 +4346,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       engine.profile==='mobile-low'||engine.profile==='performance'});
     furnitureView={mode:'overhead',x:center.x,z:center.z,angle:Math.PI/4,zoom:1};
     const ceilingMeshes=[];
-    scene.root.traverse(mesh=>{if(mesh.visible && /^(family-build-ceiling|stackhouse-residential-roof|apartment-ceiling-unit-2b)$/.test(mesh.name)){mesh.visible=false;ceilingMeshes.push(mesh);}});
+    scene.root.traverse(mesh=>{if(mesh.visible && /^(family-build-ceiling|family-sister-ceiling|stackhouse-residential-roof|apartment-ceiling-unit-2b)$/.test(mesh.name)){mesh.visible=false;ceilingMeshes.push(mesh);}});
     const draftGroup=new THREE.Group();
     draftGroup.name='tgg-build-draft-room';
     draftGroup.position.z=shift;
@@ -4381,7 +4383,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const base=solidColliders().filter(b=>!(owned?.includes(b)||owned?.some(row=>row.tag===b.tag)));
       return streetYard?base.map(b=>({...b,minZ:b.minZ-shift,maxZ:b.maxZ-shift})):base;
     };
-    furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
+    const fixtureRoot=unit===FAMILY_BUILD_UNIT&&onChesterLot()?scene.home.root:null;
+    let fixtureCommitted=readFamilyFixtures(save);
+    const fixtureEditor=fixtureRoot&&findFamilyMirror(fixtureRoot)?{
+      plan:fixtureCommitted,
+      preview:plan=>sceneInfo===scene?applyFamilyFixtures(fixtureRoot,plan):{ok:false,reason:'Scene changed.'},
+      commit:plan=>{
+        if(sceneInfo!==scene||mode!=='foot')return {ok:false,reason:'Family house is no longer available.'};
+        const preview=applyFamilyFixtures(fixtureRoot,plan);
+        if(!preview.ok)return preview;
+        const result=callbacks.onFamilyFixtures?.(plan);
+        if(!result?.ok){applyFamilyFixtures(fixtureRoot,fixtureCommitted);return result||{ok:false,reason:'Save owner unavailable.'};}
+        save=result.save;fixtureCommitted=result.plan;hud.setSave?.(save);return result;
+      },
+      restore:()=>applyFamilyFixtures(fixtureRoot,fixtureCommitted),
+    }:null;
+    furnitureBuild=openFurnitureBuild({save,unit,fixtureEditor,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
       onPlace:item=>{
         const model=draftGroup.children.find(node=>node.name==='bought:'+item.id);
         if(model) furnitureMotion?.drop(model,{reducedMotion:reduceItemMotion(),dust:!streetYard});
@@ -4433,6 +4450,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return result;
       },
       onClose:()=>{
+        if(sceneInfo===scene)fixtureEditor?.restore();
         clearFurnitureGhost();furnitureBuild=null;furnitureView=null;
         furnitureMotion?.dispose();furnitureMotion=null;
         draftGroup.removeFromParent();engine.disposeScene(draftGroup);
@@ -15046,6 +15064,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playCinematic,
     playCinematicById,
     presentConversation,
+    debugFamilyFixtures:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'&&sceneInfo?.home?{
+      plan:readFamilyFixtures(save),height:findFamilyMirror(sceneInfo.home.root)?.frame.position.y,
+      glassHeight:findFamilyMirror(sceneInfo.home.root)?.glass.position.y,
+    }:null,
     debugHomePhysicalControls:()=>sceneInfo?.homePhysicalControls?{
       ...sceneInfo.homePhysicalControls.snapshot(),outfit:playerAvatar?.outfit??null,
       houseOffsetZ:sceneInfo.familyPlotOffsetZ??0,
