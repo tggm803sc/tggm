@@ -65,7 +65,7 @@ def run(args):
             if paired['session']['state']!='paired_view_only' or 'capability' in paired['session']:raise RuntimeError('Pairing was not view-only')
             # Private synthetic credential/session over redirected stdin to the
             # test-only Go requester; no CLI argument, file or logged token.
-            result=subprocess.run([str(client),'-test.run','^TestActualCodexBroker$','-test.v'],cwd=client.parent, input=json.dumps({'port':port,'session':session,'credential':cred_id,'token':token}),text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=66,creationflags=subprocess.CREATE_NO_WINDOW)
+            result=subprocess.run([str(client),'-test.run','^TestActualCodexBroker$','-test.v'],cwd=client.parent, input=json.dumps({'port':port,'session':session,'credential':cred_id,'token':token}),text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=66,creationflags=subprocess.CREATE_NO_WINDOW,env={**os.environ,'TGG_EXPLICIT_CODEX_BROKER_FIXTURE':'1'})
             if result.returncode != 0:raise RuntimeError('Go Codex receipt proof failed')
             lines=[line for line in result.stdout.splitlines() if line.startswith('CODEX_FIXTURE_RECEIPT ')]
             if len(lines)!=1:raise RuntimeError('Go Codex fixture receipt missing')
