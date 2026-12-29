@@ -4,6 +4,8 @@ import {buildFamilyHome,homeRoomAt,HOME_ROOMS} from '../src/world/game/family-ho
 import {buildConnectedChester} from '../src/world/game/connected-chester.js';
 import {FAMILY_SISTER_ROOM,FAMILY_SISTER_PASSAGE,FAMILY_FINISHED_FLOOR_Y,CHESTER_HOUSE_SETBACK} from '../src/world/life/chester-property-layout.js';
 import {blockedByCapsule,moveCapsule} from '../src/world/game/foot-physics.js';
+import { SISTER_TV } from '../src/world/game/home-detail-effects.js';
+import * as THREE from 'three';
 import {availableFurnitureSeat,beginFurnitureSeat,advanceFurnitureSeat,requestFurnitureStand} from '../src/world/game/furniture-seating.js';
 test('sister’s separate bedroom connects through the existing north hall and has solid furniture',()=>{
  const home=buildFamilyHome({settings:{mobile:true,dynamicLights:0},includeThresholdView:false});
@@ -44,4 +46,22 @@ test('connected Chester retains the room and door in both world frames',()=>{
   assert.equal(blockedByCapsule(c.colliders,-3.7,-9.9+dz,.03)?.tag,'sister-bed');
   assert.ok(!blockedByCapsule(c.colliders,-2,-8.5+dz,.03));
  }
+});
+
+
+test('sister TV is a real screen flush-mounted on the clear east wall without altering paths or the mobile draw count',()=>{
+ const home=buildFamilyHome({settings:{mobile:true,dynamicLights:0},includeThresholdView:false});
+ const tv=home.root.getObjectByName(SISTER_TV.name), living=home.root.getObjectByName('family-television-screen');
+ assert.ok(tv?.isMesh&&living?.isMesh);assert.notEqual(tv.material,living.material);
+ const frame=home.root.getObjectByName('sister-bedroom-tv-frame');
+ const bounds=frame.userData.mergedBounds;
+ assert.ok(bounds&&home.colliders.some(c=>c.tag==='wall'&&Math.abs(c.minX-bounds.maxX)<.001&&c.minZ<=bounds.minZ&&c.maxZ>=bounds.maxZ));
+ assert.ok(Math.abs(tv.position.x-bounds.minX)<.01 && tv.position.z===SISTER_TV.z);
+ assert.ok(new THREE.Vector3(0,0,1).applyQuaternion(tv.quaternion).x<-.99);
+ assert.ok(!blockedByCapsule(home.colliders,SISTER_TV.x,SISTER_TV.z,.03));
+ assert.equal(moveCapsule({x:-2,y:.03,z:-5.7},0,-2.8,home.colliders).blocked,false);
+ assert.equal(home.batching.after,185); assert.equal(home.batching.batches,66);
+ assert.ok(home.batching.geometryBytes<=1125648);
+ let triangles=0;home.root.traverse(node=>{if(node.isMesh)triangles+=(node.geometry.index?.count??node.geometry.attributes.position.count)/3;});
+ assert.ok(triangles<=66574); // Original #1402 budget; the compact table offsets the 14 TV triangles.
 });

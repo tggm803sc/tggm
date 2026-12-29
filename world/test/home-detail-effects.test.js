@@ -12,7 +12,7 @@ import {buildFamilyHome} from '../src/world/game/family-home.js';
 import {buildApartments} from '../src/world/game/apartment-scene.js';
 import {blockedByCapsule,buildSurfaceIndex,groundAt} from '../src/world/game/foot-physics.js';
 import {availableFurnitureSeat} from '../src/world/game/furniture-seating.js';
-import {APARTMENT_BATH_FIXTURES,APARTMENT_TV,CHESTER_BATH_FIXTURES,CHESTER_BED_REST,
+import {APARTMENT_BATH_FIXTURES,APARTMENT_TV,CHESTER_BATH_FIXTURES,CHESTER_BED_REST,SISTER_TV,
   bathControlAt,createHomeDetailEffects,duvetMotion,homeTvFrame,createHomeTvPadDial,HOME_TV_CHANNELS} from '../src/world/game/home-detail-effects.js';
 
 const dom=installDom();
@@ -307,4 +307,32 @@ test('TV animation remains bounded to existing 12fps at 60fps simulation updates
   for(let i=0;i<60;i++)h.update(1/60,{x:0,z:0},{programClock:{day:1,hour:8+i/60}});
   const tv=h.snapshot().tv;assert.ok(tv.frame<=12);assert.ok(tv.frame>=11);assert.ok(tv.paintCount<=13,'no extra full-frame redraws for clock changes');
   h.reset();
+});
+
+
+test('sister television has independent power, original programs and channel tuning with no living remote or save changes',async()=>{
+ const career=later(),h=createHeadlessSession({dom,save:career,displayProfile:'mobile-low'});
+ try{
+  const {session,engine,prompts}=h;let controls=null;
+  h.hud.setHomeTvRemote=(state,tune)=>{controls=state?{state,tune}:null;};
+  session.start('free-roam');session.enterScene('scene-family-home');await ready(session);
+  session.debugTeleport(-4.58,6.10,Math.PI);step(session,3);act(h);
+  const living=engine.scene.getObjectByName('family-television-screen');const livingTexture=living.material.map;
+  assert.ok(livingTexture?.isCanvasTexture);
+  session.debugTeleport(SISTER_TV.x,SISTER_TV.z,-Math.PI/2);step(session,3);
+  assert.match(prompts.at(-1),/switch on the bedroom TV/);act(h);step(session,6);
+  const sister=engine.scene.getObjectByName(SISTER_TV.name);assert.ok(sister.material.map?.isCanvasTexture);
+  assert.notEqual(sister.material.map,livingTexture);assert.equal(living.material.map,livingTexture);
+  assert.equal(controls.state.name,SISTER_TV.name);
+  const prior=session.debugSisterTv().channel;assert.equal(controls.tune(1),true);
+  assert.notEqual(session.debugSisterTv().channel,prior);
+  assert.equal(session.debugHomeDetails().tv.name,'family-television-screen');
+  const paintCount=session.debugSisterTv().paintCount;
+  session.debugTeleport(-2,-5.7,0);step(session,10);
+  assert.equal(session.debugSisterTv().paintCount,paintCount,'offscreen sister TV does not repaint');
+  session.debugTeleport(SISTER_TV.x,SISTER_TV.z,-Math.PI/2);step(session,3);act(h);
+  assert.equal(session.debugSisterTv(),null);assert.equal(sister.material.map,null);assert.equal(living.material.map,livingTexture);
+  assert.deepEqual(h.live().world.entry,career.world.entry);assert.equal(h.live().profile.cash,career.profile.cash);
+  act(h);assert.ok(session.debugSisterTv());session.enterScene('scene-apartments');assert.equal(session.debugSisterTv(),null);
+ }finally{h.session.destroy();}
 });
