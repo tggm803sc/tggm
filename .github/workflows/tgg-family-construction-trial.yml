@@ -1,0 +1,39 @@
+name: TGG Family Construction Trial
+on:
+  pull_request:
+    paths: ['world/src/world/game/family-structural-trial.js','world/src/world/game/session.js','world/src/world/ui/family-construction-trial.js','world/src/world/ui/furniture-build.js','world/src/world/ui/game-shell-2027.css','world/test/family-structural-trial.test.js','world/scripts/accept-family-construction-trial.mjs','.github/workflows/tgg-family-construction-trial.yml']
+permissions:
+  contents: read
+jobs:
+  construction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Exact lot compiler, editor and original scene contracts
+        run: node --test test/family-structural-trial.test.js test/world-lot-construction.test.js test/world-build-buy-pro.test.js test/chester-build-buy-motion.test.js
+      - name: Build actual disposable browser game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Real paused Build Buy, temporary walk and normal restoration
+        run: |
+          mkdir -p /tmp/tgg-family-construction-trial
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-family-construction-trial/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-family-construction-trial.mjs http://127.0.0.1:4173/world.html /tmp/tgg-family-construction-trial/captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: family-construction-trial-evidence
+          path: /tmp/tgg-family-construction-trial
+          retention-days: 7
+          if-no-files-found: warn

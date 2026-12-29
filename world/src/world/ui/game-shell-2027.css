@@ -752,6 +752,8 @@
 }
 
 .w-build-mode-bar { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; max-width:calc(100vw - 20px); }
+.w-build-buy-dock[data-construction="true"] { grid-template-rows:minmax(0,1fr); }
+.w-build-mode-construction { color:#d8f4ea; background:#23473f; border:1px solid #77b6a2; border-radius:10px; min-height:44px; padding:0 12px; font:700 13px system-ui,sans-serif; }
 .w-build-mode-export {
   color:#fff3d5; background:#453612; border:1px solid #d4af37; border-radius:10px;
   min-height:44px; padding:0 12px; font:700 13px system-ui,sans-serif;
