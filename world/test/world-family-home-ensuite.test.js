@@ -20,9 +20,11 @@ test('parents’ bedroom has a physical ensuite door, clear approach, and a grou
   assert.equal(groundAt(g,start.x,-7.07,{ feetY:0 })?.top,0);
   const back = moveCapsule({...crossed,y:0},0,2.8,open);
   assert.ok(!back.blocked && back.z>-5.55);
-  for (const [x,z,tag] of [[6.2,-9.58,'ensuite-vanity'],[7.55,-9.37,'ensuite-shower'],[7.55,-7.96,'ensuite-toilet']]) {
+  for (const [x,z,tag] of [[6.2,-9.58,'ensuite-vanity'],[8.015,-9.37,'ensuite-shower-screen'],[7.55,-7.96,'ensuite-toilet']]) {
     assert.ok(blockedByCapsule(h.colliders.filter(c=>c.tag===tag),x,z,0),tag+' is solid');
   }
+  assert.equal(groundAt(g,7.52,-9.42,{feetY:0}).top,.085);
+  assert.equal(blockedByCapsule(h.colliders,7.52,-9.42,.085),null);
   assert.equal(h.doorExit.to,'scene-neighborhood');
   assert.ok(h.doors.some(d=>d.id==='chester-family-garage'));
   assert.ok(h.map.zones.some(m=>m.label==='Parents’ ensuite'));

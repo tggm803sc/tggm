@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {FAMILY_SHOWER_TRAYS,occupiesShowerTray} from './family-bathroom-routines.js';
 import {HOME_TV_CHANNELS,tvProgramAt,tvGuide} from './home-tv-program.js';
 import {paintSportsCourt,holdReducedSportsArtwork} from './tv-sports-court.js';
 import {paintMovieStory,holdReducedMovieArtwork} from './tv-movie-story.js';
@@ -8,9 +9,9 @@ export {HOME_TV_CHANNELS} from './home-tv-program.js';
 const fixtures=rows=>Object.freeze(rows.map(row=>Object.freeze(row)));
 export const CHESTER_BATH_FIXTURES=fixtures([
   {id:'chester-sink',kind:'sink',x:-5.6,z:1.83,sourceX:-5.6,sourceY:1.17,sourceZ:1.12,endY:.963,spread:.019},
-  {id:'chester-shower',kind:'shower',x:-6.72,z:2.43,sourceX:-7.81,sourceY:1.88,sourceZ:2.55,endY:.135,spread:.23},
+  {id:'chester-shower',kind:'shower',x:-6.72,z:2.60,sourceX:-7.81,sourceY:1.88,sourceZ:2.55,endY:.135,spread:.23},
   {id:'chester-ensuite-sink',kind:'sink',x:6.2,z:-8.89,sourceX:6.2,sourceY:1.02,sourceZ:-9.57,endY:.853,spread:.022},
-  {id:'chester-ensuite-shower',kind:'shower',x:6.59,z:-8.64,sourceX:7.79,sourceY:2.12,sourceZ:-9.57,endY:.095,spread:.19},
+  {id:'chester-ensuite-shower',kind:'shower',x:6.59,z:-8.64,sourceX:7.52,sourceY:2.12,sourceZ:-9.42,endY:.095,spread:.19},
 ]);
 export const APARTMENT_BATH_FIXTURES=fixtures([
   {id:'2b-sink',kind:'sink',x:8.38,z:.54,sourceX:8.7,sourceY:1.10,sourceZ:1.14,endY:.965,spread:.022},
@@ -30,7 +31,8 @@ export function bathControlAt(fixtures,player,{zOffset=0,clear=()=>true}={}){
   if (!Number.isFinite(player?.x)||!Number.isFinite(player?.z)) return null;
   let hit=null,dist=BATH_CONTROL_REACH;
   for(const point of fixtures){
-    const d=Math.hypot(player.x-point.x,player.z-point.z-zOffset);
+    const tray=FAMILY_SHOWER_TRAYS.find(t=>t.id===point.id);
+    const d=Math.min(Math.hypot(player.x-point.x,player.z-point.z-zOffset),tray?Math.hypot(player.x-tray.useX,player.z-tray.useZ-zOffset):Infinity);
     if(d<=dist&&clear(point)){dist=d;hit=point;}
   }
   return hit;
@@ -221,7 +223,8 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     if(!root?.isObject3D)return false;
     const fx=waterEffect(point,zOffset,low||reduced);
     root.add(fx.group);
-    water={point,zOffset,fx,elapsed:0,reduced,credited:false,max:reduced?1.2:point.kind==='shower'?12:8};
+    const tray=FAMILY_SHOWER_TRAYS.find(t=>t.id===point.id);
+    water={point,zOffset,fx,elapsed:0,wetElapsed:0,entered:false,tray,reduced,credited:false,max:tray?22:reduced?1.2:point.kind==='shower'?12:8};
     return true;
   }
   function restoreDuvet(){
@@ -246,7 +249,7 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
     duvet.mesh.position.y=duvet.position.y+.054*tuck+cover*(duvet.foot>0?.115:.147);
     duvet.mesh.rotation.x=duvet.rotation.x-.10*duvet.foot*tuck*(1-cover);
   }
-  function update(delta,player,{blocked=false,programClock}={}){
+  function update(delta,player,{blocked=false,programClock,grounded=true}={}){
     const dt=Math.min(.25,Math.max(0,Number(delta)||0));
     if(tv&&!blocked){
       if(programClock)tv.programClock=programClock;
@@ -266,10 +269,18 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
         tv.paintCount++;tv.texture.needsUpdate=true;}
     }
     if(water){
-      const gap=Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset);
+      const tray=water.tray;
+      const gap=Math.min(Math.hypot(player.x-water.point.x,player.z-water.point.z-water.zOffset),
+        tray?Math.hypot(player.x-tray.useX,player.z-tray.useZ-water.zOffset):Infinity);
       if(blocked||gap>1.25){stopWater();return null;}
       water.elapsed+=dt;
-      const completed=water.point.kind==='shower'&&!water.credited&&water.elapsed>=(water.reduced?.95:5.5);
+      const inTray=!!tray&&grounded&&occupiesShowerTray(water.point,player,water.zOffset);
+      if(tray){
+        if(water.entered&&!inTray){stopWater();return null;}
+        if(inTray){water.entered=true;water.wetElapsed+=dt;}
+      }
+      const completed=water.point.kind==='shower'&&!water.credited&&
+        (tray?water.wetElapsed:water.elapsed)>=(water.reduced?.95:5.5);
       if(completed) water.credited=true;
       if(water.elapsed>=water.max)stopWater();
       else if(!water.reduced)water.fx.update(water.elapsed);
@@ -287,6 +298,6 @@ export function createHomeDetailEffects({canvasFactory=()=>typeof document!=='un
   }
   return {powerTv,changeTvChannel,tvState,powerWater,fitDuvet,restoreDuvet,reset,update,
     snapshot:()=>({tv:tvState(),
-      water:water&&{id:water.point.id,drops:water.fx.drops,steam:water.fx.steamCount,elapsed:water.elapsed},
+      water:water&&{id:water.point.id,drops:water.fx.drops,steam:water.fx.steamCount,elapsed:water.elapsed,entered:water.entered,wetElapsed:water.wetElapsed},
       duvet:duvet&&{id:duvet.bedId,tuck:duvet.tuck,z:duvet.mesh.position.z}})};
 }

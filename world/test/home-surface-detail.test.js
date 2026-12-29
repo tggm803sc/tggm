@@ -112,7 +112,7 @@ test('bathroom fixtures share the original texture palette and remain within the
   const home=buildFamilyHome({settings:{dynamicLights:0},includeThresholdView:false});
   const screen=home.root.getObjectByName('family-shower-glass');
   assert.ok(screen?.isMesh && screen.material.transparent);
-  assert.equal(screen.material.opacity,.24);
+  assert.equal(screen.material.opacity,.78);
   assert.equal(screen.material.metalness,.05);
   const matOf=name=>{
     let mesh=home.root.getObjectByName(name);
@@ -123,7 +123,9 @@ test('bathroom fixtures share the original texture palette and remain within the
   assert.equal(matOf('vanity-cabinet').map,matOf('coffee-table-top').map);
   assert.equal(matOf('vanity-counter').map,matOf('kitchen-countertop').map);
   assert.deepEqual(home.colliders.find(c=>c.tag==='sink'),{minX:-6.05,maxX:-5.15,minZ:.85,maxZ:1.35,tag:'sink'});
-  assert.deepEqual(home.colliders.find(c=>c.tag==='shower'),{minX:-8.65,maxX:-7.15,minZ:2.05,maxZ:2.6+1.1/2,tag:'shower'});
+  assert.deepEqual(home.colliders.find(c=>c.tag==='shower-privacy-screen'),{minX:-8.65,maxX:-7.15,minZ:2.03,maxZ:2.07,minY:.12,maxY:2.12,tag:'shower-privacy-screen'});
+  assert.equal(home.grounds.find(c=>c.tag==='family-bath-shower-tray')?.top,.12);
+  assert.ok(!home.colliders.some(c=>c.tag==='shower'),'tray is a walkable raised surface, not a sealed room obstacle');
   assert.equal(home.batching.after,185);
   assert.ok(home.batching.geometryBytes<=1125648);
 });

@@ -58,7 +58,7 @@ test('both authored layouts move actual table top, legs, Atlas and mug data as a
   surfaces.push({node:n,p,original:p.array.slice(),ranges,uv:n.geometry.getAttribute('uv')?.array.slice(),material:n.material,location:n.position.clone()});
  });
  assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1111,185,66,1117584]);
- assert.equal(meshes,186);assert.equal(triangles,66482);assert.ok(triangles<=66500);
+ assert.equal(meshes,186);assert.equal(triangles,66190);assert.ok(triangles<=66500);
  assert.equal(h.furnishingDetails.rows.length,15);assert.deepEqual(h.furnishingDetails.skipped,[]);
  assert.equal(h.furnishingDetails.batching.after,1);
  for(const layout of ['west','south','west','south','west']){

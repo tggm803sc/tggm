@@ -2,6 +2,7 @@
  * that invents meals, story progress or simulation effects. The caller owns
  * domain permissions, interaction commit and appointment/mission policy. */
 import { catalogFurniture, footprint, FAMILY_BUILD_UNIT } from '../life/furniture-room.js';
+import {isPrivateToiletSeat} from './family-bathroom-routines.js';
 import { standOwnsFurnitureUse } from './furniture-loveseat-fit.js';
 import { furniturePathClear } from './furniture-seating.js';
 
@@ -39,7 +40,7 @@ const enabled=(options,key)=>options?.[key]===true;
  * The authored array carries existing positions/tags (e.g. the family table).
  * Permissions all default false: local game state must opt each action in. */
 export function seatedFurnitureActions({seat,room,colliders=[],people=[],authored=[],permissions={}}={}){
- if(!isPoint(seat)||standOwnsFurnitureUse(seat)||seat.kind==='sleep'||!Number.isFinite(seat.y)||!Number.isFinite(seat.heading))return [];
+ if(!isPoint(seat)||standOwnsFurnitureUse(seat)||isPrivateToiletSeat(seat)||seat.kind==='sleep'||!Number.isFinite(seat.y)||!Number.isFinite(seat.heading))return [];
  const unit=room?.unit;
  const fixtures=[...(room?.items||[]).map(item=>catalogFixture(item,unit)).filter(Boolean),...authored];
  const results=new Map();

@@ -42,6 +42,7 @@ import { buildHomeFloorPalette } from './home-interior-finishes.js';
 import { createHomeDeskComputer,HOME_DESK_PANEL_MESH,HOME_DESK_SCREENS } from './home-desk-computer.js';
 import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, CHESTER_WARDROBE, markHomeCircuit } from './home-physical-controls.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
+import {FAMILY_TOILETS,FAMILY_SHOWER_TRAYS,addOpenToiletBowl} from './family-bathroom-routines.js';
 import { SISTER_TV } from './home-detail-effects.js';
 
 import {livingStructurePlan,livingStructureRoom} from '../life/family-living-structure.js';
@@ -408,10 +409,7 @@ function bathroom(root, colliders, detail) {
   colliders.push({ minX: -8.525, maxX: -8.075, minZ: 1.075, maxZ: 1.725, tag: 'toilet' });
   roundedProp(root, 'toilet-pedestal', [0.27, 0.34, 0.37], 0.08, porcelain, [-8.3, 0.17, 1.46]);
   roundedProp(root, 'toilet-cistern', [0.43, 0.43, 0.18], 0.05, porcelain, [-8.3, 0.535, 1.18]);
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), porcelain);
-  bowl.name = 'toilet-bowl'; bowl.position.set(-8.3, 0.32, 1.49);
-  bowl.scale.set(0.215, 0.16, 0.225); root.add(bowl);
-  roundedProp(root, 'toilet-closed-seat', [0.43, 0.055, 0.45], 0.026, porcelain, [-8.3, 0.476, 1.49]);
+  addOpenToiletBowl(root,FAMILY_TOILETS[0],porcelain,chrome,{radiusX:.215,radiusZ:.225,baseY:.25});
   root.add(box(0.065, 0.012, 0.055, chrome, [-8.3, 0.756, 1.18]));
   colliders.push({ minX: -6.05, maxX: -5.15, minZ: 0.85, maxZ: 1.35, tag: 'sink' });
   roundedProp(root, 'vanity-cabinet', [0.88, 0.75, 0.48], 0.025, vanityWood, [-5.6, 0.425, 1.1]);
@@ -432,13 +430,15 @@ function bathroom(root, colliders, detail) {
     root.add(box(0.12, 0.025, 0.025, chrome, [x, 0.66, 1.38]));
   }
   // Shower tray and screen.
-  solid(root, colliders, { x: -7.9, z: 2.6, w: 1.5, d: 1.1, h: 0.12, color: '#cfd6da', tag: 'shower', y: 0 });
-  const screen=box(0.04, 2.0, 1.1, material('#c8e1e1', { metalness: 0.05, roughness: 0.14, transparent: true, opacity: 0.24 }), [-7.2, 1.0, 2.6]);
-  screen.name='family-shower-glass'; root.add(screen);
-  // The former duplicate faucet/ceiling shower meshes are replaced by the
-  // real enclosure frame, inside the existing tray's collision envelope.
-  for (const z of [2.065,3.135]) root.add(box(.056,1.99,.030,chrome,[-7.2,1.0,z]));
-  root.add(box(.056,.032,1.10,chrome,[-7.2,1.989,2.6]));
+  // Real raised walk-in tray. The eastern opening fits the normal .84 m
+  // capsule; frosted return panel at the north end hides the toilet-facing
+  // side, with physical glass collision matching its actual geometry.
+  root.add(box(1.5,.12,1.1,material('#cfd6da',{roughness:.82}),[-7.9,.06,2.6]));
+  const screen=box(1.5,2.0,.04,material('#c8e1e1',{metalness:.05,roughness:.55,transparent:true,opacity:.78}),[-7.9,1.12,2.05]);
+  screen.name='family-shower-glass';root.add(screen);
+  colliders.push({minX:-8.65,maxX:-7.15,minZ:2.03,maxZ:2.07,minY:.12,maxY:2.12,tag:'shower-privacy-screen'});
+  for(const x of [-8.625,-7.175])root.add(box(.030,1.99,.056,chrome,[x,1.12,2.05]));
+  root.add(box(1.50,.032,.056,chrome,[-7.9,2.109,2.05]));
   root.add(box(.037,.99,.038,chrome,[-8.47,1.41,2.55]));
   root.add(box(.67,.035,.049,chrome,[-8.15,1.92,2.55]));
   root.add(box(.22,.045,.17,chrome,[-7.81,1.90,2.55]));
@@ -1045,15 +1045,25 @@ function parentsEnsuite(root, colliders, wallMat, ceilingMat) {
   root.add(box(0.74,0.71,0.035,steel,[6.2,1.44,-9.99]));
   root.add(box(0.84,0.018,0.026,enamel,[6.2,1.82,-9.97]));
 
-  colliders.push({minX:7.05,maxX:8.06,minZ:-9.97,maxZ:-8.78,tag:'ensuite-shower'});
+  colliders.push({minX:7.985,maxX:8.045,minZ:-9.96,maxZ:-8.83,minY:.085,maxY:1.975,tag:'ensuite-shower-screen'});
   root.add(box(1.01,0.085,1.19,enamel,[7.555,0.0425,-9.375]));
   root.add(box(0.06,1.89,1.14,enamel,[8.015,1.03,-9.39]));
   root.add(box(0.055,0.97,0.055,steel,[7.91,1.66,-9.57]));
-  root.add(box(0.28,0.035,0.22,steel,[7.79,2.15,-9.57]));
-  root.add(box(0.22,0.012,0.22,steel,[7.53,0.091,-9.37]));
+  // One continuous low-profile head bridges the riser and spray centre.
+  root.add(box(.48,.035,.22,steel,[7.68,2.15,-9.42]));
+  const drain=new THREE.Mesh(new THREE.PlaneGeometry(.22,.22),steel);
+  drain.rotation.x=-Math.PI/2;drain.position.set(7.53,.097,-9.37);
   colliders.push({minX:7.22,maxX:7.88,minZ:-8.28,maxZ:-7.39,tag:'ensuite-toilet'});
   root.add(box(0.42,0.35,0.48,enamel,[7.55,0.175,-7.96]));
-  root.add(box(0.62,0.09,0.62,enamel,[7.55,0.395,-7.96]));
+  const {water}=addOpenToiletBowl(root,FAMILY_TOILETS[1],enamel,steel,{radiusX:.31,radiusZ:.31,baseY:.25});
+  // Same existing steel batch: merge the unanimated drain and water surfaces
+  // before scene batching to retain the exact authored mesh count.
+  drain.updateMatrix();water.updateMatrix();
+  const drainGeometry=drain.geometry.clone().applyMatrix4(drain.matrix);
+  const waterGeometry=water.geometry.clone().applyMatrix4(water.matrix);
+  const combined=mergeGeometries([drainGeometry,waterGeometry]);
+  drainGeometry.dispose();waterGeometry.dispose();drain.geometry.dispose();water.geometry.dispose();
+  water.geometry=combined;water.position.set(0,0,0);water.rotation.set(0,0,0);water.scale.set(1,1,1);
   root.add(box(0.58,0.40,0.22,enamel,[7.55,0.59,-7.52]));
   ceilingLamp(root,5.55,-8.62,false);
   const door = buildPassageDoor({
@@ -1693,7 +1703,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true, li
   mapHomeDetailUVs(root);
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame|tv-frame)|coffee-table-top|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|family-living-radio-shelf|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
+    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame|tv-frame)|coffee-table-top|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|family-living-radio-shelf|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|home-(?:bath|ensuite)-toilet-water|bed-leg)$)/],
   });
   // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
   // after the fixed-house batch pass so the actual prop can move independently.
@@ -1759,7 +1769,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true, li
     homeAnchors: HOME_ANCHORS.map(anchor=>({...anchor})),
     // Per-scene authored sectional rows are editable; never mutate the shared
     // original seat constants or any other room's seating metadata.
-    furnitureSeats: [...HOME_FURNITURE_SEATS.map(seat=>({...seat})), ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
+    furnitureSeats: [...FAMILY_TOILETS,...HOME_FURNITURE_SEATS.map(seat=>({...seat})), ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
       {id:'home-sister-vanity',label:'vanity stool',kind:'sit',x:-2.19,z:-10.10,y:.50,heading:Math.PI/2,approachX:-2.30,approachZ:-9.05,colliderTag:'sister-vanity-stool'}],
     seatedFixtures: Object.freeze([
       Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),
@@ -1782,6 +1792,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true, li
     grounds: [
       { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
       {...wing,top:0,y:0,tag:'continuous-living-wing-floor'},
+      ...FAMILY_SHOWER_TRAYS,
       ...FAMILY_BACKYARD_LAWN.map(([minX,maxX,minZ,maxZ]) =>
         ({minX,maxX,minZ,maxZ,top:0.02,y:0.02,tag:'backyard-lawn'})),
       { minX:4.4,maxX:5.74,minZ:-7.15,maxZ:-7.0,top:0,y:0,tag:'ensuite-threshold' },

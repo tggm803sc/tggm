@@ -6,6 +6,7 @@ import { createPlayerProfile, defaultAvatarConfig } from '../src/world/avatar-co
 import { skipMovingDay } from '../src/world/entry.js';
 import { withWorldPosition } from '../src/world/world-position.js';
 import { readActivities,writeActivities } from '../src/world/life/city-activities.js';
+import {walkFamilyShowerTray} from './family-shower-walk.mjs';
 import { CHESTER_BED_REST } from '../src/world/game/home-detail-effects.js';
 
 const [entry,out]=process.argv.slice(2);
@@ -18,7 +19,7 @@ const profile=createPlayerProfile({backgroundId:'graft',careerId:'producer',now:
   avatar:defaultAvatarConfig({name:'Needs QA'})}).profile;
 const base=skipMovingDay(createCareerSave({profile,now:20}).save,21).save;
 const before=writeActivities(base,{stats:{...readActivities(base).stats,energy:18,hygiene:21}},'needs-qa');
-const start={x:-6.72,z:2.43,heading:Math.PI,y:0};
+const start={x:-6.72,z:2.60,heading:Math.PI,y:0};
 const seeded=withWorldPosition(before,{version:1,sceneId:'scene-family-home',mode:'foot',player:start,vehicle:null,seatId:null});
 const mem=new Map();
 assert.ok(writeSave(seeded,{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v)}).ok);
@@ -68,6 +69,8 @@ try{
   await page.getByRole('button',{name:/turn on the shower/i}).tap();
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugHomeDetails().water?.steam>0);
   assert.deepEqual(await bodyCare(),{},'opening the shower is not a hygiene reward');
+  await walkFamilyShowerTray(page);
+  await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugHomeDetails().water?.entered);
   await page.waitForFunction(()=>!!window.__TGG_WORLD__.save.world.life?.bodyCare?.shower);
   assert.ok(await value('Hygiene')>=58);
   await page.screenshot({path:out+'/needs-shower.png'});
