@@ -34,6 +34,7 @@ import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/ga
 import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
+import { buildHomeDetailPalette, mapHomeDetailUVs } from './home-surface-detail.js';
 import { buildFamilyWindowLight } from './family-window-light.js';
 import { buildHomeFloorPalette } from './home-interior-finishes.js';
 import { createHomeDeskComputer,HOME_DESK_PANEL_MESH,HOME_DESK_SCREENS } from './home-desk-computer.js';
@@ -413,12 +414,12 @@ function bathroom(root, colliders) {
   rug(root, -6.0, 2.0, 1.0, 0.6, '#6c7a84');
 }
 
-function hall(root, colliders, withLight) {
-  const wood = pbrMaterial('walnut', { color: '#644937' });
+function hall(root, colliders, withLight, detail) {
+  const wood = detail('walnut','walnut', { color: '#644937' });
   const trim = material('#6d5a46', { roughness: 0.7 });
   const iron = pbrMaterial('steel-dark');
   const ceramic = material('#eee2c8', { roughness: 0.51, metalness: 0 });
-  const fabric = pbrMaterial('fabric', { color: '#748478' });
+  const fabric = detail('upholstery','fabric', { color: '#748478' });
   // The existing coat-rack footprint is unchanged. Warm layers of clothing
   // hang on visible hooks, above a narrow boot tray rather than a blank box.
   colliders.push({ minX: -2.955, maxX: -2.405, minZ: 2.9, maxZ: 3.3, tag: 'coat-rack' });
@@ -473,8 +474,8 @@ function hall(root, colliders, withLight) {
 /** Four contoured wood blades and a glass shade, all above standing-camera
  * clearance. The light works when dynamics are available, but the ceiling
  * fixture itself remains visible in the light-free mobile profile. */
-function livingFan(root, withLight) {
-  const wood = pbrMaterial('walnut', { color: '#644937' });
+function livingFan(root, withLight, detail) {
+  const wood = detail('walnut','walnut', { color: '#644937' });
   const iron = pbrMaterial('steel-dark');
   const shade = pbrMaterial('warmShade');
   const group = new THREE.Group();
@@ -518,12 +519,12 @@ function roundedProp(root, name, size, radius, mat, position) {
   return mesh;
 }
 
-function living(root, colliders, withLight) {
+function living(root, colliders, withLight, detail) {
   // The north sofa run keeps its established seats. A west-end chaise makes
   // it a true sectional while staying away from the hall opening and table.
-  const fabric = pbrMaterial('fabric', { color: '#5e6d63' });
-  const seat = pbrMaterial('fabric', { color: '#748478' });
-  const walnut = pbrMaterial('walnut', { color: '#644937' });
+  const fabric = detail('upholstery','fabric', { color: '#5e6d63' });
+  const seat = detail('upholstery','fabric', { color: '#748478' });
+  const walnut = detail('walnut','walnut', { color: '#644937' });
   const metal = pbrMaterial('steel-dark');
   colliders.push({ minX: -7.4, maxX: -4.6, minZ: 4.15, maxZ: 5.05, tag: 'sofa' });
   roundedProp(root, 'sofa-base', [2.8, 0.29, 0.9], 0.06, fabric, [-6, 0.235, 4.6]);
@@ -631,7 +632,7 @@ function living(root, colliders, withLight) {
   colliders.push({ minX:x-colliderRadius, maxX:x+colliderRadius, minZ:z-colliderRadius,
     maxZ:z+colliderRadius, minY:0, maxY:potHeight, tag:'living-potted-plant' });
   root.add(plant);
-  livingFan(root, withLight);
+  livingFan(root, withLight, detail);
 }
 
 // These static fronts must remain one identifiable draw each; merging an old
@@ -651,11 +652,11 @@ function applianceAssembly(root, name, parts, metalness) {
   return mesh;
 }
 
-function kitchen(root, colliders, withLight, movableDiningChairs) {
+function kitchen(root, colliders, withLight, movableDiningChairs, detail) {
   // Separate cabinet panels and a recessed sink, with the original walk envelope.
-  const cabinetMat = pbrMaterial('walnut', { color: '#526357' });
-  const rail = pbrMaterial('walnut', { color: '#728477' });
-  const stone = pbrMaterial('plaster', { color: '#b9b4a8', roughness: 0.31 });
+  const cabinetMat = detail('plaster','walnut', { color: '#526357', roughness:.78 });
+  const rail = detail('plaster','walnut', { color: '#728477', roughness:.78 });
+  const stone = detail('quartz','plaster', { color: '#b9b4a8' });
   const steel = pbrMaterial('steel-dark', { color: '#b2b9bd', metalness: 0.8 });
   colliders.push({ minX: 5.9, maxX: 8.9, minZ: 6.175, maxZ: 6.825, tag: 'counter' });
   root.add(box(3, 0.08, 0.54, cabinetMat, [7.4, 0.04, 6.54]));
@@ -1189,7 +1190,7 @@ function garden(root, colliders) {
  * Interior finishings. Everything here is decoration: no colliders, so the
  * verified bedroom -> hall -> porch -> drive route cannot change.
  */
-function finishings(root, withPracticals, walls) {
+function finishings(root, withPracticals, walls, detail) {
   const trimMat = material('#efe6d6', { roughness: 0.62 });
   const darkTrim = material('#6d5a46', { roughness: 0.7 });
   const fabric = material('#7d6b5c', { roughness: 1 });
@@ -1348,8 +1349,8 @@ function finishings(root, withPracticals, walls) {
   practical(2.4, 1.95, 6.3, '#ffd7a0', 9, 7);
 
   // --- Kitchen: shaker upper cabinets, actual offset tile and a vent hood
-  const cabinet = pbrMaterial('walnut', { color: '#526357' });
-  const stile = pbrMaterial('walnut', { color: '#728477' });
+  const cabinet = detail('plaster','walnut', { color: '#526357', roughness:.78 });
+  const stile = detail('plaster','walnut', { color: '#728477', roughness:.78 });
   const bright = pbrMaterial('plaster', { color: '#eadfc9', roughness: 0.57 });
   const muted = pbrMaterial('plaster', { color: '#c8bcaa', roughness: 0.62 });
   add(3.10, 0.67, 0.036, darkTrim, 7.4, 1.302, 6.929);
@@ -1411,7 +1412,8 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   const finishFloor = buildHomeFloorPalette();
   HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, roomFloorY(room.id), finishFloor)));
 
-  const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
+  const detail = buildHomeDetailPalette();
+  const wallMat = detail('plaster','plaster', { color: '#c9bda8' });
 
   // Exterior walls, front and rear passages split around their hinges.
   glazedWall(root, colliders, -9.15, -3.0, -7.15, BEDROOM_WINDOW, wallMat);
@@ -1460,15 +1462,15 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
   ceiling.name='family-build-ceiling';
   root.add(ceiling);
-  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'));
+  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'), detail);
   const garageExteriorDoors = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   const openingStudioGear = bedroom(root, colliders, withPracticals);
   bathroom(root, colliders);
-  hall(root, colliders, withPracticals);
-  living(root, colliders, withPracticals);
-  kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low');
+  hall(root, colliders, withPracticals, detail);
+  living(root, colliders, withPracticals, detail);
+  kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low',detail);
   parentsBedroom(root, colliders);
   const sisterDoor = sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
@@ -1568,6 +1570,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   // a draw call each, and most of them only exist to be looked at.
   // Fixed dining-chair panels and the picture atlas can share draws. Keep
   // doors, player furniture and all other names available as their real meshes.
+  mapHomeDetailUVs(root);
   const batching = batchStaticScene(root, {
     mergeNamed: true,
     keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame)|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
