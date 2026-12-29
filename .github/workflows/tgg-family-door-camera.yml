@@ -4,6 +4,7 @@ on:
     paths:
       - world/src/world/game/family-door-camera.js
       - world/test/family-door-camera.test.js
+      - world/test/family-bath-tile-edge.test.js
       - world/scripts/accept-family-door-camera.mjs
       - .github/workflows/tgg-family-door-camera.yml
 permissions:
@@ -22,7 +23,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Real leaf and camera regression contracts
-        run: node --test test/family-door-camera.test.js test/foot-camera.test.js test/world-vehicle-camera.test.js
+        run: node --test test/family-door-camera.test.js test/foot-camera.test.js test/world-vehicle-camera.test.js test/family-bath-tile-edge.test.js
       - name: Build isolated family QA game
         run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
       - run: npx playwright install --with-deps chromium
