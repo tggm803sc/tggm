@@ -6,6 +6,7 @@ import { readNeeds } from '../life/needs.js';
 import { FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, availableInBuildUnit, catalogFurniture, furnitureSwatches, PRO_ROOM_FORMAT, buildZone, FURNITURE_CATALOG, footprint, readRoom, changeRoom, validateRoom } from '../life/furniture-room.js';
 
 import { buildBuyHistory } from './build-buy-history.js';
+import { mountFamilyConstructionTrial } from './family-construction-trial.js';
 import { storefrontDefinition, storefrontIdFromUnit } from '../storefront-empire.js';
 import { furnitureThumbnailUrl } from './furniture-thumbnail.js';
 import { designRoom, FIRST_FURNISHINGS, previewFirstFurnishing } from '../life/room-designer.js';
@@ -96,7 +97,7 @@ export function nearestPreviewTile(room,item,colliders){
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player,mountDisposablePromptReview,onDisposablePromptPreview}){
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player,mountDisposablePromptReview,onDisposablePromptPreview,constructionTrial}){
  const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
  const {catalogue,index}=scopedCatalog(unit);
  const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
@@ -117,7 +118,8 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  function stage(next){draft=history.stage({...next,format:PRO_ROOM_FORMAT});clearCandidate();render();}
  const dialog=make('dialog');dialog.className='w-build-buy-dock';
  dialog.dataset.collapsed='false';
- let collapsed=false,showFloorPlan=false;
+ let collapsed=false,showFloorPlan=false,trialActive=false;
+ let constructionPanel=null;
  const sectionId='build-buy-shelf',floorId='build-buy-floor-plan';
  const shelf=make('div');shelf.className='w-build-shelf';shelf.id=sectionId;
  const floor=make('section');floor.className='w-build-floor-plan';floor.id=floorId;
@@ -214,6 +216,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  };
  function report(s){if(status.textContent!==s)status.textContent=s;}
  function placeDraft(){
+  if(trialActive)return false;
   hoverQueue.clear();
   const next=proposed(),r=validateRoom(next,options);
   if(!r.ok){report(r.reason);return false;}
@@ -722,7 +725,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   if(at&&at!==activeZone){activeZone=at;roomPick.value=at.id;}
  }
  function applyHover(clientX,clientY,altKey,fromCatalog){
-  if(disposed||!dialog.open||!showCandidate)return;
+  if(disposed||!dialog.open||!showCandidate||trialActive)return;
   const sample={clientX,clientY,altKey};
   const p=fromCatalog?dropPoint(sample):viewPoint(sample);
   if(!p||(p.x===x&&p.z===z))return;
@@ -730,6 +733,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   renderHover();
  }
  function placeFromView(event){
+  if(trialActive)return;
   hoverQueue.clear();
   const p=viewPoint(event);if(!p)return;
   if(!showCandidate){
@@ -741,12 +745,12 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  }
  previewSurface.addEventListener('pointerdown',event=>{
   suppressClickUntil=0;
-  if(!showCandidate||event.pointerType!=='touch'||!event.isPrimary)return;
+  if(trialActive||!showCandidate||event.pointerType!=='touch'||!event.isPrimary)return;
   touchDrag={id:event.pointerId,startX:event.clientX,startY:event.clientY,moved:false};
   previewSurface.setPointerCapture?.(event.pointerId);
  });
  previewSurface.addEventListener('pointermove',event=>{
-  if(!showCandidate)return;
+  if(trialActive||!showCandidate)return;
   if(event.pointerType==='touch'){
    if(touchDrag?.id!==event.pointerId)return;
    touchDrag.moved||=Math.hypot(event.clientX-touchDrag.startX,event.clientY-touchDrag.startY)>=6;
@@ -786,6 +790,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   const key=event.key.toLowerCase(),primary=event.ctrlKey||event.metaKey;
   const consume=()=>{event.preventDefault();event.stopPropagation();};
   if(key==='b'&&!primary&&!event.altKey){consume();requestClose();return;}
+  if(trialActive){if(primary&&(key==='z'||key==='y')){consume();constructionPanel?.onKey(key,event.shiftKey);}return;}
   if(key==='g'&&!primary&&!event.altKey){consume();setFloorPlan(collapsed||!showFloorPlan);return;}
   if(key==='r'&&!primary&&!event.altKey){consume();rotation=(rotation+90)%360;showCandidate=true;render();return;}
   if(key==='delete'&&!primary&&!event.altKey){
@@ -879,7 +884,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   const result=changeRoom(save,draft,options);
   const changed=hasChanges();
   if(!changed)leaveWarning.hidden=true;
-  apply.disabled=!changed||!result.ok;
+  apply.disabled=trialActive||!changed||!result.ok;
   apply.style.opacity=apply.disabled?'0.55':'1';
   balance.textContent=result.ok
    ? 'Cash '+money(save.profile.cash)+' · '+(changed?(result.cost<0?'Refund ':'Layout cost ')+money(Math.abs(result.cost))+' · After '+money(save.profile.cash-result.cost):'No pending purchase')
@@ -915,7 +920,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  function close(){stopPointerWork();dialog.close();}
  function requestClose(){
   stopPointerWork();
-  if(!hasChanges()){close();return;}
+  if(trialActive||!hasChanges()){close();return;}
   if(collapsed)setCollapsed(false);
   leaveWarning.hidden=false;
   leaveWarning.textContent='Your draft has changes. Apply to save and return to Live Mode, or choose Discard draft to leave without charging.';
@@ -923,6 +928,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   (apply.disabled?discard:apply).focus({preventScroll:true});
  }
  const apply=btn('Apply layout & return',()=>{
+  if(trialActive){report('Construction trial is never saved by furniture Apply.');return;}
   const result=onApply(draft);
   if(result?.ok)close();else report(result?.reason||'Layout was not saved.');
  });
@@ -988,10 +994,34 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   json,btn('Export blueprint',()=>{json.value=JSON.stringify(draft,null,2);}),
   btn('Load blueprint',()=>{const r=validateRoom(json.value,options);if(!r.ok){report(r.reason);return;}stage(r.room);}),
   );
- dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
+ if(constructionTrial&&(family||yard)){
+  const trialButton=btn('Construction trial (session only)',()=>{
+   if(trialActive){
+    constructionTrial.discard();constructionPanel.dispose();trialActive=false;dialog.dataset.construction='false';
+    shelf.hidden=collapsed;toolbar.hidden=false;previewSurface.style.pointerEvents='';
+    for(const node of modeBar.querySelectorAll('.w-build-mode-export'))node.disabled=false;
+    trialButton.textContent='Construction trial (session only)';
+    trialButton.setAttribute('aria-pressed','false');
+    onCamera?.({x:(activeZone.minX+activeZone.maxX)/2,z:(activeZone.minZ+activeZone.maxZ)/2});
+    render();return;
+   }
+   if(hasChanges()){report('Apply or discard your furniture draft before starting a separate construction trial.');return;}
+   setCollapsed(false);trialActive=true;dialog.dataset.construction='true';stopPointerWork();clearCandidate();onPreview?.(null);
+   shelf.hidden=true;toolbar.hidden=true;apply.disabled=true;previewSurface.style.pointerEvents='none';
+   for(const node of modeBar.querySelectorAll('.w-build-mode-export'))node.disabled=true;
+   trialButton.textContent='Discard trial · back to Build / Buy';
+   trialButton.setAttribute('aria-pressed','true');
+   constructionPanel.open();
+  });
+  trialButton.classList.add('w-build-mode-construction');
+  trialButton.setAttribute('aria-pressed','false');
+  modeBar.append(trialButton);
+  constructionPanel=mountFamilyConstructionTrial({trial:constructionTrial,onClose:close,onCamera,onWalk:close,btn});
+ }
+ dialog.append(previewSurface,modeBar,heading,toolbar,shelf,...(constructionPanel?[constructionPanel.panel]:[]));
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
  dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
- dialog.addEventListener('close',()=>{disposed=true;promptReview?.dispose();unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
+ dialog.addEventListener('close',()=>{disposed=true;constructionPanel?.dispose();promptReview?.dispose();unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.

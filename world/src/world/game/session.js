@@ -144,6 +144,7 @@ import {
 } from './live-kitchen-sequence.js';
 import { chesterCookStatus } from '../life/home-cooking.js';
 import { openFurnitureBuild, prepareFurnitureCatalog } from '../ui/furniture-build.js';
+import { createFamilyConstructionTrial } from './family-structural-trial.js';
 import { ownsStorefront, readStorefronts, storefrontView, storefrontUnit } from '../storefront-empire.js';
 import { buildStorefront, storefrontIdFromScene, storefrontSceneId } from './storefront-scene.js';
 import { buildWildKingdom } from './wild-kingdom-3d.js';
@@ -590,6 +591,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   let furnitureBuild = null;
+  let familyConstructionDraft=null;
+  let familyConstructionWalk=null;
   let storefrontReturn = null;
   let chesterParkReturn = null;
   let chesterArchitectureReturn = null;
@@ -1107,6 +1110,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // ---------------------------------------------------------------- scene ---
 
   function clearScene({ keepWalkingRig = false } = {}) {
+    clearFamilyConstructionWalk({force:true});
     const walnutElapsed=sceneInfo?.walnutRailroad?.snapshot?.().elapsedSeconds;
     if(Number.isFinite(walnutElapsed))walnutRailElapsed=walnutElapsed;
     releasePassengerRail();
@@ -2332,11 +2336,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    * is for the vehicle itself: a car must not resolve its own doors as walls, or
    * a shut leaf shoves the body sideways the moment it spawns.
    */
-  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null, pedestrian = false } = {}) {
+  function solidColliders({ doors = true, ownVehicle = true, vehicleClearance = null, pedestrian = false, constructionTrial = true } = {}) {
     const worldSolids=southboundStandby
       ? [...(sceneInfo?.colliders||[]),chesterBusBody({...ROCK_RETURN_CHARLOTTE.coach,routeId:'southbound-standby'})]
       : sceneInfo?.colliders||[];
-    const baseWorld=placedColliders.size ? mergeColliders(worldSolids,placedColliders.values()) : worldSolids;
+    const trialSolids=constructionTrial&&familyConstructionWalk&&familyConstructionWalk.scene===sceneInfo?familyConstructionWalk.checked.colliders:[];
+    const authoredWorld=trialSolids.length?[...worldSolids,...trialSolids]:worldSolids;
+    const baseWorld=placedColliders.size ? mergeColliders(authoredWorld,placedColliders.values()) : authoredWorld;
     const railTraffic = sceneInfo?.walnutRailroad?.obstacleBoxes() || [];
     const railFoot = pedestrian ? sceneInfo?.walnutRailroad?.pedestrianObstacleBoxes?.(player) || [] : [];
     const railroad = railFoot.length ? [...railTraffic,...railFoot] : railTraffic;
@@ -4314,9 +4320,29 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return null;
   }
 
+  function clearFamilyConstructionWalk({force=false}={}) {
+    if(!familyConstructionWalk)return true;
+    const {scene,controller}=familyConstructionWalk;
+    // A trial is additive over original flat lawn. Fail closed if an original
+    // obstacle or lost ground would make its current occupant unsafe on undo.
+    if(!force&&sceneInfo===scene){
+      const baseGround=buildSurfaceIndex(scene.grounds||[]);
+      const hit=groundAt(baseGround,player.x,player.z,{feetY:player.y||0});
+      if(!hit||Math.abs(hit.top-(player.y||0))>FOOT.stepDown||
+        blockedByCapsule(solidColliders({constructionTrial:false}),player.x,player.z,player.y||0)){
+        hud.showToast('Step onto clear original ground before ending the construction walk.',4);
+        return false;
+      }
+    }
+    controller.dispose();familyConstructionWalk=null;
+    if(sceneInfo===scene)footSurfaces=buildSurfaceIndex(scene.grounds||[]);
+    return true;
+  }
+
   function requestRoomBuild({fromPhone=false}={}) {
     const unit=decorateHomeUnit(true,fromPhone);
     if(!unit)return false;
+    if(!clearFamilyConstructionWalk())return true;
     if(fromPhone)hud.togglePhone(false);
     if(furnitureSeat){
       pendingBuildFromSeat=unit;
@@ -4379,7 +4405,33 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const base=solidColliders().filter(b=>!(owned?.includes(b)||owned?.some(row=>row.tag===b.tag)));
       return streetYard?base.map(b=>({...b,minZ:b.minZ-shift,maxZ:b.maxZ-shift})):base;
     };
-    furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
+    // Structural experimentation is a separate in-memory overlay. It never
+    // invokes the furniture/save owner, and ordinary careers cannot keep it
+    // when they return to Live Mode. Only existing family-house QA builds
+    // can temporarily walk the checked result in this same session.
+    const trialController=(unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT)&&onChesterLot()
+      ?createFamilyConstructionTrial({root:scene.root,getContext:()=>({
+        offsetZ:shift,colliders:solidColliders({constructionTrial:false}),grounds:scene.grounds||[],player,
+      })}):null;
+    const allowTrialWalk=import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1';
+    familyConstructionDraft=trialController;
+    let keepTrialWalk=false;
+    const constructionTrial=trialController?{
+      canWalk:allowTrialWalk,
+      stage:config=>sceneInfo===scene?trialController.stage(config):{ok:false,reason:'Construction scene changed.'},
+      revalidate:()=>sceneInfo===scene?trialController.revalidate():{ok:false,reason:'Construction scene changed.'},
+      discard:()=>trialController.dispose(),
+      walk:()=>{
+        if(!allowTrialWalk||sceneInfo!==scene||mode!=='foot')return {ok:false,reason:'Only the disposable Family House QA career can walk an unsaved trial.'};
+        const checked=trialController.revalidate();if(!checked.ok)return checked;
+        familyConstructionWalk={scene,controller:trialController,checked};
+        footSurfaces=buildSurfaceIndex([...(scene.grounds||[]),...checked.grounds]);
+        keepTrialWalk=true;
+        hud.showToast('Disposable construction walk · B in the family house/yard on clear ground removes it. Nothing saved.',6);
+        return checked;
+      },
+    }:null;
+    furnitureBuild=openFurnitureBuild({save,unit,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,constructionTrial,
       onPlace:item=>{
         const model=draftGroup.children.find(node=>node.name==='bought:'+item.id);
         if(model) furnitureMotion?.drop(model,{reducedMotion:reduceItemMotion(),dust:!streetYard});
@@ -4421,6 +4473,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         });
       },
       onApply:draft=>{
+        if(trialController?.visible||keepTrialWalk)return {ok:false,reason:'Construction trial never uses furniture Apply.'};
         if(sceneInfo!==scene||mode!=='foot'||(unit==='2b'&&!ownsBuildZone(save)))return {ok:false,reason:'Furnishing area is no longer available.'};
         const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z-shift});
         if(result?.ok&&result.save){
@@ -4431,6 +4484,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         return result;
       },
       onClose:()=>{
+        if(!keepTrialWalk)trialController?.dispose();
+        if(familyConstructionDraft===trialController)familyConstructionDraft=null;
         clearFurnitureGhost();furnitureBuild=null;furnitureView=null;
         furnitureMotion?.dispose();furnitureMotion=null;
         draftGroup.removeFromParent();engine.disposeScene(draftGroup);
@@ -15032,6 +15087,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       ...sceneInfo.homePhysicalControls.snapshot(),outfit:playerAvatar?.outfit??null,
       houseOffsetZ:sceneInfo.familyPlotOffsetZ??0,
     }:null,
+    debugFamilyConstructionTrial:()=>{
+      if(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA!=='1')return null;
+      const controller=familyConstructionWalk?.controller||familyConstructionDraft;
+      const checked=controller?.staged;
+      return {editing:!!furnitureBuild,walking:!!familyConstructionWalk,visible:!!controller?.visible,
+        area:checked?.area??null,bounds:checked?.bounds??null,route:checked?.route??null,
+        wallCount:checked?.colliders.length??0,liveWalls:familyConstructionWalk?.checked.colliders.length??0,
+        groundCount:familyConstructionWalk?.checked.grounds.length??0,sceneId:currentSceneId};
+    },
     debugRoomMixer:()=>sceneInfo?.roomMixer?.snapshot()??null,
     debugActionOpening:()=>({state:readActionOpening(save),curb:actionOpeningScene?.visual.snapshot()??null}),
     debugChesterHeritage:()=>sceneInfo?.chesterHeritage?.places||[],
