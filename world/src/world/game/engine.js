@@ -25,6 +25,7 @@ import { advanceRenderCadence, createRenderCadence, minimumProfileFps } from './
 import { addCinematicPasses } from './cinematic-post.js';
 import { canUseNextgenDof, createNextgenDofPass, normalizePhotoLens, tuneNextgenBloom } from './nextgen-cinematic.js';
 import { NEXTGEN_REFLECTOR_LIMIT, NextgenReflectionsPass, nextgenDesktop, reflectionPlan } from './nextgen-reflections.js';
+import {createFamilyMirrorPass} from './family-planar-mirrors.js';
 import { applyNextgenMaterialDetail, nextgenMaterialCacheStats, releaseNextgenMaterialDetail } from '../reality/nextgen-materials.js';
 import { createAssetStreamer, streamBudgetFor } from './asset-streamer.js';
 import { createEnvironmentTargetCache } from './environment-target-cache.js';
@@ -1078,6 +1079,12 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
   }
 
   let sceneSuspended = false;
+  const familyMirrors=createFamilyMirrorPass();
+  let familyMirrorContext=null;
+  function setFamilyMirrorContext(context){
+    if(context!==familyMirrorContext) familyMirrors.clear();
+    familyMirrorContext=typeof context==='function'?context:null;
+  }
   function loop(now) {
     if (!running) return;
     frame = requestAnimationFrame(loop);
@@ -1113,6 +1120,10 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     // map does not shimmer as the player walks.
     if (renderer.shadowMap.enabled) refreshShadows(delta, camera);
     const splitCameras=couchCameras?.();
+    // One nearby bounded mirror pass before the main render. Actual draw calls
+    // stay inside renderer.info (autoReset=false), including reflection work.
+    familyMirrors.update({renderer,scene,camera,settings,now,frameMs:stats.frameMs,
+      context:splitCameras?.length>1?null:familyMirrorContext?.()});
     const split=splitCameras?.length>1&&renderCouchView({renderer,scene,cameras:splitCameras,
       width:container.clientWidth,height:container.clientHeight,
       onCamera:view=>skyDome?.position.set(view.position.x,view.position.y-12,view.position.z)});
@@ -1389,6 +1400,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     lodDistances: () => lodDistancesFor(settings.drawDistance),
     applyProfile,
     setNextgenScene,
+    setFamilyMirrorContext,
+    familyMirrorState:familyMirrors.snapshot,
     setNextgenPreferences,
     setPhotoLens(options) {
       photoLens = options == null ? null : normalizePhotoLens(options);
@@ -1434,6 +1447,7 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
       document.removeEventListener('fullscreenchange', scheduleViewportResize);
       document.removeEventListener('webkitfullscreenchange', scheduleViewportResize);
       if (viewportResizeFrame) cancelAnimationFrame(viewportResizeFrame);
+      familyMirrors.clear();familyMirrorContext=null;
       teardownPost();
       scene.environment = null;
       hdrTargets.dispose();

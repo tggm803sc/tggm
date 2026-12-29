@@ -517,6 +517,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   let playerCharacter = null;
 
   let sceneInfo = null;
+  let familyMirrorQaEnabled=true;
   let passengerRail = null;
   // Scene-local scenery clock is carried across Chester's two coordinate
   // frames in this running session; it is not an ordinary career save field.
@@ -1179,6 +1180,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       sceneInfo.nextgenDressing?.setState({ enabled:false });
       engine.setNextgenScene?.();
+      engine.setFamilyMirrorContext?.(null);
       sceneInfo.chesterSocial?.dispose?.();
       releaseArcadeWorld();
       // Release shared-source character clones before generic scene disposal.
@@ -2619,6 +2621,14 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(sceneInfo.crewMeet?.source)radioSpeakers.push(sceneInfo.crewMeet.source);
     radioRoads=mapRoadRects(sceneInfo.map?.roads||[]);
     engine.scene.add(sceneInfo.root);
+    if(sceneInfo.home)engine.setFamilyMirrorContext?.(()=>{
+      const home=sceneInfo?.home;
+      if(!home)return null;
+      return {root:home.root,player,playerMesh,roomId:homeRoomAt(player.x,familyLocalZ(player.z))?.id,
+        revealPlayer:footBodyHidden&&playerIdentityStatus!=='loading'&&(!approvedOnly||!!playerFigure),
+        enabled:familyMirrorQaEnabled&&mode==='foot'&&!!playerMesh&&!hud.paused&&!hud.phoneOpen&&!hud.dialogueOpen&&
+          !document.hidden&&!furnitureBuild&&!photoMode&&!cinematicPlayer?.active&&!wardrobePanel};
+    });
     const laneRows=sceneInfo.map?.roads||[];
     const knownRoads=sceneId==='scene-corridor'?
       [...laneRows,{from:{x:-36,z:283},to:{x:-36,z:348},width:8.2}]:laneRows;
@@ -2899,6 +2909,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       for (const geo of sceneInfo.geoPlaces || [sceneInfo.geo]) geo?.dispose?.();
       sceneInfo.nextgenDressing?.setState({ enabled:false });
       engine.setNextgenScene?.();
+      engine.setFamilyMirrorContext?.(null);
       sceneInfo.chesterSocial?.dispose?.();
       releaseArcadeWorld();
       // Release shared-source character clones before generic scene disposal.
@@ -15187,6 +15198,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     playCinematic,
     playCinematicById,
     presentConversation,
+    debugFamilyMirrorPreview:value=>{if(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA!=='1')return null;familyMirrorQaEnabled=value!==false;return familyMirrorQaEnabled;},
+    debugFamilyMirrors:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'?engine.familyMirrorState?.()??null:null,
     debugFamilyFixtures:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'&&sceneInfo?.home?{
       plan:readFamilyFixtures(save),height:findFamilyMirror(sceneInfo.home.root)?.frame.position.y,
       glassHeight:findFamilyMirror(sceneInfo.home.root)?.glass.position.y,
