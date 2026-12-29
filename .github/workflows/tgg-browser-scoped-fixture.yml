@@ -1,0 +1,27 @@
+name: TGG Browser disposable scoped workflow
+on:
+  pull_request:
+    paths:
+      - 'world/tools/tgg-browser/**'
+      - 'world/test/tgg-browser-scoped-fixture.test.js'
+      - '.github/workflows/tgg-browser-scoped-fixture.yml'
+permissions:
+  contents: read
+jobs:
+  browser-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test test/tgg-browser-scoped-fixture.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/tgg-browser/scoped-fixture.mjs --allow-fixture
