@@ -296,6 +296,7 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createLoveseatFit, standOwnsFurnitureUse, measureLoveseatOccupant } from './furniture-loveseat-fit.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, furniturePathClear, SEAT_DURATION } from './furniture-seating.js';
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
 import { seatedFurnitureActions } from './furniture-seat-context.js';
@@ -8848,6 +8849,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function startFurnitureSeat(seat) {
     if (!playerMesh || furnitureSeat || mode !== 'foot') return false;
     livePickup.cancel();
+    if(standOwnsFurnitureUse(seat)&&playerFigure?.identity==='casual-man-cc0'){
+      // Capture the actual planted standing shoe orientation, rather than
+      // sampling a mid-stride walk pose at the instant ACT is pressed.
+      playerFigure.setRole('idle',{fade:0});
+      playerFigure.mixer.update(0);
+    }
     const procedural = playerMesh.userData?.rig;
     const pelvis = playerFigure ? boneFor(playerFigure.model, AUTHORED_GROUPS.hips) : null;
     const hips = procedural?.legs || [];
@@ -8865,7 +8872,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
     furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
-      rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
+      rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]),
+      loveseatFit:createLoveseatFit({figure:playerFigure,root:playerMesh,seat,floorY:player.y||0}) };
     if(kitchenRun?.phase==='sit'&&!kitchenRun.fast&&isChesterDiningChair(seat)){
       const model=sceneInfo?.root.getObjectByName(seat.id);
       if(model?.userData.mealMovable)furnitureRig.cookingChair={model,rest:model.position.clone(),slide:0};
@@ -8928,6 +8936,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       releaseSleepingRig();
     }
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
+      furnitureRig.loveseatFit?.restore();
       for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
       const origin = furnitureSeat.origin;
       playerMesh.position.set(origin.x, origin.y, origin.z);
@@ -8947,6 +8956,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Read reach from Jordan's seated body, not the standing capsule.
     // Objective completion is independent of the once-per-day meal reward.
     const seat = furnitureSeat.seat;
+    if(standOwnsFurnitureUse(seat))return null;
     const plan=readCrewHangout(save);
     const local=chesterCrewHangoutSpec(plan?.kind);
     if(local&&seat.id===local.seatId){
@@ -9115,7 +9125,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
-    const pose = furnitureSeatPose(next,standingHipY);
+    const pose = furnitureSeatPose(next,standingHipY,furnitureRig.loveseatFit?.hipClearance??.08);
     if(pendingRestaurantMeal&&next.phase==='seated'){
       const spot=pendingRestaurantMeal;
       pendingRestaurantMeal=null;
@@ -9164,13 +9174,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureRig.cookingChair=null;
       }
     }
-    const pull=.07*familyMeal.pull-chairSlide*pose.weight;
+    const pull=.07*familyMeal.pull-chairSlide*pose.weight+(furnitureRig.loveseatFit?.forwardOffset??0)*pose.weight;
     playerMesh.position.set(pose.x+Math.sin(pose.heading)*pull,next.origin.y,pose.z+Math.cos(pose.heading)*pull);
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
+      furnitureRig.loveseatFit?.restore();
       playerFigure.mixer.update(delta);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.loveseatFit?.apply(pose);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
@@ -15953,9 +15965,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const match=act2Radio?.snapshot?.();
       return match?{match,crowd:cypherCrowd?.snapshot()}:null;
     },
+    debugLoveseatFit() {
+      if(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA!=='1'||furnitureSeat?.phase!=='seated'||!furnitureRig?.loveseatFit)return null;
+      return measureLoveseatOccupant(playerMesh,furnitureSeat.seat,furnitureSeat.origin.y);
+    },
     debugSeating() {
       return {player:furnitureSeat?{phase:furnitureSeat.phase,seat:furnitureSeat.seat.id,
-        body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null}:null,
+        body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null,loveseatFit:furnitureRig?.loveseatFit?.snapshot()??null}:null,
         meal:familyMeal.snapshot(),supper:familySupper?{day:familySupper.day,seat:familySupper.seat,stage:familySupper.stage}:null,
         approach:furnitureApproach?.seat.id||null,indoor:indoorSeating.snapshot()};
     },

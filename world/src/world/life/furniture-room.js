@@ -211,7 +211,7 @@ export function furnitureSeatModel(model){
  }
  if(!Number.isFinite(model.seatY)||model.seatY<=0)return null;
  const seat=(x,z,directions,facing=0,context=null)=>({x,z,y:model.seatY,kind:'sit',facing,directions,context});
- if(model.id===STUDIO_REAR_LOVESEAT.id)return [-model.seatX,model.seatX].map(x=>seat(x,model.seatZ,[[0,1]]));
+ if(model.id===STUDIO_REAR_LOVESEAT.id)return [-model.seatX,model.seatX].map(x=>seat(x,model.seatZ,[[0,1]],0,'studio-loveseat'));
  if(form==='picnic-bench')return [-1,1].map(side=>seat(0,side*model.d*.354,
    [[0,side],[1,0],[-1,0]],side>0?Math.PI:0,'dining-set'));
  const all=[[0,1],[1,0],[-1,0],[0,-1]];
