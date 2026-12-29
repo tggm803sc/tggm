@@ -1,3 +1,4 @@
+import { familyAiFurnishPockets } from './family-furnishing-pockets.js';
 import {livingPresetForMinX,livingStructurePlan} from './family-living-structure.js';
 import { FAMILY_LIVING_WING } from './chester-property-layout.js';
 import {STUDIO_REAR_LOVESEAT} from '../game/studio-808-seating.js';
@@ -43,7 +44,7 @@ const FAMILY_PLACEMENT_ZONES=Object.freeze([
  Object.freeze({id:'kitchen-nook',label:'Kitchen · nook',minX:4.92,maxX:8.66,minZ:.38,maxZ:2.25}),
  Object.freeze({id:'kitchen-wall',label:'Kitchen · counter side',minX:5.70,maxX:8.66,minZ:4.68,maxZ:6.53}),
 ]);
-export const FAMILY_BUILD_ZONE=Object.freeze({minX:FAMILY_LIVING_WING.minX+.25,maxX:8.75,minZ:-6.75,maxZ:6.75});
+export const FAMILY_BUILD_ZONE=Object.freeze({minX:FAMILY_LIVING_WING.minX+.25,maxX:8.75,minZ:-9.90,maxZ:6.85});
 const finishOptions=entries=>Object.freeze(entries.map(([id,label])=>Object.freeze({id,label})));
 export const WALL_FINISHES=finishOptions([['original','Original walls'],['limestone','Warm limestone'],['sage','Soft sage'],['brick','Exposed brick'],['plum','Studio plum'],['warm-white','Warm white']]);
 export const FLOOR_FINISHES=finishOptions([['original','Original floor'],['oak','Honey oak'],['carpet','Woven carpet'],['tile','Ceramic tile'],['charcoal-carpet','Charcoal carpet'],['pattern-tile','Patterned tile']]);
@@ -68,7 +69,7 @@ const familyPlacementLimits=minX=>{
 export const buildZone=(unit,livingMinX=FAMILY_LIVING_WING.minX)=>storefrontIdFromUnit(unit)?STOREFRONT_BUILD_ZONE:unit==='808'?STUDIO_BUILD_ZONE:unit===FAMILY_BUILD_UNIT?
  {...FAMILY_BUILD_ZONE,minX:familyPlacementLimits(livingMinX).zoneMinX}:unit===FAMILY_YARD_UNIT?FAMILY_YARD_ZONE:BUILD_ZONE;
 export const buildZones=(unit,livingMinX=FAMILY_LIVING_WING.minX)=>unit===FAMILY_BUILD_UNIT?
- FAMILY_PLACEMENT_ZONES.map(zone=>zone.id==='living'?{...zone,minX:familyPlacementLimits(livingMinX).pocketMinX}:zone):
+ [...FAMILY_PLACEMENT_ZONES.map(zone=>zone.id==='living'?{...zone,minX:familyPlacementLimits(livingMinX).pocketMinX}:zone),...familyAiFurnishPockets(livingMinX)]:
  unit===FAMILY_YARD_UNIT?YARD_PLACEMENT_ZONES:[{id:unit,label:'Furnishing area',...buildZone(unit,livingMinX)}];
 const STOREFRONT_ACCESS=Object.freeze({minX:-1.25,maxX:1.25,minZ:-5.45,maxZ:5.55,tag:'storefront-walkway'});
 const STOREFRONT_INTERIOR=Object.freeze({minX:-5.65,maxX:5.65,minZ:-5.65,maxZ:5.65});
