@@ -361,6 +361,36 @@ internal sealed class InputLabVirtualPad : Form
             result=0;
         }catch(Exception){result=4;}finally{Close();}
     }
+#if TGG_BROKER_FIXTURE
+    // Test-build-only, never part of installed review or production. The caller
+    // receives an ephemeral synthetic ticket over redirected stdout; no files,
+    // credentials or actual owner grants. The same own-window focus/expiry gate
+    // applies to the fixture's own typed UIA Allow, with no global input.
+    private async Task VerifyBroker()
+    {
+        using var watchdog=new System.Windows.Forms.Timer{Interval=40_000};
+        watchdog.Tick+=(_,_)=>{result=5;Close();};watchdog.Start();
+        try{
+            await Task.Delay(400);if(!OwnFocused || !Console.IsOutputRedirected){result=3;return;}
+            await FixtureButton(createIpc);if(ipc is null)return;
+            var ticket=ipc.Ticket;
+            Console.WriteLine(ticket.ToJson());Console.Out.Flush();
+            for(int i=0;i<250&&!paired;i++)await Task.Delay(100);
+            if(!paired||granted||ActButtons.Any(b=>b.Enabled)||ipcRequest is null||ipcRequest.Adapter!="tgg-astro"||!OwnFocused)return;
+            await FixtureButton(allow);
+            for(int i=0;i<100&&!completed;i++)await Task.Delay(50);
+            if(!completed||granted||paired||targetValue.Text!=Expected||ReadPixel().ToArgb()!=On.ToArgb()||ActButtons.Any(b=>b.Enabled))return;
+            // Wait for the real broker peer's receipt transmission to complete,
+            // then keep this safe test result visible briefly before closing.
+            await Task.Delay(900);
+            result=0;
+        }catch(Exception){result=4;}finally{Close();}
+    }
+    internal static int VerifyBrokerLocal(){
+        ApplicationConfiguration.Initialize();using var pad=new InputLabVirtualPad(false);
+        pad.Shown+=async (_,_)=>await pad.VerifyBroker();Application.Run(pad);return pad.result;
+    }
+#endif
     internal static int VerifyIpcLocal(){ApplicationConfiguration.Initialize();using var pad=new InputLabVirtualPad(false,true);Application.Run(pad);return pad.result;}
     internal static void ShowLocal(IWin32Window parent){using var pad=new InputLabVirtualPad(false);pad.ShowDialog(parent);}
     internal static int VerifyLocal(){ApplicationConfiguration.Initialize();using var pad=new InputLabVirtualPad(true);Application.Run(pad);return pad.result;}
