@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 
-export const HOME_SHED = Object.freeze({ minX: -5.6, maxX: -4.0, minZ: -11.6, maxZ: -10.0 });
+export const HOME_SHED = Object.freeze({ minX: -6.6, maxX: -5.0, minZ: -9.55, maxZ: -7.95 });
 
 export function buildHomeGrounds({ root, colliders, withLight = true }) {
   const timber = material('#6a5541', { roughness: 0.95 });
@@ -108,7 +108,7 @@ export function buildHomeGrounds({ root, colliders, withLight = true }) {
   }
 
   // Low shrubs against the back wall.
-  for (const [x, z] of [[-2.6, -7.6], [2.9, -7.55], [-4.8, -7.7], [5.2, -7.6]]) blob(bush, 0.42, x, 0.36, z, 0.78);
+  for (const [x, z] of [[-6.2, -7.65], [2.9, -7.55], [-5.4, -7.75], [5.2, -7.6]]) blob(bush, 0.42, x, 0.36, z, 0.78);
 
   return { shed: HOME_SHED, beds: 1, lights: withLight ? 3 : 0 };
 }

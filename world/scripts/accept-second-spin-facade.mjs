@@ -25,8 +25,10 @@ if(mode==='compare'){
  const provenance=JSON.parse(await readFile(entry+'/../variant-provenance.json','utf8'));
  const [beforeSource,afterSource]=provenance.hashes;
  assert.equal(beforeSource.head,afterSource.head,'same tested candidate commit');
- assert.equal(beforeSource.facadeBlob,'d52abc45ab09c1e2cb805653591d9c55792e3c0b');
- assert.equal(afterSource.facadeBlob,'440d48d24ad9bb3e5787e4e0bcf34efd4c82b88d');
+ // House integration retains the house changes in both lanes; pin the actual
+ // forward-round-tripped combined candidate rather than the upstream pre-house blobs.
+ assert.equal(beforeSource.facadeBlob,'d0dd368fb3146ca0a00093c93be70a4c7a62b1fe');
+ assert.equal(afterSource.facadeBlob,'c74c3f9e9d80964b6993bdf6401eaa2a1af3a7a9');
  assert.equal(beforeSource.trackedChanges,'world/src/world/game/chester.js');
  assert.equal(afterSource.trackedChanges,'');
  assert.equal(beforeSource.sessionSha256,afterSource.sessionSha256);

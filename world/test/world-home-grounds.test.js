@@ -17,10 +17,10 @@ test('the backyard has a shed, a garden bed and a clear patio route', () => {
   assert.equal(toPatio.blocked, false, 'the back step leads onto the patio');
   assert.ok(toPatio.z < -9.4, `the walker reaches the patio (${toPatio.z})`);
 
-  // The old shed footprint now belongs to the roofed ensuite. Reach the
-  // relocated, west-facing shed without cutting through the suite or tree.
-  let player = { x: -2.2, y: 0.02, z: -8.8 };
-  for (const [x, z] of [[-6.35, -8.8], [-6.35, -10.68], [-6.12, -10.68]]) {
+  // The sister bedroom extends the rear hall. Keep the west-facing shed
+  // reachable via the clear north yard, around the annex and tree.
+  let player = { x: toPatio.x, y: 0.02, z: toPatio.z };
+  for (const [x, z] of [[0, -11.7], [-7.6, -11.7], [-7.6, -8.63], [-7.12, -8.63]]) {
     const step = moveCapsule(player, x - player.x, z - player.z, h.colliders);
     assert.equal(step.blocked, false, `clear patio to shed door at ${x},${z}`);
     player = { ...player, x: step.x, z: step.z };

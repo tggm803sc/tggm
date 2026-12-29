@@ -27,11 +27,11 @@ import {buildFamilyTvRemote} from './seated-tv-remote.js';
 import { pbrMaterial } from '../reality/pbr-materials.js';
 import { groundResidentialFloor, dressResidentialMesh, residentialCanopy, residentialShrubBed } from '../reality/residential-finishes.js';
 import { batchStaticScene } from './static-batch.js';
-import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
+import { buildFamilyFrontage, buildStackhouseRoof, buildSisterAnnexRoof } from './family-frontage.js';
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
-import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, familyToChester } from '../life/chester-property-layout.js';
+import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 import { buildFamilyWindowLight } from './family-window-light.js';
@@ -53,6 +53,7 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
   { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
+  FAMILY_SISTER_ROOM,
   { id: 'parents-ensuite', label: 'Parents’ ensuite', minX: 4.35, maxX: 8.25, minZ: -10.15, maxZ: -7.15, floor: '#797770' },
   { id: 'utility', label: 'Laundry', minX: 3, maxX: 9, minZ: -3.6, maxZ: 0, floor: '#41454a' },
   { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
@@ -880,6 +881,58 @@ function parentsBedroom(root, colliders) {
   ceilingLamp(root, 6.15, -5.3, false);
 }
 
+// Separate addition rather than taking over a parent's room or utility space.
+function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals){
+  const r=FAMILY_SISTER_ROOM;
+  const accent=pbrMaterial('plaster',{color:'#82918b',roughness:.84});
+  const oak=pbrMaterial('oak-dark',{color:'#99765a',roughness:.65});
+  const linen=pbrMaterial('linen',{color:'#e4dfd2'});
+  const duvet=pbrMaterial('fabric',{color:'#627b77',roughness:.94});
+  const trim=pbrMaterial('steel-dark',{color:'#4a4640'});
+  const washed=pbrMaterial('fabric',{color:'#c49986',roughness:.93});
+  const add=(w,h,d,x,y,z,m,name='',radius=.035)=>{
+    const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,1,Math.min(radius,w/3,h/3,d/3)),m);
+    mesh.position.set(x,y,z);mesh.name=name;mesh.receiveShadow=true;root.add(mesh);return mesh;
+  };
+  const solid=(tag,x,z,w,d)=>colliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag});
+  // North wall uses genuine glazing, with the same solid capsule envelope as other bedrooms.
+  const win={x:-2.15,y:1.77,z:r.minZ+.30,width:1.35,height:.95};
+  glazedWall(root,colliders,r.minX,r.maxX,r.minZ,win,accent);
+  windowPane(root,win);
+  wall(root,colliders,r.minX,r.minZ,r.minX,r.maxZ,accent);
+  wall(root,colliders,r.maxX,r.minZ,r.maxX,r.maxZ,wallMat);
+  const lid=box(r.maxX-r.minX+.3,.16,r.maxZ-r.minZ+.3,ceilingMat,[(r.minX+r.maxX)/2,CEILING+.08,(r.minZ+r.maxZ)/2]);
+  lid.name='family-sister-ceiling';root.add(lid);
+  // Bed, stitched duvet, layered pillows, clear walkway on the right.
+  solid('sister-bed',-3.70,-9.92,1.34,2.04);
+  add(1.34,.33,2.04,-3.70,.205,-9.92,oak,'sister-bedroom-bed');
+  add(1.32,.82,.13,-3.70,.64,-10.87,oak);
+  add(1.27,.23,1.91,-3.70,.485,-9.92,linen);
+  add(1.29,.075,1.36,-3.70,.63,-9.68,duvet);
+  for(let i=0;i<2;i++)add(.53,.15,.39,-3.99+i*.58,.69,-10.56,linen);
+  add(1.25,.038,.36,-3.70,.69,-9.18,washed);
+  for(let i=0;i<4;i++)add(1.21,.008,.016,-3.7,.674,-10.05+i*.24,duvet);
+  // Closed wardrobe and a dresser/vanity; no floorspace obstruction across the door.
+  solid('sister-wardrobe',-4.15,-7.91,.58,1.08);
+  add(.58,1.98,1.08,-4.15,1.02,-7.91,oak,'sister-bedroom-wardrobe');
+  for(const z of [-8.17,-7.66])add(.025,1.85,.48,-3.85,1.02,z,linen);
+  for(const z of [-8.09,-7.73])add(.045,.23,.035,-3.823,1.08,z,trim);
+  solid('sister-dresser',-1.49,-10.19,.58,1.22);
+  add(.58,.78,1.22,-1.49,.42,-10.19,oak,'sister-bedroom-dresser');
+  add(.61,.045,1.25,-1.49,.832,-10.19,linen);
+  for(let i=0;i<3;i++){add(.035,.205,1.12,-1.795,.19+i*.228,-10.19,oak);add(.035,.026,.26,-1.825,.19+i*.228,-10.19,trim);}
+  add(.065,.67,.82,-1.225,1.37,-10.19,trim,'sister-bedroom-mirror-frame');
+  add(.016,.60,.75,-1.266,1.37,-10.19,new THREE.MeshStandardMaterial({color:'#b8d0cc',metalness:.7,roughness:.15}));
+  solid('sister-vanity-stool',-2.19,-10.10,.44,.44);
+  add(.44,.12,.44,-2.19,.44,-10.10,duvet);
+  for(const x of [-2.35,-2.03])for(const z of [-10.26,-9.94])add(.043,.35,.043,x,.21,z,oak);
+  rug(root,-2.13,-8.90,1.14,1.85,'#6c7a84');
+  ceilingLamp(root,-2.64,-9.15,withPracticals);
+  const door=buildPassageDoor({id:'chester-sister-bedroom',...FAMILY_SISTER_PASSAGE,open:0,hingeSide:-1});
+  root.add(finishHomePassage(door,homeDoorMaterial()).group);
+  return {...door,autoRadius:2.2};
+}
+
 // A roofed room; reuse already batched surfaces.
 function parentsEnsuite(root, colliders, wallMat, ceilingMat) {
   const concrete = material('#797770', { roughness: 0.95 });
@@ -1084,7 +1137,7 @@ function garage(root, colliders, withPracticals) {
 }
 
 function exterior(root) {
-  root.add(buildFamilyFrontage({ closedWindows: false }),buildStackhouseRoof());
+  root.add(buildFamilyFrontage({ closedWindows: false }),buildStackhouseRoof(),buildSisterAnnexRoof());
 }
 
 // Each independently solid bench uses its visible cushion surface. Keep
@@ -1361,7 +1414,12 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   const wallMat = pbrMaterial('plaster', { color: '#c9bda8', roughness: 0.89 });
 
   // Exterior walls, front and rear passages split around their hinges.
-  glazedWall(root, colliders, -9.15, -0.85, -7.15, BEDROOM_WINDOW, wallMat);
+  glazedWall(root, colliders, -9.15, -3.0, -7.15, BEDROOM_WINDOW, wallMat);
+  const sisterPassage=FAMILY_SISTER_PASSAGE;
+  wall(root,colliders,-3,-7.15,sisterPassage.x,-7.15,wallMat);
+  wall(root,colliders,sisterPassage.x+sisterPassage.width,-7.15,-.85,-7.15,wallMat);
+  root.add(box(sisterPassage.width,CEILING-2.1,WALL,wallMat,[sisterPassage.x+sisterPassage.width/2,(CEILING+2.1)/2,-7.15]));
+  root.add(box(sisterPassage.width,.04,WALL,wallMat,[sisterPassage.x+sisterPassage.width/2,.01,-7.15]));
   wall(root, colliders, 0.85, -7.15, 4.40, -7.15, wallMat);
   wall(root, colliders, 5.74, -7.15, 9.15, -7.15, wallMat);
   root.add(box(1.34, CEILING - 2.1, WALL, wallMat, [5.07, (2.1 + CEILING) / 2, -7.15]));
@@ -1412,6 +1470,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   living(root, colliders, withPracticals);
   kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low');
   parentsBedroom(root, colliders);
+  const sisterDoor = sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);
   const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);
@@ -1511,7 +1570,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   // doors, player furniture and all other names available as their real meshes.
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!(?:dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
+    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame)|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
   });
   // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
   // after the fixed-house batch pass so the actual prop can move independently.
@@ -1520,7 +1579,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   root.traverse(mesh=>{
     if(!mesh.isMesh)return;
     if(mesh.material===wallMat)mesh.userData.buildSurface='wall';
-    else if(/^floor-(?:bedroom|bathroom|hall|living|kitchen|parents-bedroom|utility)$/.test(mesh.name))mesh.userData.buildSurface='floor';
+    else if(/^floor-(?:bedroom|bathroom|hall|living|kitchen|parents-bedroom|sister-bedroom|utility)$/.test(mesh.name))mesh.userData.buildSurface='floor';
   });
   // The exterior preview has a separate budget and materials; never fold it
   // into the authored room batches or into the parked-car/furniture owners.
@@ -1537,7 +1596,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     colliders,
     batching,
     furnishingDetails,
-    doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors, ...roomDoors],
+    doors: [frontDoor, backDoor, parentsDoor, ensuiteDoor, garageDoor, ...garageExteriorDoors, ...roomDoors, sisterDoor],
     npcs,
     // Face east, at the doorway: W walks out of the bedroom, not into the bed.
     // Standing a little further from the west wall keeps the camera out of it.
@@ -1574,7 +1633,8 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       { minX:-5.6, maxX:-0.35, minZ:-4.18, maxZ:-1.78, ceiling:2.35, capFollow:true },
     ],
     homeAnchors: HOME_ANCHORS,
-    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_DINING_SEATS, ...HOME_YARD_SEATS],
+    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
+      {id:'home-sister-vanity',label:'vanity stool',kind:'sit',x:-2.19,z:-10.10,y:.50,heading:Math.PI/2,approachX:-2.30,approachZ:-9.05,colliderTag:'sister-vanity-stool'}],
     seatedFixtures: Object.freeze([
       Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),
       Object.freeze({id:'family-picnic-table',role:'dining',x:2.87,z:-9.85,tag:'yard-picnic-table'}),
@@ -1585,7 +1645,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     indoor: true,
-    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16), roofVolume('parents-ensuite', 6.30, -8.65, 4.2, 3.3, CEILING + 0.16)],
+    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16), roofVolume('sister-bedroom',-2.825,-9.125,3.85,4.25,CEILING+.16), roofVolume('parents-ensuite', 6.30, -8.65, 4.2, 3.3, CEILING + 0.16)],
     // `top` is what the foot solver reads. These used to publish only `y`, so
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
@@ -1596,6 +1656,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       { minX:4.4,maxX:5.74,minZ:-7.15,maxZ:-7.0,top:0,y:0,tag:'ensuite-threshold' },
       { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
       { minX:-1.40,maxX:4.20,minZ:-10.67,maxZ:-7.95,top:0.12,y:0.12,tag:'backyard-patio' },
+       {minX:sisterPassage.x,maxX:sisterPassage.x+sisterPassage.width,minZ:-7.15,maxZ:-7,top:FAMILY_FINISHED_FLOOR_Y,y:FAMILY_FINISHED_FLOOR_Y,tag:'sister-threshold'},
       ...HOME_ROOMS.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: roomFloorY(room.id), y: roomFloorY(room.id), tag: room.id,
       })),
@@ -1620,8 +1681,8 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     },
     map: {
       roads: [],
-      buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' }],
-      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:5.35,z:-8.4,r:1,label:'Parents’ ensuite'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
+      buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' },{x:-2.825,z:-9.125,w:3.55,d:3.95,label:'Sister’s bedroom'}],
+      zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:5.35,z:-8.4,r:1,label:'Parents’ ensuite'},{x:-2.2,z:-8.5,r:.8,label:'Sister’s bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
     },
   };
 }

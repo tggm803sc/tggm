@@ -39,6 +39,13 @@ jobs:
           sparse-checkout: |
             world/src/world/game/chester.js
           sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5b43743b6335005f0891b7c43b9c6c77246de0e8
+          path: pre-house
+          sparse-checkout: |
+            world/src/world/game/chester.js
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -56,16 +63,21 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 20 --retry-connrefused http://127.0.0.1:43615/world.html -o /dev/null
           node scripts/accept-chester-early-local-set-continuity.mjs 'http://127.0.0.1:43615/world.html?qa=family-house' /tmp/chester-second-spin-facade/actual-original-route
-      - name: Verify same candidate tree and substitute only the pinned pre-facade source
+      - name: Verify same candidate tree and reverse only the pinned pre-facade changes
         run: |
           mkdir -p /tmp/chester-second-spin-facade
           file=world/src/world/game/chester.js
           test "$(git -C candidate rev-parse HEAD)" = "$(git -C baseline rev-parse HEAD)"
           test "$(git -C original-facade rev-parse HEAD)" = "ba628e30e65fca8d3eb90fc3c329643f0885ca91"
           test "$(git -C original-facade hash-object "$file")" = "d52abc45ab09c1e2cb805653591d9c55792e3c0b"
-          test "$(git -C candidate hash-object "$file")" = "440d48d24ad9bb3e5787e4e0bcf34efd4c82b88d"
+          test "$(git -C pre-house rev-parse HEAD)" = "5b43743b6335005f0891b7c43b9c6c77246de0e8"
+          test "$(git -C pre-house hash-object "$file")" = "440d48d24ad9bb3e5787e4e0bcf34efd4c82b88d"
           test "$(git -C candidate hash-object world/src/world/game/chester-second-spin-art.js)" = "7ab348a7c6040f1223941358cc99e0bc68230c2a"
-          cp "original-facade/$file" "baseline/$file"
+          # Reverse the pinned pre-house integration only on the same candidate.
+          # Round-trip proves that later house geometry survives both lanes.
+          git merge-file "baseline/$file" "pre-house/$file" "original-facade/$file"
+          git merge-file -p "baseline/$file" "original-facade/$file" "pre-house/$file" > "$RUNNER_TEMP/second-spin-restored.js"
+          cmp "$RUNNER_TEMP/second-spin-restored.js" "candidate/$file"
           test "$(git -C baseline diff --name-only HEAD)" = "$file"
           test -z "$(git -C candidate diff --name-only HEAD)"
           cmp baseline/world/src/world/game/session.js candidate/world/src/world/game/session.js
@@ -95,7 +107,7 @@ jobs:
           assert.equal(hashes[0].head,hashes[1].head);assert.equal(hashes[0].sessionSha256,hashes[1].sessionSha256);
           assert.equal(hashes[0].unusedOrUsedArtBlob,hashes[1].unusedOrUsedArtBlob);
           assert.equal(hashes[0].trackedChanges,file);assert.equal(hashes[1].trackedChanges,'');
-          writeFileSync('/tmp/chester-second-spin-facade/variant-provenance.json',JSON.stringify({originalFacadeCommit:'ba628e30e65fca8d3eb90fc3c329643f0885ca91',observerSource:'ef49648bf724d8ed21f8fc3764966821fc8e4a14',hashes,scope:'Same candidate tree both variants; only original pre-facade chester.js substituted in baseline. Existing exact observer and oracle verified, no injection.'},null,2));
+          writeFileSync('/tmp/chester-second-spin-facade/variant-provenance.json',JSON.stringify({originalFacadeCommit:'ba628e30e65fca8d3eb90fc3c329643f0885ca91',observerSource:'ef49648bf724d8ed21f8fc3764966821fc8e4a14',hashes,scope:'Same candidate tree both variants; only pinned facade delta reversed and forward round-trip verified in baseline. Existing exact observer and oracle verified, no injection.'},null,2));
           JS
       - working-directory: baseline/world
         run: |

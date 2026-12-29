@@ -47,6 +47,15 @@ jobs:
             world/src/world/game/family-home.js
             world/src/world/game/home-physical-controls.js
           sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        if: matrix.input == 'keyboard'
+        with:
+          ref: 5b43743b6335005f0891b7c43b9c6c77246de0e8
+          path: pre-house
+          sparse-checkout: |
+            world/src/world/game/family-home.js
+            world/src/world/game/session.js
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -62,10 +71,16 @@ jobs:
           desk=world/src/world/game/home-desk-computer.js
           test "$(git -C original-desk hash-object "$family")" = "83e82460fb61587f356a9345f4d4318a72fef05a"
           test "$(git -C original-desk hash-object "$controls")" = "57654be83ed81fd28ce1b75410399c3b4f47b5f0"
-          test "$(git -C candidate hash-object "$family")" = "b680663a9235c961e95af595b3985f79b357587d"
+          test "$(git -C pre-house rev-parse HEAD)" = "5b43743b6335005f0891b7c43b9c6c77246de0e8"
+          test "$(git -C pre-house hash-object "$family")" = "b680663a9235c961e95af595b3985f79b357587d"
+          test "$(git -C pre-house hash-object "$session")" = "f915bf584846f785d37c2a9354786c3f8f383f16"
+          cmp "pre-house/$session" "candidate/$session"
           test "$(git -C candidate hash-object "$controls")" = "caf680b6058bad32b039cd6e9f3799ada941d88e"
           test "$(git -C candidate hash-object "$desk")" = "fa7c8a946b61df9320f13595743b77a51b11e5ba"
-          cp "original-desk/$family" "baseline/$family"
+          # Preserve the new sister annex/flooring in both visual lanes.
+          git merge-file "baseline/$family" "pre-house/$family" "original-desk/$family"
+          git merge-file -p "baseline/$family" "original-desk/$family" "pre-house/$family" > "$RUNNER_TEMP/desk-restored-family.js"
+          cmp "$RUNNER_TEMP/desk-restored-family.js" "candidate/$family"
           cp "original-desk/$controls" "baseline/$controls"
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
@@ -81,12 +96,12 @@ jobs:
           const baseline=candidate.replace(anchor+line,anchor);
           assert.equal(baseline.replace(anchor,anchor+line),candidate,'reverse only the exact desk suspend line');
           writeFileSync('baseline/'+session,baseline);
-          assert.equal(git('baseline','hash-object',session),'5981273d6853160bfb64e1d4439ddd3f3e90afa7','restores exact prior session with TV and QA observer retained');
+          assert.equal(git('baseline','hash-object',session),'fd37a03f7c7c07adc3dc538df5ce291ec97165b0','restores pinned pre-house session with only the desk suspend line removed');
           const expected=[family,controls,session].sort();
           const states=['baseline','candidate'].map(lane=>({lane,head:git(lane,'rev-parse','HEAD'),familyBlob:git(lane,'hash-object',family),controlsBlob:git(lane,'hash-object',controls),sessionBlob:git(lane,'hash-object',session),deskBlob:git(lane,'hash-object',desk),trackedChanges:git(lane,'diff','--name-only','HEAD').split('\n').filter(Boolean).sort()}));
           assert.equal(states[0].head,states[1].head);assert.equal(states[0].deskBlob,states[1].deskBlob);
           assert.deepEqual(states[0].trackedChanges,expected);assert.deepEqual(states[1].trackedChanges,[]);
-          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',priorIntegratedSession:'5981273d6853160bfb64e1d4439ddd3f3e90afa7',states},null,2));
+          writeFileSync(process.env.RUNNER_TEMP+'/desk-proof/variant-provenance.json',JSON.stringify({scope:'Same exact candidate tree both lanes; reverse only verified desk source deltas in baseline; unchanged original and later TV/social/QA/Chester data',originalDeskBase:'52ea69a03ebc05e764c7e89591b1909488aeed11',preHouseSession:'f915bf584846f785d37c2a9354786c3f8f383f16',priorIntegratedSession:'fd37a03f7c7c07adc3dc538df5ce291ec97165b0',states},null,2));
           JS
       - name: Actual desk physical controls and same-candidate pre-desk baseline
         env:
@@ -128,7 +143,8 @@ jobs:
             const before=JSON.parse(readFileSync(root+'/before/baseline.json','utf8')),after=JSON.parse(readFileSync(root+'/after/candidate.json','utf8'));
             const provenance=JSON.parse(readFileSync(root+'/variant-provenance.json','utf8'));
             assert.equal(provenance.states[0].head,provenance.states[1].head);
-            assert.equal(provenance.states[0].sessionBlob,'5981273d6853160bfb64e1d4439ddd3f3e90afa7');
+            assert.equal(provenance.states[1].sessionBlob,'f915bf584846f785d37c2a9354786c3f8f383f16');
+            assert.equal(provenance.states[0].sessionBlob,'fd37a03f7c7c07adc3dc538df5ce291ec97165b0');
             const report={status:'HOLD until all comparisons pass',before,after,sourceProvenance:provenance,strictCaps:{extraCalls:6,extraTriangles:1024},stages:[]};
             const save=()=>writeFileSync(root+'/comparison.json',JSON.stringify(report,null,2));save();
             const strict=(b,a,label)=>{
