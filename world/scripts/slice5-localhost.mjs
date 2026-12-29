@@ -5,20 +5,24 @@ import { stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCoopMiddleware } from '../server/lib/coop-rooms.mjs';
+import { createSealedReviewProvider,sendSealedReceiptResponse } from './sealed-review-receipts.mjs';
+import { SEALED_ROUTE } from '../game-studio/src/sealed-receipts-domain.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(packageRoot, 'dist');
 const host = '127.0.0.1';
 const [mode = '--solo', portOption = '48675', ...extra] = process.argv.slice(2);
 const port = Number(portOption);
-if (extra.length || !['--solo', '--coop'].includes(mode) ||
+const manifestPin=extra.length===1&&mode==='--solo'?/^--review-receipts=([a-f0-9]{64})$/.exec(extra[0])?.[1]:null;
+if ((extra.length&&!manifestPin) || !['--solo', '--coop'].includes(mode) ||
     !Number.isInteger(port) || port < 1024 || port > 65535) {
-  console.error('Usage: node scripts/slice5-localhost.mjs [--solo|--coop] [port]');
+  console.error('Usage: node scripts/slice5-localhost.mjs [--solo|--coop] [port] [--review-receipts=<pinned manifest SHA256> (solo only)]');
   process.exit(1);
 }
 const expectedHost = host + ':' + port;
 const origin = 'http://' + expectedHost;
 const coop = mode === '--coop' ? createCoopMiddleware() : null;
+const sealedProvider=manifestPin?createSealedReviewProvider({packageRoot,manifestSha256:manifestPin}):null;
 const MIME = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8',
@@ -39,6 +43,7 @@ const server = createServer({requestTimeout: 10_000, headersTimeout: 5_000}, asy
   if (req.socket.remoteAddress !== host || req.headers.host !== expectedHost ||
       Object.keys(req.headers).some(k => k === 'forwarded' || k.startsWith('x-forwarded-'))) return deny(res, 403);
   if (!req.url?.startsWith('/') || req.url.startsWith('//')) return deny(res, 400);
+  if (req.url===SEALED_ROUTE || req.url.startsWith(SEALED_ROUTE+'?')) return sendSealedReceiptResponse(req,res,{provider:sealedProvider,origin});
   if (req.url.startsWith('/__tgg/')) {
     if (!coop || !req.url.startsWith('/__tgg/coop/')) return deny(res, 404);
     if (req.headers.origin !== origin || req.headers['sec-fetch-site'] === 'cross-site') return deny(res, 403);

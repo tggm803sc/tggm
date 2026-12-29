@@ -40,6 +40,31 @@ try{
  await board.locator('#review-save').click();
  const timeline=board.locator('#review-timeline');
  assert.equal(await board.locator('#review-reference').getAttribute('href'),'https://www.youtube.com/watch?v=uKPGFfAUBFk');
+ if(process.env.TGG_SEALED_REVIEW_FIXTURE==='1'){
+  const beforeFeedback=await board.locator('#review-feedback').inputValue();
+  await timeline.locator('#timeline-watch-sealed').click();
+  await page.waitForFunction(()=>document.querySelector('#timeline-sealed-status')?.textContent.includes('Verified receipt hashes'));
+  assert.match(await timeline.locator('#timeline-sealed-upper').innerText(),/blocked/i);
+  assert.match(await timeline.locator('#timeline-sealed-lower').innerText(),/passed/i);
+  assert.match(await timeline.locator('#timeline-sealed-upper-sha').textContent(),/a{40}/);
+  assert.match(await timeline.locator('#timeline-sealed-lower-sha').textContent(),/b{40}/);
+  assert.equal(await board.locator('#review-candidate-sha').innerText(),sha);
+  assert.equal(await board.locator('#review-feedback').inputValue(),beforeFeedback);
+  await timeline.locator('#timeline-pause-all').click();
+  // Only this workflow-created synthetic fixed input is changed.
+  const fixturePath=path.resolve('evidence/upper-partial-review-feed.json');
+  const original=await fs.readFile(fixturePath,'utf8');
+  assert.match(original,/Synthetic upper fixture/);
+  await fs.writeFile(fixturePath,original+' ');
+  await timeline.locator('#timeline-pause-all').click();
+  await page.waitForFunction(()=>document.querySelector('#timeline-sealed-status')?.textContent.includes('stale'));
+  assert.match(await timeline.locator('#timeline-sealed-upper').innerText(),/blocked/i);
+  assert.match(await timeline.locator('#timeline-sealed-lower').innerText(),/passed/i);
+  assert.equal(await board.locator('#review-feedback').inputValue(),beforeFeedback);
+  assert.equal(await timeline.locator('#timeline-stop-sealed').isDisabled(),true);
+  await fs.writeFile(fixturePath,original);
+ }
+
  // Actual local production backlog: show recorded status, not a fake test result.
  await page.locator('#add-task').click();
  await page.locator('#task-form input[name=title]').fill('Synthetic review backlog fixture');

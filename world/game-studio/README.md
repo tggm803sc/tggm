@@ -52,3 +52,34 @@ The candidate review board has a separate live receipt timeline. Existing produc
 For private/offline walkthroughs, explicitly select the worker's bounded `tgg.game-studio.review-feed.v1` JSON: `{schema,sha,pr?,updatedAt,items:[{id,kind,title,state,evidence,proof}]}`. Kinds are work/build/test/walkthrough; states queued/running/passed/failed/blocked/unverified. Proof is null except for a reported walkthrough `{renderedFrames,saveIsolation,route}`. A passed walkthrough without a positive rendered-frame count, confirmed save isolation, actual route and evidence is shown unverified. These are selected exact-source metadata, not authenticated remote or live-monitor attestation. Where the browser supports it, the explicitly selected file handle is read-only and refreshed every two seconds, without browsing directories or following paths/links. Otherwise use Load receipt once. Invalid/older/conflicting reports are held. The board never auto-launches a walkthrough or changes Build/Buy.
 
 The equal-width local Reference and QA Game panels stack on small displays. The supplied official YouTube link opens separately on user click; no embedded player, asset copying, downloading, automatic playback or external request. Use split screen alongside the fixed verified private QA candidate. Fullscreen review affects only this board, not the actual game. Named game camera/editor controls remain in the actual game, not fabricated here.
+
+
+### Opt-in sealed package receipt watch
+
+An isolated QA package may explicitly pin a local manifest digest with
+node scripts/slice5-localhost.mjs --solo <port> --review-receipts=<sha256>.
+Default solo and coop serve no receipt API. The closed manifest is
+evidence/review-receipts-manifest.json beside the approved package BUILD.json,
+outside the served dist. It declares schema
+tgg.game-studio.sealed-receipts-manifest.v1, sourcePR, packageCommit,
+runtimeBuiltFrom, packageSha256 (recorded archive digest), buildSha256,
+buildBytes and exactly two receipt entries {id,sha,sha256,bytes}. The only
+accepted IDs are upper and lower and they resolve to fixed filenames
+upper-partial-review-feed.json and lower-verified-review-feed.json.
+No manifest path, URL, query, file locator, directory listing or arbitrary
+name is used. The server verifies the pinned manifest, exact BUILD.json
+digest/byte length and disposable QA identity, exact receipt bytes/digests
+and v1 receipt SHA/PR. No symlinks or unverified receipt substitution.
+The recorded archive digest is metadata, not a new archive hash operation.
+
+Click **Watch sealed package receipts** in the existing review board.
+The fixed same-origin GET requires the explicit watch header, omits cookies
+and auth, checks digest again in the browser, and runs at 60-second intervals.
+Pause/stop and unavailable/tamper states retain last validated evidence as
+stale; a different manifest does not silently take over. To review different
+sealed package metadata, prepare an explicitly new opt-in package/manifest;
+the independently selected local receipt-file watch still supports a worker
+updating that exact selected file. Upper/lower exact receipts stay distinct;
+no aggregate continuous-route pass, no game navigation/reload, no switch of
+active comparison, private feedback or screenshot. No live game monitor,
+arbitrary file reads, desktop control, release or production change.
