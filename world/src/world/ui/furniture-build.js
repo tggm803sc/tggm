@@ -1,3 +1,4 @@
+import {closeFamilyFixturePreview} from '../life/family-fixtures.js';
 import { mountUnrealExport } from './unreal-export.js';
 import { mountUnifiedReview } from './tgg-unified-review.js';
 import * as roomStyles from '../life/furniture-room.js';
@@ -96,7 +97,7 @@ export function nearestPreviewTile(room,item,colliders){
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player,mountDisposablePromptReview,onDisposablePromptPreview}){
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player,mountDisposablePromptReview,onDisposablePromptPreview,fixtureEditor}){
  const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
  const {catalogue,index}=scopedCatalog(unit);
  const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
@@ -117,7 +118,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  function stage(next){draft=history.stage({...next,format:PRO_ROOM_FORMAT});clearCandidate();render();}
  const dialog=make('dialog');dialog.className='w-build-buy-dock';
  dialog.dataset.collapsed='false';
- let collapsed=false,showFloorPlan=false;
+ let collapsed=false,showFloorPlan=false,fixtureMode=false;
  const sectionId='build-buy-shelf',floorId='build-buy-floor-plan';
  const shelf=make('div');shelf.className='w-build-shelf';shelf.id=sectionId;
  const floor=make('section');floor.className='w-build-floor-plan';floor.id=floorId;
@@ -786,6 +787,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   const key=event.key.toLowerCase(),primary=event.ctrlKey||event.metaKey;
   const consume=()=>{event.preventDefault();event.stopPropagation();};
   if(key==='b'&&!primary&&!event.altKey){consume();requestClose();return;}
+  if(fixtureMode){if(primary&&['z','y'].includes(key)){consume();fixtureUndo?.click();}return;}
   if(key==='g'&&!primary&&!event.altKey){consume();setFloorPlan(collapsed||!showFloorPlan);return;}
   if(key==='r'&&!primary&&!event.altKey){consume();rotation=(rotation+90)%360;showCandidate=true;render();return;}
   if(key==='delete'&&!primary&&!event.altKey){
@@ -912,9 +914,10 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   }
  }
 
- function close(){stopPointerWork();dialog.close();}
+ function close(){stopPointerWork();if(fixtureMode)closeFamilyFixturePreview(fixtureEditor,()=>dialog.close());else dialog.close();}
  function requestClose(){
   stopPointerWork();
+  if(fixtureMode){close();return;}
   if(!hasChanges()){close();return;}
   if(collapsed)setCollapsed(false);
   leaveWarning.hidden=false;
@@ -988,13 +991,51 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   json,btn('Export blueprint',()=>{json.value=JSON.stringify(draft,null,2);}),
   btn('Load blueprint',()=>{const r=validateRoom(json.value,options);if(!r.ok){report(r.reason);return;}stage(r.room);}),
   );
- dialog.append(previewSurface,modeBar,heading,toolbar,shelf);
+ let fixturePanel=null,fixtureUndo=null;
+ if(family&&fixtureEditor){
+   fixturePanel=make('section');fixturePanel.className='w-build-fixture-panel';fixturePanel.hidden=true;
+   fixturePanel.setAttribute('aria-label','Authored fixture design');
+   const status=make('p','Choose a safe authored wall height. Apply saves only this career’s mirror design.');
+   status.setAttribute('role','status');
+   let current={...fixtureEditor.plan},prior={...current};
+   const height=make('select');height.setAttribute('aria-label','Sister bedroom mirror height');
+   for(const [key,label] of [['lower','Lower (1.45 m)'],['original','Original (1.60 m)'],['higher','Higher (1.75 m)']]){
+     const option=make('option',label);option.value=key;height.append(option);
+   }
+   height.value=current.mirror;
+   function preview(next){
+     const result=fixtureEditor.preview(next);
+     if(!result.ok){status.textContent=result.reason;return;}
+     prior=current;current={...result.plan};height.value=current.mirror;
+     status.textContent='Valid original wall socket · '+current.mirror+' · not saved yet.';
+   }
+   height.addEventListener('change',()=>preview({version:1,mirror:height.value}));
+   fixtureUndo=btn('Undo fixture edit',()=>preview(prior));
+   const reset=btn('Reset original fixture',()=>preview({version:1,mirror:'original'}));
+   const saveFixture=btn('Apply fixture design & return',()=>{
+     const result=fixtureEditor.commit(current);
+     if(result?.ok)close();else {status.textContent=result?.reason||'Design was not saved.';current={...fixtureEditor.plan};height.value=current.mirror;}
+   });
+   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
+   const openFixture=btn('Edit authored fixture',()=>{
+     if(fixtureMode){close();return;}
+     if(hasChanges()){report('Apply or discard your furniture draft first.');return;}
+     stopPointerWork();clearCandidate();onPreview?.(null);setCollapsed(false);
+     fixtureMode=true;dialog.dataset.fixtureMode='true';fixturePanel.hidden=false;shelf.hidden=true;toolbar.hidden=true;
+     apply.disabled=true;previewSurface.style.pointerEvents='none';
+     for(const node of modeBar.querySelectorAll('.w-build-mode-export'))node.disabled=true;
+     openFixture.textContent='Discard fixture preview & return';
+     onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');height.focus();
+   });
+   modeBar.append(openFixture);
+ }
+ dialog.append(previewSurface,modeBar,heading,toolbar,shelf,...(fixturePanel?[fixturePanel]:[]));
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
- dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
+ dialog.addEventListener('cancel',event=>{if(fixtureMode){event.preventDefault();close();return;}if(hasChanges()){event.preventDefault();requestClose();}});
  dialog.addEventListener('close',()=>{disposed=true;promptReview?.dispose();unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.
  onCamera?.({x:(activeZone.minX+activeZone.maxX)/2,z:(activeZone.minZ+activeZone.maxZ)/2});
- return {close:()=>{stopPointerWork();if(dialog.open)dialog.close();else dialog.remove();}};
+ return {close:()=>{stopPointerWork();if(dialog.open)close();else dialog.remove();}};
 }
