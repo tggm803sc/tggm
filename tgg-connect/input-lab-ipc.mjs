@@ -5,7 +5,7 @@
 import net from 'node:net';
 import crypto from 'node:crypto';
 export const LAB_SCOPE='input-lab:request',LAB_PROJECT='input-lab-fixture',LAB_ACTION='own-window-virtual-pad-sample';
-export const LAB_ADAPTERS=Object.freeze(['tgg-astro','tgg-skydrive']);
+export const LAB_ADAPTERS=Object.freeze(['tgg-astro','tgg-skydrive','tgg-codex']);
 const PREFIX='/v1/input-lab-ipc/',SESSION=/^[a-f0-9]{32}$/,CAP=/^[a-f0-9]{64}$/,UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const exact=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const match=(x,rx)=>typeof x==='string'&&rx.test(x);

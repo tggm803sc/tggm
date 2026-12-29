@@ -201,3 +201,5 @@ TGG_INPUT_LAB_IPC=1. No new HTTP listener or remote transport is created.
   An agent-specific production credential/service or installed bridge still
   needs independent owner setup and acceptance; the SkyDrive unlock does not
   authorize this scope. Synthetic broker tests are not native device proof.
+
+The `tgg-codex` requester is a distinct registered adapter identity for the same fixed synthetic fixture only. Owner must register it with the exact capability and exclusive project credential, then pair the exact native ticket. Never reuse Astro/SkyDrive credentials. No actual Codex editor, workspace or desktop control is conferred by this adapter. The native candidate must separately recognize this identity; neither component is deployed by this draft.
