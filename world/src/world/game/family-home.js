@@ -1256,12 +1256,12 @@ function finishings(root, withPracticals, walls, detail) {
   add(0.12, 2.3, 0.42, trimMat, 0.9, 1.15, 7.15);
 
   // Curtains: two panels per window, hung just inside the room.
-  const curtain = (x, z) => {
-    const geometry = new THREE.PlaneGeometry(0.34, 1.72, 20, 7);
+  const curtain = (x, z, height=1.72, centerY=1.53) => {
+    const geometry = new THREE.PlaneGeometry(0.34, height, 20, 7);
     const pos = geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const across = pos.getX(i) / 0.34 + 0.5;
-      const fall = 0.5 - pos.getY(i) / 1.72;
+      const fall = 0.5 - pos.getY(i) / height;
       const fold = Math.cos(across * Math.PI * 9) * (0.023 + 0.014 * fall);
       pos.setXYZ(i, pos.getX(i) * (0.86 + 0.14 * fall), pos.getY(i) + Math.sin(across * 14) * 0.016 * fall,
         fold * (z < 0 ? 1 : -1));
@@ -1269,7 +1269,7 @@ function finishings(root, withPracticals, walls, detail) {
     geometry.computeVertexNormals();
     const drape = new THREE.Mesh(geometry, pbrMaterial('linen',
       { color: '#c3ad8e', roughness: 1, side: THREE.DoubleSide }));
-    drape.position.set(x, 1.53, z);
+    drape.position.set(x, centerY, z);
     root.add(drape);
     add(0.43, 0.039, 0.044, darkTrim, x, 2.405, z);
   };
@@ -1278,8 +1278,10 @@ function finishings(root, withPracticals, walls, detail) {
   for (const side of [-1, 1]) {
     curtain(SOUTH_LIVING_WINDOW.x + side * SOUTH_LIVING_WINDOW.curtainOffset, 6.76);
   }
-  curtain(4.05, 6.76);
-  curtain(5.95, 6.76);
+  // Kitchen curtains stop at the sill, within the actual 1.4m opening.
+  // No cloth should cross the sink/worktop or its upper cabinet's edge.
+  curtain(4.33, 6.76, 1.32, 1.72);
+  curtain(5.67, 6.76, 1.32, 1.72);
 
   // Painted wainscot and its beveled cap run behind the headboard. The
   // drywall window and walkable shell stay at the same coordinates.

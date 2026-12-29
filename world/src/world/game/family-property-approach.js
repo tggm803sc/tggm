@@ -89,12 +89,15 @@ export function buildFamilyPropertyApproach() {
   const x=(left+right)/2;
   const z=(back+front)/2;
   const siding=[2,1.35];
-  for(const [a,b] of [[left-.15,minX],[maxX,right+.15]]){
+  // Keep garage clapboard on the garage side of the shared interior wall.
+  // The old -0.15 return put a face exactly at kitchen interior x=9.0.
+  for(const [a,b] of [[left,minX],[maxX,right+.15]]){
     part(b-a,EAVE,.085,(a+b)/2,EAVE/2,front+.163,'cladding',siding);
   }
   part(maxX-minX,EAVE-height,.085,(minX+maxX)/2,(height+EAVE)/2,front+.163,'cladding',siding);
   part(.087,EAVE,front-back+.3,right+.165,EAVE/2,z,'cladding',siding);
-  part(width+.37,EAVE,.087,x,EAVE/2,back-.165,'cladding',siding);
+  // The same return on the north side used to protrude into the house.
+  part(width+.185,EAVE,.087,x+.0925,EAVE/2,back-.165,'cladding',siding);
   for(const xx of [minX-.075,maxX+.075]) part(.15,height,.105,xx,height/2,front+.216,'wood',[.6,1.25]);
   part(maxX-minX+.30,.115,.105,(minX+maxX)/2,height+.058,front+.216,'wood',[.6,1.25]);
   const run=width*.5+.42;
