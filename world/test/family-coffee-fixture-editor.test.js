@@ -53,7 +53,7 @@ test('both authored layouts move actual table top, legs, Atlas and mug data as a
   if(!n.isMesh)return;
   meshes++;const p=n.geometry.getAttribute('position');triangles+=(n.geometry.index?.count??p.count)/3;
   const ranges=(n.userData.fixtureRanges||[]).filter(r=>r.owner===FAMILY_COFFEE_OWNER);
-  if(!ranges.length&&!n.userData.fixtureOwner)return;
+  if(!ranges.length&&n.userData.fixtureOwner!==FAMILY_COFFEE_OWNER)return;
   surfaces.push({node:n,p,original:p.array.slice(),ranges,uv:n.geometry.getAttribute('uv')?.array.slice(),material:n.material,location:n.position.clone()});
  });
  assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1094,185,66,1111680]);

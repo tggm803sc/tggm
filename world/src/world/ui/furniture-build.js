@@ -1,4 +1,4 @@
-import {closeFamilyFixturePreview,COFFEE_LAYOUTS} from '../life/family-fixtures.js';
+import {closeFamilyFixturePreview,COFFEE_LAYOUTS,SECTIONAL_LAYOUTS} from '../life/family-fixtures.js';
 import { mountUnrealExport } from './unreal-export.js';
 import { mountUnifiedReview } from './tgg-unified-review.js';
 import * as roomStyles from '../life/furniture-room.js';
@@ -995,7 +995,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  if(family&&fixtureEditor){
    fixturePanel=make('section');fixturePanel.className='w-build-fixture-panel';fixturePanel.hidden=true;
    fixturePanel.setAttribute('aria-label','Authored fixture design');
-   const status=make('p','Choose an authored mirror height or clear coffee-table position. Apply saves only this career’s design.');
+   const status=make('p','Choose authored mirror, coffee-table or sectional placement. Apply saves only this career’s design.');
    status.setAttribute('role','status');
    let current={...fixtureEditor.plan},prior={...current};
    const height=make('select');height.setAttribute('aria-label','Sister bedroom mirror height');
@@ -1008,25 +1008,34 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      const option=make('option',label);option.value=key;table.append(option);
    }
    table.value=current.coffeeTable||'west';
+   const sectional=make('select');sectional.setAttribute('aria-label','Living room sectional layout');
+   for(const [key,label] of [['original','Original couch placement'],['wall','Back against north wall (clear walkway)']]){
+     const option=make('option',label);option.value=key;sectional.append(option);
+   }
+   const sectionalDefault=fixtureEditor.sectionalDefault||'original';
+   sectional.value=current.sectional||sectionalDefault;
+   function showSectional(){onCamera?.({...SECTIONAL_LAYOUTS[sectional.value],fixtureAngle:Math.PI/4});onCamera?.('free');}
    function showTable(){onCamera?.(COFFEE_LAYOUTS[table.value]);onCamera?.('free');}
-   function syncFixtureFields(){height.value=current.mirror;table.value=current.coffeeTable||'west';}
+   function syncFixtureFields(){height.value=current.mirror;table.value=current.coffeeTable||'west';sectional.value=current.sectional||sectionalDefault;}
    function preview(next){
      const result=fixtureEditor.preview(next);
      if(!result.ok){status.textContent=result.reason;syncFixtureFields();return;}
      prior=current;current={...result.plan};syncFixtureFields();
-     status.textContent='Valid authored layout · mirror '+current.mirror+' · table '+(current.coffeeTable||'west')+' · not saved yet.';
+     status.textContent='Valid authored layout · mirror '+current.mirror+' · table '+(current.coffeeTable||'west')+' · couch '+(current.sectional||sectionalDefault)+' · not saved yet.';
    }
    height.addEventListener('change',()=>preview({...current,mirror:height.value}));
    height.addEventListener('focus',()=>{onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');});
    table.addEventListener('focus',showTable);
-   table.addEventListener('change',()=>{preview({version:2,mirror:current.mirror,coffeeTable:table.value});showTable();});
+   table.addEventListener('change',()=>{preview(current.version===3?{...current,coffeeTable:table.value}:{version:2,mirror:current.mirror,coffeeTable:table.value});showTable();});
+   sectional.addEventListener('focus',showSectional);
+   sectional.addEventListener('change',()=>{preview({version:3,mirror:current.mirror,coffeeTable:current.coffeeTable||'west',sectional:sectional.value});showSectional();});
    fixtureUndo=btn('Undo fixture edit',()=>preview(prior));
-   const reset=btn('Reset original fixture',()=>preview(current.version===1?{version:1,mirror:'original'}:{version:2,mirror:'original',coffeeTable:'west'}));
+   const reset=btn('Reset original fixture',()=>preview(current.version===1?{version:1,mirror:'original'}:current.version===2?{version:2,mirror:'original',coffeeTable:'west'}:{version:3,mirror:'original',coffeeTable:'west',sectional:sectionalDefault}));
    const saveFixture=btn('Apply fixture design & return',()=>{
      const result=fixtureEditor.commit(current);
      if(result?.ok)close();else {status.textContent=result?.reason||'Design was not saved.';current={...fixtureEditor.plan};syncFixtureFields();}
    });
-   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,make('h3','Living room · coffee table'),table,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
+   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,make('h3','Living room · coffee table'),table,make('h3','Living room · sectional'),sectional,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
    const openFixture=btn('Edit authored fixture',()=>{
      if(fixtureMode){close();return;}
      if(hasChanges()){report('Apply or discard your furniture draft first.');return;}

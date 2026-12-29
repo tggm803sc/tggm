@@ -4,7 +4,7 @@ on:
     branches: ['dot/tgg-family-house-furnished-20261225']
     paths: ['world/**','.github/workflows/tgg-family-house-furnished.yml']
   pull_request:
-    paths: ['world/game-studio/**','world/src/world/game/family-house-furnishing-details.js','world/src/world/game/family-home.js','world/src/world/game/session.js','world/src/world/game/chester.js','world/src/world/game/chester-shop-*.js','world/test/family-house-furnishing-details.test.js','world/src/world/game/family-laundry.js','world/test/family-laundry.test.js','world/test/family-coffee-table-clearance.test.js','world/test/family-sister-bedroom.test.js','world/test/world-home-grounds.test.js','world/src/world/game/home-grounds.js','world/src/world/game/home-interior-finishes.js','world/src/world/life/chester-property-layout.js','world/scripts/accept-furnished-family-house.mjs','world/scripts/accept-family-coffee-table.mjs','world/scripts/accept-combined-family-house.mjs','.github/workflows/tgg-family-house-furnished.yml']
+    paths: ['world/game-studio/**','world/src/world/game/family-house-furnishing-details.js','world/src/world/game/family-home.js','world/src/world/game/session.js','world/src/world/game/chester.js','world/src/world/game/chester-shop-*.js','world/test/family-house-furnishing-details.test.js','world/src/world/game/family-laundry.js','world/test/family-laundry.test.js','world/test/family-coffee-table-clearance.test.js','world/src/world/life/family-fixtures.js','world/test/family-sectional-fixture.test.js','world/test/family-sister-bedroom.test.js','world/test/world-home-grounds.test.js','world/src/world/game/home-grounds.js','world/src/world/game/home-interior-finishes.js','world/src/world/life/chester-property-layout.js','world/scripts/accept-furnished-family-house.mjs','world/scripts/accept-family-coffee-table.mjs','world/scripts/accept-combined-family-house.mjs','.github/workflows/tgg-family-house-furnished.yml']
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Actual authored house and route contracts
-        run: node --test test/family-house-furnishing-details.test.js test/family-sister-bedroom.test.js test/world-home-grounds.test.js test/chester-connected-world.test.js test/chester-residential-rebuild.test.js test/live-kitchen-sequence.test.js test/family-laundry.test.js test/family-coffee-table-clearance.test.js
+        run: node --test test/family-house-furnishing-details.test.js test/family-sister-bedroom.test.js test/world-home-grounds.test.js test/chester-connected-world.test.js test/chester-residential-rebuild.test.js test/live-kitchen-sequence.test.js test/family-laundry.test.js test/family-coffee-table-clearance.test.js test/family-fixture-design.test.js test/family-coffee-fixture-editor.test.js test/family-sectional-fixture.test.js
       - name: Build actual disposable browser game
         run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
       - name: Actual rendered rooms and traversal
