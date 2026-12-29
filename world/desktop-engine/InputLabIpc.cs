@@ -36,7 +36,7 @@ internal sealed record LabIpcRequest(string Session,string Id,string Adapter,str
                 String(r,"capability") is not string key||key.Length!=64||
                 !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(key),Encoding.ASCII.GetBytes(t.Capability))||
                 String(r,"request_id") is not string id||!Regex.IsMatch(id,"^[a-f0-9]{32}$")||
-                String(r,"requester_adapter_id") is not string adapter||adapter is not ("tgg-astro" or "tgg-skydrive")||
+                String(r,"requester_adapter_id") is not string adapter||adapter is not ("tgg-astro" or "tgg-skydrive" or "tgg-codex")||
                 String(r,"credential_id") is not string cred||!Regex.IsMatch(cred,"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")||
                 !Time(r,"issued_ms",out long issued)||!Time(r,"expires_ms",out long expires)||issued<t.Issued||expires>t.Expires)return null;
             var request=new LabIpcRequest(t.Session,id,adapter,cred,issued,expires);

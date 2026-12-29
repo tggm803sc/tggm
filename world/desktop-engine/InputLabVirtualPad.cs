@@ -322,14 +322,14 @@ internal sealed class InputLabVirtualPad : Form
     }
     // Hosted own-window proof: the synthetic same-user client uses the
     // actual IPC pipe; only native test operator clicks Allow through UIA.
-    private async Task<string?> FixturePeer(LabIpcTicket ticket,string capability)
+    private async Task<string?> FixturePeer(LabIpcTicket ticket,string capability,string adapter="tgg-astro")
     {
         using var peer=new NamedPipeClientStream(".",ticket.PipeName,PipeDirection.InOut,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);
         using var timeout=new CancellationTokenSource(15_000);
         await peer.ConnectAsync(timeout.Token);
         var issued=LabIpcTicket.Now;
         var request=JsonSerializer.Serialize(new{schema=LabIpcRequest.Schema,session=ticket.Session,capability,request_id=Guid.NewGuid().ToString("N"),
-            requester_adapter_id="tgg-astro",credential_id="11111111-1111-4111-8111-111111111111",action=LabIpcTicket.Action,issued_ms=issued,expires_ms=ticket.Expires});
+            requester_adapter_id=adapter,credential_id="11111111-1111-4111-8111-111111111111",action=LabIpcTicket.Action,issued_ms=issued,expires_ms=ticket.Expires});
         await LabIpcPipe.SendFrame(peer,request,timeout.Token);
         try{return await LabIpcPipe.ReadFrame(peer,timeout.Token);}catch(IOException){return null;}
     }
@@ -349,7 +349,7 @@ internal sealed class InputLabVirtualPad : Form
             await FixtureButton(takeBack);
             if(await pending is not null||paired||granted)return;
             await FixtureButton(createIpc);if(ipc is null)return;
-            ticket=ipc.Ticket;pending=FixturePeer(ticket,ticket.Capability);
+            ticket=ipc.Ticket;pending=FixturePeer(ticket,ticket.Capability,"tgg-codex");
             for(int i=0;i<40&&!paired;i++)await Task.Delay(50);
             if(!paired||granted||pending.IsCompleted)return;
             await FixtureButton(allow);
@@ -357,7 +357,7 @@ internal sealed class InputLabVirtualPad : Form
             if(raw is null||!completed||granted||paired||targetValue.Text!=Expected||ReadPixel().ToArgb()!=On.ToArgb())return;
             using var doc=JsonDocument.Parse(raw);var r=doc.RootElement;
             if(r.GetProperty("schema").GetString()!=LabIpcRequest.ReceiptSchema||r.GetProperty("session").GetString()!=ticket.Session||
-                r.GetProperty("requester_adapter_id").GetString()!="tgg-astro"||r.GetProperty("actions").GetInt32()!=10||!r.GetProperty("render_pixel_changed").GetBoolean())return;
+                r.GetProperty("requester_adapter_id").GetString()!="tgg-codex"||r.GetProperty("actions").GetInt32()!=10||!r.GetProperty("render_pixel_changed").GetBoolean())return;
             result=0;
         }catch(Exception){result=4;}finally{Close();}
     }
