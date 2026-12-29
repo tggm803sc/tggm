@@ -990,7 +990,7 @@ function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail){
   add(.61,.045,1.25,-1.49,.832,-10.19,painted);
   for(let i=0;i<3;i++){add(.035,.205,1.12,-1.795,.19+i*.228,-10.19,oak);add(.035,.026,.26,-1.825,.19+i*.228,-10.19,trim);}
   // The TV takes the original dresser-wall position. The tall mirror moves
-  // beside the doorway; a reflective-looking static surface, not a second TV.
+  // beside the doorway; the existing face supports a bounded planar reflection, not a second TV.
   const tvFrame=box(.07,.65,1.10,trim,[-1.235,1.50,SISTER_TV.screenZ]);
   tvFrame.name='sister-bedroom-tv-frame';tvFrame.receiveShadow=true;root.add(tvFrame);
   const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.04,.585),new THREE.MeshBasicMaterial({color:'#20323c'}));
@@ -1000,7 +1000,7 @@ function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail){
   add(.44,.12,.44,-2.19,.44,-10.10,duvet);
   for(const x of [-2.35,-2.03])for(const z of [-10.26,-9.94])add(.043,.35,.043,x,.21,z,oak);
   // One mirror, deliberately tall and clearly distinct from the wide TV.
-  // Reuses the room's original metal mirror surface (no expensive extra pass).
+  // Reuse the room's original metal surface; the renderer can activate a nearby reflection.
   // Keep the movable mirror as one draw: its frame and glass share vertex
   // colors in the existing nontransparent, static mirror material.
   const mirrorFrame=new THREE.Group();mirrorFrame.name='sister-bedroom-mirror-frame';
@@ -1042,7 +1042,8 @@ function parentsEnsuite(root, colliders, wallMat, ceilingMat) {
   root.add(box(0.97,0.055,0.53,enamel,[6.2,0.7975,-9.58]));
   root.add(box(0.63,0.028,0.34,steel,[6.2,0.839,-9.55]));
   root.add(box(0.055,0.21,0.045,steel,[6.2,0.935,-9.77]));
-  root.add(box(0.74,0.71,0.035,steel,[6.2,1.44,-9.99]));
+  const ensuiteMirror=box(0.74,0.71,0.035,steel,[6.2,1.44,-9.99]);
+  ensuiteMirror.name='family-ensuite-mirror-glass';root.add(ensuiteMirror);
   root.add(box(0.84,0.018,0.026,enamel,[6.2,1.82,-9.97]));
 
   colliders.push({minX:7.05,maxX:8.06,minZ:-9.97,maxZ:-8.78,tag:'ensuite-shower'});
@@ -1410,7 +1411,7 @@ function finishings(root, withPracticals, walls, detail, wing=FAMILY_LIVING_WING
 
   // --- Bathroom: mirror, vanity, fixtures, towels -------------------------
   add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
-  add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725);
+  add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725).name='family-bathroom-mirror-glass';
   // Vanity cabinet and sink are authored once in bathroom().
   // One connected faucet and shower head are authored in bathroom().
   add(0.34, 0.5, 0.06, detail('upholstery','fabric', { color:'#d9e2e6' }), -4.4, 1.28, 2.9);
@@ -1486,7 +1487,7 @@ function finishings(root, withPracticals, walls, detail, wing=FAMILY_LIVING_WING
   for (const z of [-1.53, -1.31, -1.08]) add(0.012, 0.25, 0.15, fabric, -2.761, 1.67, z);
   // Keep the bathroom opening clear: mount the mirror on the solid hallway wall.
   add(0.04, 0.9, 0.7, darkTrim, -2.83, 1.55, 0.35);
-  add(0.02, 0.8, 0.6, glass, -2.80, 1.55, 0.35);
+  add(0.02, 0.8, 0.6, glass, -2.80, 1.55, 0.35).name='family-hall-mirror-glass';
   practical(0, 2.2, 0.6, '#ffe2b8', 5, 5);
 
   // --- Porch and garden -----------------------------------------------------
@@ -1693,7 +1694,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true, li
   mapHomeDetailUVs(root);
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame|tv-frame)|coffee-table-top|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|family-living-radio-shelf|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
+    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame|tv-frame)|coffee-table-top|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-ensuite-mirror-glass|family-living-speaker|family-living-radio-shelf|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
   });
   // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
   // after the fixed-house batch pass so the actual prop can move independently.
