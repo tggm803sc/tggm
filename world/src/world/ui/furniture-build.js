@@ -1,4 +1,4 @@
-import {closeFamilyFixturePreview} from '../life/family-fixtures.js';
+import {closeFamilyFixturePreview,COFFEE_LAYOUTS} from '../life/family-fixtures.js';
 import { mountUnrealExport } from './unreal-export.js';
 import { mountUnifiedReview } from './tgg-unified-review.js';
 import * as roomStyles from '../life/furniture-room.js';
@@ -995,7 +995,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  if(family&&fixtureEditor){
    fixturePanel=make('section');fixturePanel.className='w-build-fixture-panel';fixturePanel.hidden=true;
    fixturePanel.setAttribute('aria-label','Authored fixture design');
-   const status=make('p','Choose a safe authored wall height. Apply saves only this career’s mirror design.');
+   const status=make('p','Choose an authored mirror height or clear coffee-table position. Apply saves only this career’s design.');
    status.setAttribute('role','status');
    let current={...fixtureEditor.plan},prior={...current};
    const height=make('select');height.setAttribute('aria-label','Sister bedroom mirror height');
@@ -1003,20 +1003,30 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      const option=make('option',label);option.value=key;height.append(option);
    }
    height.value=current.mirror;
+   const table=make('select');table.setAttribute('aria-label','Living room coffee table layout');
+   for(const [key,label] of [['west','West corner (clear walkway)'],['south','South wall (clear walkway)']]){
+     const option=make('option',label);option.value=key;table.append(option);
+   }
+   table.value=current.coffeeTable||'west';
+   function showTable(){onCamera?.(COFFEE_LAYOUTS[table.value]);onCamera?.('free');}
+   function syncFixtureFields(){height.value=current.mirror;table.value=current.coffeeTable||'west';}
    function preview(next){
      const result=fixtureEditor.preview(next);
-     if(!result.ok){status.textContent=result.reason;return;}
-     prior=current;current={...result.plan};height.value=current.mirror;
-     status.textContent='Valid original wall socket · '+current.mirror+' · not saved yet.';
+     if(!result.ok){status.textContent=result.reason;syncFixtureFields();return;}
+     prior=current;current={...result.plan};syncFixtureFields();
+     status.textContent='Valid authored layout · mirror '+current.mirror+' · table '+(current.coffeeTable||'west')+' · not saved yet.';
    }
-   height.addEventListener('change',()=>preview({version:1,mirror:height.value}));
+   height.addEventListener('change',()=>preview({...current,mirror:height.value}));
+   height.addEventListener('focus',()=>{onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');});
+   table.addEventListener('focus',showTable);
+   table.addEventListener('change',()=>{preview({version:2,mirror:current.mirror,coffeeTable:table.value});showTable();});
    fixtureUndo=btn('Undo fixture edit',()=>preview(prior));
-   const reset=btn('Reset original fixture',()=>preview({version:1,mirror:'original'}));
+   const reset=btn('Reset original fixture',()=>preview(current.version===1?{version:1,mirror:'original'}:{version:2,mirror:'original',coffeeTable:'west'}));
    const saveFixture=btn('Apply fixture design & return',()=>{
      const result=fixtureEditor.commit(current);
-     if(result?.ok)close();else {status.textContent=result?.reason||'Design was not saved.';current={...fixtureEditor.plan};height.value=current.mirror;}
+     if(result?.ok)close();else {status.textContent=result?.reason||'Design was not saved.';current={...fixtureEditor.plan};syncFixtureFields();}
    });
-   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
+   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,make('h3','Living room · coffee table'),table,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
    const openFixture=btn('Edit authored fixture',()=>{
      if(fixtureMode){close();return;}
      if(hasChanges()){report('Apply or discard your furniture draft first.');return;}

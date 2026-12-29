@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {FAMILY_COFFEE_TABLE,FAMILY_COFFEE_OWNER} from '../life/family-fixtures.js';
 const makeMat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
 const SIZE=Object.freeze([
  {id:'jordan-nightstand-journal',room:'bedroom',support:'nightstand',x:-7.75,y:.55,z:-5.78,recipe:'journal'},
@@ -13,7 +14,7 @@ const SIZE=Object.freeze([
  {id:'family-bath-vanity-soap',room:'bathroom',support:'sink',x:-5.95,y:.85,z:1.12,recipe:'soap'},
  {id:'family-bath-tissue',room:'bathroom',support:'toilet',x:-8.45,y:.75,z:1.18,recipe:'tissue'},
  {id:'family-hall-mail-tray',room:'hall',support:'hall-console',x:2.67,y:.926,z:-2.65,recipe:'mail'},
- {id:'family-living-mug',room:'living',support:'coffee-table',x:-6.43,y:.40,z:5.65,recipe:'mug'},
+ {id:'family-living-mug',room:'living',support:'coffee-table',x:FAMILY_COFFEE_TABLE.x-.43,y:.40,z:FAMILY_COFFEE_TABLE.z+.05,recipe:'mug'},
  {id:'family-dining-centerpiece',room:'dining',support:'table',x:6.04,y:.74,z:5.04,recipe:'centerpiece'},
  {id:'family-kitchen-fruit-bowl',room:'kitchen',support:'counter',x:8.74,y:.98,z:6.55,recipe:'fruit'},
  {id:'parents-dresser-organizer',room:'parents-bedroom',support:'parents-dresser',x:8.48,y:.82,z:-4.40,recipe:'organizer'},
@@ -82,12 +83,14 @@ export function buildFamilyFurnishingDetails(root,colliders){
  // Merge per-prop mesh colors into one original static draw. This deliberately
  // trades individual accessory roughness for the existing mobile draw budget.
  output.updateMatrixWorld(true);
- const geoms=[],sources=[];
+ const geoms=[],sources=[],fixtureRanges=[];let vertexCount=0;
  output.traverse(mesh=>{
   if(!mesh.isMesh)return;
   const geometry=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
   geometry.applyMatrix4(mesh.matrixWorld);
-  const count=geometry.getAttribute('position').count,colors=new Float32Array(count*3),color=mesh.material.color;
+  const count=geometry.getAttribute('position').count;
+  if(mesh.parent.name==='family-furnish-family-living-mug')fixtureRanges.push({owner:FAMILY_COFFEE_OWNER,start:vertexCount,count});
+  vertexCount+=count;const colors=new Float32Array(count*3),color=mesh.material.color;
   for(let i=0;i<count;i++){colors[i*3]=color.r;colors[i*3+1]=color.g;colors[i*3+2]=color.b;}
   geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));geoms.push(geometry);sources.push(mesh);
  });
@@ -97,6 +100,7 @@ export function buildFamilyFurnishingDetails(root,colliders){
   if(geometry){
    const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.73,metalness:.07}));
    mesh.name='family-furnishing-vertex-batch';mesh.receiveShadow=true;
+   if(fixtureRanges.length){mesh.userData.fixtureRanges=fixtureRanges;output.getObjectByName('family-furnish-family-living-mug').userData.fixtureOwner=FAMILY_COFFEE_OWNER;}
    for(const source of sources){source.removeFromParent();source.geometry.dispose();}
    output.add(mesh);batching={before:sources.length,after:1,merged:sources.length};
   }
