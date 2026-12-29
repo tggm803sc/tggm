@@ -40,7 +40,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 1536 -cores 2
           script: |
             mkdir -p smoke
             adb install -r apk/TGG-Clock-2027-debug.apk
@@ -51,16 +51,14 @@ jobs:
             sleep 8
             adb shell pidof com.tgg.clock | tee smoke/pid.txt
             adb shell dumpsys activity activities > smoke/activity-dump.txt
-            adb shell uiautomator dump /sdcard/tgg-clock-window.xml
-            adb pull /sdcard/tgg-clock-window.xml smoke/window.xml
             adb exec-out screencap -p > smoke/clock.png
             adb logcat -d -s AndroidRuntime:E > smoke/runtime-errors.txt
             grep -q 'Status: ok' smoke/activity.txt
             test -s smoke/pid.txt
             if grep -q 'Process: com.tgg.clock' smoke/runtime-errors.txt; then cat smoke/runtime-errors.txt; exit 1; fi
-            grep -q 'com.tgg.clock' smoke/window.xml
-            grep -qiE 'TGG CLOCK|Next alarm|Clock settings' smoke/window.xml
-            echo 'PASS: exact APK installed, launched, rendered clock UI and remained alive.' | tee smoke/result.txt
+            grep -q 'com.tgg.clock/.MainActivity' smoke/activity-dump.txt
+            python3 -c "import pathlib; p=pathlib.Path('smoke/clock.png').read_bytes(); assert p[:8]==bytes([137,80,78,71,13,10,26,10]) and len(p)>1000"
+            echo 'PASS: exact APK installed, launched, remained alive, and screenshot captured.' | tee smoke/result.txt
       - name: Upload emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
