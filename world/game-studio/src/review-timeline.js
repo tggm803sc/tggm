@@ -1,10 +1,11 @@
 import {backlogRows,parseReviewFeed,readExactWorkflowTimeline,trackTimeline} from './review-timeline-domain.mjs';
 import './review-timeline.css';
+import {readSealedReceipts} from './sealed-receipts-domain.mjs';
 
 // Read only; existing production backlog, explicit public draft query, and an
 // explicitly selected metadata file. No directory scanning, host control,
 // queue execution, arbitrary network URLs, or navigation of the active game.
-export function mountReviewTimeline(root,section,{onLatest=()=>{},readTimeline=readExactWorkflowTimeline,publicInterval=60_000,fileInterval=2000}={}){
+export function mountReviewTimeline(root,section,{onLatest=()=>{},readTimeline=readExactWorkflowTimeline,publicInterval=60_000,fileInterval=2000,readSealed=readSealedReceipts,sealedInterval=60_000}={}){
  const win=root.defaultView;
  const panel=root.createElement('section');panel.className='review-timeline';panel.id='review-timeline';panel.setAttribute('aria-labelledby','review-timeline-heading');
  panel.innerHTML=`<div class="section-head"><div><span class="eyebrow">TGG WORLD · RECEIPT TIMELINE</span><h3 id="review-timeline-heading">Live review timeline &amp; task history</h3><p>Only actual recorded work items or received exact-revision evidence. Updates never reload the game, grant control, replace your active comparison or erase feedback.</p></div><button type="button" class="button secondary" id="timeline-pause-all">Pause updates</button></div><p id="timeline-pause-state" class="note">Review updates enabled when an evidence source is explicitly watched.</p>
@@ -14,12 +15,20 @@ export function mountReviewTimeline(root,section,{onLatest=()=>{},readTimeline=r
  <div class="timeline-source"><h4>Private build / test / walkthrough receipt feed</h4><p>Choose only the worker's exact revision review-feed JSON. If this browser supports a read-only file handle, the same selected file refreshes automatically; otherwise load it when a new receipt arrives. No private path, video or game is fetched.</p>
  <div class="actions"><button type="button" class="button secondary" id="timeline-follow-file">Follow selected local receipt file</button><label>Load receipt once<input id="timeline-local-file" type="file" accept=".json,application/json"></label><button type="button" class="button secondary" id="timeline-stop-file" disabled>Stop file watch</button></div><p class="note" id="timeline-local-status" role="status">No local receipt selected.</p>
  <div class="timeline-list" id="timeline-local-rows" aria-label="Selected exact private test and walkthrough receipts"></div></div>
+ <div class="timeline-source"><h4>Sealed private package walkthrough receipts</h4><p>Only an explicitly pinned local build descriptor and two exact package receipt files. Upper and lower are independent evidence; neither implies an uninterrupted whole-house run. This does not open, reload or control the game.</p>
+ <div class="actions"><button type="button" class="button secondary" id="timeline-watch-sealed">Watch sealed package receipts</button><button type="button" class="button secondary" id="timeline-stop-sealed" disabled>Stop package watch</button></div>
+ <p class="note" id="timeline-sealed-status" role="status">Not watching a sealed local package.</p>
+ <p class="note" id="timeline-sealed-identity"></p>
+ <div class="timeline-source"><h4>Upper · attempted route</h4><p class="note" id="timeline-sealed-upper-sha">Not checked.</p><div class="timeline-list" id="timeline-sealed-upper" aria-label="Independent upper exact receipt"></div></div>
+ <div class="timeline-source"><h4>Lower · independent route</h4><p class="note" id="timeline-sealed-lower-sha">Not checked.</p><div class="timeline-list" id="timeline-sealed-lower" aria-label="Independent lower exact receipt"></div></div>
+ </div>
  <div class="timeline-source"><h4>Existing Studio backlog</h4><p>Actual local production task records. Done is a team-entered planning status, never a hosted or walkthrough pass.</p><div class="timeline-list" id="timeline-backlog" aria-label="Existing recorded production task queue"></div></div>
  <div class="timeline-source"><h4>Observed change history</h4><div class="timeline-list" id="timeline-history" aria-label="Observed receipt status changes"></div></div>
 `;
  section.append(panel);
  const $=q=>panel.querySelector(q);
  let history=null,publicTimer=null,fileTimer=null,publicEpoch=0,fileEpoch=0,activePr=null,attempts=0,publicBusy=false,fileBusy=false,watchedHandle=null,lastLocal=null,publicAbort=null,paused=false;
+ let sealedTimer=null,sealedEpoch=0,sealedBusy=false,sealedAbort=null,lastSealed=null,activeManifest=null,sealedWatching=false;
  function renderList(el,rows,empty){
   const scroll=el.scrollTop;
   el.replaceChildren();
@@ -102,10 +111,47 @@ export function mountReviewTimeline(root,section,{onLatest=()=>{},readTimeline=r
   }catch{stopFile('No read-only local report was selected.');}
  };
  $('#timeline-stop-file').onclick=()=>stopFile();
- $('#timeline-pause-all').onclick=()=>{paused=!paused;if(paused){publicEpoch++;fileEpoch++;publicAbort?.abort();publicAbort=null;publicBusy=false;fileBusy=false;}$('#timeline-pause-all').textContent=paused?'Resume updates':'Pause updates';$('#timeline-pause-state').textContent=paused?'Review updates paused. The game itself is unchanged; active feedback and scroll are preserved.':'Review updates resumed for previously selected sources. No game reload.';if(!paused){void pollPublic();void pollFile();}};
+ function stopSealed(message='Sealed package updates paused. Last validated evidence remains visible.'){
+  sealedEpoch++;if(sealedTimer!==null)win.clearInterval(sealedTimer);sealedTimer=null;
+  sealedAbort?.abort();sealedAbort=null;sealedBusy=false;sealedWatching=false;
+  $('#timeline-stop-sealed').disabled=true;$('#timeline-sealed-status').textContent=message;
+ }
+ async function pollSealed(){
+  if(paused||!sealedWatching||sealedBusy)return;
+  const epoch=sealedEpoch;sealedBusy=true;
+  const sx=win.scrollX,sy=win.scrollY;
+  $('#timeline-sealed-status').textContent='Checking the explicitly pinned package…'+(lastSealed?' Last validated '+new Date(lastSealed.checkedAt).toLocaleTimeString()+'.':'');
+  if(win.scrollX!==sx||win.scrollY!==sy)win.scrollTo(sx,sy);
+  try{
+   const controller=new AbortController();sealedAbort=controller;const timeout=win.setTimeout(()=>controller.abort(),9000);
+   let data;try{data=await readSealed(root.location.origin,{signal:controller.signal});}finally{win.clearTimeout(timeout);}
+   if(epoch!==sealedEpoch)return;
+   if(activeManifest&&activeManifest!==data.manifestSha256)throw Error('Package manifest changed; explicit new watch required.');
+   const x=win.scrollX,y=win.scrollY;
+   for(const snap of data.snapshots){
+    history=trackTimeline(history,snap);
+    $('#timeline-sealed-'+snap.slot+'-sha').textContent='Exact receipt '+snap.sha+' · SHA-256 '+snap.receiptSha256+' · recorded '+new Date(snap.at).toLocaleString();
+    renderList($('#timeline-sealed-'+snap.slot),snap.rows,'No recorded evidence for this exact route.');
+   }
+   // Deliberately never call onLatest here. These are separate route receipts,
+   // not authorization to change the active package, comparison or feedback.
+   renderHistory();lastSealed=data;activeManifest=data.manifestSha256;
+   $('#timeline-sealed-identity').textContent='Pinned manifest '+data.manifestSha256+' · package commit '+data.packageCommit+' · runtime built from '+data.runtimeBuiltFrom+' · recorded archive digest '+data.packageSha256+'.';
+   $('#timeline-sealed-status').textContent='Verified receipt hashes · last checked '+new Date(data.checkedAt).toLocaleTimeString()+' · next check in '+Math.round(sealedInterval/1000)+' seconds. Not live gameplay or combined route proof.';
+   if(win.scrollX!==x||win.scrollY!==y)win.scrollTo(x,y);
+  }catch{if(epoch===sealedEpoch)stopSealed('Sealed package unavailable, changed or invalid. '+(lastSealed?'Last validated evidence retained (stale): '+new Date(lastSealed.checkedAt).toLocaleTimeString()+'.':'No verified evidence loaded.')+' Select a new explicit watch after its manifest is pinned.');}
+  finally{if(epoch===sealedEpoch){sealedBusy=false;sealedAbort=null;}}
+ }
+ $('#timeline-watch-sealed').onclick=()=>{
+  stopSealed();activeManifest=null;sealedWatching=true;$('#timeline-stop-sealed').disabled=false;
+  sealedTimer=win.setInterval(()=>void pollSealed(),sealedInterval);void pollSealed();
+ };
+ $('#timeline-stop-sealed').onclick=()=>stopSealed();
+ $('#timeline-pause-all').onclick=()=>{paused=!paused;if(paused){publicEpoch++;fileEpoch++;sealedEpoch++;publicAbort?.abort();publicAbort=null;sealedAbort?.abort();sealedAbort=null;publicBusy=false;fileBusy=false;sealedBusy=false;}$('#timeline-pause-all').textContent=paused?'Resume updates':'Pause updates';$('#timeline-pause-state').textContent=paused?'Review updates paused. The game itself is unchanged; active feedback and scroll are preserved.':'Review updates resumed for previously selected sources. No game reload.';if(!paused){void pollPublic();void pollFile();void pollSealed();}};
 
- win.addEventListener('pagehide',()=>{stopPublic();stopFile();});
+ win.addEventListener('pagehide',()=>{stopPublic();stopFile();stopSealed();});
  renderList($('#timeline-backlog'),[],'No existing local production tasks recorded.');renderHistory();
  renderList($('#timeline-public-rows'),[],'No public workflow receipts observed.');renderList($('#timeline-local-rows'),[],'No local receipt items supplied.');
+ renderList($('#timeline-sealed-upper'),[],'No pinned upper receipt loaded.');renderList($('#timeline-sealed-lower'),[],'No pinned lower receipt loaded.');
  return {setBacklog(tasks){renderList($('#timeline-backlog'),backlogRows(tasks),'No existing local production tasks recorded.');},watch,stopPublic};
 }

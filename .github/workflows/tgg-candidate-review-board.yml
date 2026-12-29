@@ -4,6 +4,9 @@ on:
     paths:
       - 'world/game-studio/**'
       - 'world/scripts/accept-candidate-review-board.mjs'
+      - 'world/scripts/sealed-review-receipts.mjs'
+      - 'world/scripts/stage-sealed-review-fixture.mjs'
+      - 'world/scripts/slice5-localhost.mjs'
       - '.github/workflows/tgg-candidate-review-board.yml'
 permissions:
   contents: read
@@ -32,9 +35,11 @@ jobs:
       - name: Actual same-origin private review browser (no gameplay or GPU)
         env:
           TGG_CHROME: /usr/bin/google-chrome
+          TGG_SEALED_REVIEW_FIXTURE: '1'
         run: |
           set -euo pipefail
-          node scripts/slice5-localhost.mjs --solo 4173 > "$RUNNER_TEMP/qa-review-server.log" 2>&1 &
+          manifest=$(node scripts/stage-sealed-review-fixture.mjs)
+          node scripts/slice5-localhost.mjs --solo 4173 --review-receipts="$manifest" > "$RUNNER_TEMP/qa-review-server.log" 2>&1 &
           p=$!
           trap 'kill "$p" 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/game-studio/index.html >/dev/null
