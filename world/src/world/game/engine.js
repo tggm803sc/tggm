@@ -1122,7 +1122,8 @@ export function createEngine({ container, profile = 'auto', onFrame, timeOfDay =
     const splitCameras=couchCameras?.();
     // One nearby bounded mirror pass before the main render. Actual draw calls
     // stay inside renderer.info (autoReset=false), including reflection work.
-    familyMirrors.update({renderer,scene,camera,settings,now,frameMs:stats.frameMs,
+    // Use the just-completed rendered interval, never the stale rolling HUD average.
+    familyMirrors.update({renderer,scene,camera,settings,now,frameMs,
       context:splitCameras?.length>1?null:familyMirrorContext?.()});
     const split=splitCameras?.length>1&&renderCouchView({renderer,scene,cameras:splitCameras,
       width:container.clientWidth,height:container.clientHeight,

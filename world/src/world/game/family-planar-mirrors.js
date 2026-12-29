@@ -17,7 +17,8 @@ export function familyMirrorBudget(settings={},frameMs=0){
  const mobile=!!settings.mobile||settings.detail==='low';
  const slow=Number.isFinite(frameMs)&&frameMs>75;
  return {size:mobile?128:256,intervalMs:slow?1000:mobile?450:180,
-   near:mobile?3.2:4.0,far:mobile?5.0:6.0};
+   near:mobile?3.2:4.0,far:mobile?5.0:6.0,
+   readyFrames:8,maxBaseFrameMs:mobile?50:40,maxSubmissionMs:mobile?30:25};
 }
 
 /** The ensuite anchor intentionally lives in its existing steel batch. */
@@ -166,6 +167,7 @@ function targetFor(size){
 export function createFamilyMirrorPass({makeTarget=targetFor,clock=()=>globalThis.performance?.now?.()??Date.now()}={}){
  let root=null,records=[],target=null,active=null,lastAt=-Infinity,failed=false;
  let frames=0,lastDraws=0,lastTriangles=0,lastEye=null,lastPlayerReveal=false,lastCpuSubmissionMs=0;
+ let healthyBaseFrames=0,previousReflection=false,cadenceHeld=false,cadenceReason='awaiting-base-cadence';
  const virtualCamera=new THREE.PerspectiveCamera(),matrix=new THREE.Matrix4();
  function deactivate(){
   if(!active)return;
@@ -175,20 +177,37 @@ export function createFamilyMirrorPass({makeTarget=targetFor,clock=()=>globalThi
  function clear(){
   deactivate();target?.dispose();target=null;root=null;records=[];failed=false;lastAt=-Infinity;
   lastEye=null;lastDraws=0;lastTriangles=0;lastPlayerReveal=false;lastCpuSubmissionMs=0;
+  healthyBaseFrames=0;previousReflection=false;cadenceHeld=false;cadenceReason='awaiting-base-cadence';
  }
- function update({renderer,scene,camera,context,settings,now=0,frameMs=0}={}){
+ function update({renderer,scene,camera,context,settings,now=0,frameMs=null}={}){
   if(context?.root&&context.root!==root){clear();root=context.root;records=findFamilyMirrors(root);}
   if(active?.material.userData.familyMirrorUnsupported){failed=true;deactivate();}
-  if(!context?.enabled||!root||failed||!renderer?.setRenderTarget||!renderer?.getRenderTarget||!renderer?.render||
-      renderer.getContext?.()?.isContextLost?.()){deactivate();return false;}
   const budget=familyMirrorBudget(settings,frameMs);
+  // A rendered interval immediately after our offscreen pass includes its
+  // cost. Never count that interval toward healthy *base* cadence. If it
+  // stalls, hold reflections for this scene even when the rolling HUD later
+  // looks healthy. Null/zero startup/resume samples are not valid evidence.
+  const followedReflection=previousReflection;previousReflection=false;
+  const measured=Number.isFinite(frameMs)&&frameMs>0;
+  if(followedReflection&&measured&&frameMs>budget.maxBaseFrameMs){
+   cadenceHeld=true;cadenceReason='reflection-frame-over-budget';
+  }
+  if(!context?.enabled||!root||failed||cadenceHeld||!renderer?.setRenderTarget||!renderer?.getRenderTarget||!renderer?.render||
+      renderer.getContext?.()?.isContextLost?.()){healthyBaseFrames=0;deactivate();return false;}
   const selected=nearestFamilyMirror(records,camera,context,budget);
-  if(!selected){deactivate();return false;}
+  if(!selected){healthyBaseFrames=0;cadenceReason='awaiting-base-cadence';deactivate();return false;}
   if(active&&active.record!==selected.record)deactivate();
-  // Bounded even when the player moves rapidly between two mirrors.
-  // CPU submission time is not GPU time; combine its duty-cycle bound with
-  // the real wall-clock frame sample. A slow renderer refreshes the actual
-  // cached image less often rather than doing continual double renders.
+  if(!measured||frameMs>budget.maxBaseFrameMs){
+   healthyBaseFrames=0;cadenceReason=measured?'base-cadence-over-budget':'awaiting-base-cadence';
+   deactivate();return false;
+  }
+  if(!followedReflection)healthyBaseFrames=Math.min(budget.readyFrames,healthyBaseFrames+1);
+  // Do not allocate even the first texture or attempt any extra scene draw
+  // until the actual current scene has sustained healthy ordinary frames.
+  if(healthyBaseFrames<budget.readyFrames){cadenceReason='awaiting-base-cadence';return false;}
+  cadenceReason='ready';
+  // CPU submission time is not GPU time; retain the original duty-cycle
+  // bound as a second guard on top of the measured base cadence.
   const interval=Math.max(budget.intervalMs,lastCpuSubmissionMs*(budget.size===128?8:5));
   if(now-lastAt<interval)return false;
   lastAt=now;
@@ -223,6 +242,13 @@ export function createFamilyMirrorPass({makeTarget=targetFor,clock=()=>globalThi
    lastDraws=(renderer.info?.render?.calls??priorCalls)-priorCalls;
    lastTriangles=(renderer.info?.render?.triangles??priorTris)-priorTris;
    lastEye=virtualCamera.position.toArray();lastPlayerReveal=!!forcePlayer;
+   frames++;previousReflection=true;
+   if(lastCpuSubmissionMs>budget.maxSubmissionMs){
+    // The first costly submission is real work and remains in telemetry.
+    // Fail closed to the original static glass, without repeated probes.
+    cadenceHeld=true;cadenceReason='reflection-submission-over-budget';healthyBaseFrames=0;
+    deactivate();target.dispose();target=null;return false;
+   }
    if(previous){
     const u=previous.uniforms;
     u.familyMirrorCenter.value.copy(pose.center);u.familyMirrorNormal.value.copy(pose.normal);
@@ -232,7 +258,7 @@ export function createFamilyMirrorPass({makeTarget=targetFor,clock=()=>globalThi
     const source=record.mesh.material,{material,uniforms}=reflectiveMaterial(source,pose,target,matrix);
     record.mesh.material=material;active={record,source,material,uniforms};
    }
-   frames++;return true;
+   return true;
   }catch(error){
    failed=true;deactivate();return false;
   }finally{
@@ -251,5 +277,6 @@ export function createFamilyMirrorPass({makeTarget=targetFor,clock=()=>globalThi
   }
  }
  return {update,clear,snapshot:()=>({active:active?.record.spec.name??null,frames,buffer:target?[target.width,target.height]:null,
-  lastDraws,lastTriangles,lastEye,lastPlayerReveal,lastCpuSubmissionMs,failed,mirrors:records.length})};
+  lastDraws,lastTriangles,lastEye,lastPlayerReveal,lastCpuSubmissionMs,failed,mirrors:records.length,
+  healthyBaseFrames,cadenceHeld,cadenceReason})};
 }
