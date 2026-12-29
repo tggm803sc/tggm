@@ -6,8 +6,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <application android:label="TGG Clock 2027" android:icon="@drawable/ic_clock" android:theme="@style/TggTheme" android:allowBackup="false" android:usesCleartextTraffic="false">
+    <application android:label="TGG Clock Preview" android:icon="@drawable/ic_clock" android:theme="@style/TggTheme" android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="screenSize|orientation|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

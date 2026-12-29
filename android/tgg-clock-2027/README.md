@@ -1,4 +1,4 @@
-# TGG Clock 2027 — Android 0.2.0
+# TGG Clock 2027 — Android 0.3.0 Preview
 
 Original black-and-gold offline clock with Android system alarms, repeat schedules, 5-minute snooze, dismiss, alarm notification actions, a home-screen clock widget, bedside display, world clocks, timer, and stopwatch.
 
@@ -16,4 +16,11 @@ No external runtime service or Internet permission is required. No paid API.
 6. Confirm daily/weekday/weekend schedules persist after app restart, and after a device reboot and unlock.
 7. Do not depend on this debug build for important alarms until tested on your device. Force-stopping the app, revoking exact alarm permission, device policy, volume/DND/notification settings, or OEM restrictions can prevent alarm delivery. No alarms while the device is powered off. Stopwatch/countdown are in-app features, not native background timers.
 
-No Wear OS, cloud sync, or Star AI integration is implemented in this version.
+## 0.3.0 preview features
+- Six original selectable watch faces, saved locally (Signature Gold, Midnight Blue, Platinum, Emerald, Crimson, Digital Matrix).
+- Star AI local command parser with typed input and optional on-device Android speech recognition (Android 12+ and a supported speech service). No paid API, no network speech fallback. Alarm commands draft an alarm for explicit Save confirmation.
+- Personal alarm audio through Android's document picker, with persisted read access, four-second preview, and system alarm fallback when the chosen file is unavailable.
+- Big-screen / casting-friendly mode alongside bedside mode. This is not a Tizen TV app.
+- Separate preview application ID: com.tgg.clock.preview; the working previous app is unaffected. Preview alarms and preferences are separate. If testing a scheduled alarm, avoid scheduling both apps for the same time.
+
+No Wear OS native companion, synchronized calendar, cloud sync or full conversational AI is implemented yet. Physical microphone recognition and personal music playback must be tested on device.

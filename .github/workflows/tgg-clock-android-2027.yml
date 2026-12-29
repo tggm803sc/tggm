@@ -81,18 +81,18 @@ jobs:
           script: |
             mkdir -p smoke
             adb install -r apk/TGG-Clock-2027-debug.apk
-            adb shell pm grant com.tgg.clock android.permission.POST_NOTIFICATIONS
-            adb shell appops set com.tgg.clock SCHEDULE_EXACT_ALARM allow
+            adb shell pm grant com.tgg.clock.preview android.permission.POST_NOTIFICATIONS
+            adb shell appops set com.tgg.clock.preview SCHEDULE_EXACT_ALARM allow
             adb logcat -c
-            adb shell am start -W -n com.tgg.clock/.MainActivity | tee smoke/activity.txt
+            adb shell am start -W -n com.tgg.clock.preview/com.tgg.clock.MainActivity | tee smoke/activity.txt
             sleep 15
-            adb shell pidof com.tgg.clock | tee smoke/pid.txt
+            adb shell pidof com.tgg.clock.preview | tee smoke/pid.txt
             adb exec-out screencap -p > smoke/clock.png
             adb logcat -d -s TGGClock:I AndroidRuntime:E chromium:E > smoke/runtime-log.txt
             grep -q 'Status: ok' smoke/activity.txt
             test -s smoke/pid.txt
             grep -q 'TGG_UI_READY' smoke/runtime-log.txt
-            if grep -q 'Process: com.tgg.clock' smoke/runtime-log.txt; then cat smoke/runtime-log.txt; exit 1; fi
+            if grep -q 'Process: com.tgg.clock.preview' smoke/runtime-log.txt; then cat smoke/runtime-log.txt; exit 1; fi
             python3 -c "import pathlib; p=pathlib.Path('smoke/clock.png').read_bytes(); assert p[:8]==bytes([137,80,78,71,13,10,26,10]) and len(p)>1000"
             echo 'PASS: exact build installed, app started, DOM clock initialized, screenshot captured.' | tee smoke/result.txt
       - name: Upload runtime evidence

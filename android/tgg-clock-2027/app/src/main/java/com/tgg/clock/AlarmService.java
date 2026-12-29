@@ -4,6 +4,8 @@ import android.app.*;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.Ringtone;
+import android.media.MediaPlayer;
+import android.net.Uri;
 import android.media.RingtoneManager;
 import android.os.*;
 import java.util.ArrayDeque;
@@ -13,7 +15,8 @@ public class AlarmService extends Service {
     private static final String CHANNEL="tgg_alarm_v1";
     private static final int NOTIFICATION=2077;
     private final ArrayDeque<Intent> queue=new ArrayDeque<>();
-    private Intent current;private Ringtone ringtone;private Vibrator vibrator;private PowerManager.WakeLock wake;
+    private Intent current;private Ringtone ringtone;private MediaPlayer custom;private Vibrator vibrator;private PowerManager.WakeLock wake;
+    private final Handler handler=new Handler(Looper.getMainLooper());
     @Override public IBinder onBind(Intent i){return null;}
     @Override public void onCreate(){
         super.onCreate();NotificationChannel ch=new NotificationChannel(CHANNEL,"TGG alarms",NotificationManager.IMPORTANCE_HIGH);ch.setSound(null,null);ch.enableVibration(false);ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);getSystemService(NotificationManager.class).createNotificationChannel(ch);
@@ -26,10 +29,27 @@ public class AlarmService extends Service {
     private void begin(Intent i){
         current=i;startForeground(NOTIFICATION,notification(i.getStringExtra("name")==null?"TGG Alarm":i.getStringExtra("name")));
         try{wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"TGGClock:Alarm");wake.acquire(10*60*1000L);}catch(Exception ignored){}
-        try{ringtone=RingtoneManager.getRingtone(this,RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));if(ringtone==null)ringtone=RingtoneManager.getRingtone(this,RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));if(ringtone!=null){ringtone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());if(Build.VERSION.SDK_INT>=28)ringtone.setLooping(true);ringtone.play();}}catch(Exception ignored){}
+        if(!startPersonalAudio())startDefaultAudio();
         try{vibrator=getSystemService(Vibrator.class);if(vibrator!=null&&vibrator.hasVibrator())vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0,700,400,700,1500},0));}catch(Exception ignored){}
     }
-    private void silence(){if(ringtone!=null){ringtone.stop();ringtone=null;}if(vibrator!=null){vibrator.cancel();vibrator=null;}if(wake!=null&&wake.isHeld())wake.release();wake=null;}
+    private void startDefaultAudio(){
+        try{ringtone=RingtoneManager.getRingtone(this,RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));if(ringtone==null)ringtone=RingtoneManager.getRingtone(this,RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));if(ringtone!=null){ringtone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());if(Build.VERSION.SDK_INT>=28)ringtone.setLooping(true);ringtone.play();}}catch(Exception ignored){}
+    }
+    private void releaseCustom(){if(custom!=null){try{custom.release();}catch(Exception ignored){}custom=null;}}
+    private boolean startPersonalAudio(){
+        Uri uri=AlarmSound.uri(this);if(uri==null)return false;
+        try{
+            MediaPlayer player=new MediaPlayer();custom=player;
+            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            player.setDataSource(this,uri);player.setLooping(true);
+            player.setOnPreparedListener(p->{if(custom==p&&current!=null){try{p.start();}catch(Exception e){releaseCustom();startDefaultAudio();}}});
+            player.setOnErrorListener((p,w,e)->{if(custom==p&&current!=null){releaseCustom();startDefaultAudio();}return true;});
+            player.prepareAsync();
+            handler.postDelayed(()->{if(custom==player&&current!=null){try{if(player.isPlaying())return;}catch(Exception ignored){}releaseCustom();startDefaultAudio();}},4000);
+            return true;
+        }catch(Exception e){releaseCustom();return false;}
+    }
+    private void silence(){releaseCustom();handler.removeCallbacksAndMessages(null);if(ringtone!=null){ringtone.stop();ringtone=null;}if(vibrator!=null){vibrator.cancel();vibrator=null;}if(wake!=null&&wake.isHeld())wake.release();wake=null;}
     private void finishCurrent(boolean snooze){
         if(snooze&&current!=null&&!AlarmEngine.snooze(this,current.getStringExtra("id"),current.getStringExtra("name")))return;
         silence();current=null;Intent next=queue.pollFirst();if(next!=null)begin(next);else{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
