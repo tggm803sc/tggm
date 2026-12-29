@@ -1,3 +1,4 @@
+import {STUDIO_REAR_LOVESEAT} from '../game/studio-808-seating.js';
 /** Career-owned, data-only furniture blueprints. Never execute imported text.
  * Separate from developer-delivered world placements; the apartment lease
  * and existing profile cash are the authority. First zone keeps main routes free.
@@ -63,6 +64,7 @@ const ACCESS=Object.freeze({
  '808':Object.freeze({minX:-1.96,maxX:1.96,minZ:-4.9,maxZ:8.8,tag:'studio-doorway-walkway'}),
 });
 const CORE_FURNITURE=[
+ Object.freeze({...STUDIO_REAR_LOVESEAT,label:'Studio 808 rear loveseat (authored)',category:'Comfort',shape:'studio-rear-loveseat',price:285,color:0x72645e,use:'sit2',finishOptions:Object.freeze([Object.freeze({id:'original',label:'Original Studio leather',color:null})])}),
  Object.freeze({id:'lounge-chair',label:'Lounge chair',w:0.75,d:0.75,h:0.88,seatY:0.46,price:120,color:0x687c85}),
  Object.freeze({id:'studio-stool',label:'Studio stool',w:0.5,d:0.5,h:0.48,seatY:0.48,price:55,color:0x393e48}),
  Object.freeze({id:'side-table',label:'Side table',w:0.5,d:0.5,h:0.55,price:65,color:0x79583d}),
@@ -206,6 +208,7 @@ export function furnitureSeatModel(model){
  }
  if(!Number.isFinite(model.seatY)||model.seatY<=0)return null;
  const seat=(x,z,directions,facing=0,context=null)=>({x,z,y:model.seatY,kind:'sit',facing,directions,context});
+ if(model.id===STUDIO_REAR_LOVESEAT.id)return [-model.seatX,model.seatX].map(x=>seat(x,model.seatZ,[[0,1]]));
  if(form==='picnic-bench')return [-1,1].map(side=>seat(0,side*model.d*.354,
    [[0,side],[1,0],[-1,0]],side>0?Math.PI:0,'dining-set'));
  const all=[[0,1],[1,0],[-1,0],[0,-1]];

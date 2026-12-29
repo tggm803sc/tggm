@@ -21,7 +21,7 @@ function fittingItem(c){
 test('120 built-in data kits provide 240 stable variants across 12 collections and 10 forms',()=>{
  assert.equal(BUILD_KITS.length,120);
  assert.equal(KIT_FURNITURE.length,240);
- const authoredIds=['lounge-chair','studio-stool','side-table','two-seat-sofa','tgg-dining-booth-seat','tgg-compact-fridge',
+ const authoredIds=['tgg-studio-808-rear-loveseat','lounge-chair','studio-stool','side-table','two-seat-sofa','tgg-dining-booth-seat','tgg-compact-fridge',
   'flat-screen-tv','woven-area-rug','warm-floor-lamp','studio-monitor-stand','framed-floor-art',
   ...[...TGG_BUILD_CATALOG,...TGG_NIGHT_CATALOG,...TGG_PROCEDURAL_ITEMS].map(item=>item.id)];
  assert.equal(TGG_BUILD_CATALOG.length,30);

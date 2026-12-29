@@ -58,6 +58,16 @@ export function mountStudioSeating({variant,colliders,round,contact,leather,cush
   });
   asset(placement.rear,rearSeats,(p,solid)=>{
     solid('rear-loveseat',-.825,.825,-.5,.5);
+    buildStudioRearLoveseatParts(p,{leather,cushion,piping,feet});
+    contact(placement.rear[0],placement.rear[1],2.25,1.65);
+  });
+  return seats;
+}
+
+/** The approved ready-to-place rear couch is shared with native Build / Buy.
+ * World transforms and collision ownership stay with each caller. */
+export const STUDIO_REAR_LOVESEAT=Object.freeze({id:'tgg-studio-808-rear-loveseat',w:1.65,d:1,h:1.025,seatY:.56,seatX:.345,seatZ:.08});
+export function buildStudioRearLoveseatParts(p,{leather,cushion,piping,feet}){
     p('rear-loveseat',[0,0,.23],[1.65,1,.32],leather,.085);
     for(const [i,x] of [-.345,.345].entries()){
       p('rear-cushion-'+i,[x,-.08,.46],[.665,.73,.2],cushion,.065);
@@ -65,9 +75,6 @@ export function mountStudioSeating({variant,colliders,round,contact,leather,cush
       p('rear-seam-'+i,[x,-.448,.47],[.56,.015,.012],piping,.004);
     }
     for(const [i,x] of [-.715,.715].entries())p('rear-arm-'+i,[x,-.02,.62],[.22,.96,.39],leather,.07);
-    for(const [i,[x,y]] of [[-.68,.35],[.68,.35],[.68,-.35],[-.68,-.35]].entries())
+    for(const [i,[x,y]] of [[-.68,.35],[.68,.35],[-.68,-.35],[.68,-.35]].entries())
       p('rear-foot-'+i,[x,y,.07],[.12,.12,.14],feet,.015);
-    contact(placement.rear[0],placement.rear[1],2.25,1.65);
-  });
-  return seats;
 }
