@@ -28,8 +28,10 @@ jobs:
         env:
           VITE_TGG_FAMILY_HOUSE_QA: '1'
         run: npm run build
-      - run: npx playwright install chromium --with-deps
+      - run: test -x /usr/bin/google-chrome
       - name: Actual same-origin private review browser (no gameplay or GPU)
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
         run: |
           set -euo pipefail
           node scripts/slice5-localhost.mjs --solo 4173 > "$RUNNER_TEMP/qa-review-server.log" 2>&1 &

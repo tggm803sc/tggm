@@ -10,7 +10,7 @@ const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const current='b'.repeat(40),tree='c'.repeat(40),qa='tgg-world:qa:family-house:saves:v1',ordinary='tgg-world:saves:v1',key='tgg-game-studio-candidate-review-v1';
 const packet={commit:sha,tree,sourcePR:1402,mode:'family-house-qa',origin,saveKey:qa,normalSaveKeyUntouched:ordinary,viewport:'actual TGG World game',server:'repository scripts/slice5-localhost.mjs --solo',noInstall:true};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X64EAAAAASUVORK5CYII=','base64');
-const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage','--no-sandbox']});
+const browser=await chromium.launch({headless:true,...(process.env.TGG_CHROME?{executablePath:process.env.TGG_CHROME}:{}),args:['--disable-gpu','--disable-dev-shm-usage','--no-sandbox']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:980}}),errors=[],navigations=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.isNavigationRequest())navigations.push(r.url())});
