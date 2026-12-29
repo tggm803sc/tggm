@@ -130,7 +130,7 @@ import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
 import { readFamilyFixtures, applyFamilyFixtures, findFamilyMirror } from '../life/family-fixtures.js';
-import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, canReachYardBuild, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
+import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, familyBuildUnitAt, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
 import { availableBuiltObjectUse, builtObjectActionLabel, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
 import { createLivePickup } from './live-pickup.js';
@@ -4308,8 +4308,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (mode !== 'foot' || !footState.grounded || currentMissionId || (furnitureSeat&&!allowSeated) || cinematicPlayer?.active ||
         furnitureBuild || hud.paused || hud.dialogueOpen || (hud.phoneOpen&&!fromPhone) || photoMode ||
         cultureOpen() || streetballPanel || sequencerOpen || studioConsoleOpen || recordingOpen || stadiumDirector || completed || hud.state.completeOpen) return null;
-    if (onChesterLot()&&canReachYardBuild(player.x,familyLocalZ(player.z))) return FAMILY_YARD_UNIT;
-    if (onChesterLot()&&homeRoomAt(player.x,familyLocalZ(player.z))) return FAMILY_BUILD_UNIT;
+    if(onChesterLot()){
+      const x=player.x,z=familyLocalZ(player.z),unit=familyBuildUnitAt(x,z,homeRoomAt(x,z));
+      if(unit)return unit;
+    }
     if (currentSceneId === 'scene-apartments' && ownsBuildZone(save) && sceneInfo?.apartmentRooms?.some(room =>
         room.id === 'unit-2b' && player.x > room.minX && player.x < room.maxX && player.z > room.minZ && player.z < room.maxZ)) return '2b';
     if (currentSceneId === 'scene-venue-studio-808' && sceneInfo?.buildBuy) return '808';

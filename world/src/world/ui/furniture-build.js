@@ -1,3 +1,4 @@
+import {closeFamilyFixturePreview} from '../life/family-fixtures.js';
 import { mountUnrealExport } from './unreal-export.js';
 import { mountUnifiedReview } from './tgg-unified-review.js';
 import * as roomStyles from '../life/furniture-room.js';
@@ -913,7 +914,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   }
  }
 
- function close(){stopPointerWork();dialog.close();}
+ function close(){stopPointerWork();if(fixtureMode)closeFamilyFixturePreview(fixtureEditor,()=>dialog.close());else dialog.close();}
  function requestClose(){
   stopPointerWork();
   if(fixtureMode){close();return;}
@@ -1030,11 +1031,11 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  }
  dialog.append(previewSurface,modeBar,heading,toolbar,shelf,...(fixturePanel?[fixturePanel]:[]));
  select.addEventListener('change',()=>{selected=null;showCandidate=true;provisionalId=null;swatch='original';snapCandidate();render();});
- dialog.addEventListener('cancel',event=>{if(hasChanges()){event.preventDefault();requestClose();}});
+ dialog.addEventListener('cancel',event=>{if(fixtureMode){event.preventDefault();close();return;}if(hasChanges()){event.preventDefault();requestClose();}});
  dialog.addEventListener('close',()=>{disposed=true;promptReview?.dispose();unifiedReview.dispose();assetHydrator.dispose();stopPointerWork();window.removeEventListener('keydown',handleBuildKey,true);if(searchFrame!==null)cancelAnimationFrame(searchFrame);onPreview?.(null);dialog.remove();onClose?.();},{once:true});
  document.body.append(dialog);render();renderCatalog();dialog.showModal();window.addEventListener('keydown',handleBuildKey,true);
  // Frame the actual first furnishing area, not the midpoint of the whole lot.
  // Every room-picker change can subsequently pan or set a different center.
  onCamera?.({x:(activeZone.minX+activeZone.maxX)/2,z:(activeZone.minZ+activeZone.maxZ)/2});
- return {close:()=>{stopPointerWork();if(dialog.open)dialog.close();else dialog.remove();}};
+ return {close:()=>{stopPointerWork();if(dialog.open)close();else dialog.remove();}};
 }

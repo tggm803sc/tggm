@@ -32,3 +32,10 @@ export function applyFamilyFixtures(root,plan){
  parts.frame.position.y=y;parts.glass.position.y=y;parts.frame.updateMatrixWorld(true);parts.glass.updateMatrixWorld(true);
  return {ok:true,plan:valid.plan};
 }
+
+/** Restore the committed authored fixture before closing the editor. The
+ * browser close event is queued, so restoration cannot rely on it alone. */
+export function closeFamilyFixturePreview(editor,close){
+ if(editor)editor.restore();
+ close();
+}
