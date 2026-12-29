@@ -15,6 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
 import { FAMILY_BOOMBOX } from './custom-music-playback.js';
+import { FAMILY_RADIO_SHELF } from './world-radio-props.js';
 import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
@@ -585,12 +586,13 @@ function living(root, colliders, withLight, detail) {
     roundedProp(root, 'living-media-door', [0.39, 0.58, 0.028], 0.008, walnut, [x < -6 ? -6.55 : -5.45, 0.52, 6.415]);
   }
   for (const y of [0.28, 0.57, 0.81]) root.add(box(0.65, 0.045, 0.056, metal, [-6, y, 6.41]));
-  for (const x of [-6.68, -5.32]) {
-    roundedProp(root, 'family-living-speaker', [0.12, 0.24, 0.18], 0.018, metal, [x, 0.972, 6.55]);
+  // Each speaker is supported on its own end of the console, clear of the TV frame.
+  for (const x of [-6.74, -5.26]) {
+    roundedProp(root, 'family-living-speaker', [0.12, 0.24, 0.18], 0.018, metal, [x, 0.985, 6.52]);
     for (const [y, r] of [[0.929, 0.032], [1.021, 0.020]]) {
       const driver = new THREE.Mesh(new THREE.CircleGeometry(r, 18), walnut);
       driver.rotation.y = Math.PI;
-      driver.position.set(x, y, 6.453);
+      driver.position.set(x, y+.013, 6.423);
       root.add(driver);
     }
   }
@@ -599,16 +601,22 @@ function living(root, colliders, withLight, detail) {
   const tvScreen = box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]);
   tvScreen.name = 'family-television-screen'; // remains mutable during static batching
   root.add(tvScreen);
-  colliders.push({ minX: -8.75, maxX: -8.25, minZ: 3.6, maxZ: 5.0, tag: 'bookshelf' });
-  root.add(box(0.06, 1.9, 1.4, walnut, [-8.72, 0.95, 4.3]));
-  for (const z of [3.625, 4.975]) root.add(box(0.5, 1.9, 0.05, walnut, [-8.5, 0.95, z]));
-  for (const y of [0.12, 0.55, 0.98, 1.41, 1.875]) root.add(box(0.5, 0.05, 1.35, walnut, [-8.5, y, 4.3]));
-  for (const [i, mat] of [walnut, seat, metal, fabric, walnut, metal, seat].entries()) {
-    const top = 0.18 + (i % 3) * 0.04;
-    for (const y of [0.145, 0.575, 1.005]) {
-      root.add(box(0.20 + (i % 2) * 0.08, top, 0.074 + (i % 2) * 0.023,
-        mat, [-8.45, y + top / 2, 3.74 + i * 0.112 + (y > 0.5 ? 0.23 : 0)]));
-    }
+  // The former west-wall bookcase overlapped the chaise. Keep a compact,
+  // front-facing case against the south wall between the TV and floor lamp;
+  // its low shelf supports the actual world-radio receiver, not a duplicate.
+  const bx=FAMILY_RADIO_SHELF.x,bz=6.76;
+  colliders.push({minX:bx-.50,maxX:bx+.50,minZ:bz-.20,maxZ:bz+.20,tag:'bookshelf'});
+  root.add(box(1.0,1.9,.04,walnut,[bx,.95,bz+.18]));
+  for(const x of [bx-.475,bx+.475])root.add(box(.05,1.9,.40,walnut,[x,.95,bz]));
+  for(const y of [.12,.54,1.06,1.43,1.875]){
+    const shelf=box(.95,.07,.40,walnut,[bx,y,bz]);
+    if(y===.54)shelf.name='family-living-radio-shelf';
+    root.add(shelf);
+  }
+  for(const [i,mat] of [walnut,seat,metal,fabric,walnut,metal,seat].entries()){
+    const top=.18+(i%3)*.04;
+    // Deliberately keep the receiver bay clear of books and wiring.
+    for(const y of [.155,1.095,1.465])root.add(box(.074+(i%2)*.023,top,.20+(i%2)*.08,mat,[bx-.34+i*.108,y+top/2,bz-.04]));
   }
 
   // Clear of the hall-to-kitchen doorway. At (2.4, 6.3) its capsule band reached
@@ -1579,7 +1587,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   mapHomeDetailUVs(root);
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame)|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
+    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame)|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|family-living-radio-shelf|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
   });
   // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
   // after the fixed-house batch pass so the actual prop can move independently.

@@ -7356,6 +7356,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(mode!=='foot'||currentMissionId||furnitureSeat||radioDialog||kitchenActive()||awaitingStarterGarageDeparture(save))return false;
     const speaker=nearestRadioSpeaker();
     if(speaker){
+      // The newly shelf-mounted living receiver shares a listening zone, not
+      // the existing physical TV power point. Let the authored TV retain ACT.
+      if(speaker.id==='chester-speaker'&&onChesterLot()&&canReachFamilyTv({...player,z:familyLocalZ(player.z)}))return false;
       // A default radio prop must not hide an action on placed furniture.
       // Leave the normal room handler in charge of that prompt and input.
       if(nearbyBuiltObjectUse())return false;
