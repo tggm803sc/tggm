@@ -6,9 +6,9 @@ const adapter='tgg-astro',cred='11111111-1111-4111-8111-111111111111',otherCred=
 const owner={kind:'master'},principal={kind:'adapter',adapter_id:adapter,credential_id:cred,scopes:[LAB_SCOPE],projects:[LAB_PROJECT]};
 const ticket=()=>({schema:'tgg.input-lab.ipc-pair.v1',session,capability,issued_ms:Date.now()-50,expires_ms:Date.now()+40_000});
 const proof=q=>({schema:'tgg.input-lab.ipc-receipt.v1',session:q.session,request_id:q.request_id,requester_adapter_id:q.requester_adapter_id,credential_id:q.credential_id,action:q.action,issued_ms:q.issued_ms,expires_ms:q.expires_ms,allowed_ms:q.issued_ms,completed_ms:q.issued_ms,state:'passed',actions:10,value_match:true,pointer_target:true,render_pixel_changed:true});
-function fixture(transport){
- const credentials=[{id:cred,adapter_id:adapter,scopes:[LAB_SCOPE],projects:[LAB_PROJECT],expires_at:new Date(Date.now()+60_000).toISOString(),revoked_at:null}];
- const lane=createInputLabIpc({enabled:true,host:'127.0.0.1',port:47833,platform:'win32',listCredentials:async()=>credentials,listAdapters:async()=>[{adapter_id:adapter,capabilities:['input-lab.ipc.request']}],transport});
+function fixture(transport,requester=adapter){
+ const credentials=[{id:cred,adapter_id:requester,scopes:[LAB_SCOPE],projects:[LAB_PROJECT],expires_at:new Date(Date.now()+60_000).toISOString(),revoked_at:null}];
+ const lane=createInputLabIpc({enabled:true,host:'127.0.0.1',port:47833,platform:'win32',listCredentials:async()=>credentials,listAdapters:async()=>[{adapter_id:requester,capabilities:['input-lab.ipc.request']}],transport});
  async function call(path,principal,body,method='POST',extra={}){
   const req={socket:{remoteAddress:'127.0.0.1'},headers:{host:'127.0.0.1:47833'},method,...extra};
   const res=new EventEmitter();res.writableEnded=false;res.destroyed=false;
@@ -109,4 +109,17 @@ test('actual Windows Connect route and native local pipe client with synthetic s
   child.kill();await new Promise(resolve=>{if(child.exitCode!==null)resolve();else{child.once('exit',resolve);setTimeout(resolve,1500).unref();}});
   if(peer.listening)await new Promise(r=>peer.close(r));await fs.rm(temp,{recursive:true,force:true});
  }
+});
+
+
+test('Codex is a distinct owner-paired fixture requester; never borrows Astro or other scope',async()=>{
+ const codex={...principal,adapter_id:'tgg-codex'};let calls=0;const f=fixture(async q=>{calls++;assert.equal(q.requester_adapter_id,'tgg-codex');return proof(q);},'tgg-codex');
+ try{
+  const pair={ticket:ticket(),adapter_id:'tgg-codex',credential_id:cred};
+  assert.equal((await f.call('pair',codex,pair)).status,403);
+  assert.equal((await f.call('pair',owner,pair)).status,201);assert.equal(calls,0);
+  for(const p of [principal,{...codex,credential_id:otherCred},{...codex,projects:['world']},{...codex,scopes:[LAB_SCOPE,'tasks:write']}])assert.equal((await f.call('request',p,{session,action:LAB_ACTION})).status,403);
+  const r=await f.call('request',codex,{session,action:LAB_ACTION});assert.equal(r.status,200);assert.equal(r.data.receipt.requester_adapter_id,'tgg-codex');assert.equal(calls,1);
+  assert.equal((await f.call('request',codex,{session,action:LAB_ACTION})).status,403);
+ }finally{f.lane.stop();}
 });

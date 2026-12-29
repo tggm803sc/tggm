@@ -73,7 +73,11 @@ try{
  await page.waitForFunction(()=>document.getElementById('reviewStatus').textContent.includes('Synthetic receiver and game'));
  let state=await status();assert.equal(state.grant.mode,'view_only');assert.ok(state.grant.expiresInMs>0&&state.grant.expiresInMs<=30000);noNative(state);
  await screenshot('02-view-approval-rehearsal');
- await page.getByRole('button',{name:'Take Back',exact:true}).click();
+ // Distinct lanes must not share generic revoke controls. Preserve the original
+ // selected-session revoke assertion and prove the unrelated IPC button stays disabled.
+ assert.equal(await page.getByRole('button',{name:'Take Back',exact:true}).count(),1);
+ assert.equal(await page.locator('#input-lab-ipc').getByRole('button',{name:'Take Back Input Lab',exact:true}).isDisabled(),true);
+ await page.locator('#control-review').getByRole('button',{name:'Take Back',exact:true}).click();
  await page.waitForFunction(()=>document.getElementById('reviewLease').textContent.includes('No review lease'));
  assert.equal((await status()).grant,null);assert.equal(await page.locator('#reviewAllow').isDisabled(),true);
  await page.getByRole('button',{name:'Select disposable fixture'}).click();await page.waitForFunction(()=>!document.getElementById('reviewAllow').disabled);
