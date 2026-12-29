@@ -1,0 +1,39 @@
+name: TGG Studio Rear Loveseat Catalog
+on:
+  pull_request:
+    paths: ['world/src/world/game/studio-808-seating.js','world/src/world/game/portable-studio-loveseat.js','world/src/world/game/apartment-furniture.js','world/src/world/life/furniture-room.js','world/test/studio-rear-loveseat-catalog.test.js','world/test/world-build-kits.test.js','world/scripts/accept-studio-rear-loveseat-catalog.mjs','.github/workflows/tgg-studio-rear-loveseat-catalog.yml']
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Asset geometry, materials, native seating and catalog regressions
+        run: node --test test/studio-rear-loveseat-catalog.test.js test/studio-808-live-session-set.test.js test/world-build-buy-pro.test.js test/world-build-kits.test.js
+      - name: Build actual disposable browser game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - name: Actual native placement, purchase, normal sit and stand, reload
+        run: |
+          mkdir -p /tmp/tgg-studio-rear-loveseat-catalog
+          npm exec vite -- preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/tgg-studio-rear-loveseat-catalog/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          export TGG_CHROME="$(command -v google-chrome)"
+          node scripts/accept-studio-rear-loveseat-catalog.mjs http://127.0.0.1:4173/world.html /tmp/tgg-studio-rear-loveseat-catalog/captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-rear-loveseat-catalog-evidence
+          path: /tmp/tgg-studio-rear-loveseat-catalog
+          retention-days: 7
+          if-no-files-found: warn

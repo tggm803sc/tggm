@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {STUDIO_REAR_LOVESEAT,buildStudioRearLoveseatParts} from '../src/world/game/studio-808-seating.js';
+import {buildFamilyHome} from '../src/world/game/family-home.js';
+import {makeFurnitureVisual,createApartmentFurnitureGhost,refreshApartmentFurniture} from '../src/world/game/apartment-furniture.js';
+import {catalogFurniture,furnitureSwatches,validateRoom,furnitureSlots,changeRoom,readRoom,FAMILY_BUILD_UNIT,PRO_ROOM_FORMAT,footprint} from '../src/world/life/furniture-room.js';
+import {availableFurnitureSeat,beginFurnitureSeat,advanceFurnitureSeat,requestFurnitureStand} from '../src/world/game/furniture-seating.js';
+import {createCareerSave,writeSave,loadSave} from '../src/world/save.js';
+const item={id:'rear-loveseat',catalogId:STUDIO_REAR_LOVESEAT.id,x:-4,z:4.75,rotation:90};
+const room={format:PRO_ROOM_FORMAT,unit:FAMILY_BUILD_UNIT,items:[item]};
+test('catalog entry uses exact authored Studio 808 rear couch part bounds and original PBR',()=>{
+ const pieces=[];const mats={leather:'leather',cushion:'cushion',piping:'piping',feet:'feet'};
+ buildStudioRearLoveseatParts((name,pos,size,finish,r)=>pieces.push({name,pos,size,finish,r}),mats);
+ assert.equal(pieces.length,13);
+ const def=catalogFurniture(item.catalogId);assert.equal(def.w,1.65);assert.equal(def.d,1);assert.equal(def.h,1.025);
+ assert.deepEqual(furnitureSwatches(def.id).map(v=>v.id),['original']);
+ const model=makeFurnitureVisual({...item,x:0,z:0,rotation:0},FAMILY_BUILD_UNIT),bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+ assert.ok(Math.abs(size.x-def.w)<.001);assert.ok(Math.abs(size.y-def.h)<.001);assert.ok(Math.abs(size.z-def.d)<.001);assert.ok(Math.abs(bounds.min.y)<.001);
+ const meshes=model.getObjectsByProperty('isMesh',true);assert.equal(meshes.length,4);
+ const textured=meshes.filter(m=>m.material.map);assert.equal(textured.length,2);
+ for(const mesh of textured)for(const name of ['map','normalMap','roughnessMap'])assert.equal(mesh.material[name].image.width,128);
+ let triangles=0;for(const mesh of meshes)triangles+=(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3;
+ assert.ok(triangles<3000,triangles);
+ const ghost=createApartmentFurnitureGhost(item,true,FAMILY_BUILD_UNIT);assert.ok(ghost.userData.placementValid&&ghost.getObjectByName('doorway-clearance-footprint'));
+ assert.ok(meshes.every(mesh=>!mesh.material.transparent),'ghost has independent materials');
+});
+test('family floorplan validates exact footprint, settles both seats and reloads paid catalog item',()=>{
+ const scene=buildFamilyHome({settings:{mobile:true,dynamicLights:0},includeThresholdView:false});
+ const existing=structuredClone(scene.colliders);
+ const player={x:-2.98,z:4.405,y:.03};
+ const valid=validateRoom(room,{unit:FAMILY_BUILD_UNIT,colliders:scene.colliders,player});assert.ok(valid.ok,valid.reason);
+ const bad=validateRoom({...room,items:[{...item,x:-1,z:4}]},{unit:FAMILY_BUILD_UNIT,colliders:scene.colliders});assert.equal(bad.ok,false);
+ const save=createCareerSave({profile:{id:'catalog-qa',name:'Catalog QA',cash:4000,careerId:'producer'}}).save;
+ const result=changeRoom(save,room,{unit:FAMILY_BUILD_UNIT,colliders:scene.colliders,player});assert.ok(result.ok,result.reason);
+ assert.equal(result.cost,285);assert.equal(result.save.profile.cash,3715);assert.equal(save.profile.cash,4000);
+ const mem=new Map(),storage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)};
+ assert.ok(writeSave(result.save,storage).ok);
+ const restored=loadSave('slot-1',storage).save;assert.deepEqual(readRoom(restored,FAMILY_BUILD_UNIT).items,[item]);
+ refreshApartmentFurniture(scene,restored,undefined,FAMILY_BUILD_UNIT);
+ assert.deepEqual(scene.colliders.slice(0,existing.length),existing);assert.deepEqual(scene.colliders.at(-1),footprint(item));
+ const slots=scene.playerFurniture.seats;assert.equal(slots.length,2);
+ for(const slot of slots){
+   const actor={x:slot.approachX,z:slot.approachZ,y:.03,heading:slot.heading};
+   assert.equal(availableFurnitureSeat([slot],actor,scene.colliders)?.id,slot.id);
+   assert.equal(slot.y,.56);const seated=advanceFurnitureSeat(beginFurnitureSeat(slot,actor),1);
+   assert.equal(seated.phase,'seated');assert.equal(advanceFurnitureSeat(requestFurnitureStand(seated),1),null);
+ }
+ const expected=furnitureSlots(room);assert.deepEqual(slots,expected);
+ assert.equal(scene.playerFurniture.group.children[0].getObjectsByProperty('isMesh',true).length,4);
+});

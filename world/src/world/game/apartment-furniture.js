@@ -1,3 +1,5 @@
+import {createPortableStudioRearLoveseat} from './portable-studio-loveseat.js';
+import {STUDIO_REAR_LOVESEAT} from './studio-808-seating.js';
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
 import { ownsStorefront, storefrontIdFromUnit } from '../storefront-empire.js';
@@ -17,6 +19,7 @@ export function makeFurnitureVisual(item,unit){
   if(!c)return null;
   const node=new THREE.Group();node.name='bought:'+item.id;
   node.position.set(item.x,furnitureBaseHeight(unit,item.z),item.z);node.rotation.y=item.rotation*Math.PI/180;
+  if(c.id===STUDIO_REAR_LOVESEAT.id){node.add(createPortableStudioRearLoveseat());return node;}
   const swatch=furnitureFinish(c,item.swatch);
   const finish=swatch?.color||c.color;
   const fabric=material(finish,{roughness:swatch?.roughness??0.78,metalness:swatch?.metalness??0});
