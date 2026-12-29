@@ -44,9 +44,9 @@ function upholsteryTexture(horizon) {
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = horizon ? '#7b7468' : '#201d1b';
+  ctx.fillStyle = horizon ? '#8a847a' : '#201d1b';
   ctx.fillRect(0, 0, 128, 128);
-  speckle(ctx, 128, 128, 1200, horizon ? 0.19 : 0.05);
+  speckle(ctx,128,128,horizon?900:1200,horizon?.105:.05);
   ctx.strokeStyle = horizon ? 'rgba(242, 226, 205, 0.24)' : 'rgba(196, 158, 106, 0.28)';
   ctx.lineWidth = 1;
   ctx.setLineDash(horizon ? [1, 2] : [5, 7]);
@@ -306,13 +306,13 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
 
   const upholstery = upholsteryTexture(horizon);
   const dash = material(horizon ? '#26292b' : '#15181d', { roughness: 0.92, metalness: 0.04 });
-  const soft = new THREE.MeshBasicMaterial({ color: horizon ? '#51483c' : '#1a1e24' });
+  const soft = horizon ? material('#4a4844',{roughness:.83,metalness:.03}) : new THREE.MeshBasicMaterial({color:'#1a1e24'});
   const aluminium = material(horizon ? '#b9a68b' : '#9aa4ad', horizon
     ? { roughness: 0.56, metalness: 0.28 }
     : { roughness: 0.24, metalness: 0.95, envMapIntensity: 1.2 });
-  const piano = material('#06080b', { roughness: 0.18, metalness: 0.4 });
+  const piano = material(horizon?'#25282b':'#06080b',{roughness:horizon?.34:.18,metalness:horizon?.15:.4});
   const rubber = material('#0d0f12', { roughness: 0.98 });
-  const seatCover = material(horizon ? '#c5b59f' : '#26211e', { roughness: 0.9, map: upholstery });
+  const seatCover = material(horizon ? '#c4b9a7' : '#26211e', { roughness: 0.9, map: upholstery });
   const seatTrim = material(horizon ? '#766857' : '#3a322c', { roughness: 0.86 });
   const headliner = material(horizon ? '#8f8471' : '#443f39', { roughness: 0.98 });
   const doorMat = material(horizon ? '#3c3833' : '#1c2026', { roughness: 0.9 });
@@ -585,8 +585,10 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
   const firewall = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.62, 0.05), footwellMat);
   firewall.position.set(0, 0.56, 1.12);
   footwell.add(firewall);
-  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.03, 1.7), footwellMat);
-  floorPan.position.set(0, 0.29, 0.45);
+  // Same ground/seat fit, now a continuous dark carpet visual under both
+  // rows rather than ending before the rear cushion.
+  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.84,.03,horizon?2.36:1.7),footwellMat);
+  floorPan.position.set(0,.29,horizon?-.05:.45);
   footwell.add(floorPan);
   [-0.9, 0.9].forEach((x) => {
     const kick = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.5), footwellMat);
@@ -641,12 +643,12 @@ export function buildSedanCockpit({ horizon = false, batchFixedCabin = null } = 
     const [frontRear, sideName] = id.split('-');
     card.name = `sedan-door-card-${sideName}-${frontRear}`;
     const inward = -side;
-    const z = center - hinge; // hinge-local centre of the card
-    addShellTo(card, 0.06, 0.62, depth, 0.02, doorMat, [0, 0.72, z]);
-    addShellTo(card, 0.12, 0.06, 0.46, 0.02, soft, [inward * 0.05, 0.78, z]);
+    const z = (horizon?(frontRear==='front'?.50:-.47):center)-hinge; // hinge-local centre
+    addShellTo(card,.06,horizon?.57:.62,horizon?(frontRear==='front'?.90:.86):depth,.024,doorMat,[0,.72,z]);
+    addShellTo(card,.12,horizon?.075:.06,horizon?.52:.46,.025,soft,[inward*.05,.78,z]);
     addShellTo(card, 0.02, 0.16, 0.24, 0.01, piano, [inward * 0.06, 0.6, z - 0.02]);
-    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.18), aluminium);
-    pull.position.set(inward * 0.06, 0.92, z + 0.18);
+    const pull = new THREE.Mesh(new THREE.BoxGeometry(.03,horizon?.024:.03,horizon?.16:.18),aluminium);
+    pull.position.set(inward*.06,.92,z+.18);
     card.add(pull);
     const speaker = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.008, 6, 22), aluminium);
     speaker.rotation.y = Math.PI / 2;

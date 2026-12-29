@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { Raycaster, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { buildVehicle } from '../src/world/game/vehicle-factory.js';
 import { makeSedan } from '../src/world/game/sedan.js';
 import { vehicleConfig } from '../src/world/game/vehicle-config.js';
@@ -128,4 +128,74 @@ test('Horizon glass fits roof and sloped pillars in one lightweight moving sheet
   finished.traverse(o=>{if(o.isLight)lights++;if(o.isMesh){meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3}});
   assert.ok(meshes<=198&&triangles<=71662);assert.equal(lights,2);
   assert.equal(buildVehicle('pickup').getObjectByName('horizon-side-glass-front-left'),undefined);
+});
+
+
+test('Horizon real closed door skin clears the inset sill and keeps a narrow panel seam on both sides',()=>{
+  const car=makeSedan(vehicleConfig('family-sedan'),{batchHorizon:false});
+  const body=car.userData.motionRig.body;
+  car.updateMatrixWorld(true);
+  for(const side of ['left','right']){
+    const sign=side==='left'?-1:1;
+    const skins=['front','rear'].map(row=>car.getObjectByName('sedan-door-'+row+'-'+side).getObjectByName('horizon-sculpted-door-skin'));
+    const box=skins.map(s=>new Box3().setFromObject(s));
+    const gap=box[0].min.z-box[1].max.z;
+    assert.ok(gap>.005&&gap<.020,'real door panel seam is narrow '+side+': '+gap);
+    assert.ok(box.every(b=>b.min.y<.35&&b.max.y>.96),'skin joins rocker to beltline');
+    const sill=body.children.find(m=>m.isMesh&&Math.sign(m.position.x)===sign&&Math.abs(m.position.y-.365)<1e-6&&m.geometry.parameters?.height===.23);
+    assert.ok(sill,side+' original sill reused');
+    const s=new Box3().setFromObject(sill);
+    assert.ok(box.every(b=>sign>0?b.min.x>s.max.x:b.max.x<s.min.x),'underlying rocker never shows through the sheet');
+    const quarter=car.getObjectByName('horizon-quarter-glass-'+side);
+    const rearGlass=car.getObjectByName('horizon-side-glass-rear-'+side);
+    assert.ok(quarter&&rearGlass&&quarter.material===rearGlass.material);
+  }
+  const paint=car.userData.paint;
+  assert.equal(paint.metalness,.38);assert.equal(paint.roughness,.285);assert.equal(paint.clearcoat,1);
+  const other=makeSedan(vehicleConfig('performance-sedan'));
+  assert.equal(other.userData.paint.metalness,.66);
+});
+
+test('Horizon cabin has continuous front and rear flooring, real door cards and original controls',()=>{
+  const car=makeSedan(vehicleConfig('family-sedan'),{batchHorizon:false});
+  const footwell=car.getObjectByName('sedan-footwell');
+  const pan=footwell.children.find(m=>m.geometry.parameters?.depth===2.36);
+  assert.ok(pan);pan.updateMatrixWorld(true);
+  const floor=new Box3().setFromObject(pan);
+  assert.ok(floor.min.z<-1.2&&floor.max.z>1.11);
+  for(const side of ['left','right'])for(const row of ['front','rear']){
+    const door=car.getObjectByName('sedan-door-'+row+'-'+side);
+    const card=door.getObjectByName('sedan-door-card-'+side+'-'+row);
+    assert.ok(card&&card.parent===door&&card.children.length>=6);
+    const cone=card.children.find(m=>m.geometry.type==='CircleGeometry');
+    const inward=side==='left'?1:-1;
+    assert.equal(Math.sign(Math.sin(cone.rotation.y)),inward,'speaker faces cabin');
+  }
+  assert.equal(car.userData.controls.steeringWheel.position.z,.65);
+  assert.equal(car.userData.controls.gearLever.position.z,.58);
+  assert.equal(car.userData.seatCushions.length,4);
+  const actual=buildVehicle('family-sedan');let meshes=0,tris=0,lights=0;
+  actual.traverse(o=>{if(o.isLight)lights++;if(o.isMesh){meshes++;tris+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3}});
+  assert.ok(meshes<=194&&tris<=71662);assert.equal(lights,2);
+});
+
+
+test('Horizon window seals move with all four doors, not as a fixed rail across the cabin',()=>{
+  const car=makeSedan(vehicleConfig('family-sedan'),{batchHorizon:false});
+  const body=car.userData.motionRig.body;
+  assert.ok(!body.children.some(m=>m.isMesh&&m.geometry.parameters?.depth===2.27),'no fixed long beltline rail');
+  for(const [id,d] of Object.entries(car.userData.doors)){
+    const seal=d.group.getObjectByName('horizon-door-seal-'+id);
+    assert.ok(seal&&seal.parent===d.group);
+    car.updateMatrixWorld(true);
+    const closed=new Box3().setFromObject(seal).getCenter(new Vector3());
+    d.group.rotation.y=d.sign*d.openAngle;car.updateMatrixWorld(true);
+    const open=new Box3().setFromObject(seal).getCenter(new Vector3());
+    assert.ok(Math.abs(open.x-closed.x)>.14,id+' seal swings with actual leaf');
+    d.group.rotation.y=0;
+  }
+  const nose=car.getObjectByName('horizon-rounded-front-quarters');
+  car.updateMatrixWorld(true);
+  const box=new Box3().setFromObject(nose);
+  assert.ok(box.min.z<.92&&box.max.z<2.4&&box.max.y>.88,'front jamb filled within existing body');
 });

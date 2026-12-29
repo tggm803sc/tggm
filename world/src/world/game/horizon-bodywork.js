@@ -82,7 +82,7 @@ export function horizonQuarterGlass(material, side) {
   return panel(3, 2, (u, t) => {
     const across = (side * u + 1) / 2;
     const rear = THREE.MathUtils.lerp(-1.145, -.912, t);
-    const nose = THREE.MathUtils.lerp(-.956, -.89, t);
+    const nose = THREE.MathUtils.lerp(-.956, -.91, t);
     return [side * THREE.MathUtils.lerp(.908,.867,t),
       THREE.MathUtils.lerp(.968,1.348,t),THREE.MathUtils.lerp(rear,nose,across)];
   },material,`horizon-quarter-glass-${side < 0 ? 'left' : 'right'}`);
@@ -183,9 +183,9 @@ export function horizonFender(material, side, front) {
   const wheelZ = front ? 1.55 : -1.50;
   return panel(26, 7, (u, t) => {
     const along = side * u;
-    const z = wheelZ + along * (front ? 0.51 : 0.56);
+    const z = wheelZ + along * (front ? 0.56 : 0.56);
     const arch = 0.34 + 0.407 * Math.sqrt(Math.max(0, 1 - ((z - wheelZ) / 0.425) ** 2));
-    const upper = (front ? 0.885 : 0.957) - (front ? 0.025 * (along + 1) : 0.012 * along * along);
+    const upper = front ? 0.940 - 0.050 * (along + 1) * .5 : .957 - .012 * along * along;
     const flare = Math.exp(-((z - wheelZ) ** 2) / 0.14);
     return [side * (0.915 + 0.055 * flare * (1 - t * t) - 0.027 * t * t), THREE.MathUtils.lerp(arch, upper, t), z];
   }, material, `horizon-fender-${front ? 'front' : 'rear'}-${side > 0 ? 'right' : 'left'}`);
@@ -195,10 +195,13 @@ export function horizonFender(material, side, front) {
  * cockpit-side card and the original outer hinge as they are. */
 export function horizonDoorSkin(material, side, depth, centerZ) {
   return panel(12, 7, (u, t) => {
-    const shoulder = 0.015 * Math.exp(-((t - 0.81) ** 2) / 0.010);
-    const lowerRoll = 0.036 * (1 - t) ** 5;
-    const shutLine = 0.010 * u ** 8;
-    return [side * (0.027 + shoulder - lowerRoll - shutLine), 0.469 + 0.501 * t, centerZ + side * u * depth / 2];
+    const shoulder = .013 * Math.exp(-((t - .80) ** 2) / .015);
+    const lowerRoll = .026 * (1 - t) ** 5;
+    const upperRoll = .013 * t ** 6;
+    const shutLine = .004 * u ** 8;
+    // Continuous stamped steel above the rocker: the recessed underlying
+    // sill cannot intersect the door as it did in the rectangular body.
+    return [side * (.027 + shoulder - lowerRoll - upperRoll - shutLine), .347 + .618 * t, centerZ + side * u * depth / 2];
   }, material, 'horizon-sculpted-door-skin');
 }
 
