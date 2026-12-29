@@ -34,9 +34,9 @@ import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/ga
 import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
+import { buildHomeDetailPalette, mapHomeDetailUVs } from './home-surface-detail.js';
 import { buildFamilyWindowLight } from './family-window-light.js';
 import { buildHomeFloorPalette } from './home-interior-finishes.js';
-import { buildHomeDetailPalette, mapHomeDetailUVs } from './home-surface-detail.js';
 import { createHomeDeskComputer,HOME_DESK_PANEL_MESH,HOME_DESK_SCREENS } from './home-desk-computer.js';
 import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, CHESTER_WARDROBE, markHomeCircuit } from './home-physical-controls.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
