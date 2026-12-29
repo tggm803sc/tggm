@@ -21,6 +21,7 @@ import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import {buildFamilyFurnishingDetails} from './family-house-furnishing-details.js';
+import {FAMILY_COFFEE_TABLE,FAMILY_COFFEE_OWNER} from '../life/family-fixtures.js';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
@@ -68,7 +69,6 @@ export const HOME_ROOMS = Object.freeze([
 // Its former center left only 0.25 m to the sofa and 0.525 m to the TV
 // console, below the normal 0.84 m walking-capsule diameter. The shared
 // placement keeps the solid top, feet, book, read anchor and fixture aligned.
-const FAMILY_COFFEE_TABLE = Object.freeze({ x: -8.15, z: 6.40, width: 1.20, depth: 0.60 });
 
 /** The interaction points. Radius is metres, measured on the floor plane. */
 export const HOME_ANCHORS = Object.freeze([
@@ -573,16 +573,17 @@ function living(root, colliders, withLight, detail) {
   tableProfile.lineTo(.575,.275);tableProfile.lineTo(-.575,.275);tableProfile.closePath();
   const tableTopGeometry=new THREE.ExtrudeGeometry(tableProfile,{depth:.04,steps:1,bevelEnabled:true,bevelSize:.025,bevelThickness:.02,bevelSegments:1});
   tableTopGeometry.rotateX(-Math.PI/2);tableTopGeometry.center();
+  const addCoffee=mesh=>{mesh.userData.fixtureOwner=FAMILY_COFFEE_OWNER;root.add(mesh);};
   const coffeeTop=new THREE.Mesh(tableTopGeometry,walnut);
   coffeeTop.name='coffee-table-top';coffeeTop.position.set(cx,.36,cz);
-  coffeeTop.castShadow=true;coffeeTop.receiveShadow=true;root.add(coffeeTop);
+  coffeeTop.castShadow=true;coffeeTop.receiveShadow=true;addCoffee(coffeeTop);
   for (const x of [cx-.49,cx+.49]) for (const z of [cz-.21,cz+.21]) {
-    root.add(box(0.065, 0.32, 0.065, metal, [x, 0.16, z]));
+    addCoffee(box(0.065, 0.32, 0.065, metal, [x, 0.16, z]));
   }
   // The Atlas of Echoes: a dark book with a gold edge, lying open on the table.
-  root.add(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [cx,0.44,cz]));
-  root.add(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [cx,0.475,cz]));
-  root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [cx+.25,0.48,cz]));
+  addCoffee(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [cx,0.44,cz]));
+  addCoffee(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [cx,0.475,cz]));
+  addCoffee(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [cx+.25,0.48,cz]));
   colliders.push({ minX: -6.8, maxX: -5.2, minZ: 6.425, maxZ: 6.775, tag: 'tv-unit' });
   roundedProp(root, 'living-media-console', [1.6, 0.69, 0.35], 0.025, walnut, [-6, 0.52, 6.6]);
   // Sits on the TV console; the existing console collider already protects it.
@@ -1698,14 +1699,14 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     cameraRooms: [
       { minX:-5.6, maxX:-0.35, minZ:-4.18, maxZ:-1.78, ceiling:2.35, capFollow:true },
     ],
-    homeAnchors: HOME_ANCHORS,
+    homeAnchors: HOME_ANCHORS.map(anchor=>({...anchor})),
     furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
       {id:'home-sister-vanity',label:'vanity stool',kind:'sit',x:-2.19,z:-10.10,y:.50,heading:Math.PI/2,approachX:-2.30,approachZ:-9.05,colliderTag:'sister-vanity-stool'}],
     seatedFixtures: Object.freeze([
       Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),
       Object.freeze({id:'family-picnic-table',role:'dining',x:2.87,z:-9.85,tag:'yard-picnic-table'}),
       Object.freeze({id:'family-writing-desk',role:'desk',x:-4.12,z:-5.55,tag:'desk'}),
-      Object.freeze({id:'family-coffee-table',role:'read-surface',x:FAMILY_COFFEE_TABLE.x,z:FAMILY_COFFEE_TABLE.z,tag:'coffee-table'}),
+      {id:'family-coffee-table',role:'read-surface',x:FAMILY_COFFEE_TABLE.x,z:FAMILY_COFFEE_TABLE.z,tag:'coffee-table'},
     ]),
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.

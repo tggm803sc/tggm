@@ -117,7 +117,7 @@ export function batchStaticScene(root, {
     // A mesh parent is a transform owner: pulling its child out would move the
     // child, so the whole chain stays.
     if (mesh.parent?.isMesh) return;
-    if (mesh.userData?.dynamic || mesh.userData?.keep) return;
+    if (mesh.userData?.dynamic || mesh.userData?.keep || mesh.userData?.fixtureRanges) return;
     if (Array.isArray(mesh.material) || mesh.material?.transparent) return;
     if (protectedMaterials.has(mesh.material)) return;
     if (mesh.name) {
@@ -131,18 +131,22 @@ export function batchStaticScene(root, {
     const key = materialSignature(mesh.material);
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { material: mesh.material, geometries: [], props: [], castShadow: false, receiveShadow: false };
+      bucket = { material: mesh.material, geometries: [], props: [], fixtureRanges: [], vertexCount: 0, castShadow: false, receiveShadow: false };
       buckets.set(key, bucket);
     }
     const prepared = prepare(geometry);
     prepared.applyMatrix4(mesh.matrixWorld);
     prepared.computeBoundingBox?.();
+    const count=prepared.getAttribute('position').count;
+    if(mesh.userData.fixtureOwner)bucket.fixtureRanges.push({owner:mesh.userData.fixtureOwner,start:bucket.vertexCount,count});
+    bucket.vertexCount+=count;
     bucket.geometries.push(prepared);
     bucket.castShadow = bucket.castShadow || mesh.castShadow;
     bucket.receiveShadow = bucket.receiveShadow || mesh.receiveShadow;
     if (mesh.name) {
       bucket.props.push({
         name: mesh.name,
+        fixtureOwner:mesh.userData.fixtureOwner,
         position: mesh.getWorldPosition(new THREE.Vector3()),
         quaternion: mesh.getWorldQuaternion(new THREE.Quaternion()),
         scale: mesh.getWorldScale(new THREE.Vector3()),
@@ -180,6 +184,7 @@ export function batchStaticScene(root, {
     mesh.castShadow = bucket.castShadow;
     mesh.receiveShadow = bucket.receiveShadow;
     mesh.userData.tggBatch = true;
+    if(bucket.fixtureRanges.length)mesh.userData.fixtureRanges=bucket.fixtureRanges;
     if (bucket.props.length) {
       mesh.userData.mergedNames = bucket.props.map((prop) => prop.name);
       named += bucket.props.length;
@@ -193,6 +198,7 @@ export function batchStaticScene(root, {
         anchor.quaternion.copy(prop.quaternion);
         anchor.scale.copy(prop.scale);
         anchor.userData.tggMerged = true;
+        if(prop.fixtureOwner)anchor.userData.fixtureOwner=prop.fixtureOwner;
         anchor.userData.mergedInto = mesh.name;
         anchor.userData.mergedBounds = prop.bounds
           ? {
