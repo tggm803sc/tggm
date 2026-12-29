@@ -217,16 +217,16 @@ function windowPane(root, { x, y, z, width, height }, rotationY = 0, openView = 
   return group;
 }
 
-function bedroom(root, colliders, withLight) {
+function bedroom(root, colliders, withLight, detail) {
   // Keep the established collision envelope, but replace solid prototype
   // boxes with a raised platform, upholstered headboard and rounded soft goods.
   const bedBounds = { minX: -7.1, maxX: -4.9, minZ: -6.35, maxZ: -4.25 };
   colliders.push({ ...bedBounds, tag: 'bed' });
   colliders.push({ minX: -7, maxX: -5, minZ: -6.25, maxZ: -4.35, tag: 'bed-cover' });
-  const wood = pbrMaterial('walnut', { color: '#49352a' });
-  const linen = pbrMaterial('linen', { color: '#e5dfd1' });
-  const duvet = pbrMaterial('duvet', { color: '#848c99' });
-  const upholstered = pbrMaterial('fabric', { color: '#a39b8f' });
+  const wood = detail('walnut','walnut', { color: '#49352a' });
+  const linen = detail('upholstery','linen', { color: '#e5dfd1' });
+  const duvet = detail('upholstery','duvet', { color: '#848c99' });
+  const upholstered = detail('upholstery','fabric', { color: '#a39b8f' });
   const soft = (name, w, h, d, radius, mat, x, y, z) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
     mesh.name = name;
@@ -852,9 +852,9 @@ function kitchen(root, colliders, withLight, movableDiningChairs, detail) {
   ceilingLamp(root, 6.0, 3.2, withLight, 'chester-kitchen');
 }
 
-function parentsBedroom(root, colliders) {
-  const walnut = pbrMaterial('walnut', { color: '#49352a' });
-  const linen = pbrMaterial('linen', { color: '#e5dfd1' });
+function parentsBedroom(root, colliders, detail) {
+  const walnut = detail('walnut','walnut', { color: '#49352a' });
+  const linen = detail('upholstery','linen', { color: '#e5dfd1' });
   const duvet = pbrMaterial('fabric', { color: '#394958' });
   const shade = pbrMaterial('warmShade');
   // One broad, low set of visual layers; the whole bed shares a single box.
@@ -883,14 +883,17 @@ function parentsBedroom(root, colliders) {
 }
 
 // Separate addition rather than taking over a parent's room or utility space.
-function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals){
+function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail){
   const r=FAMILY_SISTER_ROOM;
-  const accent=pbrMaterial('plaster',{color:'#82918b',roughness:.84});
-  const oak=pbrMaterial('oak-dark',{color:'#99765a',roughness:.65});
-  const linen=pbrMaterial('linen',{color:'#e4dfd2'});
-  const duvet=pbrMaterial('fabric',{color:'#627b77',roughness:.94});
+  const accent=detail('plaster','plaster',{color:'#82918b'});
+  const oak=detail('walnut','oak-dark',{color:'#99765a'});
+  // Separate actual fabric from the painted wardrobe doors and vanity top.
+  // The three beds share one ivory woven finish and the existing static batch.
+  const linen=detail('upholstery','linen',{color:'#e5dfd1'});
+  const painted=pbrMaterial('linen',{color:'#e4dfd2'});
+  const duvet=detail('upholstery','fabric',{color:'#627b77'});
   const trim=pbrMaterial('steel-dark',{color:'#4a4640'});
-  const washed=pbrMaterial('fabric',{color:'#c49986',roughness:.93});
+  const washed=detail('upholstery','fabric',{color:'#c49986'});
   const add=(w,h,d,x,y,z,m,name='',radius=.035)=>{
     const mesh=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,1,Math.min(radius,w/3,h/3,d/3)),m);
     mesh.position.set(x,y,z);mesh.name=name;mesh.receiveShadow=true;root.add(mesh);return mesh;
@@ -916,11 +919,11 @@ function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals){
   // Closed wardrobe and a dresser/vanity; no floorspace obstruction across the door.
   solid('sister-wardrobe',-4.15,-7.91,.58,1.08);
   add(.58,1.98,1.08,-4.15,1.02,-7.91,oak,'sister-bedroom-wardrobe');
-  for(const z of [-8.17,-7.66])add(.025,1.85,.48,-3.85,1.02,z,linen);
+  for(const z of [-8.17,-7.66])add(.025,1.85,.48,-3.85,1.02,z,painted);
   for(const z of [-8.09,-7.73])add(.045,.23,.035,-3.823,1.08,z,trim);
   solid('sister-dresser',-1.49,-10.19,.58,1.22);
   add(.58,.78,1.22,-1.49,.42,-10.19,oak,'sister-bedroom-dresser');
-  add(.61,.045,1.25,-1.49,.832,-10.19,linen);
+  add(.61,.045,1.25,-1.49,.832,-10.19,painted);
   for(let i=0;i<3;i++){add(.035,.205,1.12,-1.795,.19+i*.228,-10.19,oak);add(.035,.026,.26,-1.825,.19+i*.228,-10.19,trim);}
   add(.065,.67,.82,-1.225,1.37,-10.19,trim,'sister-bedroom-mirror-frame');
   add(.016,.60,.75,-1.266,1.37,-10.19,new THREE.MeshStandardMaterial({color:'#b8d0cc',metalness:.7,roughness:.15}));
@@ -1466,13 +1469,13 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   const garageExteriorDoors = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
-  const openingStudioGear = bedroom(root, colliders, withPracticals);
+  const openingStudioGear = bedroom(root, colliders, withPracticals,detail);
   bathroom(root, colliders);
   hall(root, colliders, withPracticals, detail);
   living(root, colliders, withPracticals, detail);
   kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low',detail);
-  parentsBedroom(root, colliders);
-  const sisterDoor = sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals);
+  parentsBedroom(root, colliders,detail);
+  const sisterDoor = sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   utility(root, colliders);
   const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);

@@ -64,3 +64,43 @@ test('finished family home preserves the static mobile budget, original floor an
   for(const name of ['sofa-seat','family-hall-console','kitchen-countertop','family-living-ceiling-fan'])
     assert.ok(home.root.getObjectByName(name),name);
 });
+
+test('bedroom textiles and timber reuse the same four map pairs without fabric on painted casework', ()=>{
+  const home=buildFamilyHome({settings:{dynamicLights:0},includeThresholdView:false});
+  const matOf=name=>{
+    let mesh=home.root.getObjectByName(name);
+    assert.ok(mesh,name);
+    if(mesh.userData.mergedInto)mesh=home.root.getObjectByName(mesh.userData.mergedInto);
+    assert.ok(mesh.isMesh,name);
+    return mesh.material;
+  };
+  const woven=matOf('sofa-seat').map;
+  for(const name of ['bed-mattress','bed-duvet','bed-headboard','bed-pillow']){
+    assert.equal(matOf(name).map,woven,name);
+  }
+  const grain=matOf('coffee-table-top').map;
+  for(const name of ['bed-platform','parents-bedroom-bed','sister-bedroom-bed','sister-bedroom-wardrobe','sister-bedroom-dresser']){
+    assert.equal(matOf(name).map,grain,name);
+  }
+  // Named props after the real scene batch plus surviving material colors
+  // verify the sister’s bedding, warm throw and painted casework separation.
+  const shared=new Set(), inspected=new Map();
+  home.root.traverse(mesh=>{
+    if(!mesh.isMesh||!mesh.material?.color)return;
+    const key=mesh.material.color.getHexString();
+    if(mesh.material.userData.homeSurfaceKind){
+      shared.add(mesh.material.map);
+      shared.add(mesh.material.roughnessMap);
+    }
+    if(['627b77','c49986','82918b','e4dfd2'].includes(key)){
+      assert.ok(!inspected.has(key)||inspected.get(key)===mesh.material.userData.homeSurfaceKind,key);
+      inspected.set(key,mesh.material.userData.homeSurfaceKind);
+    }
+  });
+  assert.deepEqual([...inspected.entries()].sort(),[
+    ['627b77','upholstery'],['82918b','plaster'],['c49986','upholstery'],['e4dfd2',undefined],
+  ]);
+  assert.equal(shared.size,8,'same maps as the living and kitchen surfaces');
+  assert.equal(home.batching.after,185);
+  assert.equal(home.batching.before,1113);
+});
