@@ -1,10 +1,19 @@
 const $=id=>document.getElementById(id);
 const API='/v1/skydrive';
-let password='',epoch=0,folder='root',view=null,detail=null,previewURL=null,installPrompt=null;
+let password='',epoch=0,folder='root',view=null,detail=null,previewURL=null,installPrompt=null,routeSeq=0,navigating=false;
 const requests=new Set();
 function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function button(text,fn,cls='quiet'){const b=node('button',text,cls);b.type='button';b.addEventListener('click',()=>run(fn));return b;}
-function say(message,isError=false){$('status').textContent=message;$('status').classList.toggle('error',isError);}
+function say(message,isError=false){
+ $('status').textContent=message;$('status').classList.toggle('error',isError);
+ for(const el of document.querySelectorAll('.dialog-error'))el.remove();
+ const modal=document.querySelector('dialog[open]');
+ if(isError&&modal){const err=node('p',message,'dialog-error');err.setAttribute('role','alert');modal.append(err);}
+}
+function navigationBusy(busy){
+ navigating=busy;for(const id of ['new-folder','upload','agent-access'])$(id).disabled=busy;
+ $('search-form').querySelector('button').disabled=busy;
+}
 function human(error){return {
  skydrive_locked:'That unlock phrase did not match.',unlock_rate_limited:'Too many attempts. Wait one minute.',
  name_conflict:'A file or folder with that name already exists. Use New version to keep its history.',
@@ -36,17 +45,21 @@ function clearPreview(){if(previewURL)URL.revokeObjectURL(previewURL);previewURL
 function clearGrantCode(){$('pairing-code').value='';$('agent-token').hidden=true;}
 function closeDialogs(){for(const id of ['detail','folder-dialog','agent-dialog'])if($(id).open)$(id).close();clearPreview();clearGrantCode();detail=null;}
 function reset(){
- epoch++;password='';for(const c of requests)c.abort();requests.clear();closeDialogs();
+ epoch++;routeSeq++;navigationBusy(false);password='';for(const c of requests)c.abort();requests.clear();closeDialogs();
  folder='root';view=null;$('passphrase').value='';$('search').value='';$('files').replaceChildren();$('folders').replaceChildren();
  $('breadcrumbs').replaceChildren();$('grants').replaceChildren();$('versions').replaceChildren();$('detail-name').textContent='';
  $('rename-name').value='';$('folder-name').value='';$('usage').textContent='';$('storage-label').textContent='';
  $('drive').hidden=true;$('unlock').hidden=false;$('lock').hidden=true;
 }
 async function refresh(next=folder){
- const result=await api('/list?folder='+encodeURIComponent(next));folder=next;view=result;
+ const seq=++routeSeq;navigationBusy(true);
+ try{
+ const result=await api('/list?folder='+encodeURIComponent(next));
+ if(seq!==routeSeq)return;folder=next;view=result;
  $('usage').textContent=bytes(result.usage.usedBytes)+' used of '+bytes(result.usage.quotaBytes)+' · Upload limit '+bytes(result.usage.maxFileBytes);
  $('storage-progress').value=result.usage.usedBytes;$('storage-progress').max=result.usage.quotaBytes;$('storage-label').textContent=bytes(result.usage.usedBytes)+' stored, including earlier versions';
  $('results-label').hidden=true;$('search').value='';showBreadcrumbs(result.breadcrumbs);renderRows(result.folders,result.files,false);
+ }finally{if(seq===routeSeq)navigationBusy(false);}
 }
 function showBreadcrumbs(trail){
  const out=$('breadcrumbs');out.replaceChildren();
@@ -98,7 +111,7 @@ async function download(v){
  const a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);say('Downloaded '+name+'.');
 }
 async function uploadMany(files){
- if(!files.length)return;const at=folder;let complete=0;
+ if(!files.length)return;if(navigating)throw Error('Please wait for the folder to open, then select your files.');const at=folder;let complete=0;
  for(const file of files){
    say('Uploading '+file.name+'…');
    const params=new URLSearchParams({folder:at,name:file.name});
@@ -135,8 +148,12 @@ $('upload').addEventListener('click',()=>$('file-input').click());
 $('file-input').addEventListener('change',()=>{const files=[...$('file-input').files];$('file-input').value='';run(()=>uploadMany(files));});
 $('search-form').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
  const q=$('search').value.trim();if(!q)return refresh();
+ const seq=++routeSeq;navigationBusy(true);
+ try{
  const data=await api('/search?'+new URLSearchParams({folder:'root',q}));
+ if(seq!==routeSeq)return;
  $('results-label').hidden=false;$('results-label').textContent='Search results for '+data.query;renderRows(data.folders,data.files,true);say('Search is limited to uploaded SkyDrive names.');
+ }finally{if(seq===routeSeq)navigationBusy(false);}
 });});
 $('download-current').addEventListener('click',()=>run(()=>download(detail.file.current)));
 $('preview-current').addEventListener('click',()=>run(()=>preview(detail.file.current)));
@@ -153,7 +170,7 @@ $('version-input').addEventListener('change',()=>{const file=$('version-input').
    await refresh();await showFile(old.id);say('New version saved; earlier bytes retained.');
  });
 });
-$('agent-access').addEventListener('click',()=>run(async()=>{clearGrantCode();$('agent-dialog').showModal();await loadGrants();}));
+$('agent-access').addEventListener('click',()=>run(async()=>{clearGrantCode();$('grant-scope').textContent='Approved folder: '+view.breadcrumbs.map(x=>x.name).join(' / ');$('agent-dialog').showModal();await loadGrants();}));
 $('grant-search').addEventListener('click',()=>run(async()=>{
  const result=await api('/agent-grants',json({folder,minutes:15}));
  $('pairing-code').value=result.token;$('agent-token').hidden=false;await loadGrants();say('Temporary folder-search grant created. No file bytes are accessible.');

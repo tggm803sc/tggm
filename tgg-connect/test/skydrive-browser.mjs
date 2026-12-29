@@ -29,7 +29,9 @@ try{
  await page.getByRole('heading',{name:'My drive',exact:true}).waitFor();await capture('01-unlocked');
  await page.getByRole('button',{name:'＋ Folder',exact:true}).click();
  await page.getByLabel('Folder name').fill('Studio projects');await page.getByRole('button',{name:'Create folder'}).click();
- await page.getByRole('button',{name:/Studio projects/}).click();
+ await page.locator('#folders').getByRole('button',{name:/Studio projects/}).click();
+ await page.locator('#breadcrumbs').getByRole('button',{name:'Studio projects',exact:true}).waitFor();
+ assert.equal(await page.locator('#upload').isEnabled(),true);
  await page.locator('#file-input').setInputFiles({name:'session-notes.txt',mimeType:'text/plain',buffer:Buffer.from('Original TGG browser QA notes')});
  await page.getByRole('button',{name:'session-notes.txt',exact:true}).waitFor();await capture('02-files');
  await page.getByRole('button',{name:'session-notes.txt',exact:true}).click();
@@ -57,7 +59,7 @@ try{
  const privateStorage=await page.evaluate(async()=>({local:localStorage.length,session:sessionStorage.length,caches:await caches.keys(),dbs:await indexedDB.databases(),scroll:document.documentElement.scrollWidth>window.innerWidth}));
  assert.deepEqual(privateStorage,{local:0,session:0,caches:[],dbs:[],scroll:false});
  await capture('04-mobile-search');
- await page.setViewportSize({width:1280,height:800});await page.locator('#home').click();await page.locator('#folders').getByRole('button',{name:/Studio projects/}).waitFor();await capture('05-desktop-files');
+ await page.setViewportSize({width:1280,height:800});await page.locator('#home').click();const studio=page.locator('#folders').getByRole('button',{name:/Studio projects/});await studio.waitFor();assert.equal(await page.locator('#files .file-row').count(),0);await studio.click();await page.locator('#breadcrumbs').getByRole('button',{name:'Studio projects',exact:true}).waitFor();await page.getByRole('button',{name:'session-final.txt',exact:true}).waitFor();await capture('05-desktop-files');
  await page.getByRole('button',{name:'Lock',exact:true}).click();await page.getByRole('heading',{name:/Welcome to/}).waitFor();
  await page.reload();await page.getByRole('heading',{name:/Welcome to/}).waitFor();assert.equal(await page.getByLabel('Local unlock phrase').inputValue(),'');
  assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
