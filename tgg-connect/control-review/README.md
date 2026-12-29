@@ -105,3 +105,7 @@ TGG_CHROME=/path/to/approved/chromium node tgg-connect/test/control-review-brows
 
 All tests use synthetic identifiers and disposable service roots. No real
 screen, input, ordinary save, password or user file is used.
+
+### Separate native Input Lab metadata review
+
+The existing authenticated opt-in console can prepare or review a closed five-field `tgg.input-lab.intent.v1` request and correlate a manually pasted `tgg.input-lab.receipt.v1` result from the dedicated native Input Lab. No request includes arbitrary commands, text, target, path, credentials, or permissions; five-minute request lifetime, native owner Allow max 30 seconds. Copy the request to the lab, select Review, Allow and Run; copy its actual synthetic result back. The console checks exact request ID, issued/expiry, proof flags and timing, and refuses duplicate result review in this tab. It does not authenticate remote attestation, grant native access or call a host. No new routes, listener, credential use, file reading, storage, or AI self-approval. The existing synthetic policy rehearsal remains separate and unchanged.

@@ -30,10 +30,22 @@ try{
  const screenshot=async(name)=>{if(out)await page.locator('#control-review').screenshot({path:path.join(out,name+'.png')});};
  await page.goto(url+'/console#control-review');
  assert.equal(await page.locator('#reviewAllow').isDisabled(),true);
+ assert.equal(await page.getByRole('button',{name:'Prepare fixed intent'}).isDisabled(),true);
  await page.getByLabel('TGG CONNECT operator token').fill(token);
  await page.getByRole('button',{name:'Connect',exact:true}).click();
  await page.waitForFunction(()=>!document.getElementById('reviewSelect').disabled);
  const initial=await status();assert.equal(initial.state,'unselected');noNative(initial);
+ // The real console accepts synthetic metadata only. No API action is caused by preparing or reviewing the receipt.
+ const lab=page.locator('#native-lab-intent');await lab.getByRole('button',{name:'Prepare fixed intent'}).click();
+ const request=JSON.parse(await lab.locator('[data-native-lab=intent]').inputValue());
+ assert.equal(request.action,'own-window-fixed-sample');assert.equal((await status()).grant,null);
+ const synthetic={...request,schema:'tgg.input-lab.receipt.v1',allowed_ms:request.issued_ms,completed_ms:request.issued_ms,state:'passed',value_match:true,invoke_confirmed:true,render_pixel_changed:true};
+ await lab.locator('[data-native-lab=receipt]').fill(JSON.stringify({...synthetic,id:'f'.repeat(32)}));await lab.getByRole('button',{name:'Review matching native result'}).click();
+ assert.match(await lab.locator('[data-native-lab=status]').innerText(),/HOLD/);
+ await lab.locator('[data-native-lab=receipt]').fill(JSON.stringify(synthetic));await lab.getByRole('button',{name:'Review matching native result'}).click();
+ assert.match(await lab.locator('[data-native-lab=status]').innerText(),/MATCH.*Not authenticated remote attestation/);noNative(await status());assert.equal((await status()).grant,null);
+ await lab.getByRole('button',{name:'Review matching native result'}).click();assert.match(await lab.locator('[data-native-lab=status]').innerText(),/already reviewed/);
+ await lab.getByRole('button',{name:'Clear metadata'}).click();assert.equal(await lab.locator('[data-native-lab=intent]').inputValue(),'');
  await page.getByRole('button',{name:'Select disposable fixture'}).click();
  await page.waitForFunction(()=>!document.getElementById('reviewAllow').disabled);
  assert.equal(await page.locator('#reviewMode').inputValue(),'view_only');
@@ -67,6 +79,7 @@ try{
  const storage=await page.evaluate(()=>({local:localStorage.length,session:sessionStorage.length}));assert.deepEqual(storage,{local:0,session:0});
  assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
  if(out)await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify({scope:'synthetic policy rehearsal in actual Connect console',steps:['authenticate existing Connect operator','exact synthetic target select','default view-only','owner Allow and dual synthetic ack','Take Back','game-only rehearsal','feed loss','blur revocation'],nativeConnected:false,captureAvailable:false,inputAvailable:false,forwarded:false,storage,errors,outside},null,2));
+ console.log('PASS native Input Lab metadata: fixed request, mismatch refusal, matching synthetic result, duplicate refusal, clear, no grant or native transport.');
  console.log('PASS actual Connect selected-session permission review UI: exact synthetic target, default view, Allow, Take Back, game-only mode, feed loss and blur revocation; no native input/capture.');
 }finally{
  if(browser)await browser.close();
