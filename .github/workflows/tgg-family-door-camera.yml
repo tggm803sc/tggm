@@ -1,0 +1,42 @@
+name: TGG Family Door Camera Proof
+on:
+  pull_request:
+    paths:
+      - world/src/world/game/family-door-camera.js
+      - world/test/family-door-camera.test.js
+      - world/scripts/accept-family-door-camera.mjs
+      - .github/workflows/tgg-family-door-camera.yml
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Real leaf and camera regression contracts
+        run: node --test test/family-door-camera.test.js test/foot-camera.test.js test/world-vehicle-camera.test.js
+      - name: Build isolated family QA game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Actual normal doorway camera proof
+        run: |
+          mkdir -p /tmp/tgg-family-door-camera
+          node scripts/slice5-localhost.mjs --solo 4173 > /tmp/tgg-family-door-camera/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          TGG_CHROME="$(command -v google-chrome)" node scripts/accept-family-door-camera.mjs http://127.0.0.1:4173/world.html /tmp/tgg-family-door-camera
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: family-door-camera-frames
+          path: /tmp/tgg-family-door-camera
+          if-no-files-found: error
