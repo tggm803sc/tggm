@@ -1,0 +1,46 @@
+name: TGG Clock Android 2027
+on:
+  push:
+    branches: [star/tgg-clock-android-2027]
+    paths:
+      - 'android/tgg-clock-2027/**'
+      - '.github/workflows/tgg-clock-android-2027.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-clock:
+    if: github.ref == 'refs/heads/star/tgg-clock-android-2027'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android/tgg-clock-2027
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Install Android 34 SDK
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Verify clock and native bridge logic
+        run: TZ=UTC node tests/bridge-test.cjs
+      - name: Build signed debug APK
+        run: gradle --no-daemon assembleDebug
+      - name: Verify APK signature and package
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/TGG-Clock-2027-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose out/TGG-Clock-2027-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging out/TGG-Clock-2027-debug.apk | tee out/apk-badging.txt
+          sha256sum out/TGG-Clock-2027-debug.apk | tee out/SHA256.txt
+      - name: Upload APK and verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Clock-2027-Android
+          path: android/tgg-clock-2027/out/
+          retention-days: 7

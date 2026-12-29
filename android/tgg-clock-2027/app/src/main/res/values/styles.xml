@@ -1,0 +1,10 @@
+<resources>
+    <style name="TggTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#10110F</item>
+        <item name="android:navigationBarColor">#10110F</item>
+        <item name="android:windowBackground">#10110F</item>
+        <item name="android:colorAccent">#E7C773</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
