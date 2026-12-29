@@ -93,7 +93,8 @@ async function compare(label,name,view){
  await page.evaluate(()=>window.__TGG_WORLD__.session.debugFamilyMirrorPreview(true));
  await page.waitForFunction(({name,frames})=>{
   const mirror=window.__TGG_WORLD__.session.debugFamilyMirrors();
-  return mirror?.active===name&&mirror.frames>frames&&!mirror.failed&&mirror.lastDraws>0;
+  if(mirror?.cadenceHeld)throw Error('Reflection held by measured cadence: '+mirror.cadenceReason);
+  return mirror?.active===name&&mirror.frames>frames&&!mirror.failed&&!mirror.cadenceHeld&&mirror.lastDraws>0;
  },{name,frames:off.mirror.frames},{timeout:60000});
  await paint();await paint();
  const on=await state(),reflected=await frame(label+'-reflected');
@@ -110,16 +111,22 @@ async function compare(label,name,view){
 try{
  const {save}=createCareerSave({profile:{id:'planar-mirror-qa',name:'Jordan QA',cash:4000,careerId:'producer'}});
  save.world.hour=10;save.world.timeOfDay='day';
+ // Use the already-supported saved touch setting and the actual HUD's
+ // narrow viewport policy (wide >=900px suppresses the stick).
+ save.settings.touchControls=true;
  const mem=new Map();
  assert.ok(writeSave(withWorldPosition(save,{version:1,sceneId:'scene-family-home',mode:'foot',
  player:{x:-2.6,z:-8.53,y:.03,heading:Math.PI/2},vehicle:null,seatId:null}),
  {getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}).ok);
- context=await browser.newContext({viewport:{width:960,height:600},hasTouch:true,isMobile:true,reducedMotion:'reduce',
+ context=await browser.newContext({viewport:{width:720,height:440},hasTouch:true,isMobile:true,reducedMotion:'reduce',
  storageState:{cookies:[],origins:[{origin:new URL(url).origin,localStorage:[{name:qa,value:mem.get(SAVE_KEY)},{name:canonical,value:sentinel}]}]}});
  page=await context.newPage();page.setDefaultTimeout(90000);page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(/THREE.WebGLProgram|shader error|VALIDATE_STATUS/i.test(m.text()))errors.push(m.text());});
  await page.goto(url,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:/^Continue(?:\s|$)/i}).first().tap();
  await page.waitForFunction(()=>{const s=window.__TGG_WORLD__?.session;return s?.debugState.sceneId==='scene-family-home'&&s.debugState.perf?.drawCalls>10&&s.debugFamilyMirrors()?.mirrors===4;});
+ const skip=page.locator('.w-cinema:not([hidden]) .w-cinema-skip');if(await skip.isVisible())await skip.click();
+ await page.locator('.w-stick').waitFor({state:'visible',timeout:15000});
+ await record('normal input profile',await page.evaluate(()=>({touch:!!document.querySelector('.w-hud--touch'),wide:matchMedia('(min-width: 900px)').matches,fine:matchMedia('(pointer: fine)').matches})));
  await page.evaluate(()=>{window.__mirrorRefs={s:window.__TGG_WORLD__.session,c:document.querySelector('canvas[aria-label="TGG World play area"]')};});
  cdp=await context.newCDPSession(page);
  await walk(-2.25,-8.53,'sister mirror approach',.15);
