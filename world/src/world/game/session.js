@@ -312,7 +312,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
-import {familyDoorView,familyDoorEasedGuard} from './family-door-camera.js';
+import {familyDoorView,familyDoorEasedGuard,familyEnsuitePrivateFrame,familyEnsuitePrivateEasedGuard} from './family-door-camera.js';
 import { localPorch,porchVisualBoxes,porchLensSafe,porchOuterCorrection,courtScoreboardCorrection } from './chester-local-set-camera.js';
 import { dialogueGestures, liveDialogueShot } from './live-dialogue-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
@@ -10694,9 +10694,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
+    const familyCameraRoomId=onChesterLot()?homeRoomAt(player.x,homeZ)?.id:null;
     const familyDoorCamera = onChesterLot()?familyDoorView({
       player:{x:player.x,y:player.y||0,z:player.z},homeOffset:sceneInfo?.familyPlotOffsetZ??0,
-      roomId:homeRoomAt(player.x,homeZ)?.id,doors:interiorDoors,
+      roomId:familyCameraRoomId,doors:interiorDoors,
     }):null;
     const localCameraRoom = familyDoorCamera || sceneInfo?.cameraRooms?.find(room =>
       player.x >= room.minX && player.x <= room.maxX &&
@@ -10763,7 +10764,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const courtDesired=courtSite?courtScoreboardCorrection({player,streetOffset:courtStreetOffset,
       aim:targetPoint,lens:baseFootRig.position,autoRig:baseFootRig.collision,physical:cameraSolids}):null;
     const courtBoom=courtDesired?Math.hypot(courtDesired.position.x-player.x,courtDesired.position.z-player.z):0;
-    const solvedRig=porchRepair?{...baseFootRig,position:porchRepair.position,aim:porchRepair.aim,
+    const ensuitePrivate=familyCameraRoomId==='parents-ensuite'?familyEnsuitePrivateFrame({
+      roomId:familyCameraRoomId,player:{x:player.x,y:player.y||0,z:player.z},homeOffset,
+      seated:furnitureSeat,flush:privateBathroom.snapshot().flush,shower:homeDetails.snapshot().water,
+      baseRig:baseFootRig,solids:cameraSolids,
+    }):null;
+    const solvedRig=ensuitePrivate?ensuitePrivate.rig:porchRepair?{...baseFootRig,position:porchRepair.position,aim:porchRepair.aim,
       shoulder:true,side:0,hideBody:false,fov:porchRepair.fov,tier:porchRepair.mode,
       collision:{collided:true,fraction:Number(Math.min(1,porchBoom/Math.max(.001,distance)).toFixed(3)),
         fallback:porchRepair.mode,boom:Number(porchBoom.toFixed(2)),
@@ -10849,12 +10855,19 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         localGuard:{site:'chester-court-scoreboard',reason:courtRepair.reason,sourceBoom:Number(beforeBoom.toFixed(2))}};
     }
     const familyLeafGuard=familyDoorCamera?familyDoorEasedGuard({
-      view:familyDoorCamera,target:targetPoint,interpolated:cameraPosition,solved,aim,hideBody:solvedRig.hideBody,
+      view:familyDoorCamera,target:ensuitePrivate?.aim??targetPoint,interpolated:cameraPosition,solved,aim,hideBody:solvedRig.hideBody,
     }):null;
     if(familyLeafGuard){
       cameraPosition.set(familyLeafGuard.position.x,familyLeafGuard.position.y,familyLeafGuard.position.z);
       cameraTarget.set(familyLeafGuard.aim.x,familyLeafGuard.aim.y,familyLeafGuard.aim.z);
       cameraCollision={...cameraCollision,localGuard:{site:'family-'+familyDoorCamera.id,reason:familyLeafGuard.reason}};
+    }
+    const privateEased=ensuitePrivate?familyEnsuitePrivateEasedGuard({frame:ensuitePrivate,
+      player:{x:player.x,y:player.y||0,z:player.z},lens:cameraPosition}):null;
+    if(privateEased){
+      cameraPosition.set(privateEased.position.x,privateEased.position.y,privateEased.position.z);
+      cameraTarget.set(privateEased.aim.x,privateEased.aim.y,privateEased.aim.z);
+      cameraCollision={...cameraCollision,localGuard:{site:'family-ensuite',reason:privateEased.reason}};
     }
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
@@ -10862,7 +10875,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (nearChesterPorch) footBodyHidden=false;
     if (shopGuard) footBodyHidden=shopGuard.hideBody;
     if (familyLeafGuard) footBodyHidden=familyLeafGuard.hideBody;
-    if (porchRepair||courtRepair) footBodyHidden=false;
+    if (porchRepair||courtRepair||ensuitePrivate) footBodyHidden=false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
     engine.camera.lookAt(cameraTarget);

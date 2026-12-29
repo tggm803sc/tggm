@@ -162,7 +162,24 @@ async function shower(id,label,routeIn,routeOut,top,previousCare,first){
   await page.waitForFunction(()=>window.__TGG_WORLD__.session.debugHomeDetails().water?.elapsed>=5.7);
   assert.deepEqual((await state()).care,previousCare,'outside running water does not award hygiene');
  }
+ // The longer ensuite approach can legitimately outlast the outside-start
+ // water cycle. Keep the previously passing hall route unchanged.
+ const needsFreshStart=id==='chester-ensuite-shower';
+ if(needsFreshStart){
+  await act(/turn off the shower/);await page.waitForFunction(()=>!window.__TGG_WORLD__.session.debugHomeDetails().water);
+  const stoppedOutside=await state();
+  assert.deepEqual(stoppedOutside.care,previousCare,'stopping outside must not award hygiene');
+  assert.ok(!stoppedOutside.home.water&&!stoppedOutside.home.washing.active);
+  await record(label+' outside water stopped before dry entry',{care:stoppedOutside.care,water:stoppedOutside.home.water});
+ }
  for(const [x,z,name,radius] of routeIn)await walk(x,z,name,radius);
+ if(needsFreshStart){
+  const dry=await state();assert.ok(Math.abs(dry.pose.player.y-top)<.025);
+  assert.ok(!dry.home.water&&!dry.home.washing.active,'tray entry must remain dry before native ACT');
+  assert.deepEqual(dry.care,previousCare,'dry tray entry must not award hygiene');
+  await record(label+' dry grounded tray',{player:dry.pose.player,care:dry.care,water:dry.home.water});
+  await act(/turn on the shower/);
+ }
  await page.waitForFunction(id=>{const s=window.__TGG_WORLD__.session;return s.debugHomeDetails().water?.id===id&&s.debugHomeDetails().water?.entered&&s.debugHomeDetails().washing?.active;},id);
  const wet=await state();assert.ok(Math.abs(wet.pose.player.y-top)<.025);
  await capture(label+'-running-clothed-wash');
