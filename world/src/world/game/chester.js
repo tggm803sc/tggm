@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
-import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_LIVING_SLAB, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
@@ -68,7 +68,7 @@ import { chesterPlantGeometry } from './chester-vegetation.js';
 import { buildChesterFrontYards } from './chester-front-yards.js';
 import { buildChesterResidentialBlock } from './chester-residential-block.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
-import { buildFamilyFrontage, buildStackhouseRoof } from './family-frontage.js';
+import { buildFamilyFrontage, buildStackhouseRoof, buildSisterAnnexRoof } from './family-frontage.js';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { buildHomeGrounds } from './home-grounds.js';
@@ -179,7 +179,9 @@ function stackhouse(root, row, colliders) {
   const group = new THREE.Group();
   group.name = 'chester-stackhouse-exterior';
   group.position.z=row.z;
-  group.add(buildFamilyFrontage(), buildStackhouseRoof());
+  group.add(buildFamilyFrontage(), buildStackhouseRoof(),buildSisterAnnexRoof({street:true}));
+  const sister=FAMILY_SISTER_ROOM;
+  colliders.push({minX:sister.minX-.15,maxX:sister.maxX+.15,minZ:sister.minZ-.15+row.z,maxZ:sister.maxZ+.15+row.z,tag:'sister-annex',maxY:3.3});
   const body = box(row.w + .28, 2.89, row.d + .28,
     pbrMaterial('plaster', { map:chesterFinish('clapboard'), color:0xac977d }),
     [0,1.445,0]);

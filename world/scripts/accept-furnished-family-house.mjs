@@ -134,7 +134,7 @@ try {
   assert.equal(await page.evaluate(key => localStorage.getItem(key), canonical), sentinel, 'Build must use the separate QA save key');
   if(play){
    await interact(/get out of bed/,'wake up in bed');
-   for(const [x,z,name,radius] of [[-4.8,-3.03,'bedroom aisle',.45],[-1.5,-3,'bedroom door',.55],[-1.5,-1,'north hall',.55],[-1.6,1.5,'south hall',.55],[-1.6,2.8,'living opening',.48],[-1.6,4.2,'living room',.52],[2.5,5.7,'kitchen approach',.55],[4,5.7,'kitchen doorway',.52],[4.4,3.6,'family table',.50],[4.1,5.6,'kitchen exit',.50],[4,5.7,'garage approach start',.43],[4.25,3.30,'west of table',.27],[7.75,3,'kitchen east aisle',.38],[8.35,3.25,'garage approach',.29],[10.05,3.25,'garage side door',.42],[10.52,2.91,'garage parked car',.42]])await walk(x,z,name,radius);
+   for(const [x,z,name,radius] of [[-4.8,-3.03,'bedroom aisle',.45],[-1.5,-3,'bedroom door',.55],[-2,-5.7,'sister room hall approach',.30],[-2,-8.50,'sister bedroom via door',.35],[-2,-5.7,'sister bedroom return through door',.35],[-1.5,-1,'north hall',.55],[-1.6,1.5,'south hall',.55],[-1.6,2.8,'living opening',.48],[-1.6,4.2,'living room',.52],[2.5,5.7,'kitchen approach',.55],[4,5.7,'kitchen doorway',.52],[4.4,3.6,'family table',.50],[4.1,5.6,'kitchen exit',.50],[4,5.7,'garage approach start',.43],[4.25,3.30,'west of table',.27],[7.75,3,'kitchen east aisle',.38],[8.35,3.25,'garage approach',.29],[10.05,3.25,'garage side door',.42],[10.52,2.91,'garage parked car',.42]])await walk(x,z,name,radius);
    await page.screenshot({path:join(out,'actual-garage-arrival.png')});
    assert.equal(await page.evaluate(key=>localStorage.getItem(key),canonical),sentinel);
    await record('Playable bedroom to hall/living/kitchen and garage route verified',{regularSaveUnchanged:true});
@@ -150,6 +150,7 @@ try {
     ['05-living',[-2,1.55,5.7,-6.4,.8,5.45]],
     ['06-dining',[4.1,1.5,3.2,6,.8,4.7]],
     ['07-kitchen',[4.5,1.65,5.7,7.9,1.1,6.5]],
+    ['08a-sister-bedroom',[-1.65,1.57,-7.82,-3.67,.95,-10.15]],
     ['08-parents-bedroom',[4.3,1.5,-5.1,7.8,.85,-4.6]],
     ['09-parents-ensuite',[4.9,1.55,-8,7.5,.9,-9.5]],
     ['10-laundry',[6,1.5,-1.1,8.2,.8,-1.8]],

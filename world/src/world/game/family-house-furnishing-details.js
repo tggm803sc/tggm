@@ -17,6 +17,7 @@ const SIZE=Object.freeze([
  {id:'family-dining-centerpiece',room:'dining',support:'table',x:6.04,y:.74,z:5.04,recipe:'centerpiece'},
  {id:'family-kitchen-fruit-bowl',room:'kitchen',support:'counter',x:8.74,y:.98,z:6.55,recipe:'fruit'},
  {id:'parents-dresser-organizer',room:'parents-bedroom',support:'parents-dresser',x:8.48,y:.82,z:-4.40,recipe:'organizer'},
+ {id:'sister-bedroom-journal',room:'sister-bedroom',support:'sister-dresser',x:-1.49,y:.855,z:-10.19,recipe:'journal'},
  {id:'parents-ensuite-toiletries',room:'parents-ensuite',support:'ensuite-vanity',x:6.57,y:.825,z:-9.52,recipe:'soap'},
  {id:'family-laundry-basket',room:'utility',support:'shelving',x:8.20,y:.795,z:-1.25,recipe:'basket'},
  {id:'family-laundry-detergent',room:'utility',support:'shelving',x:8.20,y:.275,z:-2.42,recipe:'detergent'},

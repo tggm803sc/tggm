@@ -7,7 +7,7 @@ import { pbrMaterial } from '../reality/pbr-materials.js';
 
 const SIZE = 256;
 const ROOM_FINISHES = Object.freeze({
-  bedroom: 'carpet', 'parents-bedroom': 'carpet', kitchen: 'kitchen-tile',
+  bedroom: 'carpet', 'sister-bedroom': 'carpet', 'parents-bedroom': 'carpet', kitchen: 'kitchen-tile',
   bathroom: 'slate-tile', utility: 'slate-tile',
 });
 const FINISHES = Object.freeze({
@@ -49,7 +49,17 @@ function tileTone(x, y, warm) {
   return patch + strata + (hash(x, y) - 0.5) * 0.06;
 }
 
-function floorMap(kind, recipe) {
+function floorTone(kind,x,y){
+  return kind==='oak'?woodTone(x,y):kind==='carpet'?carpetTone(x,y):tileTone(x,y,kind==='kitchen-tile');
+}
+function dataMap(data,name,isColor=false) {
+  const map=new THREE.DataTexture(data,SIZE,SIZE);
+  map.name=name; if(isColor) map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;return map;
+}
+function floorMaterialMaps(kind,recipe) {
   const data = new Uint8Array(SIZE * SIZE * 4);
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
     const tone = kind === 'oak' ? woodTone(x, y) : kind === 'carpet' ? carpetTone(x, y)
@@ -58,15 +68,20 @@ function floorMap(kind, recipe) {
     for (let c = 0; c < 3; c++) data[i + c] = clamp(recipe.color[c] * (1 + tone));
     data[i + 3] = 255;
   }
-  const map = new THREE.DataTexture(data, SIZE, SIZE);
-  map.name = 'chester-floor-' + kind;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
+  const normal=new Uint8Array(data.length),rough=new Uint8Array(data.length);
+  const heights=new Float32Array(SIZE*SIZE);
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)heights[y*SIZE+x]=floorTone(kind,x,y);
+  const h=(x,y)=>heights[((y+SIZE)%SIZE)*SIZE+(x+SIZE)%SIZE];
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+    const i=4*(y*SIZE+x),gain=kind==='carpet'?.34:.48;
+    const nx=(h(x-1,y)-h(x+1,y))*gain,ny=(h(x,y-1)-h(x,y+1))*gain;
+    const len=Math.hypot(nx,ny,1);
+    normal[i]=clamp(127.5*(1+nx/len));normal[i+1]=clamp(127.5*(1+ny/len));normal[i+2]=clamp(127.5*(1+1/len));normal[i+3]=255;
+    const r=clamp(255*(recipe.roughness+.10*(-h(x,y))));
+    rough[i]=rough[i+1]=rough[i+2]=r;rough[i+3]=255;
+  }
+  return {map:dataMap(data,'chester-floor-'+kind,true),normalMap:dataMap(normal,'chester-floor-normal-'+kind),roughnessMap:dataMap(rough,'chester-floor-roughness-'+kind)};
+
 }
 
 export function buildHomeFloorPalette() {
@@ -75,7 +90,7 @@ export function buildHomeFloorPalette() {
   return (room, geometry) => {
     const kind = ROOM_FINISHES[room.id] ?? 'oak';
     const recipe = FINISHES[kind];
-    if (!maps.has(kind)) maps.set(kind, floorMap(kind, recipe));
+    if (!maps.has(kind)) maps.set(kind, floorMaterialMaps(kind, recipe));
     const width = room.maxX - room.minX, depth = room.maxZ - room.minZ;
     const uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
@@ -85,6 +100,6 @@ export function buildHomeFloorPalette() {
     // Materials cannot be shared: a separate room-local contact term is baked
     // after its collider list is complete.
     return pbrMaterial(recipe.preset, { name: 'chester-floor-' + kind, color: '#ffffff',
-      map: maps.get(kind), roughness: recipe.roughness, metalness: 0 });
+      ...maps.get(kind), roughness: 1, normalScale: new THREE.Vector2(.85,.85), metalness: 0 });
   };
 }

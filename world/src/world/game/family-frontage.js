@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
+import { FAMILY_SISTER_ROOM } from '../life/chester-property-layout.js';
 import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 
 const PANEL = ['#c3b7a1', '#b9ac95', '#b1a68e', '#cbc0aa'];
@@ -168,4 +169,29 @@ export function buildStackhouseRoof() {
   // Keep local roof batches together through the larger room batching pass.
   batchStaticScene(root);
   return root;
+}
+
+// Rear addition shared by the interior and street counterpart. The street
+// shell is opaque; the actual house scene supplies its own walkable walls.
+export function buildSisterAnnexRoof({street=false}={}){
+  const r=FAMILY_SISTER_ROOM,root=new THREE.Group();root.name='family-sister-annex-exterior';
+  const w=r.maxX-r.minX,d=r.maxZ-r.minZ,cx=(r.minX+r.maxX)/2,cz=(r.minZ+r.maxZ)/2;
+  const shingle=new THREE.MeshStandardMaterial({map:chesterFinish('shingles'),roughness:.96});
+  const siding=new THREE.MeshStandardMaterial({map:chesterFinish('clapboard'),color:'#bcb09b',roughness:.91});
+  const trim=new THREE.MeshStandardMaterial({color:'#d6c9ad',roughness:.78});
+  const add=(w,h,d,x,y,z,mat,name,tilt=0)=>{
+    const mesh=new THREE.Mesh(projectChesterUV(new THREE.BoxGeometry(w,h,d),1.75,1.25),mat);
+    mesh.position.set(x,y,z);mesh.rotation.x=tilt;mesh.name=name;mesh.receiveShadow=true;root.add(mesh);
+  };
+  if(street){
+    add(w+.3,2.75,d+.3,cx,1.375,cz,siding,'sister-annex-body');
+    add(1.45,1.06,.065,-2.15,1.77,r.minZ-.18,trim,'sister-annex-window-frame');
+    add(1.31,.91,.07,-2.15,1.77,r.minZ-.23,new THREE.MeshStandardMaterial({color:'#596d73',roughness:.2,metalness:.2}),'sister-annex-window');
+  }
+  // Slight shed pitch, attached under the original rear eave.
+  add(w+.48,.16,Math.hypot(d+.42,.48),cx,3.08,cz,shingle,'sister-annex-shingle-roof',-.12);
+  add(w+.48,.21,.1,cx,2.80,r.minZ-.22,trim,'sister-annex-fascia');
+  add(.1,.19,d+.4,r.minX-.2,3.0,cz,trim,'sister-annex-fascia',-.12);
+  add(.1,.19,d+.4,r.maxX+.2,3.0,cz,trim,'sister-annex-fascia',-.12);
+  batchStaticScene(root);return root;
 }

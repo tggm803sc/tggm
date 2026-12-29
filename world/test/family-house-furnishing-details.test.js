@@ -4,7 +4,7 @@ import {Group} from 'three';
 import {buildFamilyHome,HOME_ROOMS} from '../src/world/game/family-home.js';
 import {FAMILY_FURNISHING_DETAILS,buildFamilyFurnishingDetails} from '../src/world/game/family-house-furnishing-details.js';
 const home=buildFamilyHome({settings:{mobile:true,detail:'low',dynamicLights:0},includeThresholdView:false});
-test('actual playable Family House contains supported detail sets in all nine rooms and dining',()=>{
+test('actual playable Family House contains supported detail sets in all ten rooms and dining',()=>{
  const f=home.furnishingDetails;
  assert.deepEqual(f.skipped,[]);
  assert.equal(f.rows.length,FAMILY_FURNISHING_DETAILS.length);
@@ -22,6 +22,6 @@ test('actual playable Family House contains supported detail sets in all nine ro
 test('furnishing fitout does not alter canonical collision or unsupported floor placement',()=>{
  const snapshot=structuredClone(home.colliders),root=new Group();
  const f=buildFamilyFurnishingDetails(root,home.colliders);
- assert.deepEqual(home.colliders,snapshot);assert.equal(f.rows.length,14);
- const empty=buildFamilyFurnishingDetails(new Group(),[]);assert.equal(empty.rows.length,0);assert.equal(empty.skipped.length,14);
+ assert.deepEqual(home.colliders,snapshot);assert.equal(f.rows.length,15);
+ const empty=buildFamilyFurnishingDetails(new Group(),[]);assert.equal(empty.rows.length,0);assert.equal(empty.skipped.length,15);
 });
