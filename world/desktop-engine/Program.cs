@@ -51,6 +51,7 @@ internal static class Program
         {
             if (args is ["--input-lab"]) return InputLab.Open(false);
             if (args is ["--verify-input-lab"]) return InputLab.Open(true);
+            if (args is ["--verify-virtual-pad"]) return InputLabVirtualPad.VerifyLocal();
             var bundle = EnginePackage.Read(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "web")));
             if (check)
             {
