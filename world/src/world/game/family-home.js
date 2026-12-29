@@ -64,6 +64,12 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'garage', label: 'Family garage', minX: 9, maxX: 14.65, minZ: -2.6, maxZ: 5.6, floor: '#51565a' },
 ]);
 
+// Keep the original 1.20 x 0.60 m table, but place it at the chaise's end.
+// Its former center left only 0.25 m to the sofa and 0.525 m to the TV
+// console, below the normal 0.84 m walking-capsule diameter. The shared
+// placement keeps the solid top, feet, book, read anchor and fixture aligned.
+const FAMILY_COFFEE_TABLE = Object.freeze({ x: -8.15, z: 6.40, width: 1.20, depth: 0.60 });
+
 /** The interaction points. Radius is metres, measured on the floor plane. */
 export const HOME_ANCHORS = Object.freeze([
   { id: 'bed', label: 'Get out of bed', prompt: 'Get out of bed', x: -6, z: -4.4, radius: 1.7 },
@@ -79,7 +85,7 @@ export const HOME_ANCHORS = Object.freeze([
   // The artifact, where a book would actually be: on the coffee table. It is
   // optional, it is not a mission, and the front door works whether or not you
   // ever pick it up.
-  { id: 'atlas', label: 'Atlas of Echoes', prompt: 'Read the Atlas of Echoes', x: -6, z: 5.6, radius: 1.7 },
+  { id: 'atlas', label: 'Atlas of Echoes', prompt: 'Read the Atlas of Echoes', x: FAMILY_COFFEE_TABLE.x, z: FAMILY_COFFEE_TABLE.z, radius: 1.7 },
 ]);
 
 const inside = (room, x, z, pad = 0) =>
@@ -558,8 +564,9 @@ function living(root, colliders, withLight, detail) {
   roundedProp(root, 'sofa-chaise-cushion', [0.90, 0.14, 1.19], 0.055, seat, [-8.08, 0.45, 5.00]);
   roundedProp(root, 'sofa-back-cushion', [0.95, 0.48, 0.2], 0.06, fabric, [-8.01, 0.69, 4.27]);
   for (const x of [-8.47, -7.73]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, 5.49]));
-  colliders.push({ minX: -6.6, maxX: -5.4, minZ: 5.3, maxZ: 5.9, tag: 'coffee-table' });
-  // Same table top dimensions, bevel radius, material and position. A compact chamfered extrusion suffices for its small corners while fitting the new TV in
+  const {x:cx,z:cz,width:tw,depth:td}=FAMILY_COFFEE_TABLE;
+  colliders.push({ minX:cx-tw/2, maxX:cx+tw/2, minZ:cz-td/2, maxZ:cz+td/2, tag:'coffee-table' });
+  // Same table top dimensions, bevel radius and material; only placement changes. A compact chamfered extrusion suffices for its small corners while fitting the new TV in
   // the existing geometry and static draw budgets.
   const tableProfile=new THREE.Shape();
   tableProfile.moveTo(-.575,-.275);tableProfile.lineTo(.575,-.275);
@@ -567,15 +574,15 @@ function living(root, colliders, withLight, detail) {
   const tableTopGeometry=new THREE.ExtrudeGeometry(tableProfile,{depth:.04,steps:1,bevelEnabled:true,bevelSize:.025,bevelThickness:.02,bevelSegments:1});
   tableTopGeometry.rotateX(-Math.PI/2);tableTopGeometry.center();
   const coffeeTop=new THREE.Mesh(tableTopGeometry,walnut);
-  coffeeTop.name='coffee-table-top';coffeeTop.position.set(-6,.36,5.6);
+  coffeeTop.name='coffee-table-top';coffeeTop.position.set(cx,.36,cz);
   coffeeTop.castShadow=true;coffeeTop.receiveShadow=true;root.add(coffeeTop);
-  for (const x of [-6.49, -5.51]) for (const z of [5.39, 5.81]) {
+  for (const x of [cx-.49,cx+.49]) for (const z of [cz-.21,cz+.21]) {
     root.add(box(0.065, 0.32, 0.065, metal, [x, 0.16, z]));
   }
   // The Atlas of Echoes: a dark book with a gold edge, lying open on the table.
-  root.add(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [-6, 0.44, 5.6]));
-  root.add(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [-6, 0.475, 5.6]));
-  root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [-5.75, 0.48, 5.6]));
+  root.add(box(0.52, 0.06, 0.36, material('#1b2430', { roughness: 0.7 }), [cx,0.44,cz]));
+  root.add(box(0.46, 0.02, 0.3, material('#e9d9a8', { roughness: 0.9 }), [cx,0.475,cz]));
+  root.add(box(0.08, 0.02, 0.34, material('#c8a55a', { metalness: 0.5 }), [cx+.25,0.48,cz]));
   colliders.push({ minX: -6.8, maxX: -5.2, minZ: 6.425, maxZ: 6.775, tag: 'tv-unit' });
   roundedProp(root, 'living-media-console', [1.6, 0.69, 0.35], 0.025, walnut, [-6, 0.52, 6.6]);
   // Sits on the TV console; the existing console collider already protects it.
@@ -1698,7 +1705,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),
       Object.freeze({id:'family-picnic-table',role:'dining',x:2.87,z:-9.85,tag:'yard-picnic-table'}),
       Object.freeze({id:'family-writing-desk',role:'desk',x:-4.12,z:-5.55,tag:'desk'}),
-      Object.freeze({id:'family-coffee-table',role:'read-surface',x:-6,z:5.6,tag:'coffee-table'}),
+      Object.freeze({id:'family-coffee-table',role:'read-surface',x:FAMILY_COFFEE_TABLE.x,z:FAMILY_COFFEE_TABLE.z,tag:'coffee-table'}),
     ]),
     rooms: HOME_ROOMS,
     // The camera rig reads this so an interior boom is not left in the roof.
