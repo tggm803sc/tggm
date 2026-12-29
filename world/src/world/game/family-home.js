@@ -941,18 +941,20 @@ function sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail){
   add(.58,.78,1.22,-1.49,.42,-10.19,oak,'sister-bedroom-dresser');
   add(.61,.045,1.25,-1.49,.832,-10.19,painted);
   for(let i=0;i<3;i++){add(.035,.205,1.12,-1.795,.19+i*.228,-10.19,oak);add(.035,.026,.26,-1.825,.19+i*.228,-10.19,trim);}
-  add(.065,.67,.82,-1.225,1.37,-10.19,trim,'sister-bedroom-mirror-frame');
-  add(.016,.60,.75,-1.266,1.37,-10.19,new THREE.MeshStandardMaterial({color:'#b8d0cc',metalness:.7,roughness:.15}));
+  // The TV takes the original dresser-wall position. The tall mirror moves
+  // beside the doorway; a reflective-looking static surface, not a second TV.
+  const tvFrame=box(.07,.65,1.10,trim,[-1.235,1.50,SISTER_TV.screenZ]);
+  tvFrame.name='sister-bedroom-tv-frame';tvFrame.receiveShadow=true;root.add(tvFrame);
+  const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.04,.585),new THREE.MeshBasicMaterial({color:'#20323c'}));
+  tv.rotation.y=-Math.PI/2;
+  tv.position.set(-1.274,1.50,SISTER_TV.screenZ);tv.name=SISTER_TV.name;root.add(tv);
   solid('sister-vanity-stool',-2.19,-10.10,.44,.44);
   add(.44,.12,.44,-2.19,.44,-10.10,duvet);
   for(const x of [-2.35,-2.03])for(const z of [-10.26,-9.94])add(.043,.35,.043,x,.21,z,oak);
-  // A shallow wall-mounted set faces the bed from the clear east wall;
-  // the screen is kept separate for its own session-only TV program.
-  const tvFrame=box(.07,.69,1.18,trim,[-1.235,1.66,SISTER_TV.z]);
-  tvFrame.name='sister-bedroom-tv-frame';tvFrame.receiveShadow=true;root.add(tvFrame);
-  const tv=new THREE.Mesh(new THREE.PlaneGeometry(1.12,.63),new THREE.MeshBasicMaterial({color:'#20323c'}));
-  tv.rotation.y=-Math.PI/2;
-  tv.position.set(-1.274,1.66,SISTER_TV.z);tv.name=SISTER_TV.name;root.add(tv);
+  // One mirror, deliberately tall and clearly distinct from the wide TV.
+  // Reuses the room's original metal mirror surface (no expensive extra pass).
+  add(.065,.98,.64,-1.225,1.60,-8.53,trim,'sister-bedroom-mirror-frame');
+  add(.016,.91,.57,-1.266,1.60,-8.53,new THREE.MeshStandardMaterial({color:'#b8d0cc',metalness:.7,roughness:.15}),'sister-bedroom-mirror-glass');
   rug(root,-2.13,-8.90,1.14,1.85,'#6c7a84');
   ceilingLamp(root,-2.64,-9.15,withPracticals);
   const door=buildPassageDoor({id:'chester-sister-bedroom',...FAMILY_SISTER_PASSAGE,open:0,hingeSide:-1});

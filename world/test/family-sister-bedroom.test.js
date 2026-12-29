@@ -56,7 +56,13 @@ test('sister TV is a real screen flush-mounted on the clear east wall without al
  const frame=home.root.getObjectByName('sister-bedroom-tv-frame');
  const bounds=frame.userData.mergedBounds;
  assert.ok(bounds&&home.colliders.some(c=>c.tag==='wall'&&Math.abs(c.minX-bounds.maxX)<.001&&c.minZ<=bounds.minZ&&c.maxZ>=bounds.maxZ));
- assert.ok(Math.abs(tv.position.x-bounds.minX)<.01 && tv.position.z===SISTER_TV.z);
+ assert.ok(Math.abs(tv.position.x-bounds.minX)<.01 && tv.position.z===SISTER_TV.screenZ);
+ const mirror=home.root.getObjectByName('sister-bedroom-mirror-glass');
+ assert.ok(mirror?.isMesh&&mirror.material.isMeshStandardMaterial&&!mirror.material.map);
+ assert.equal(mirror.position.z,-8.53);assert.ok(new THREE.Box3().setFromObject(mirror).getSize(new THREE.Vector3()).y>new THREE.Box3().setFromObject(mirror).getSize(new THREE.Vector3()).z);
+ let screenCount=0;home.root.traverse(n=>{if(n.name===SISTER_TV.name)screenCount++;});assert.equal(screenCount,1);
+ assert.ok(Math.abs(tv.position.z-home.colliders.find(c=>c.tag==='sister-dresser').minZ-.61)<.001,'TV is centered over dresser');
+ assert.ok(!availableFurnitureSeat(home.furnitureSeats,{x:SISTER_TV.x,z:SISTER_TV.z,y:.03},home.colliders));
  assert.ok(new THREE.Vector3(0,0,1).applyQuaternion(tv.quaternion).x<-.99);
  assert.ok(!blockedByCapsule(home.colliders,SISTER_TV.x,SISTER_TV.z,.03));
  assert.equal(moveCapsule({x:-2,y:.03,z:-5.7},0,-2.8,home.colliders).blocked,false);
