@@ -1,0 +1,71 @@
+name: TGG Clock Android 2027 Emulator Smoke
+on:
+  push:
+    branches: [star/tgg-clock-android-2027]
+    paths: ['.github/workflows/tgg-clock-android-2027-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator-smoke:
+    if: github.ref == 'refs/heads/star/tgg-clock-android-2027'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TGG-Clock-2027-Android
+          run-id: 52501808730
+          github-token: ${{ github.token }}
+          path: apk
+      - name: Verify tested APK checksum
+        run: |
+          echo '53d7e3df3854b6cf2c0895576d17b2a6ee942b89856d9da2a6434db58077181a  apk/TGG-Clock-2027-debug.apk' | sha256sum -c -
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - name: Enable KVM access
+        run: |
+          if test -e /dev/kvm; then sudo chmod 666 /dev/kvm; fi
+      - name: Install and launch the exact APK on Android 34
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            mkdir -p smoke
+            adb install -r apk/TGG-Clock-2027-debug.apk
+            adb shell pm grant com.tgg.clock android.permission.POST_NOTIFICATIONS
+            adb shell appops set com.tgg.clock SCHEDULE_EXACT_ALARM allow
+            adb logcat -c
+            adb shell am start -W -n com.tgg.clock/.MainActivity | tee smoke/activity.txt
+            sleep 8
+            adb shell pidof com.tgg.clock | tee smoke/pid.txt
+            adb shell dumpsys activity activities > smoke/activity-dump.txt
+            adb shell uiautomator dump /sdcard/tgg-clock-window.xml
+            adb pull /sdcard/tgg-clock-window.xml smoke/window.xml
+            adb exec-out screencap -p > smoke/clock.png
+            adb logcat -d -s AndroidRuntime:E > smoke/runtime-errors.txt
+            grep -q 'Status: ok' smoke/activity.txt
+            test -s smoke/pid.txt
+            if grep -q 'Process: com.tgg.clock' smoke/runtime-errors.txt; then cat smoke/runtime-errors.txt; exit 1; fi
+            grep -q 'com.tgg.clock' smoke/window.xml
+            grep -qiE 'TGG CLOCK|Next alarm|Clock settings' smoke/window.xml
+            echo 'PASS: exact APK installed, launched, rendered clock UI and remained alive.' | tee smoke/result.txt
+      - name: Upload emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Clock-2027-Emulator-Smoke
+          path: smoke/
+          if-no-files-found: ignore
+          retention-days: 7
