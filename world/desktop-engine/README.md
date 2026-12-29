@@ -61,3 +61,5 @@ credential verification is performed by Connect only. Hosted fixture uses
 same-user real named pipe and own-window UIA to prove no grant before Allow,
 wrong ticket refusal, Take Back, fixed actions and receipt; separate owner
 workstation and deployed agent-link verification remains necessary.
+
+The separately registered `tgg-codex` requester uses the same exact disposable fixture action; no editor or OS control is granted. The synthetic named-pipe fixture checks that distinct requester in the successful receipt; existing Astro Take Back and wrong-capability proof remain. Private Codex controller draft #41 is source-only, and actual distinct-requester broker/native integration is a separate gate.
