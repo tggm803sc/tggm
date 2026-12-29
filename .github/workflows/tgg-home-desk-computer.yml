@@ -47,6 +47,14 @@ jobs:
             world/src/world/game/family-home.js
             world/src/world/game/home-physical-controls.js
           sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        if: matrix.input == 'keyboard'
+        with:
+          ref: 5b43743b6335005f0891b7c43b9c6c77246de0e8
+          path: pre-house
+          sparse-checkout: |
+            world/src/world/game/family-home.js
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -62,10 +70,14 @@ jobs:
           desk=world/src/world/game/home-desk-computer.js
           test "$(git -C original-desk hash-object "$family")" = "83e82460fb61587f356a9345f4d4318a72fef05a"
           test "$(git -C original-desk hash-object "$controls")" = "57654be83ed81fd28ce1b75410399c3b4f47b5f0"
-          test "$(git -C candidate hash-object "$family")" = "b680663a9235c961e95af595b3985f79b357587d"
+          test "$(git -C pre-house rev-parse HEAD)" = "5b43743b6335005f0891b7c43b9c6c77246de0e8"
+          test "$(git -C pre-house hash-object "$family")" = "b680663a9235c961e95af595b3985f79b357587d"
           test "$(git -C candidate hash-object "$controls")" = "caf680b6058bad32b039cd6e9f3799ada941d88e"
           test "$(git -C candidate hash-object "$desk")" = "fa7c8a946b61df9320f13595743b77a51b11e5ba"
-          cp "original-desk/$family" "baseline/$family"
+          # Preserve the new sister annex/flooring in both visual lanes.
+          git merge-file "baseline/$family" "pre-house/$family" "original-desk/$family"
+          git merge-file -p "baseline/$family" "original-desk/$family" "pre-house/$family" > "$RUNNER_TEMP/desk-restored-family.js"
+          cmp "$RUNNER_TEMP/desk-restored-family.js" "candidate/$family"
           cp "original-desk/$controls" "baseline/$controls"
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
