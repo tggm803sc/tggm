@@ -112,22 +112,45 @@ async function sourceCapture(page,label){
  }));
 }
 /** Keyboard A/B uses a predeclared naturally settled actual graphics state.
- * Do not choose a cheaper render after seeing counts; preserve every observed
- * transition, natural completed frame and the original three sync captures. */
+ * Heading is measurement-only staging, like the fixed camera, NOT input proof.
+ * The ordinary input walk stops within its positional tolerance and can leave
+ * different yaws in the two lanes; the QA facing hook makes this independent
+ * state reproducible. Preserve and restore the exact original standing heading
+ * before continuing any ordinary interaction. Never move the player, change
+ * quality, choose a cheaper frame, or discard an observation. */
+const MATCHED_HEADING=Object.freeze({
+ 'baseline-static-left':Math.PI,off:Math.PI,on:Math.PI,
+ 'baseline-static-right':Math.PI/2,checked:Math.PI/2,
+});
+const headingGap=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+function assertPoseStagingOnly(a,b,label){
+ for(const key of ['serial','calls','triangles','textures'])assert.equal(a[key],b[key],label+' unchanged '+key);
+ assert.deepEqual(a.quality,b.quality,label+' unchanged graphics quality');
+ assert.deepEqual(a.camera,b.camera,label+' unchanged camera');
+ assert.deepEqual({...a.player,heading:b.player.heading},b.player,label+' unchanged standing position and state except heading');
+}
 async function matchedPicture(page,label){
+ const targetHeading=MATCHED_HEADING[label];assert.ok(Number.isFinite(targetHeading),label+' predeclared measurement heading');
  await page.waitForFunction(()=>{
   const s=window.__TGG_WORLD__.session,f=s.debugRenderAudit({frameEvidence:true});
   return f.player?.mode==='foot'&&f.player.speed===0&&f.player.bodyRole==='idle'&&f.player.animation?.weight>=.95&&f.quality?.profile==='mobile-low'&&f.quality.qualityStep===5;
  },null,{timeout:80000});
  try{
-  const result=await page.evaluate(async({settle,measure})=>{
+  const result=await page.evaluate(async({settle,measure,targetHeading})=>{
    const s=window.__TGG_WORLD__.session,read=()=>s.debugRenderAudit({frameEvidence:true});
+   const poseStaging={targetHeading,prior:read(),orbitYaw:s.debugPose().player.orbitYaw};
+   // These fixtures start with zero orbit and use only normal keys. Do not
+   // reset camera orbit or guess a restored yaw if the fixture has changed.
+   if(poseStaging.orbitYaw!==0)return {poseStaging,error:'nonzero ordinary orbit before measurement'};
+   s.debugFace(targetHeading);
+   poseStaging.normalized=read();
+   try{
    const beforeSet=read(),view=s.debugObserve({x:-4.18,y:1.5,z:-4.15,tx:-4.18,ty:1.05,tz:-6.02}),afterSet=read();
    const samples=[],sync=[];let serial=afterSet.serial,started=performance.now(),png=null;
    while(samples.length<settle+measure){
     await new Promise(requestAnimationFrame);const row=read();
     if(row.serial>serial){samples.push(row);serial=row.serial;}
-    if(performance.now()-started>65000)return {beforeSet,afterSet,view,samples,sync,error:'completed frame deadline'};
+    if(performance.now()-started>65000)return {poseStaging,beforeSet,afterSet,view,samples,sync,error:'completed frame deadline'};
    }
    // Keep the original three synchronous actual canvas renders, after the
    // separately measured natural completed frames. Capture type matters:
@@ -135,18 +158,37 @@ async function matchedPicture(page,label){
    for(let i=0;i<3;i++){
     await new Promise(requestAnimationFrame);const before=read();
     const captured=s.captureFrame(canvas=>({png:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height,frame:read()}));
-    if(!captured?.png)return {beforeSet,afterSet,view,samples,sync,error:'completed frame capture unavailable'};
+    if(!captured?.png)return {poseStaging,beforeSet,afterSet,view,samples,sync,error:'completed frame capture unavailable'};
     const after=read();png=captured.png;
     sync.push({before,frame:captured.frame,after,width:captured.width,height:captured.height});
    }
    const beforeScreenshot=sync[0].before,afterScreenshot=sync.at(-1).after;
-   return {png,view,series:{beforeSet,afterSet,samples,beforeScreenshot,afterScreenshot,screenshotInterval:{firstSerial:beforeScreenshot.serial,lastSerial:afterScreenshot.serial,exactMetricFrame:false}},sync,exactCanvasSerial:sync.at(-1).frame.serial};
-  },{settle:SETTLE_FRAMES,measure:MEASURE_FRAMES});
+   return {png,view,poseStaging,series:{beforeSet,afterSet,samples,beforeScreenshot,afterScreenshot,screenshotInterval:{firstSerial:beforeScreenshot.serial,lastSerial:afterScreenshot.serial,exactMetricFrame:false}},sync,exactCanvasSerial:sync.at(-1).frame.serial};
+   }finally{
+    poseStaging.beforeRestore=read();
+    // Zero orbit was explicitly verified, so the actual pre-stage heading is
+    // the original exact foot yaw. No position setter or teleport is involved.
+    s.debugFace(poseStaging.prior.player.heading);
+    poseStaging.restored=read();
+   }
+  },{settle:SETTLE_FRAMES,measure:MEASURE_FRAMES,targetHeading});
   const png=result.png;delete result.png;
   await writeFile(out+'/'+label+'-frame-evidence.json',JSON.stringify(result,null,2));
   if(png?.startsWith('data:image/png;base64,'))await writeFile(out+'/'+label+'-context.png',Buffer.from(png.split(',')[1],'base64'));
   assert.ok(!result.error,result.error);
   assert.ok(png?.startsWith('data:image/png;base64,'));
+  const staged=result.poseStaging;
+  assert.equal(staged.orbitYaw,0,label+' ordinary fixture orbit');
+  assert.equal(staged.targetHeading,targetHeading,label+' predeclared heading');
+  assertPoseStagingOnly(staged.prior,staged.normalized,label+' measurement heading only');
+  assertPoseStagingOnly(staged.beforeRestore,staged.restored,label+' restore ordinary heading only');
+  assert.deepEqual([staged.prior.player.x,staged.prior.player.y,staged.prior.player.z],
+    [staged.restored.player.x,staged.restored.player.y,staged.restored.player.z],label+' original standing location preserved');
+  assert.ok(headingGap(staged.normalized.player.heading,targetHeading)<1e-9,label+' applied actual matched heading');
+  assert.ok(headingGap(staged.restored.player.heading,staged.prior.player.heading)<1e-9,label+' exact original heading restored before next input');
+  for(const row of [...result.series.samples,...result.sync.flatMap(x=>[x.before,x.frame,x.after])]){
+   assert.ok(headingGap(row.player.heading,targetHeading)<1e-9,label+' normalized heading on actual completed frame');
+  }
   validateCapture(result.series,label);
   assert.equal(result.sync.length,3);
   for(const [i,row] of result.sync.entries()){
@@ -157,7 +199,7 @@ async function matchedPicture(page,label){
    validateCapture(bracket,label+' sync '+i);
   }
   const frames=result.sync.map(({frame})=>({calls:frame.calls,triangles:frame.triangles,pose:frame.player,profile:frame.quality.profile}));
-  const receipt={calls:Math.max(...frames.map(f=>f.calls)),triangles:Math.max(...frames.map(f=>f.triangles)),view:result.view,frames,series:result.series,sync:result.sync,exactCanvasSerial:result.exactCanvasSerial};
+  const receipt={calls:Math.max(...frames.map(f=>f.calls)),triangles:Math.max(...frames.map(f=>f.triangles)),view:result.view,frames,series:result.series,sync:result.sync,exactCanvasSerial:result.exactCanvasSerial,poseStaging:result.poseStaging};
   console.log('DESK MATCHED FRAME '+label+' '+JSON.stringify({calls:receipt.calls,triangles:receipt.triangles,view:receipt.view,quality:receipt.sync.at(-1).frame.quality,serial:receipt.exactCanvasSerial}));
   return receipt;
  }finally{await page.evaluate(()=>window.__TGG_WORLD__.session.debugObserve());}
