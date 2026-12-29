@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
 import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
+import {createSkyDrive,isSkyDrivePath} from './skydrive/routes.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -31,6 +32,13 @@ await fs.mkdir(TRANSFERS,{recursive:true,mode:0o700});
 await fs.mkdir(OBJECTS,{recursive:true,mode:0o700});
 await initCoreStore(DATA);
 await initCredentialStore(DATA);
+
+// SkyDrive is opt-in and runs only on explicit loopback. Its unlock
+// credential cannot authorize any existing Connect master/adapter operation.
+const skyDrive=await createSkyDrive({host:HOST,port:PORT,data:DATA,masterToken:TOKEN,
+  password:process.env.TGG_SKYDRIVE_PASSWORD,
+  maxFileBytes:process.env.TGG_SKYDRIVE_MAX_FILE_BYTES===undefined?undefined:Number(process.env.TGG_SKYDRIVE_MAX_FILE_BYTES),
+  quotaBytes:process.env.TGG_SKYDRIVE_QUOTA_BYTES===undefined?undefined:Number(process.env.TGG_SKYDRIVE_QUOTA_BYTES)});
 
 const json=(res,status,data,headers={})=>{
   res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
@@ -115,6 +123,7 @@ async function readChunk(req,expected){
 
 async function route(req,res){
   const url=new URL(req.url,'http://127.0.0.1');
+  if(isSkyDrivePath(url.pathname))return skyDrive(req,res,url);
   if(req.method==='GET'&&url.pathname==='/health')return json(res,200,{ok:true,service:'tgg-connect',owner:'TGG',auth_required:true,host:HOST,port:PORT});
   if(req.method==='GET'&&url.pathname==='/console'){
     const html=await fs.readFile(new URL('./console.html',import.meta.url),'utf8');
