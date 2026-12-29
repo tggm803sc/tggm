@@ -85,7 +85,7 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
 
   // Two-layer finish: a coloured metallic base under a clear coat, so the GT's
   // flanks carry a moving highlight instead of a flat metallic sheen.
-  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? 0.245 : 0.22, metalness: 0.66, envMapIntensity: 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: 0.068 }) });
+  const paint = vehiclePaint(horizon ? variant.paint : config.paint, { roughness: horizon ? .285 : .22, metalness: horizon ? .38 : .66, envMapIntensity: horizon ? 1.15 : 1.5, ...(horizon && { clearcoat: 1, clearcoatRoughness: .09 }) });
   const roofPaint = horizon ? null : vehiclePaint('#12151a', { roughness: 0.3, metalness: 0.4, clearcoatRoughness: 0.08 });
   const dark = material('#0c0e12', { roughness: 0.72, metalness: 0.18 });
   const trim = vehicleChrome({ color: '#8e979f' });
@@ -124,8 +124,8 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
   // Separate front, rear and sill volumes leave a real cabin cavity. A single
   // solid box would put the dashboard and pedals inside the paint.
   if (horizon) {
-    const nose = new THREE.Mesh(new RoundedBoxGeometry(1.86, 0.53, 1.39, 3, 0.12), paint);
-    nose.position.set(0, 0.55, 1.70);
+    const nose = new THREE.Mesh(new RoundedBoxGeometry(1.86, .61, 1.48, 3, .075), paint);
+    nose.position.set(0,.58,1.655);
     nose.name = 'horizon-rounded-front-quarters';
     group.add(nose);
   } else group.add(box(1.86, 0.52, 1.32, paint, [0, 0.55, 1.72]));
@@ -143,7 +143,11 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     group.add(box(1.86, rearHeight, rearLength, paint, rearPosition));
   }
   [-0.86, 0.86].forEach((x) => {
-    group.add(box(0.16, 0.5, 2.12, paint, [x, 0.55, 0.34]));
+    // The original .94m outer sill pierced the sculpted door sheet and
+    // produced the large visible rectangular slab. Tuck the rocker structure
+    // entirely behind the animated skin; the unchanged chassis owns collision.
+    group.add(horizon ? box(.085,.23,2.12,paint,[Math.sign(x)*.854,.365,.10])
+      : box(.16,.5,2.12,paint,[x,.55,.34]));
   });
   group.add(box(1.86, 0.04, 2.16, interior, [0, 0.29, 0.34]));
   // Front and rear bulkheads close the cabin from the engine bay and boot.
@@ -193,13 +197,17 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     const side = sideSign < 0 ? 'left' : 'right';
     // The body keeps the fixed quarter glass, shut lines, trim and skirt.
     group.add(horizon ? horizonQuarterGlass(sideGlassMaterial,sideSign) : box(0.025, 0.26, 0.28, glass, [x, 1.12, -1.0]));
-    group.add(box(0.012, 0.48, 0.018, dark, [x * 1.043, 0.72, 0.045]));
-    group.add(box(0.012, 0.46, 0.018, dark, [x * 1.043, 0.71, -0.98]));
+    group.add(horizon ? box(.008,.56,.009,dark,[x*1.019,.653,.0175]) : box(.012,.48,.018,dark,[x*1.043,.72,.045]));
+    group.add(horizon ? box(.008,.56,.009,dark,[x*1.019,.653,-.957]) : box(.012,.46,.018,dark,[x*1.043,.71,-.98]));
     // Window dividers continue the door shut lines through the glass.
-    group.add(box(0.012, 0.34, 0.018, dark, [x * 1.043, 1.14, 0.045]));
-    group.add(box(0.012, 0.32, 0.018, dark, [x * 1.043, 1.13, -0.98]));
-    group.add(box(0.012, 0.5, 0.02, dark, [x * 1.043, 0.72, 0.98]));
-    group.add(box(0.03, 0.035, horizon ? 2.27 : 1.94, trim, [x * 1.035, 0.965, horizon ? -.02 : .16]));
+    if(!horizon){
+      group.add(box(.012,.34,.018,dark,[x*1.043,1.14,.045]));
+      group.add(box(.012,.32,.018,dark,[x*1.043,1.13,-.98]));
+    }
+    group.add(horizon ? box(.008,.56,.009,dark,[x*1.019,.653,1.005]) : box(.012,.5,.02,dark,[x*1.043,.72,.98]));
+    // Horizon belt seals are attached to each real door below: no rail
+    // hanging across the seat opening when the door swings out.
+    if(!horizon)group.add(box(.03,.035,1.94,trim,[x*1.035,.965,.16]));
     // Mirror mounts sit outside the glass, ahead of the A-pillar.
     if (!horizon) group.add(box(0.1, 0.025, 0.03, trim, [x * 1.0, 0.98, 0.78]));
     // Side skirt.
@@ -215,8 +223,8 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
         glassDepth: 0.82,
         glassY: 1.14,
         glassHeight: 0.32,
-        skinZ: 0.5,
-        skinDepth: 0.95,
+        skinZ: horizon ? .510 : .5,
+        skinDepth: horizon ? .980 : .95,
         handleZ: 0.34,
       },
       {
@@ -228,8 +236,8 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
         glassDepth: 0.72,
         glassY: 1.13,
         glassHeight: 0.3,
-        skinZ: -0.52,
-        skinDepth: 0.86,
+        skinZ: horizon ? -.470 : -.52,
+        skinDepth: horizon ? .960 : .86,
         handleZ: -0.45,
       },
     ];
@@ -247,8 +255,8 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
           sideSign * -0.01, spec.glassY, spec.glassZ - spec.hingeZ,
         ]);
       door.add(sideGlass);
-      const handle = new THREE.Mesh(new RoundedBoxGeometry(0.025, 0.035, 0.16, 2, 0.012), trim);
-      handle.position.set(sideSign * 0.035, 0.86, spec.handleZ - spec.hingeZ);
+      const handle = new THREE.Mesh(new RoundedBoxGeometry(horizon?.028:.025,horizon?.029:.035,horizon?.15:.16,2,.012),trim);
+      handle.position.set(sideSign * (horizon?.044:.035),.86,spec.handleZ-spec.hingeZ);
       if (horizon) {
         handle.name = `horizon-handle-${spec.id}`;
         handle.rotation.x = -0.11;
@@ -257,6 +265,14 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
         cup.position.copy(handle.position);
         cup.position.x -= sideSign * 0.011;
         cup.position.y -= 0.011;
+        // Combine the moving rubber window seal with its existing dark
+        // handle recess. No extra draw call; both follow the leaf's hinge.
+        const seal = new THREE.BoxGeometry(.018,.021,spec.skinDepth-.017).toNonIndexed();
+        seal.translate(sideSign*.017-cup.position.x,.966-cup.position.y,(spec.skinZ-spec.hingeZ)-cup.position.z);
+        const oldCup=cup.geometry;
+        cup.geometry=mergeGeometries([oldCup,seal]);
+        oldCup.dispose();seal.dispose();
+        cup.name='horizon-door-seal-'+spec.id;
         door.add(cup);
         if (spec.id.startsWith('front')) {
           const mount = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.048, 0.075, 2, 0.019), dark);
