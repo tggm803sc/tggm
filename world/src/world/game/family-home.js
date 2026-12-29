@@ -21,7 +21,7 @@ import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import {buildFamilyFurnishingDetails} from './family-house-furnishing-details.js';
-import {FAMILY_COFFEE_TABLE,FAMILY_COFFEE_OWNER} from '../life/family-fixtures.js';
+import {FAMILY_COFFEE_TABLE,FAMILY_COFFEE_OWNER,FAMILY_SECTIONAL_OWNER} from '../life/family-fixtures.js';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
@@ -528,6 +528,7 @@ function livingFan(root, withLight, detail) {
 function roundedProp(root, name, size, radius, mat, position) {
   const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), mat);
   mesh.name = name;
+  if(name.startsWith('sofa-'))mesh.userData.fixtureOwner=FAMILY_SECTIONAL_OWNER;
   mesh.position.set(...position);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -550,7 +551,7 @@ function living(root, colliders, withLight, detail) {
   }
   for (const x of [-8.49, -4.73]) {
     roundedProp(root, 'sofa-arm', [0.24, 0.49, 0.87], 0.06, fabric, [x, 0.44, 4.6]);
-    for (const z of [4.25, 4.95]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, z]));
+    for (const z of [4.25, 4.95]) {const leg=box(0.09,0.09,0.09,walnut,[x,.045,z]);leg.userData.fixtureOwner=FAMILY_SECTIONAL_OWNER;root.add(leg);}
   }
   // Key difference from widening toward the coffee table: both original seat
   // approaches still clear the walking capsule. The chaise extends to the
@@ -563,7 +564,7 @@ function living(root, colliders, withLight, detail) {
   roundedProp(root, 'sofa-chaise-base', [0.98, 0.29, 0.60], 0.06, fabric, [-8.11, 0.235, 5.32]);
   roundedProp(root, 'sofa-chaise-cushion', [0.90, 0.14, 1.19], 0.055, seat, [-8.08, 0.45, 5.00]);
   roundedProp(root, 'sofa-back-cushion', [0.95, 0.48, 0.2], 0.06, fabric, [-8.01, 0.69, 4.27]);
-  for (const x of [-8.47, -7.73]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, 5.49]));
+  for (const x of [-8.47,-7.73]) {const leg=box(.09,.09,.09,walnut,[x,.045,5.49]);leg.userData.fixtureOwner=FAMILY_SECTIONAL_OWNER;root.add(leg);}
   const {x:cx,z:cz,width:tw,depth:td}=FAMILY_COFFEE_TABLE;
   colliders.push({ minX:cx-tw/2, maxX:cx+tw/2, minZ:cz-td/2, maxZ:cz+td/2, tag:'coffee-table' });
   // Same table top dimensions, bevel radius and material; only placement changes. A compact chamfered extrusion suffices for its small corners while fitting the new TV in
@@ -1700,7 +1701,10 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       { minX:-5.6, maxX:-0.35, minZ:-4.18, maxZ:-1.78, ceiling:2.35, capFollow:true },
     ],
     homeAnchors: HOME_ANCHORS.map(anchor=>({...anchor})),
-    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
+    // Per-scene authored sectional rows are editable; never mutate the shared
+    // original seat constants or any other room's seating metadata.
+    legacySectionalLayout:'original',
+    furnitureSeats: [...HOME_FURNITURE_SEATS.map(seat=>({...seat})), ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
       {id:'home-sister-vanity',label:'vanity stool',kind:'sit',x:-2.19,z:-10.10,y:.50,heading:Math.PI/2,approachX:-2.30,approachZ:-9.05,colliderTag:'sister-vanity-stool'}],
     seatedFixtures: Object.freeze([
       Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),

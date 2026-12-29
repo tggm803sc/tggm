@@ -129,7 +129,7 @@ import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
-import { readFamilyFixtures, applyFamilyFixtures, findFamilyMirror, readFamilyCoffeeLayout } from '../life/family-fixtures.js';
+import { readFamilyFixtures, applyFamilyFixtures, findFamilyMirror, readFamilyCoffeeLayout, readFamilySectionalLayout, legacySectionalLayout } from '../life/family-fixtures.js';
 import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, familyBuildUnitAt, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
 import { availableBuiltObjectUse, builtObjectActionLabel, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
@@ -4390,12 +4390,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     const fixtureRoot=unit===FAMILY_BUILD_UNIT&&onChesterLot()?scene.home.root:null;
     let fixtureCommitted=readFamilyFixtures(save);
+    const fixtureSafety=()=>({player,additionalColliders:[...placedColliders.values()],
+      occupiedSeatIds:['home-sofa-left','home-sofa-right'].filter(id=>indoorSeating.isReserved(id)),
+      npcPositions:npcs.filter(npc=>npc.mesh?.visible&&Number.isFinite(npc.mesh.position.x+npc.mesh.position.z)).map(npc=>npc.mesh.position)});
     const fixtureEditor=fixtureRoot&&findFamilyMirror(fixtureRoot)?{
-      plan:fixtureCommitted,
-      preview:plan=>sceneInfo===scene?applyFamilyFixtures(fixtureRoot,plan,scene,{player}):{ok:false,reason:'Scene changed.'},
+      plan:fixtureCommitted,sectionalDefault:legacySectionalLayout(scene),
+      preview:plan=>sceneInfo===scene?applyFamilyFixtures(fixtureRoot,plan,scene,fixtureSafety()):{ok:false,reason:'Scene changed.'},
       commit:plan=>{
         if(sceneInfo!==scene||mode!=='foot')return {ok:false,reason:'Family house is no longer available.'};
-        const preview=applyFamilyFixtures(fixtureRoot,plan,scene,{player});
+        const preview=applyFamilyFixtures(fixtureRoot,plan,scene,fixtureSafety());
         if(!preview.ok)return preview;
         const result=callbacks.onFamilyFixtures?.(plan);
         if(!result?.ok){applyFamilyFixtures(fixtureRoot,fixtureCommitted,scene);return result||{ok:false,reason:'Save owner unavailable.'};}
@@ -15118,6 +15121,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       coffeeLayout:readFamilyCoffeeLayout(sceneInfo.home.root),
       coffeeCollider:sceneInfo.colliders.find(row=>row.tag==='coffee-table'),
       coffeeAtlas:sceneInfo.homeAnchors.find(row=>row.id==='atlas'),
+      sectionalLayout:readFamilySectionalLayout(sceneInfo.home.root),
+      sectionalColliders:sceneInfo.colliders.filter(row=>['sofa','sofa-chaise-back','sofa-chaise'].includes(row.tag)),
+      sectionalSeats:sceneInfo.furnitureSeats.filter(row=>['home-sofa-left','home-sofa-right'].includes(row.id)),
+      sectionalVisual:['sofa-base','sofa-chaise-cushion','sofa-accent-pillow'].map(name=>{const node=sceneInfo.home.root.getObjectByName(name);return {name,z:node?.position.z,mergedBounds:node?.userData.mergedBounds??null};}),
     }:null,
     debugHomePhysicalControls:()=>sceneInfo?.homePhysicalControls?{
       ...sceneInfo.homePhysicalControls.snapshot(),outfit:playerAvatar?.outfit??null,
