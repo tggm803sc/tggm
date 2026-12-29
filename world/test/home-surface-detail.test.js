@@ -58,7 +58,7 @@ test('finished family home preserves the static mobile budget, original floor an
     if(mesh.isMesh&&mesh.material.userData?.homeSurfaceKind)kinds.add(mesh.material.userData.homeSurfaceKind);
   });
   assert.deepEqual([...kinds].sort(),['plaster','quartz','upholstery','walnut']);
-  assert.equal(home.batching.before,1113);
+  assert.equal(home.batching.before,1112); // Removed redundant fittings; same post-batch cap.
   assert.ok(home.batching.after<=185,home.batching.after);
   assert.ok(home.root.getObjectByName('floor-sister-bedroom').material.map.name.includes('carpet'));
   for(const name of ['sofa-seat','family-hall-console','kitchen-countertop','family-living-ceiling-fan'])
@@ -102,5 +102,26 @@ test('bedroom textiles and timber reuse the same four map pairs without fabric o
   ]);
   assert.equal(shared.size,8,'same maps as the living and kitchen surfaces');
   assert.equal(home.batching.after,185);
-  assert.equal(home.batching.before,1113);
+  assert.equal(home.batching.before,1112); // Removed redundant fittings; same post-batch cap.
+});
+
+
+test('bathroom fixtures share the original texture palette and remain within the established footprint', () => {
+  const home=buildFamilyHome({settings:{dynamicLights:0},includeThresholdView:false});
+  const screen=home.root.getObjectByName('family-shower-glass');
+  assert.ok(screen?.isMesh && screen.material.transparent);
+  assert.equal(screen.material.opacity,.24);
+  assert.equal(screen.material.metalness,.05);
+  const matOf=name=>{
+    let mesh=home.root.getObjectByName(name);
+    assert.ok(mesh,name);
+    if(mesh.userData.mergedInto)mesh=home.root.getObjectByName(mesh.userData.mergedInto);
+    return mesh.material;
+  };
+  assert.equal(matOf('vanity-cabinet').map,matOf('coffee-table-top').map);
+  assert.equal(matOf('vanity-counter').map,matOf('kitchen-countertop').map);
+  assert.deepEqual(home.colliders.find(c=>c.tag==='sink'),{minX:-6.05,maxX:-5.15,minZ:.85,maxZ:1.35,tag:'sink'});
+  assert.deepEqual(home.colliders.find(c=>c.tag==='shower'),{minX:-8.65,maxX:-7.15,minZ:2.05,maxZ:2.6+1.1/2,tag:'shower'});
+  assert.equal(home.batching.after,185);
+  assert.ok(home.batching.geometryBytes<=1125648);
 });

@@ -373,9 +373,10 @@ function roofArt(root, x, y, z, face = 1) {
   root.add(dressResidentialMesh(root, box(0.02, 0.7, 0.5, null, [x + face * 0.045, y, z]), 'picture', x < -3 ? 'bedroom' : 'hall'));
 }
 
-function bathroom(root, colliders) {
+function bathroom(root, colliders, detail) {
   const porcelain = pbrMaterial('plaster', { color: '#f1efe9', roughness: 0.26 });
-  const vanityWood = pbrMaterial('walnut', { color: '#78634e' });
+  const vanityWood = detail('walnut','walnut', { color: '#78634e' });
+  const stone = detail('quartz','tile-matte', { color: '#e7e2d8' });
   const chrome = pbrMaterial('steel-dark', { color: '#a6afb4', metalness: 0.85, roughness: 0.22 });
   colliders.push({ minX: -8.525, maxX: -8.075, minZ: 1.075, maxZ: 1.725, tag: 'toilet' });
   roundedProp(root, 'toilet-pedestal', [0.27, 0.34, 0.37], 0.08, porcelain, [-8.3, 0.17, 1.46]);
@@ -387,7 +388,7 @@ function bathroom(root, colliders) {
   root.add(box(0.065, 0.012, 0.055, chrome, [-8.3, 0.756, 1.18]));
   colliders.push({ minX: -6.05, maxX: -5.15, minZ: 0.85, maxZ: 1.35, tag: 'sink' });
   roundedProp(root, 'vanity-cabinet', [0.88, 0.75, 0.48], 0.025, vanityWood, [-5.6, 0.425, 1.1]);
-  roundedProp(root, 'vanity-counter', [0.90, 0.05, 0.50], 0.02, porcelain, [-5.6, 0.825, 1.1]);
+  roundedProp(root, 'vanity-counter', [0.90, 0.05, 0.50], 0.02, stone, [-5.6, 0.825, 1.1]);
   // A rim and inset basin, rather than a solid rectangular sink block.
   const basin = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), porcelain.clone());
   basin.material.side = THREE.DoubleSide; basin.scale.set(0.31, 0.13, 0.17);
@@ -405,7 +406,12 @@ function bathroom(root, colliders) {
   }
   // Shower tray and screen.
   solid(root, colliders, { x: -7.9, z: 2.6, w: 1.5, d: 1.1, h: 0.12, color: '#cfd6da', tag: 'shower', y: 0 });
-  root.add(box(0.04, 2.0, 1.1, material('#b9c6cc', { metalness: 0.6, roughness: 0.2, transparent: true, opacity: 0.5 }), [-7.2, 1.0, 2.6]));
+  const screen=box(0.04, 2.0, 1.1, material('#c8e1e1', { metalness: 0.05, roughness: 0.14, transparent: true, opacity: 0.24 }), [-7.2, 1.0, 2.6]);
+  screen.name='family-shower-glass'; root.add(screen);
+  // The former duplicate faucet/ceiling shower meshes are replaced by the
+  // real enclosure frame, inside the existing tray's collision envelope.
+  for (const z of [2.065,3.135]) root.add(box(.056,1.99,.030,chrome,[-7.2,1.0,z]));
+  root.add(box(.056,.032,1.10,chrome,[-7.2,1.989,2.6]));
   root.add(box(.037,.99,.038,chrome,[-8.47,1.41,2.55]));
   root.add(box(.67,.035,.049,chrome,[-8.15,1.92,2.55]));
   root.add(box(.22,.045,.17,chrome,[-7.81,1.90,2.55]));
@@ -1315,12 +1321,9 @@ function finishings(root, withPracticals, walls, detail) {
   add(1.02, 0.92, 0.05, darkTrim, -5.6, 1.72, 0.70);
   add(0.9, 0.8, 0.02, glass, -5.6, 1.72, 0.725);
   // Vanity cabinet and sink are authored once in bathroom().
-  add(0.04, 0.04, 0.17, steel, -5.6, 1.12, 1.01);
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.27, 12), steel).translateX(-5.6).translateY(0.985).translateZ(0.92));
-  root.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), steel).translateX(-7.9).translateY(2.25).translateZ(2.75));
-  add(0.04, 0.3, 0.04, steel, -7.9, 2.38, 2.75);
-  add(0.34, 0.5, 0.06, material('#d9e2e6', { roughness: 1 }), -4.4, 1.28, 2.9);
-  add(0.34, 0.5, 0.06, material('#c9d6dc', { roughness: 1 }), -4.05, 1.28, 2.9);
+  // One connected faucet and shower head are authored in bathroom().
+  add(0.34, 0.5, 0.06, detail('upholstery','fabric', { color:'#d9e2e6' }), -4.4, 1.28, 2.9);
+  add(0.34, 0.5, 0.06, detail('upholstery','fabric', { color:'#c9d6dc' }), -4.05, 1.28, 2.9);
   // Shower tray already supplies its floor surface; no floating insert.
   practical(-5.6, 2.1, 1.5, '#fff0d8', 5, 4);
 
@@ -1470,7 +1473,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
   const openingStudioGear = bedroom(root, colliders, withPracticals,detail);
-  bathroom(root, colliders);
+  bathroom(root, colliders, detail);
   hall(root, colliders, withPracticals, detail);
   living(root, colliders, withPracticals, detail);
   kitchen(root, colliders, withPracticals, withPracticals&&!settings.mobile&&settings.detail!=='low'&&settings.quality!=='low',detail);
