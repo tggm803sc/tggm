@@ -41,6 +41,8 @@ import { createHomeDeskComputer,HOME_DESK_PANEL_MESH,HOME_DESK_SCREENS } from '.
 import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, CHESTER_WARDROBE, markHomeCircuit } from './home-physical-controls.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
 
+import { createFamilyLaundry } from './family-laundry.js';
+
 const WALL = 0.3;
 const CEILING = 2.75;
 const BEDROOM_WINDOW = Object.freeze({ x: -6, y: 1.6, z: -6.85, width: 2, height: 1.2 });
@@ -988,6 +990,7 @@ function utility(root, colliders) {
   const wood = material('#705745', { roughness: 0.84 });
   const linen = material('#c8b493', { roughness: 0.91 });
   // Appliance trim fits inside the existing movement footprint.
+  const drums={};
   for (const [id, x] of [['washer', 4.2], ['dryer', 5.1]]) {
     const z = -2.96;
     colliders.push({ minX: x - 0.325, maxX: x + 0.325, minZ: z - 0.325, maxZ: z + 0.325, tag: id });
@@ -997,7 +1000,7 @@ function utility(root, colliders) {
     const drum = new THREE.Mesh(new THREE.CircleGeometry(0.194, 16), dark);
     drum.name = `laundry-${id}-window`;
     drum.position.set(x, 0.39, z + 0.311);
-    root.add(drum);
+    root.add(drum);drums[id]=drum;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.201, 0.014, 4, 16), metal);
     rim.position.set(x, 0.39, z + 0.31);
     root.add(rim);
@@ -1017,6 +1020,7 @@ function utility(root, colliders) {
   root.add(box(1.34, 0.13, 0.34, enamel, [6.6, 2.185, 0]));
   root.add(box(1.18, 0.014, 0.31, metal, [6.6, 0.009, 0]));
   ceilingLamp(root, 6.25, -1.8, false);
+  return createFamilyLaundry(drums);
 }
 
 // Kept clear for a vehicle-scale footprint. The carriage doors are walkable;
@@ -1480,7 +1484,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   parentsBedroom(root, colliders,detail);
   const sisterDoor = sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
-  utility(root, colliders);
+  const familyLaundry=utility(root, colliders);
   const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);
   exterior(root);
   garden(root, colliders);
@@ -1602,6 +1606,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     frontDoor,
     openingStudioGear,
     homePhysicalControls,
+    familyLaundry,
     colliders,
     batching,
     furnishingDetails,

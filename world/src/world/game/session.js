@@ -1133,6 +1133,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     darkDaysTunnel=null;
     if(darkDaysDrive?.status==='running')darkDaysDrive=null;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
+    sceneInfo?.home?.familyLaundry?.reset();
     homeDetails.reset();
     seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
@@ -4745,6 +4746,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     if(kitchenActive()){setPrompt(kitchenStatusLabel(kitchenRun.phase)+' · move to cancel');return;}
     if(furnitureSeat){setSeatedPrompt();return;}
+    if(familyInterior?.id==='utility'&&!currentMissionId&&footState.grounded&&!furnitureApproach&&!liveDialogue){
+      const laundry=sceneInfo?.home?.familyLaundry;
+      const machine=laundry?.interactionAt(player.x,localZ);
+      if(machine){
+        setPrompt(machine.prompt);
+        if(interactPressed){interactPressed=false;laundry.toggle(machine.id);}
+        return;
+      }
+    }
     const breakfastReach = familyInterior && !currentMissionId && footState.grounded &&
       canReachFamilyBreakfast(player.x, localZ);
     if (familyInterior && !currentMissionId && footState.grounded && movingDayFamilyPending()) {
@@ -14196,6 +14206,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(furnitureSeat?.phase==='sitting-down')furnitureSeat=requestFurnitureStand(furnitureSeat);
       }
     }
+    const familyLaundry=sceneInfo?.home?.familyLaundry;
+    if(familyLaundry){
+      if(currentMissionId||mode!=='foot')familyLaundry.reset();
+      else familyLaundry.update(delta,{paused:blocked||photoMode||!!cinematicPlayer?.active||document.hidden,reducedMotion:reduceItemMotion()});
+    }
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot',programClock:homeTvProgramClock()});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
@@ -15843,6 +15858,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return snap&&{...snap,position:{x:player.x,y:player.y||0,z:player.z,heading:player.heading},
         props:kitchenProps?.snapshot?.()??kitchenLastProps,settled:kitchenSettle,chairSlide:furnitureRig?.cookingChair?.slide||0};
     },
+    debugFamilyLaundry:()=>sceneInfo?.home?.familyLaundry?.snapshot()??[],
     debugHomeDetails:()=>homeDetails.snapshot(),
     debugSeatedTvRemote:()=>seatedTvRemote.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
