@@ -1,5 +1,6 @@
 import { mountPaintReflectionLab } from './paint-reflection-lab.js';
 import { makeBuildBrief, readDraftBuild } from './build-brief.mjs';
+import { mountCandidateReviewBoard } from './candidate-review-board.js';
 
 const messages = {
   'not-found': 'No matching pull-request build is visible for this exact head yet.',
@@ -25,6 +26,7 @@ export function mountBuildDesk(root = document) {
     <nav class="actions" aria-label="Director workspaces">
       <a class="button secondary" href="https://tggm803sc.github.io/tgg-os/#production" target="_blank" rel="noopener">TGG Headquarters</a>
       <a class="button secondary" href="../world.html" target="_blank" rel="noopener">Open TGG World · More → Agency HQ</a>
+      <a class="button secondary" href="#candidate-review">Review a candidate</a>
       <a class="button secondary" href="https://github.com/tggm803sc/tggm/actions/workflows/tgg-live-preview.yml" target="_blank" rel="noopener">GitHub preview builds</a>
     </nav>
     <form id="director-brief-form">
@@ -50,6 +52,7 @@ export function mountBuildDesk(root = document) {
     </form>`;
   workspaces.after(desk);
   mountPaintReflectionLab(root,desk);
+  const reviewBoard=mountCandidateReviewBoard(root,desk);
   const $ = selector => desk.querySelector(selector);
   const brief = $('#director-brief-form');
   brief.addEventListener('submit', event => {
@@ -83,6 +86,7 @@ export function mountBuildDesk(root = document) {
     output.textContent = 'Checking public GitHub evidence…';
     try {
       const result = await readDraftBuild(number, { signal: timeout.signal });
+      reviewBoard.recordBuild(result);
       output.textContent = result.head.slice(0, 7) + ' · ' + messages[result.state];
       for (const [text, href] of [['Draft PR', result.prUrl], ['Build run', result.runUrl], ['Build artifact details', result.artifactUrl]]) {
         if (!href) continue;
@@ -95,6 +99,7 @@ export function mountBuildDesk(root = document) {
         links.append(link);
       }
     } catch (error) {
+      reviewBoard.recordBuild(null);
       output.textContent = error.name === 'AbortError' ? 'GitHub did not respond in time.' : error.message;
     } finally {
       clearTimeout(timer);

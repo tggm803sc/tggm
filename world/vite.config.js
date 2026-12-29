@@ -93,7 +93,16 @@ function studioCheckoutIdentity(){
   const rev=run(['rev-parse','HEAD']),status=run(['status','--porcelain','--untracked-files=no']);
   const sha=String(rev.stdout||'').trim();
   const value=rev.status===0&&status.status===0&&/^[a-f0-9]{40}$/.test(sha)?{sha,dirty:!!String(status.stdout||'').trim()}:null;
-  return {name:'tgg-studio-checkout-identity',config:()=>({define:{__TGG_STUDIO_CHECKOUT__:JSON.stringify(value)}})};
+  return {name:'tgg-studio-checkout-identity',config:()=>({define:{__TGG_STUDIO_CHECKOUT__:JSON.stringify(value)}}),
+    transformIndexHtml(html,ctx){
+      // Only an exact clean Family House QA build can attest the actual served
+      // World entry. No private origin, save data, credential or live status.
+      if(ctx.path!=='/world.html'||!value||value.dirty||process.env.VITE_TGG_FAMILY_HOUSE_QA!=='1')return html;
+      return {html,tags:[
+        {tag:'meta',attrs:{name:'tgg-private-review-sha',content:value.sha},injectTo:'head'},
+        {tag:'meta',attrs:{name:'tgg-private-review-save-scope',content:'tgg-world:qa:family-house:saves:v1'},injectTo:'head'},
+      ]};
+    }};
 }
 
 /** Explicit opt-in read-only proxy for a local controller report. Disabled

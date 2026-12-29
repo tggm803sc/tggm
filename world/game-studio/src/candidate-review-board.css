@@ -1,0 +1,12 @@
+.candidate-review { --review-border: #374253; }
+.candidate-review-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:14px 0 20px; }
+.candidate-review .review-card,.candidate-review .review-frame { min-width:0; margin:0; border:1px solid var(--review-border); padding:16px; border-radius:14px; background:#111823; }
+.candidate-review h3,.candidate-review h4 { overflow-wrap:anywhere; color:#f2d089; }
+.candidate-review .review-card p,.candidate-review .review-frame p { overflow-wrap:anywhere; }
+.candidate-review input,.candidate-review textarea,.candidate-review select { display:block;width:100%;max-width:100%;box-sizing:border-box; }
+.candidate-review figcaption { font-weight:700;margin-bottom:8px; }
+.candidate-review img { max-width:100%;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#090c11; border-radius:10px; }
+.candidate-review img[hidden],.candidate-review a[hidden] { display:none !important; }
+.candidate-review-checks { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0; }
+.candidate-review .actions { flex-wrap:wrap; margin-top:16px; }
+@media(max-width:780px){.candidate-review-grid,.candidate-review-checks{grid-template-columns:minmax(0,1fr)}}
