@@ -38,6 +38,35 @@ try{
  await board.locator('[data-check=visual] select').selectOption('pass');await board.locator('[data-check=visual] textarea').fill('Synthetic board test: selected evidence only.');
  await board.locator('#review-feedback').fill('Fixture-only feedback; actual gameplay not run.');
  await board.locator('#review-save').click();
+ const timeline=board.locator('#review-timeline');
+ assert.equal(await board.locator('#review-reference').getAttribute('href'),'https://www.youtube.com/watch?v=uKPGFfAUBFk');
+ // Actual local production backlog: show recorded status, not a fake test result.
+ await page.locator('#add-task').click();
+ await page.locator('#task-form input[name=title]').fill('Synthetic review backlog fixture');
+ await page.locator('#task-form select[name=status]').selectOption('Ready');
+ await page.locator('#task-form button[type=submit]').click();
+ assert.match(await timeline.locator('#timeline-backlog').innerText(),/Synthetic review backlog fixture.*ready/is);
+ // Simulate a user-selected read-only metadata handle; never real owner files.
+ const report=(revision,state,time)=>({schema:'tgg.game-studio.review-feed.v1',sha:revision,pr:1402,updatedAt:time,items:[{id:'walkthrough-fixture',kind:'walkthrough',title:'Synthetic walkthrough receipt fixture',state,evidence:'Test-only receipt fixture; not actual gameplay in this browser.',proof:state==='passed'?{renderedFrames:20,saveIsolation:true,route:'Synthetic route fixture'}:null}]});
+ const next='d'.repeat(40),t0=Date.now()-5000;
+ await page.evaluate(data=>{window.syntheticReviewFeed=data;Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:async()=>[{kind:'file',getFile:async()=>new File([JSON.stringify(window.syntheticReviewFeed)],'receipt.json',{type:'application/json'})}]});},report(sha,'running',new Date(t0).toISOString()));
+ await timeline.locator('#timeline-follow-file').click();
+ await page.waitForFunction(()=>document.querySelector('#timeline-local-rows')?.textContent.includes('running'));
+ const feedbackBefore=await board.locator('#review-feedback').inputValue();
+ const scrollBefore=await page.evaluate(()=>window.scrollY);
+ await page.evaluate(data=>{window.syntheticReviewFeed=data;},report(next,'passed',new Date(t0+1000).toISOString()));
+ await page.waitForFunction(()=>document.querySelector('#timeline-local-rows')?.textContent.includes('passed'),{timeout:10000});
+ assert.equal(await board.locator('#review-candidate-sha').innerText(),sha);
+ assert.equal(await board.locator('#review-feedback').inputValue(),feedbackBefore);
+ assert.equal(await page.evaluate(()=>window.scrollY),scrollBefore,'automatic timeline must not force scroll');
+ assert.match(await board.locator('#review-latest').innerText(),new RegExp(next));
+ assert.match(await timeline.locator('#timeline-local-rows').innerText(),/Reported rendered frames 20/);
+ await timeline.locator('#timeline-pause-all').click();
+ await page.evaluate(data=>{window.syntheticReviewFeed=data;},report(next,'failed',new Date(t0+2000).toISOString()));
+ await page.waitForTimeout(2200);assert.match(await timeline.locator('#timeline-local-rows').innerText(),/passed/i);
+ await timeline.locator('#timeline-pause-all').click();
+ await page.waitForFunction(()=>document.querySelector('#timeline-local-rows')?.textContent.includes('failed'));
+ await timeline.locator('#timeline-stop-file').click();
  const stored=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
  assert.equal(stored.candidate.sha,sha);assert.equal(stored.current,current);assert.equal(stored.checks.gameplay.status,'hold');assert.equal(stored.checks.visual.status,'pass');
  assert.ok(!JSON.stringify(stored).includes(origin)&&!JSON.stringify(stored).includes('blob:')&&!JSON.stringify(stored).includes('before-fixture.png'));
@@ -46,6 +75,11 @@ try{
  assert.equal(await board.locator('#review-feedback').inputValue(),'Fixture-only feedback; actual gameplay not run.');
  assert.equal(await board.locator('#review-open-candidate').isVisible(),false,'private launch is not persisted');
  assert.equal(await board.locator('#review-before-image').isVisible(),false,'image bytes are not persisted');
+ // New candidate receipt explicitly switched archives metadata, rather than discarding local feedback.
+ await page.evaluate(data=>{window.syntheticReviewFeed=data;Object.defineProperty(window,'showOpenFilePicker',{configurable:true,value:async()=>[{kind:'file',getFile:async()=>new File([JSON.stringify(window.syntheticReviewFeed)],'receipt.json',{type:'application/json'})}]});},report(next,'passed',new Date(Date.now()-500).toISOString()));
+ await board.locator('#timeline-follow-file').click();await page.waitForFunction(()=>!document.querySelector('#review-switch').hidden);
+ await board.locator('#review-switch').click();assert.equal(await board.locator('#review-candidate-sha').innerText(),next);assert.match(await board.locator('#review-history-items').textContent(),/Fixture-only feedback/);
+ await board.locator('#timeline-stop-file').click();
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),ordinary),'ordinary-sentinel');
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),qa),'qa-sentinel');
  assert.ok(navigations.every(n=>new URL(n).pathname==='/game-studio/index.html'),'board must not launch World automatically');

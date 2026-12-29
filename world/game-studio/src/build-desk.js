@@ -106,4 +106,5 @@ export function mountBuildDesk(root = document) {
       button.disabled = false;
     }
   });
+  return reviewBoard;
 }

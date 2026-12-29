@@ -10,7 +10,7 @@ import {mountMomStudioArtReview} from './mom-studio-art-review.js';
 import {mountTerrainMaterialLab} from './terrain-material-lab.js';
 import { mountTGGMapsDesk } from './tgg-maps-desk.js';
 
-mountBuildDesk();
+const reviewBoard=mountBuildDesk();
 mountTGGMapsDesk();
 mountWorldWorkstation();
 mountTerrainMaterialLab();
@@ -59,6 +59,7 @@ function options(items, selected, label) {
     (item.value === selected ? ' selected' : '') + '>' + escapeHtml(label(item)) + '</option>').join('');
 }
 function render() {
+  reviewBoard?.setBacklog(state.tasks);
   const summary = summarizeGameProduction(state);
   $('#m-total').textContent = summary.totalTasks + ' · ' + summary.doneTasks + ' done';
   $('#m-phases').textContent = summary.phasesPassed + ' / ' + summary.phaseCount;
@@ -282,3 +283,5 @@ $('#export').addEventListener('click', () => {
 });
 
 render();
+
+window.addEventListener('storage',event=>{if(event.key!==STORAGE_KEY||!event.newValue)return;try{const updated=JSON.parse(event.newValue);if(validateState(updated).ok)reviewBoard?.setBacklog(updated.tasks);}catch{}});

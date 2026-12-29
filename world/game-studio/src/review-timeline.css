@@ -1,0 +1,13 @@
+.review-timeline { margin-top:26px;border-top:1px solid #374253;padding-top:22px; }
+.timeline-source { margin:12px 0;padding:14px 16px;background:#111823;border:1px solid #374253;border-radius:14px;min-width:0; }
+.timeline-source h4 { color:#f2d089;margin:0 0 8px; }
+.timeline-source .actions { flex-wrap:wrap;align-items:end; }
+.timeline-source .actions label { flex:1;min-width:130px; }
+.timeline-list { max-height:280px;overflow:auto;overscroll-behavior:contain;padding:2px; }
+.timeline-row { border-top:1px solid #334052;padding:10px 5px;min-width:0;overflow-wrap:anywhere; }
+.timeline-row:first-child { border-top:0; }
+.timeline-row>div { display:flex;justify-content:space-between;align-items:start;gap:10px; }
+.timeline-row p { margin:4px 0;color:#afbed0;font-size:12px; }
+.timeline-row small { display:block;color:#bac6d1; }
+.timeline-state { color:#e9c275;text-transform:uppercase;font-size:11px;font-weight:750;white-space:nowrap; }
+.timeline-source input[type=file] { max-width:100%; }
