@@ -1,7 +1,7 @@
 name: TGG Family Fixture Design
 on:
   pull_request:
-    paths: ['world/src/world/life/family-fixtures.js','world/src/world/game/session.js','world/src/world/game/family-home.js','world/src/world/main.js','world/src/world/ui/furniture-build.js','world/src/world/ui/game-shell-2027.css','world/test/family-fixture-design.test.js','world/scripts/accept-family-fixture-design.mjs','.github/workflows/tgg-family-fixture-design.yml']
+    paths: ['world/src/world/life/family-fixtures.js','world/src/world/life/furniture-room.js','world/src/world/game/session.js','world/src/world/game/family-home.js','world/src/world/main.js','world/src/world/ui/furniture-build.js','world/src/world/ui/game-shell-2027.css','world/test/family-fixture-design.test.js','world/scripts/accept-family-fixture-design.mjs','.github/workflows/tgg-family-fixture-design.yml']
 permissions:
   contents: read
 jobs:

@@ -27,6 +27,9 @@ const pointIn=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
 export const yardBuildAreaAt=(x,z)=>YARD_PLACEMENT_ZONES.find(b=>b.limits?pointIn(b.limits,x,z):
  x>b.minX-.65&&x<b.maxX+.65&&z>b.minZ-.45&&z<b.maxZ+.7)??null;
 export const canReachYardBuild=(x,z)=>!!yardBuildAreaAt(x,z);
+// Later authored house annexes may overlap an old backyard design envelope.
+// Classify the real occupied room before considering outdoor Build / Buy.
+export const familyBuildUnitAt=(x,z,room)=>room?FAMILY_BUILD_UNIT:canReachYardBuild(x,z)?FAMILY_YARD_UNIT:null;
 export const furnitureBaseHeight=(unit,z)=>unit===FAMILY_YARD_UNIT?(z>=13.55?0:z>0?.064:.02):0;
 // Author small furnishing envelopes along room edges, not across the hinge
 // approaches. Enlarging the plan never makes the hallway a valid wall of sofas.

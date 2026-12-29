@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three';
 import { box, material } from './meshes.js';
+import { FAMILY_BACKYARD_REAR_Z } from '../life/chester-property-layout.js';
 
 export const HOME_SHED = Object.freeze({ minX: -6.6, maxX: -5.0, minZ: -9.55, maxZ: -7.95 });
 
@@ -52,11 +53,9 @@ export function buildHomeGrounds({ root, colliders, withLight = true }) {
     [shed.minX + 0.06, shed.maxZ - 0.06], [shed.maxX - 0.06, shed.maxZ - 0.06]]) {
     root.add(box(0.1, 2.2, 0.1, timber, [px, 1.16, pz]));
   }
-  for (let i = 0; i < 8; i += 1) {
-    root.add(box(0.07, 2.05, d, timber, [shed.minX, 1.1, shed.minZ + 0.1 + (i * (d - 0.2)) / 7]));
-    root.add(box(w, 2.05, 0.07, timber, [cx, 1.1, shed.minZ]));
-    root.add(box(w, 2.05, 0.07, timber, [cx, 1.1, shed.maxZ]));
-  }
+  root.add(box(0.07, 2.05, d, timber, [shed.minX, 1.1, cz]));
+  root.add(box(w, 2.05, 0.07, timber, [cx, 1.1, shed.minZ]));
+  root.add(box(w, 2.05, 0.07, timber, [cx, 1.1, shed.maxZ]));
   root.add(box(0.07, 2.05, d, timber, [shed.maxX, 1.1, cz]));
   for (const side of [-1, 1]) {
     const slope = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.07, d / 2 + 0.15), timber);
@@ -73,11 +72,12 @@ export function buildHomeGrounds({ root, colliders, withLight = true }) {
   root.add(box(0.03, 0.5, 0.55, material('#cfe3ea', { metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.35 }), [shed.minX - 0.03, 1.55, cz - 0.35]));
 
   // Washing line along the back fence.
+  const lineZ=FAMILY_BACKYARD_REAR_Z+.48;
   for (const x of [0.6, 4.4]) {
-    root.add(box(0.08, 1.85, 0.08, timber, [x, 0.93, -11.75]));
-    root.add(box(0.1, 0.08, 0.7, timber, [x, 1.83, -11.75]));
+    root.add(box(0.08, 1.85, 0.08, timber, [x, 0.93, lineZ]));
+    root.add(box(0.1, 0.08, 0.7, timber, [x, 1.83, lineZ]));
   }
-  for (const z of [-11.92, -11.58]) root.add(box(3.9, 0.012, 0.012, steel, [2.5, 1.8, z]));
+  for (const z of [lineZ-.17, lineZ+.17]) root.add(box(3.9, 0.012, 0.012, steel, [2.5, 1.8, z]));
 
   // Porch handrails and wall lanterns beside the front door.
   for (const x of [-1.18, 1.18]) {

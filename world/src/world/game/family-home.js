@@ -15,6 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material } from './meshes.js';
 import { FAMILY_BOOMBOX } from './custom-music-playback.js';
+import { FAMILY_RADIO_SHELF } from './world-radio-props.js';
 import { buildMusicBedroomProps } from './music-bedroom-props.js';
 import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
@@ -31,7 +32,7 @@ import { buildFamilyFrontage, buildStackhouseRoof, buildSisterAnnexRoof } from '
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
-import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, familyToChester } from '../life/chester-property-layout.js';
+import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, FAMILY_BACKYARD_REAR_Z, FAMILY_BACKYARD_LAWN, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 import { buildHomeDetailPalette, mapHomeDetailUVs } from './home-surface-detail.js';
@@ -41,6 +42,8 @@ import { createHomeDeskComputer,HOME_DESK_PANEL_MESH,HOME_DESK_SCREENS } from '.
 import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, CHESTER_WARDROBE, markHomeCircuit } from './home-physical-controls.js';
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
 import { SISTER_TV } from './home-detail-effects.js';
+
+import { createFamilyLaundry } from './family-laundry.js';
 
 const WALL = 0.3;
 const CEILING = 2.75;
@@ -595,12 +598,13 @@ function living(root, colliders, withLight, detail) {
     roundedProp(root, 'living-media-door', [0.39, 0.58, 0.028], 0.008, walnut, [x < -6 ? -6.55 : -5.45, 0.52, 6.415]);
   }
   for (const y of [0.28, 0.57, 0.81]) root.add(box(0.65, 0.045, 0.056, metal, [-6, y, 6.41]));
-  for (const x of [-6.68, -5.32]) {
-    roundedProp(root, 'family-living-speaker', [0.12, 0.24, 0.18], 0.018, metal, [x, 0.972, 6.55]);
+  // Each speaker is supported on its own end of the console, clear of the TV frame.
+  for (const x of [-6.74, -5.26]) {
+    roundedProp(root, 'family-living-speaker', [0.12, 0.24, 0.18], 0.018, metal, [x, 0.985, 6.52]);
     for (const [y, r] of [[0.929, 0.032], [1.021, 0.020]]) {
       const driver = new THREE.Mesh(new THREE.CircleGeometry(r, 18), walnut);
       driver.rotation.y = Math.PI;
-      driver.position.set(x, y, 6.453);
+      driver.position.set(x, y+.013, 6.423);
       root.add(driver);
     }
   }
@@ -609,16 +613,22 @@ function living(root, colliders, withLight, detail) {
   const tvScreen = box(1.2, 0.66, 0.01, new THREE.MeshBasicMaterial({ color: '#20323c' }), [-6, 1.2, 6.35]);
   tvScreen.name = 'family-television-screen'; // remains mutable during static batching
   root.add(tvScreen);
-  colliders.push({ minX: -8.75, maxX: -8.25, minZ: 3.6, maxZ: 5.0, tag: 'bookshelf' });
-  root.add(box(0.06, 1.9, 1.4, walnut, [-8.72, 0.95, 4.3]));
-  for (const z of [3.625, 4.975]) root.add(box(0.5, 1.9, 0.05, walnut, [-8.5, 0.95, z]));
-  for (const y of [0.12, 0.55, 0.98, 1.41, 1.875]) root.add(box(0.5, 0.05, 1.35, walnut, [-8.5, y, 4.3]));
-  for (const [i, mat] of [walnut, seat, metal, fabric, walnut, metal, seat].entries()) {
-    const top = 0.18 + (i % 3) * 0.04;
-    for (const y of [0.145, 0.575, 1.005]) {
-      root.add(box(0.20 + (i % 2) * 0.08, top, 0.074 + (i % 2) * 0.023,
-        mat, [-8.45, y + top / 2, 3.74 + i * 0.112 + (y > 0.5 ? 0.23 : 0)]));
-    }
+  // The former west-wall bookcase overlapped the chaise. Keep a compact,
+  // front-facing case against the south wall between the TV and floor lamp;
+  // its low shelf supports the actual world-radio receiver, not a duplicate.
+  const bx=FAMILY_RADIO_SHELF.x,bz=6.76;
+  colliders.push({minX:bx-.50,maxX:bx+.50,minZ:bz-.20,maxZ:bz+.20,tag:'bookshelf'});
+  root.add(box(1.0,1.9,.04,walnut,[bx,.95,bz+.18]));
+  for(const x of [bx-.475,bx+.475])root.add(box(.05,1.9,.40,walnut,[x,.95,bz]));
+  for(const y of [.12,.54,1.06,1.43,1.875]){
+    const shelf=box(.95,.07,.40,walnut,[bx,y,bz]);
+    if(y===.54)shelf.name='family-living-radio-shelf';
+    root.add(shelf);
+  }
+  for(const [i,mat] of [walnut,seat,metal,fabric,walnut,metal,seat].entries()){
+    const top=.18+(i%3)*.04;
+    // Deliberately keep the receiver bay clear of books and wiring.
+    for(const y of [.155,1.095,1.465])root.add(box(.074+(i%2)*.023,top,.20+(i%2)*.08,mat,[bx-.34+i*.108,y+top/2,bz-.04]));
   }
 
   // Clear of the hall-to-kitchen doorway. At (2.4, 6.3) its capsule band reached
@@ -1022,6 +1032,7 @@ function utility(root, colliders) {
   const wood = material('#705745', { roughness: 0.84 });
   const linen = material('#c8b493', { roughness: 0.91 });
   // Appliance trim fits inside the existing movement footprint.
+  const drums={};
   for (const [id, x] of [['washer', 4.2], ['dryer', 5.1]]) {
     const z = -2.96;
     colliders.push({ minX: x - 0.325, maxX: x + 0.325, minZ: z - 0.325, maxZ: z + 0.325, tag: id });
@@ -1031,7 +1042,7 @@ function utility(root, colliders) {
     const drum = new THREE.Mesh(new THREE.CircleGeometry(0.194, 16), dark);
     drum.name = `laundry-${id}-window`;
     drum.position.set(x, 0.39, z + 0.311);
-    root.add(drum);
+    root.add(drum);drums[id]=drum;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.201, 0.014, 4, 16), metal);
     rim.position.set(x, 0.39, z + 0.31);
     root.add(rim);
@@ -1051,6 +1062,7 @@ function utility(root, colliders) {
   root.add(box(1.34, 0.13, 0.34, enamel, [6.6, 2.185, 0]));
   root.add(box(1.18, 0.014, 0.31, metal, [6.6, 0.009, 0]));
   ceilingLamp(root, 6.25, -1.8, false);
+  return createFamilyLaundry(drums);
 }
 
 // Kept clear for a vehicle-scale footprint. The carriage doors are walkable;
@@ -1200,16 +1212,17 @@ function garden(root, colliders) {
   const lawn = material('#424d36', { roughness: 1 });
   const timber = material('#6a5541', { roughness: 0.95 });
   const stone = material('#797770', { roughness: 0.95 });
-  for (const [minX,maxX,minZ,maxZ] of [[-9.2,4.35,-12.22,-7.10],[8.25,9.2,-12.22,-7.10],[4.35,8.25,-12.22,-10.15]]) {
+  for (const [minX,maxX,minZ,maxZ] of FAMILY_BACKYARD_LAWN) {
     root.add(box(maxX-minX,0.04,maxZ-minZ,lawn,[(minX+maxX)/2,0,(minZ+maxZ)/2]));
   }
   root.add(box(2.2, 0.06, 0.85, stone, [0, 0.03, -7.56]));
   root.add(box(5.6, 0.12, 2.72, stone, [1.40, 0.06, -9.31]));
-  for (const [x, z, w, d] of [[0,-12.22,18.45,0.12],[-9.16,-9.69,0.12,5.10],[9.16,-9.69,0.12,5.10]]) {
+  const fenceFront=-7.14, rear=FAMILY_BACKYARD_REAR_Z, fenceMid=(fenceFront+rear)/2;
+  for (const [x, z, w, d] of [[0,rear,18.45,0.12],[-9.16,fenceMid,0.12,fenceFront-rear],[9.16,fenceMid,0.12,fenceFront-rear]]) {
     root.add(box(w, 1.1, d, timber, [x, 0.57, z]));
     colliders.push({ minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'yard-fence' });
   }
-  for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, -12.19]));
+  for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, FAMILY_BACKYARD_REAR_Z+.03]));
   // Independent bench solids let the interaction sweep into its own
   // cushion only. Gaps are 0.03 m; a walking capsule still cannot get through.
   colliders.push({ minX:PICNIC_BENCH.minX, maxX:PICNIC_BENCH.maxX, minZ:-10.20, maxZ:-9.50, tag:'yard-picnic-table' });
@@ -1290,12 +1303,12 @@ function finishings(root, withPracticals, walls, detail) {
   add(0.12, 2.3, 0.42, trimMat, 0.9, 1.15, 7.15);
 
   // Curtains: two panels per window, hung just inside the room.
-  const curtain = (x, z) => {
-    const geometry = new THREE.PlaneGeometry(0.34, 1.72, 20, 7);
+  const curtain = (x, z, height=1.72, centerY=1.53) => {
+    const geometry = new THREE.PlaneGeometry(0.34, height, 20, 7);
     const pos = geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const across = pos.getX(i) / 0.34 + 0.5;
-      const fall = 0.5 - pos.getY(i) / 1.72;
+      const fall = 0.5 - pos.getY(i) / height;
       const fold = Math.cos(across * Math.PI * 9) * (0.023 + 0.014 * fall);
       pos.setXYZ(i, pos.getX(i) * (0.86 + 0.14 * fall), pos.getY(i) + Math.sin(across * 14) * 0.016 * fall,
         fold * (z < 0 ? 1 : -1));
@@ -1303,7 +1316,7 @@ function finishings(root, withPracticals, walls, detail) {
     geometry.computeVertexNormals();
     const drape = new THREE.Mesh(geometry, pbrMaterial('linen',
       { color: '#c3ad8e', roughness: 1, side: THREE.DoubleSide }));
-    drape.position.set(x, 1.53, z);
+    drape.position.set(x, centerY, z);
     root.add(drape);
     add(0.43, 0.039, 0.044, darkTrim, x, 2.405, z);
   };
@@ -1312,8 +1325,10 @@ function finishings(root, withPracticals, walls, detail) {
   for (const side of [-1, 1]) {
     curtain(SOUTH_LIVING_WINDOW.x + side * SOUTH_LIVING_WINDOW.curtainOffset, 6.76);
   }
-  curtain(4.05, 6.76);
-  curtain(5.95, 6.76);
+  // Kitchen curtains stop at the sill, within the actual 1.4m opening.
+  // No cloth should cross the sink/worktop or its upper cabinet's edge.
+  curtain(4.33, 6.76, 1.32, 1.72);
+  curtain(5.67, 6.76, 1.32, 1.72);
 
   // Painted wainscot and its beveled cap run behind the headboard. The
   // drywall window and walkable shell stay at the same coordinates.
@@ -1514,7 +1529,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   parentsBedroom(root, colliders,detail);
   const sisterDoor = sisterBedroom(root,colliders,wallMat,ceilingMat,withPracticals,detail);
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
-  utility(root, colliders);
+  const familyLaundry=utility(root, colliders);
   const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);
   exterior(root);
   garden(root, colliders);
@@ -1613,7 +1628,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   mapHomeDetailUVs(root);
   const batching = batchStaticScene(root, {
     mergeNamed: true,
-    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame|tv-frame)|coffee-table-top|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
+    keepNames: [/^(?!(?:sister-bedroom-(?:bed|wardrobe|dresser|mirror-frame|tv-frame)|coffee-table-top|family-sister-ceiling|sister-annex-(?:shingle-roof|fascia)|sofa-(?:back-cushion|arm|accent-pillow)|kitchen-countertop|bed-(?:headboard|pillow|folded-throw)|dining-chair-(?:seat|back)|family-dining-wall-picture|family-hall-(?:bag|console|console-basket)|family-living-speaker|family-living-radio-shelf|sofa-chaise-(?:base|cushion)|living-media-(?:console|door)|studio-(?:monitor-frame|mix-console)|kitchen-(?:wall-oven|oven-glass)|family-porch-(?:landing|step)|family-garage-apron|chester-family-driveway|garage-track-(?:rails|mounts)-(?:rail|mount)|bed-leg)$)/],
   });
   // Dynamic hand-held remote is one merged vertex-colored mesh, attached only
   // after the fixed-house batch pass so the actual prop can move independently.
@@ -1636,6 +1651,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     frontDoor,
     openingStudioGear,
     homePhysicalControls,
+    familyLaundry,
     colliders,
     batching,
     furnishingDetails,
@@ -1646,7 +1662,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
+    bounds: { minX: -9, maxX: 14.65, minZ: FAMILY_BACKYARD_REAR_Z-.03, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
     // The facade view is static. The front door hands off to the actual,
     // playable neighborhood, leaving the Moving Day checkpoint unchanged.
     doorExit: defineDoorExit({
@@ -1694,7 +1710,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
       { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
-      ...[[-9.2,4.35,-12.22,-7.10],[8.25,9.2,-12.22,-7.10],[4.35,8.25,-12.22,-10.15]].map(([minX,maxX,minZ,maxZ]) =>
+      ...FAMILY_BACKYARD_LAWN.map(([minX,maxX,minZ,maxZ]) =>
         ({minX,maxX,minZ,maxZ,top:0.02,y:0.02,tag:'backyard-lawn'})),
       { minX:4.4,maxX:5.74,minZ:-7.15,maxZ:-7.0,top:0,y:0,tag:'ensuite-threshold' },
       { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },

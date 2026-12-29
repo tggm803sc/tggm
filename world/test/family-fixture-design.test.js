@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {buildFamilyHome} from '../src/world/game/family-home.js';
+import {familyBuildUnitAt,canReachYardBuild,FAMILY_BUILD_UNIT,FAMILY_YARD_UNIT} from '../src/world/life/furniture-room.js';
+import {buildFamilyHome,homeRoomAt} from '../src/world/game/family-home.js';
 import {buildConnectedChester} from '../src/world/game/connected-chester.js';
 import {moveCapsule} from '../src/world/game/foot-physics.js';
-import {DEFAULT_FAMILY_FIXTURES,MIRROR_HEIGHTS,readFamilyFixtures,changeFamilyFixtures,validateFamilyFixtures,applyFamilyFixtures,findFamilyMirror} from '../src/world/life/family-fixtures.js';
+import {DEFAULT_FAMILY_FIXTURES,MIRROR_HEIGHTS,readFamilyFixtures,changeFamilyFixtures,validateFamilyFixtures,applyFamilyFixtures,findFamilyMirror,closeFamilyFixturePreview} from '../src/world/life/family-fixtures.js';
 import {createCareerSave,writeSave,loadSave} from '../src/world/save.js';
 test('strict design default and persisted v1 round-trip preserve legacy save and cash',()=>{
  const {save}=createCareerSave({profile:{id:'fixture-design-qa',name:'QA fixture career',cash:4000,careerId:'producer'}});
@@ -40,6 +41,15 @@ test('same wall authored mesh moves as one draw and keeps original clearance/geo
  assert.ok(home.batching.after<=185);
  assert.equal(applyFamilyFixtures(home.root,{version:1,mirror:'bogus'}).ok,false);
  assert.equal(glass.position.y,MIRROR_HEIGHTS.higher);
+ const committed={version:1,mirror:'higher'};
+ applyFamilyFixtures(home.root,{version:1,mirror:'original'});
+ const owner={restore:()=>applyFamilyFixtures(home.root,committed)};
+ let closed=0;
+ closeFamilyFixturePreview(owner,()=>{
+   assert.equal(frame.position.y,1.75);assert.equal(glass.position.y,1.75);closed++;
+ });
+ assert.equal(closed,1);owner.restore();assert.equal(glass.position.y,1.75,'queued close restoration is idempotent');
+
 });
 test('local placement persists through both connected coordinate frames',()=>{
  for(const streetFrame of [false,true]){
@@ -47,4 +57,17 @@ test('local placement persists through both connected coordinate frames',()=>{
   assert.equal(applyFamilyFixtures(scene.home.root,{version:1,mirror:'lower'}).ok,true);
   assert.equal(findFamilyMirror(scene.home.root).glass.position.y,1.45);
  }
+});
+
+test('authored sister annex gets indoor editor before overlapping historical yard envelope',()=>{
+ const resolve=(x,z)=>familyBuildUnitAt(x,z,homeRoomAt(x,z));
+ for(const [x,z] of [[-2,-8.5],[-2,-7.75],[-4.6,-9.2]]){
+   assert.equal(homeRoomAt(x,z)?.id,'sister-bedroom');assert.ok(canReachYardBuild(x,z));
+   assert.equal(resolve(x,z),FAMILY_BUILD_UNIT);
+ }
+ for(const [x,z] of [[-7,-10],[-8.2,8.25],[5.5,17.5],[-5,-9.2]]) {
+   assert.equal(homeRoomAt(x,z),null);assert.equal(resolve(x,z),FAMILY_YARD_UNIT);
+ }
+ for(const [x,z] of [[-2,-5.7],[-1,4.55],[-.2,6.4],[12.05,2]])assert.equal(resolve(x,z),FAMILY_BUILD_UNIT);
+ assert.equal(resolve(0,8.6),null,'porch cannot accidentally become a yard editor');
 });

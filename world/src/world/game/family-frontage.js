@@ -120,6 +120,37 @@ export function buildFamilyFrontage({ closedWindows = true } = {}) {
     for(const yy of [1.80,2.06]) part(.18,.044,.16,x,yy,face+.13,'#393831');
     for(const xx of [-.062,.062]) part(.016,.24,.151,x+xx,1.93,face+.13,'#393831');
   }
+  // The new rear bedroom belongs to the same house. Add its exterior
+  // finish to the existing single frontage draw, cutting the actual north
+  // window opening rather than covering the glazing with an opaque sheet.
+  const annex=FAMILY_SISTER_ROOM;
+  const west=annex.minX-.17,east=annex.maxX+.17,north=annex.minZ-.17;
+  // These strips lie flush on an already-solid wall, so back/side faces
+  // are never visible. Exterior-only planes retain the siding silhouette,
+  // row relief gaps and UV/finish while spending only two triangles each.
+  const sidingFace=(w,h,x,y,z,color,rotation)=>{
+    const g=new THREE.PlaneGeometry(w,h).rotateY(rotation).translate(x,y,z);
+    parts.push(painted(projectChesterUV(g,1.75,.92),color));
+  };
+  const rear=annex.maxZ;
+  for(const x of [west,east]){
+    part(.04,.48,rear-north,x,.24,(rear+north)*.5,STONE[1]);
+    for(let row=0;row<12;row++){
+      const y=.575+row*.181;
+      sidingFace(rear-north,.176,x+(x===west?-.019:.019),y,(rear+north)*.5,PANEL[row%4],x===west?-Math.PI/2:Math.PI/2);
+    }
+  }
+  const wx=-2.15, wl=wx-1.35/2-.025, wr=wx+1.35/2+.025;
+  const winLow=1.77-.95/2-.025,winHigh=1.77+.95/2+.025;
+  part(east-west,.48,.04,(east+west)*.5,.24,north,STONE[1]);
+  for(let row=0;row<12;row++){
+    const y=.575+row*.181;
+    const cuts=y+.088>winLow&&y-.088<winHigh?[[west,wl],[wr,east]]:[[west,east]];
+    for(const [a,b] of cuts)sidingFace(b-a,.176,(a+b)*.5,y,north-.02,PANEL[(row+1)%4],Math.PI);
+  }
+  for(const x of [wl,wr])part(.065,winHigh-winLow+.10,.055,x,1.77,north-.02,TRIM);
+  for(const y of [winLow,winHigh])part(wr-wl+.13,.065,.055,wx,y,north-.02,TRIM);
+  part(wr-wl+.20,.065,.12,wx,winLow-.045,north-.035,TRIM);
   const g=mergeGeometries(parts);
   parts.forEach(p=>p.dispose());
   const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({ map:chesterFinish('wornPaint'), vertexColors:true,roughness:.91 }));
