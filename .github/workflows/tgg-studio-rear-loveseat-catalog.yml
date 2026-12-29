@@ -1,7 +1,7 @@
 name: TGG Studio Rear Loveseat Catalog
 on:
   pull_request:
-    paths: ['world/src/world/game/studio-808-seating.js','world/src/world/game/portable-studio-loveseat.js','world/src/world/game/apartment-furniture.js','world/src/world/life/furniture-room.js','world/test/studio-rear-loveseat-catalog.test.js','world/test/world-build-kits.test.js','world/scripts/accept-studio-rear-loveseat-catalog.mjs','.github/workflows/tgg-studio-rear-loveseat-catalog.yml']
+    paths: ['world/src/world/game/furniture-loveseat-fit.js','world/src/world/game/furniture-seat-context.js','world/src/world/game/session.js','world/test/studio-loveseat-fitted-occupant.test.js','world/src/world/game/studio-808-seating.js','world/src/world/game/portable-studio-loveseat.js','world/src/world/game/apartment-furniture.js','world/src/world/life/furniture-room.js','world/test/studio-rear-loveseat-catalog.test.js','world/test/world-build-kits.test.js','world/scripts/accept-studio-rear-loveseat-catalog.mjs','.github/workflows/tgg-studio-rear-loveseat-catalog.yml']
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - name: Asset geometry, materials, native seating and catalog regressions
-        run: node --test test/studio-rear-loveseat-catalog.test.js test/studio-808-live-session-set.test.js test/world-build-buy-pro.test.js test/world-build-kits.test.js
+        run: node --test test/studio-loveseat-fitted-occupant.test.js test/studio-rear-loveseat-catalog.test.js test/studio-808-live-session-set.test.js test/world-build-buy-pro.test.js test/world-build-kits.test.js
       - name: Build actual disposable browser game
         run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
       - name: Actual native placement, purchase, normal sit and stand, reload

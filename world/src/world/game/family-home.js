@@ -21,7 +21,7 @@ import { defineDoorExit } from './door-exits.js';
 import { buildPassageDoor } from './door-system.js';
 import { GARAGE_OVERHEAD } from './garage-overhead.mjs';
 import {buildFamilyFurnishingDetails} from './family-house-furnishing-details.js';
-import {FAMILY_COFFEE_TABLE,FAMILY_COFFEE_OWNER} from '../life/family-fixtures.js';
+import {FAMILY_COFFEE_TABLE,FAMILY_COFFEE_OWNER,FAMILY_SECTIONAL_OWNER} from '../life/family-fixtures.js';
 import { buildFamilyGarageBayDetail } from './family-garage-bay-detail.js';
 import { buildFamilyPropertyApproach, familyGarageDoor, garageConcreteGround } from './family-property-approach.js';
 import { HOME_DINING_SEATS, HOME_FURNITURE_SEATS } from './furniture-seating.js';
@@ -33,7 +33,7 @@ import { buildFamilyFrontage, buildStackhouseRoof, buildSisterAnnexRoof } from '
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
-import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, FAMILY_BACKYARD_REAR_Z, FAMILY_BACKYARD_LAWN, familyToChester } from '../life/chester-property-layout.js';
+import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_LIVING_WING, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, FAMILY_BACKYARD_REAR_Z, FAMILY_BACKYARD_LAWN, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 import { buildHomeDetailPalette, mapHomeDetailUVs } from './home-surface-detail.js';
@@ -44,6 +44,7 @@ import { buildHomePhysicalControls, buildSlidingHomeWardrobe, CHESTER_SWITCHES, 
 import { finishHomePassage, homeDoorMaterial } from './home-door-finish.js';
 import { SISTER_TV } from './home-detail-effects.js';
 
+import {livingStructurePlan,livingStructureRoom} from '../life/family-living-structure.js';
 import { createFamilyLaundry } from './family-laundry.js';
 
 const WALL = 0.3;
@@ -56,7 +57,7 @@ export const HOME_ROOMS = Object.freeze([
   { id: 'bedroom', label: 'Bedroom', minX: -9, maxX: -3, minZ: -7, maxZ: -0.5, floor: '#4b3a34' },
   { id: 'bathroom', label: 'Bathroom', minX: -9, maxX: -3, minZ: 0.5, maxZ: 3.2, floor: '#4a4f52' },
   { id: 'hall', label: 'Hallway', minX: -3, maxX: 3, minZ: -7, maxZ: 3.5, floor: '#3f322c' },
-  { id: 'living', label: 'Living room', minX: -9, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
+  { id: 'living', label: 'Living room', minX: FAMILY_LIVING_WING.minX, maxX: 3, minZ: 3.5, maxZ: 7, floor: '#4a352c' },
   { id: 'kitchen', label: 'Kitchen', minX: 3, maxX: 9, minZ: 0, maxZ: 7, floor: '#4f4740' },
   { id: 'parents-bedroom', label: 'Parents’ bedroom', minX: 3, maxX: 9, minZ: -7, maxZ: -3.6, floor: '#4b3a34' },
   FAMILY_SISTER_ROOM,
@@ -91,8 +92,14 @@ export const HOME_ANCHORS = Object.freeze([
 const inside = (room, x, z, pad = 0) =>
   x >= room.minX + pad && x <= room.maxX - pad && z >= room.minZ + pad && z <= room.maxZ - pad;
 
-export function homeRoomAt(x, z) {
-  return HOME_ROOMS.find((room) => inside(room, x, z)) || null;
+export function homeRoomAt(x, z, rooms=HOME_ROOMS) {
+  return rooms.find((room) => inside(room, x, z)) || null;
+}
+
+/** Call with house-local z; connected scene room rows are normalized once. */
+export function familyRoomAtScene(scene,x,localZ){
+  const rooms=scene?.home?.rooms??scene?.rooms;
+  return rooms?homeRoomAt(x,localZ+(scene?.connectedChester?(scene.familyPlotOffsetZ??0):0),rooms):homeRoomAt(x,localZ);
 }
 
 const BREAKFAST_PLATE_X = Object.freeze([5.63, 6.31]);
@@ -107,6 +114,13 @@ export function canReachFamilyBreakfast(x, z) {
   const dx = Math.max(FAMILY_TABLE.minX - x, 0, x - FAMILY_TABLE.maxX);
   const dz = Math.max(FAMILY_TABLE.minZ - z, 0, z - FAMILY_TABLE.maxZ);
   return Math.hypot(dx, dz) <= BREAKFAST_REACH;
+}
+
+/** Extend only rendered bathroom tile to its actual interior wall faces.
+ * The room's historical navigation bounds, door thresholds and save locations
+ * remain unchanged; the exposed underlying strip was not finished tile. */
+export function familyVisualFloorExtent(room) {
+  return room.id==='bathroom'?{...room,minZ:WALL/2,maxZ:3.5-WALL/2}:room;
 }
 
 function floorSlab(room, y = 0, finish = null) {
@@ -180,15 +194,17 @@ function ceilingLamp(root, x, z, withLight, circuit=null) {
 /** Keep the navigation/camera collider continuous, but cut a true glazed
  * opening in the visible wall. A ray through the pane sees the existing yard
  * or street geometry; no painted horizon pasted over the plaster. */
-function glazedWall(root, colliders, x1, x2, z, win, mat) {
+function glazedWall(root, colliders, x1, x2, z, win, mat, wingOwner=null) {
   const xL = win.x - win.width / 2 + 0.025, xR = win.x + win.width / 2 - 0.025;
   const yB = win.y - win.height / 2 + 0.025, yT = win.y + win.height / 2 - 0.025;
   for (const [left, right, bottom, top] of [
     [x1, xL, 0, CEILING], [xR, x2, 0, CEILING], [xL, xR, 0, yB], [xL, xR, yT, CEILING],
   ]) {
-    root.add(box(right - left, top - bottom, WALL, mat, [(left + right) / 2, (bottom + top) / 2, z]));
+    const mesh=box(right - left, top - bottom, WALL, mat, [(left + right) / 2, (bottom + top) / 2, z]);
+    if(wingOwner&&left===x1)mesh.userData.familyLivingOwner=wingOwner;
+    root.add(mesh);
   }
-  colliders.push({ minX: x1, maxX: x2, minZ: z - WALL / 2, maxZ: z + WALL / 2, tag: 'wall' });
+  colliders.push({ minX: x1, maxX: x2, minZ: z - WALL / 2, maxZ: z + WALL / 2, tag: 'wall',...(wingOwner?{familyLivingOwner:wingOwner}:{}) });
 }
 
 function windowPane(root, { x, y, z, width, height }, rotationY = 0, openView = true) {
@@ -376,6 +392,7 @@ function wallPrint(root, x, y, z, w, h, heading, print) {
   group.position.set(x, y, z);
   group.rotation.y = heading;
   root.add(group);
+  return group;
 }
 
 function roofArt(root, x, y, z, face = 1) {
@@ -448,6 +465,15 @@ function hall(root, colliders, withLight, detail) {
   roundedProp(root, 'family-hall-bag', [0.24, 0.69, 0.26], 0.065, fabric, [-2.65, 1.25, 3.09]);
   for (const z of [2.99, 3.19]) root.add(box(0.21, 0.11, 0.11, iron, [-2.60, 0.355, z]));
 
+  // Gallery extends along the empty, solid hall sections; the three
+  // original portrait assets stay flush to wall faces and away from hinges.
+  wallPrint(root,-2.82,1.67,-5.42,.72,.68,Math.PI/2,'family');
+  wallPrint(root,-2.82,1.64,-.52,.64,.55,Math.PI/2,'studio');
+  // The third print is the atlas's own matted paper finish (two triangles),
+  // mounted flush instead of spending another model's worth of frame faces.
+  const hallPrint=dressResidentialMesh(root,new THREE.Mesh(new THREE.PlaneGeometry(.58,.65)),'picture','family');
+  hallPrint.position.set(2.82,1.71,-.78);hallPrint.rotation.y=-Math.PI/2;root.add(hallPrint);
+
   // A real table on the opposite wall from Jordan’s door is a visible
   // landing, not a prop delaying the player just beyond the hinge swing.
   colliders.push({ minX: 2.48, maxX: 2.86, minZ: -3.89, maxZ: -2.43, tag: 'hall-console' });
@@ -477,7 +503,10 @@ function hall(root, colliders, withLight, detail) {
     wallPrint(root, 2.813, y, z, w, ph, -Math.PI / 2, print);
   }
   // A longer woven runner gives the passage a continuous foreground.
-  rug(root, 0, -1.22, 1.51, 7.85, '#553c34');
+  // Replace the original dark raised runner in place; never overlay a
+  // second rug. The existing route and textile batch remain intact.
+  const runner=dressResidentialMesh(root,new THREE.Mesh(new THREE.PlaneGeometry(1.51,7.85)),'textile','slate');
+  runner.position.set(0,FAMILY_FINISHED_FLOOR_Y+.008,-1.22);runner.rotation.x=-Math.PI/2;root.add(runner);
   for (const z of [-4.45, -1.45, 1.65]) ceilingLamp(root, -0.05, z, false);
   if (withLight) {
     const light = new THREE.PointLight('#ffdbaf', 3.1, 5, 2);
@@ -528,6 +557,7 @@ function livingFan(root, withLight, detail) {
 function roundedProp(root, name, size, radius, mat, position) {
   const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 2, radius), mat);
   mesh.name = name;
+  if(name.startsWith('sofa-'))mesh.userData.fixtureOwner=FAMILY_SECTIONAL_OWNER;
   mesh.position.set(...position);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -550,7 +580,7 @@ function living(root, colliders, withLight, detail) {
   }
   for (const x of [-8.49, -4.73]) {
     roundedProp(root, 'sofa-arm', [0.24, 0.49, 0.87], 0.06, fabric, [x, 0.44, 4.6]);
-    for (const z of [4.25, 4.95]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, z]));
+    for (const z of [4.25, 4.95]) {const leg=box(0.09,0.09,0.09,walnut,[x,.045,z]);leg.userData.fixtureOwner=FAMILY_SECTIONAL_OWNER;root.add(leg);}
   }
   // Key difference from widening toward the coffee table: both original seat
   // approaches still clear the walking capsule. The chaise extends to the
@@ -563,7 +593,7 @@ function living(root, colliders, withLight, detail) {
   roundedProp(root, 'sofa-chaise-base', [0.98, 0.29, 0.60], 0.06, fabric, [-8.11, 0.235, 5.32]);
   roundedProp(root, 'sofa-chaise-cushion', [0.90, 0.14, 1.19], 0.055, seat, [-8.08, 0.45, 5.00]);
   roundedProp(root, 'sofa-back-cushion', [0.95, 0.48, 0.2], 0.06, fabric, [-8.01, 0.69, 4.27]);
-  for (const x of [-8.47, -7.73]) root.add(box(0.09, 0.09, 0.09, walnut, [x, 0.045, 5.49]));
+  for (const x of [-8.47,-7.73]) {const leg=box(.09,.09,.09,walnut,[x,.045,5.49]);leg.userData.fixtureOwner=FAMILY_SECTIONAL_OWNER;root.add(leg);}
   const {x:cx,z:cz,width:tw,depth:td}=FAMILY_COFFEE_TABLE;
   colliders.push({ minX:cx-tw/2, maxX:cx+tw/2, minZ:cz-td/2, maxZ:cz+td/2, tag:'coffee-table' });
   // Same table top dimensions, bevel radius and material; only placement changes. A compact chamfered extrusion suffices for its small corners while fitting the new TV in
@@ -1200,8 +1230,8 @@ function garage(root, colliders, withPracticals) {
   return exteriorDoors;
 }
 
-function exterior(root) {
-  root.add(buildFamilyFrontage({ closedWindows: false }),buildStackhouseRoof(),buildSisterAnnexRoof());
+function exterior(root,wing=FAMILY_LIVING_WING) {
+  root.add(buildFamilyFrontage({ closedWindows: false }),buildStackhouseRoof({wing}),buildSisterAnnexRoof());
 }
 
 // Each independently solid bench uses its visible cushion surface. Keep
@@ -1254,7 +1284,7 @@ function garden(root, colliders) {
  * Interior finishings. Everything here is decoration: no colliders, so the
  * verified bedroom -> hall -> porch -> drive route cannot change.
  */
-function finishings(root, withPracticals, walls, detail) {
+function finishings(root, withPracticals, walls, detail, wing=FAMILY_LIVING_WING) {
   const trimMat = material('#efe6d6', { roughness: 0.62 });
   const darkTrim = material('#6d5a46', { roughness: 0.7 });
   const fabric = material('#7d6b5c', { roughness: 1 });
@@ -1286,8 +1316,12 @@ function finishings(root, withPracticals, walls, detail) {
     for (const side of [-1, 1]) {
       const tx = horizontal ? x : x + side * (w / 2 + 0.025);
       const tz = horizontal ? z + side * (d / 2 + 0.025) : z;
-      add(horizontal ? w : 0.05, 0.12, horizontal ? 0.05 : d, trimMat, tx, 0.06, tz);
-      add(horizontal ? w : 0.06, 0.08, horizontal ? 0.06 : d, trimMat, tx, CEILING - 0.04, tz);
+      const base=add(horizontal ? w : 0.05, 0.12, horizontal ? 0.05 : d, trimMat, tx, 0.06, tz);
+      const crown=add(horizontal ? w : 0.06, 0.08, horizontal ? 0.06 : d, trimMat, tx, CEILING - 0.04, tz);
+      if(wall.familyLivingOwner){
+        base.userData.familyLivingOwner=wall.familyLivingOwner+'-trim-base-'+side;
+        crown.userData.familyLivingOwner=wall.familyLivingOwner+'-trim-crown-'+side;
+      }
     }
   }
 
@@ -1386,10 +1420,11 @@ function finishings(root, withPracticals, walls, detail) {
 
   // --- Living room: frames, cushions, plant, clock, console -----------------
   // Mount frames to the solid west/south room shell, not the x=3 kitchen opening.
-  wallPrint(root, -8.97, 1.72, 5.67, 0.96, 0.71, Math.PI / 2, 'family');
-  wallPrint(root, -8.97, 1.58, 6.40, 0.40, 0.44, Math.PI / 2, 'hall');
-  wallPrint(root, -8.97, 1.88, 4.87, 0.40, 0.37, Math.PI / 2, 'family');
-  wallPrint(root, -8.97, 1.41, 4.93, 0.32, 0.30, Math.PI / 2, 'family');
+  [[1.72,5.67,.96,.71,'family'],[1.58,6.40,.40,.44,'hall'],
+   [1.88,4.87,.40,.37,'family'],[1.41,4.93,.32,.30,'family']].forEach(([y,z,w,h,print],i)=>{
+    const art=wallPrint(root,wing.minX+.03,y,z,w,h,Math.PI/2,print);
+    let child=0;art.traverse(mesh=>{if(mesh.isMesh)mesh.userData.familyLivingOwner='wing-art-'+i+'-'+child++;});
+  });
   const frame = SOUTH_FAMILY_FRAME;
   add(frame.width, frame.height, frame.depth, darkTrim, frame.x, frame.y, frame.z).name = 'family-dining-wall-frame';
   const picture = add(frame.width - 0.08, frame.height - 0.08, 0.014,
@@ -1463,7 +1498,8 @@ function finishings(root, withPracticals, walls, detail) {
   root.add(residentialShrubBed([[-2.6,10.6], [2.6,10.6], [-3.9,7.9], [3.8,8.4]]));
 }
 
-export function buildFamilyHome({ settings = {}, includeThresholdView = true } = {}) {
+export function buildFamilyHome({ settings = {}, includeThresholdView = true, livingPreset='wide' } = {}) {
+  const plan=livingStructurePlan(livingPreset),wing=plan.wing,rooms=livingStructureRoom(HOME_ROOMS,livingPreset);
   const withPracticals = (settings.dynamicLights ?? 4) > 0;
   const root = new THREE.Group();
   root.name = 'scene-family-home';
@@ -1471,9 +1507,15 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
 
   // The shell has to be invisible from inside, so it is built as a floor plan
   // first: individual room floors, then walls with real doorways.
-  root.add(floorSlab({ id: 'continuous-home', ...FAMILY_LIVING_SLAB, floor: '#3f322c' }, -0.01));
+  const subfloor=floorSlab({id:'continuous-home',...FAMILY_LIVING_SLAB,floor:'#3f322c'},-.01);
+  const wingSlab=new THREE.PlaneGeometry(wing.maxX-wing.minX,wing.maxZ-wing.minZ)
+    .translate((wing.minX+wing.maxX)/2,-(wing.minZ+wing.maxZ)/2,0);
+  const oldSlab=subfloor.geometry;
+  subfloor.geometry=mergeGeometries([oldSlab,wingSlab]);
+  oldSlab.dispose();wingSlab.dispose();
+  subfloor.userData.familyLivingOwner='wing-subfloor';root.add(subfloor);
   const finishFloor = buildHomeFloorPalette();
-  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, roomFloorY(room.id), finishFloor)));
+  rooms.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(familyVisualFloorExtent(room), roomFloorY(room.id), finishFloor)));
 
   const detail = buildHomeDetailPalette();
   const wallMat = detail('plaster','plaster', { color: '#c9bda8' });
@@ -1490,12 +1532,19 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   root.add(box(1.34, CEILING - 2.1, WALL, wallMat, [5.07, (2.1 + CEILING) / 2, -7.15]));
   root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, -7.15]));
   root.add(box(1.7, 0.02, WALL, wallMat, [0, 0, -7.15]));
-  wall(root, colliders, -9.15, -7.15, -9.15, 7.15, wallMat);
+  wall(root, colliders, -9.15, -7.15, -9.15, wing.minZ, wallMat);
+  const wingWest=wing.minX-WALL/2;
+  const ownedWall=(id,...args)=>{
+    const mesh=wall(root,colliders,...args,wallMat);
+    mesh.userData.familyLivingOwner=id;colliders.at(-1).familyLivingOwner=id;
+  };
+  ownedWall('wing-west-wall',wingWest,wing.minZ,wingWest,7.15);
+  ownedWall('wing-return-wall',wingWest,wing.minZ,-9,wing.minZ);
   const { x: passageX, z: passageStart, width: passageSpan } = FAMILY_GARAGE_PASSAGE;
   wall(root, colliders, passageX, -7.15, passageX, passageStart, wallMat);
   wall(root, colliders, passageX, passageStart + passageSpan, passageX, 7.15, wallMat);
   root.add(box(WALL, CEILING - 2.1, passageSpan, wallMat, [passageX, (2.1 + CEILING) / 2, passageStart + passageSpan / 2]));
-  glazedWall(root, colliders, -9.15, -0.85, 7.15, SOUTH_LIVING_WINDOW, wallMat);
+  glazedWall(root, colliders, wingWest, -0.85, 7.15, SOUTH_LIVING_WINDOW, wallMat,'wing-south-wall');
   glazedWall(root, colliders, 0.85, 9.15, 7.15, KITCHEN_WINDOW, wallMat);
   // Close the wall above the front leaf; the casing is not the roof.
   root.add(box(1.7, CEILING - 2.1, WALL, wallMat, [0, (2.1 + CEILING) / 2, 7.15]));
@@ -1523,9 +1572,16 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   // light is what produced the white haze across the top of every room shot.
   const ceilingMat = material('#c4bbaa', { roughness: 0.98 });
   const ceiling = box(18.6, 0.16, 14.6, ceilingMat, [0, CEILING + 0.08, 0]);
+  // One named ceiling draw; the wing closes the former exterior opening
+  // without shifting the main lid, door headers, or editor hide/restore.
+  const wingLid=new THREE.BoxGeometry(plan.lid.width,plan.lid.height,plan.lid.depth).translate(plan.lid.x,0,plan.lid.z);
+  const oldLid=ceiling.geometry;
+  ceiling.geometry=mergeGeometries([oldLid,wingLid]);
+  wingLid.dispose();
   ceiling.name='family-build-ceiling';
+  ceiling.userData.familyLivingOwner='wing-ceiling';
   root.add(ceiling);
-  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'), detail);
+  finishings(root, withPracticals, colliders.filter((entry) => entry.tag === 'wall'), detail,wing);
   const garageExteriorDoors = garage(root, colliders, withPracticals);
   // Tools, shelving, storage and the vehicle gate and drive.
   const garageFitout = buildGarageFitout({ root, colliders, withLight: withPracticals });
@@ -1539,7 +1595,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
   const familyLaundry=utility(root, colliders);
   const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);
-  exterior(root);
+  exterior(root,wing);
   garden(root, colliders);
   // The bedroom leaf pivots on the room-facing side of the south jamb. It
   // folds beside the partition rather than standing across the bedroom view;
@@ -1572,9 +1628,10 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   });
   root.add(frontDoor.group);
 
-  for (const room of HOME_ROOMS) {
+  for (const room of rooms) {
     const floor = root.getObjectByName('floor-' + room.id);
-    if (floor) groundResidentialFloor(floor, room, colliders);
+    if (floor) groundResidentialFloor(floor, familyVisualFloorExtent(room), colliders);
+    if(floor&&room.id==='living')floor.userData.familyLivingOwner='wing-floor';
   }
 
   const npcs = [
@@ -1649,7 +1706,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   });
   // The exterior preview has a separate budget and materials; never fold it
   // into the authored room batches or into the parked-car/furniture owners.
-  const streetView=includeThresholdView?buildChesterThresholdView({settings}):null;
+  const streetView=includeThresholdView?buildChesterThresholdView({settings,livingPreset}):null;
   if(streetView)root.add(streetView.root);
 
   return {
@@ -1670,7 +1727,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 14.65, minZ: FAMILY_BACKYARD_REAR_Z-.03, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
+    bounds: { minX: wing.minX, maxX: 14.65, minZ: FAMILY_BACKYARD_REAR_Z-.03, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
     // The facade view is static. The front door hands off to the actual,
     // playable neighborhood, leaving the Moving Day checkpoint unchanged.
     doorExit: defineDoorExit({
@@ -1700,7 +1757,9 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       { minX:-5.6, maxX:-0.35, minZ:-4.18, maxZ:-1.78, ceiling:2.35, capFollow:true },
     ],
     homeAnchors: HOME_ANCHORS.map(anchor=>({...anchor})),
-    furnitureSeats: [...HOME_FURNITURE_SEATS, ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
+    // Per-scene authored sectional rows are editable; never mutate the shared
+    // original seat constants or any other room's seating metadata.
+    furnitureSeats: [...HOME_FURNITURE_SEATS.map(seat=>({...seat})), ...HOME_DINING_SEATS, ...HOME_YARD_SEATS,
       {id:'home-sister-vanity',label:'vanity stool',kind:'sit',x:-2.19,z:-10.10,y:.50,heading:Math.PI/2,approachX:-2.30,approachZ:-9.05,colliderTag:'sister-vanity-stool'}],
     seatedFixtures: Object.freeze([
       Object.freeze({id:'family-breakfast',role:'dining',x:6,z:4.7,tag:'table'}),
@@ -1708,23 +1767,28 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
       Object.freeze({id:'family-writing-desk',role:'desk',x:-4.12,z:-5.55,tag:'desk'}),
       {id:'family-coffee-table',role:'read-surface',x:FAMILY_COFFEE_TABLE.x,z:FAMILY_COFFEE_TABLE.z,tag:'coffee-table'},
     ]),
-    rooms: HOME_ROOMS,
+    rooms,livingStructure:plan,
+    legacySectionalLayout:'wall',
+    // The widest and reduced authored wing share this real .84m capsule
+    // passage. Every saved furniture candidate must leave it reachable.
+    familyLivingRequiredRoute:Object.freeze([[-1.6,4.2],[-3.9,4.4],[-3.9,5.6],[-4.86,5.64],[-7.14,5.64],[-9.8,5.64]].map(Object.freeze)),
     // The camera rig reads this so an interior boom is not left in the roof.
     ceiling: CEILING,
     indoor: true,
-    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16), roofVolume('sister-bedroom',-2.825,-9.125,3.85,4.25,CEILING+.16), roofVolume('parents-ensuite', 6.30, -8.65, 4.2, 3.3, CEILING + 0.16)],
+    weatherExclusions: [roofVolume('family-home', 0, 0, 18.6, 14.6, CEILING + 0.16), roofVolume('family-living-wing',plan.roof.x,plan.roof.z,plan.roof.width,plan.roof.depth,CEILING+.16), roofVolume('home-porch', 0, 8.6, 6, 2.6, 2.59), roofVolume('family-garage', 11.925, 1.5, 5.55, 8.5, CEILING + 0.16), roofVolume('sister-bedroom',-2.825,-9.125,3.85,4.25,CEILING+.16), roofVolume('parents-ensuite', 6.30, -8.65, 4.2, 3.3, CEILING + 0.16)],
     // `top` is what the foot solver reads. These used to publish only `y`, so
     // buildSurfaceIndex dropped every surface and the walker fell back to a flat
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
       { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
+      {...wing,top:0,y:0,tag:'continuous-living-wing-floor'},
       ...FAMILY_BACKYARD_LAWN.map(([minX,maxX,minZ,maxZ]) =>
         ({minX,maxX,minZ,maxZ,top:0.02,y:0.02,tag:'backyard-lawn'})),
       { minX:4.4,maxX:5.74,minZ:-7.15,maxZ:-7.0,top:0,y:0,tag:'ensuite-threshold' },
       { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
       { minX:-1.40,maxX:4.20,minZ:-10.67,maxZ:-7.95,top:0.12,y:0.12,tag:'backyard-patio' },
        {minX:sisterPassage.x,maxX:sisterPassage.x+sisterPassage.width,minZ:-7.15,maxZ:-7,top:FAMILY_FINISHED_FLOOR_Y,y:FAMILY_FINISHED_FLOOR_Y,tag:'sister-threshold'},
-      ...HOME_ROOMS.map((room) => ({
+      ...rooms.map((room) => ({
         minX: room.minX, maxX: room.maxX, minZ: room.minZ, maxZ: room.maxZ, top: roomFloorY(room.id), y: roomFloorY(room.id), tag: room.id,
       })),
       garageConcreteGround(),
@@ -1748,7 +1812,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     },
     map: {
       roads: [],
-      buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' },{x:-2.825,z:-9.125,w:3.55,d:3.95,label:'Sister’s bedroom'}],
+      buildings: [{ x: 0, z: 0, w: 18.3, d: 14.3, label: 'Family home' },{...plan.map},{x:-2.825,z:-9.125,w:3.55,d:3.95,label:'Sister’s bedroom'}],
       zones: [...HOME_ANCHORS.map((anchor) => ({ x: anchor.x, z: anchor.z, r: anchor.radius, label: anchor.label })), {x:0,z:-8.9,r:1.1,label:'Backyard patio'},{x:4.32,z:-5.4,r:1.1,label:'Parents’ bedroom'},{x:5.35,z:-8.4,r:1,label:'Parents’ ensuite'},{x:-2.2,z:-8.5,r:.8,label:'Sister’s bedroom'},{x:11.9,z:2.0,r:1.2,label:'Family garage'},{x:11.9,z:7.5,r:1.2,label:'Garage apron'},{x:GARAGE_DRIVE.entry.x,z:8.6,r:1.4,label:'Garage gate'}],
     },
   };

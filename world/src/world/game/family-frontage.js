@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { batchStaticScene } from './static-batch.js';
 import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
-import { FAMILY_SISTER_ROOM } from '../life/chester-property-layout.js';
+import { FAMILY_SISTER_ROOM, FAMILY_LIVING_WING } from '../life/chester-property-layout.js';
 import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 
 const PANEL = ['#c3b7a1', '#b9ac95', '#b1a68e', '#cbc0aa'];
@@ -162,7 +162,7 @@ export function buildFamilyFrontage({ closedWindows = true } = {}) {
 
 /** Identical pitched roof in the playable interior and its outdoor view.
  * No new solid or camera volume: the established shell solves the camera. */
-export function buildStackhouseRoof() {
+export function buildStackhouseRoof({wing=FAMILY_LIVING_WING}={}) {
   const root = new THREE.Group();
   root.name = 'stackhouse-residential-roof';
   const h = 2.89, rise = 2.45, run = 7.60;
@@ -195,6 +195,33 @@ export function buildStackhouseRoof() {
     const mesh=add(g,gable,side*9.16,h,0);
     mesh.rotation.y=side*Math.PI*.5;
   }
+  // Continuous south roof plane over the west living wing. Reuse the
+  // house shingle, clapboard, trim and foundation batches at metre-scaled UV.
+  const west=wing.minX-.45, seam=-19.1/2, zn=wing.minZ-.35,zs=run;
+  const roofY=z=>h+rise*(1-z/run);
+  const cx=(west+seam)*.5,cz=(zn+zs)*.5,depth=zs-zn;
+  const pitch=Math.atan2(rise,run);
+  add(projectChesterUV(new THREE.BoxGeometry(seam-west,.15,depth/Math.cos(pitch)),1.26,1.25,'y'),
+    shingle,cx,roofY(cz),cz,pitch).userData.familyLivingOwner='wing-roof-plane';
+  add(new THREE.BoxGeometry(seam-west,.19,.13),fascia,cx,h-.045,zs).userData.familyLivingOwner='wing-roof-fascia';
+  const x0=wing.minX-.315,x1=wing.maxX-.15,z0=wing.minZ-.165,z1=wing.maxZ+.315;
+  // Outer skin only. No interior-facing duplicate planes or extra draws.
+  let wingFace=0;
+  const sidingFace=(a,b,topA,topB,mat,bottom=0)=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute([
+      a[0],bottom,a[1], b[0],bottom,b[1], b[0],topB,b[1], a[0],topA,a[1]],3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(8),2));
+    g.setIndex([0,1,2,0,2,3]);g.computeVertexNormals();
+    projectChesterUV(g,2,1.35);
+    add(g, mat,0,0,0).userData.familyLivingOwner='wing-skin-'+wingFace++;
+  };
+  sidingFace([x0,z0],[x0,z1],roofY(z0)-.08,roofY(z1)-.08,gable,.02);
+  sidingFace([x1,z0],[x0,z0],roofY(z0)-.08,roofY(z0)-.08,gable,.02);
+  sidingFace([x0,z1],[x1,z1],roofY(z1)-.08,roofY(z1)-.08,gable,.02);
+  sidingFace([x0-.008,z0],[x0-.008,z1],.48,.48,brick);
+  sidingFace([x1,z0-.008],[x0,z0-.008],.48,.48,brick);
+  sidingFace([x0,z1+.008],[x1,z1+.008],.48,.48,brick);
   add(projectChesterUV(new THREE.BoxGeometry(.74,2.0,.79),.85,.52),brick,5.85,4.75,-2.0);
   add(new THREE.BoxGeometry(.92,.12,.98),fascia,5.85,5.78,-2.0);
   // Keep local roof batches together through the larger room batching pass.

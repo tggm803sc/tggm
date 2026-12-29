@@ -22,7 +22,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, material, readableSignMaterial } from './meshes.js';
 import { buildPassageDoor } from './door-system.js';
-import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
+import {livingStructurePlan} from '../life/family-living-structure.js';
+import { CHESTER_HOUSE_SETBACK, FAMILY_FALLBACK_CAR, FAMILY_LIVING_SLAB, FAMILY_LIVING_WING, FAMILY_SISTER_ROOM, FAMILY_PORCH_EXIT, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY } from './family-driveway-link.js';
 import { roofVolume } from './weather-exclusion.js';
 import { buildRegionalSky } from './sky-presentation.js';
@@ -175,12 +176,13 @@ function plaque(root, id, label, { x, y, z, w, h, rotation = 0, bg = '#202d36' }
 
 // The external counterpart of the same Stackhouse facade. Its collider and
 // front-door anchor are unchanged; no interior furnishings mount in Chester.
-function stackhouse(root, row, colliders) {
+function stackhouse(root, row, colliders,wing=FAMILY_LIVING_WING) {
   const group = new THREE.Group();
   group.name = 'chester-stackhouse-exterior';
   group.position.z=row.z;
-  group.add(buildFamilyFrontage(), buildStackhouseRoof(),buildSisterAnnexRoof({street:true}));
+  group.add(buildFamilyFrontage(), buildStackhouseRoof({wing}),buildSisterAnnexRoof({street:true}));
   const sister=FAMILY_SISTER_ROOM;
+  colliders.push({minX:wing.minX-.30,maxX:wing.maxX,minZ:wing.minZ-.15+row.z,maxZ:wing.maxZ+.30+row.z,tag:"living-wing",maxY:4.35});
   colliders.push({minX:sister.minX-.15,maxX:sister.maxX+.15,minZ:sister.minZ-.15+row.z,maxZ:sister.maxZ+.15+row.z,tag:'sister-annex',maxY:3.3});
   const body = box(row.w + .28, 2.89, row.d + .28,
     pbrMaterial('plaster', { map:chesterFinish('clapboard'), color:0xac977d }),
@@ -733,21 +735,27 @@ function buildStreetSurfaces(root, roadMat) {
   ];
 }
 
-function buildStreetGround(root) {
+export function buildFamilyStreetGroundGeometry(wing=FAMILY_LIVING_WING) {
   // Leave an actual hole under the living slab. Merely stacking another
   // plane over the grass still lets shallow camera angles fight at depth.
   // These four nonoverlapping strips share world-space UVs and one draw call.
   const {minX,maxX,minZ,maxZ}=FAMILY_LIVING_SLAB;
   const back=minZ-CHESTER_HOUSE_SETBACK, front=maxZ-CHESTER_HOUSE_SETBACK;
-  const tiles=[[-233,247,-128,back],[-233,247,front,202],[-233,minX,back,front],[maxX,247,back,front]]
+  const split=wing.minZ-CHESTER_HOUSE_SETBACK;
+  const tiles=[[-233,247,-128,back],[-233,247,front,202],[-233,minX,back,split],[-233,wing.minX,split,front],[maxX,247,back,front]]
     .map(([x0,x1,z0,z1])=>new THREE.PlaneGeometry(x1-x0,z1-z0)
       .rotateX(-Math.PI/2).translate((x0+x1)/2,-.025,(z0+z1)/2));
   const geometry=mergeGeometries(tiles);
   for(const tile of tiles) tile.dispose();
   projectChesterUV(geometry,5.8);
+  return geometry;
+}
+function buildStreetGround(root,wing=FAMILY_LIVING_WING) {
+  const geometry=buildFamilyStreetGroundGeometry(wing);
   const ground = new THREE.Mesh(geometry,pbrMaterial('grass', { map: chesterFinish('grass'), color: 0xdfedcf, roughness: 1, metalness: 0.0 }));
   ground.receiveShadow=true;
   ground.name = 'chester-continuous-ground';
+  ground.userData.familyLivingOwner='wing-street-ground';
   root.add(ground);
   // Continuous native silhouettes at the skyline. The reduced prototypes
   // omit close leaf geometry, keeping the horizon in two instanced draws.
@@ -774,11 +782,11 @@ function buildStreetGround(root) {
 
 /** View from the Stackhouse porches and garage. No second traffic system,
  * interiors, street physics, or district state are mounted in the house. */
-export function buildChesterThresholdView({ settings = {} } = {}) {
+export function buildChesterThresholdView({ settings = {},livingPreset='wide' } = {}) {
   const root = new THREE.Group();
   root.name = 'chester-threshold-preview';
   const roadMat = chesterRoadMaterial(settings);
-  buildStreetGround(root);
+  buildStreetGround(root,livingStructurePlan(livingPreset).wing);
   buildStreetSurfaces(root, roadMat);
   buildFamilyStreetMouth(root,{detail:false});
   streetDressing(root);
@@ -870,13 +878,13 @@ function buildChesterFuelBay(root,colliders){
   return bay;
 }
 
-export function buildNeighbourhood({ settings = {}, includeStackhouse = true } = {}) {
+export function buildNeighbourhood({ settings = {}, includeStackhouse = true,livingPreset='wide' } = {}) {
   const root = new THREE.Group();
   root.name = 'scene-neighborhood';
   const colliders = [];
   const roadMat = chesterRoadMaterial(settings);
 
-  buildStreetGround(root);
+  buildStreetGround(root,livingStructurePlan(livingPreset).wing);
   const streetGrounds=buildStreetSurfaces(root,roadMat);
   const eastChester=buildEastChesterHeritage(settings);
   root.add(eastChester.root);
@@ -932,7 +940,7 @@ export function buildNeighbourhood({ settings = {}, includeStackhouse = true } =
   const frontYards=buildChesterFrontYards();
   root.add(buildChesterResidentialBlock(),frontYards.root);
   colliders.push(...frontYards.colliders);
-  const overhead=includeStackhouse?stackhouse(root,HOUSES.find(row=>row.player),colliders):null;
+  const overhead=includeStackhouse?stackhouse(root,HOUSES.find(row=>row.player),colliders,livingStructurePlan(livingPreset).wing):null;
   // Preserve the existing neighborhood wayfinding as porch nameplates.
   const houses=includeStackhouse?HOUSES:HOUSES.filter(row=>!row.player);
   houses.forEach(row => {

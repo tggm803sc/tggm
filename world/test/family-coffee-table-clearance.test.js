@@ -37,7 +37,7 @@ test('table asset keeps exact dimensions/collision, Atlas follows its top, sofa 
  for(const seat of HOME_FURNITURE_SEATS){const player=feet(seat.approachX,seat.approachZ);assert.equal(availableFurnitureSeat(h.furnitureSeats,player,h.colliders)?.id,seat.id);}
  assert.equal(blockedByCapsule(h.colliders,FAMILY_TV.x,FAMILY_TV.z,.03),null);
  const radio=feet(-4.56,5.55);assert.ok(Math.hypot(radio.x-FAMILY_RADIO_SHELF.x,radio.z-FAMILY_RADIO_SHELF.z)<1.35);assert.equal(blockedByCapsule(h.colliders,radio.x,radio.z,.03),null);
- assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1094,185,66,1111680]);
+ assert.deepEqual([h.batching.before,h.batching.after,h.batching.batches,h.batching.geometryBytes],[1111,185,66,1117584]);
  let meshes=0,triangles=0;h.root.traverse(n=>{if(n.isMesh){meshes++;triangles+=(n.geometry.index?.count??n.geometry.attributes.position.count)/3;}});
  assert.equal(meshes,186);assert.ok(triangles<=66500,`No additional mobile geometry budget: ${triangles}`);
 });

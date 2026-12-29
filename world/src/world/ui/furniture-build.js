@@ -1,4 +1,4 @@
-import {closeFamilyFixturePreview,COFFEE_LAYOUTS} from '../life/family-fixtures.js';
+import {closeFamilyFixturePreview,COFFEE_LAYOUTS,SECTIONAL_LAYOUTS} from '../life/family-fixtures.js';
 import { mountUnrealExport } from './unreal-export.js';
 import { mountUnifiedReview } from './tgg-unified-review.js';
 import * as roomStyles from '../life/furniture-room.js';
@@ -80,15 +80,15 @@ export function createBuildHoverQueue(request,cancel,onPointer){
 }
 
 /** Find a valid preview without staging a purchase or moving an existing item. */
-export function nearestPreviewTile(room,item,colliders){
+export function nearestPreviewTile(room,item,colliders,livingMinX){
  const other=room.items.filter(i=>i.id!==item.id);
- const zones=roomStyles.buildZones?.(room.unit)||[buildZone(room.unit)];
+ const zones=roomStyles.buildZones?.(room.unit,livingMinX)||[buildZone(room.unit,livingMinX)];
  let best=null,distance=Infinity;
  for(const zone of zones)for(let row=0;row<=(zone.maxZ-zone.minZ)*4;row++)for(let col=0;col<=(zone.maxX-zone.minX)*4;col++){
   const x=zone.minX+col/4,z=zone.minZ+row/4;
   const d=(x-item.x)**2+(z-item.z)**2;
   if(d>=distance)continue;
-  if(!validateRoom({...room,items:[...other,{...item,x,z}]},{colliders}).ok)continue;
+  if(!validateRoom({...room,items:[...other,{...item,x,z}]},{colliders,livingMinX}).ok)continue;
   best={x,z};distance=d;
   if(d===0)return best;
  }
@@ -97,16 +97,16 @@ export function nearestPreviewTile(room,item,colliders){
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',player,mountDisposablePromptReview,onDisposablePromptPreview,fixtureEditor}){
- const original=readRoom(save,unit),zone=buildZone(unit),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',livingMinX,player,mountDisposablePromptReview,onDisposablePromptPreview,fixtureEditor}){
+ const original=readRoom(save,unit),zone=buildZone(unit,livingMinX),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
  const {catalogue,index}=scopedCatalog(unit);
  const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
  const roomName=storefront?.name || (yard?'Chester Family House · Yard':family?'Chester Family House · Living room':studio?'Studio 808':'Apartment 2B');
- const zones=roomStyles.buildZones?.(unit)||[{...zone,id:'default',label:roomName}];
+ const zones=roomStyles.buildZones?.(unit,livingMinX)||[{...zone,id:'default',label:roomName}];
  let activeZone=zones[0]||zone;
  let gridLimit=7;
 
- const options={colliders,unit,player};
+ const options={colliders,unit,player,livingMinX};
  let draft={...original,format:PRO_ROOM_FORMAT}, serial=0, selected=null, showCandidate=false, provisionalId=null;
  const gridButtons=[],hoverResults=new Map();
  let gridWindow=null, touchDrag=null, suppressClickUntil=0, disposed=false;
@@ -463,7 +463,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  function proposed(){const item=candidate();return {...draft,items:[...draft.items.filter(i=>i.id!==item.id),item]};}
  function snapCandidate(){
   if(!snap)return;
-  const tile=nearestPreviewTile(draft,candidate(),colliders);
+  const tile=nearestPreviewTile(draft,candidate(),colliders,livingMinX);
   if(tile){x=tile.x;z=tile.z;}
  }
  function editItem(i,clone=false){
@@ -522,7 +522,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  // paint changes are written to the room, saves or world render.
  const paint=make('details');paint.append(make('summary','Surface stroke / fill cost review'));
  paint.append(make('p','Estimate quarter-metre tiles or boundary segments in one furnishing pocket. Boundary edges are not physical wall meshes. Shift+click a tile fills the selected pocket. Whole-unit finish controls above remain the only saved material changes.'));
- const paintZone=facetSelect('Surface review furnishing pocket','Choose pocket',roomStyles.buildZones(unit).map(z=>({id:z.id,label:z.label||z.id})));
+ const paintZone=facetSelect('Surface review furnishing pocket','Choose pocket',roomStyles.buildZones(unit,livingMinX).map(z=>({id:z.id,label:z.label||z.id})));
  paintZone.options[0].remove();
  const paintKind=facetSelect('Surface review kind','Surface',[{id:'floor',label:'Floor tiles'},{id:'wall',label:'Boundary edges'}]);paintKind.options[0].remove();
  const paintFinish=make('select');paintFinish.setAttribute('aria-label','Surface review finish');
@@ -571,7 +571,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  const architecture=make('details');architecture.className='w-build-catalog-inspector';
  architecture.append(make('summary','Architecture sketch & furnishing presets'),
   make('p','Structural review only: draw shared edges and test enclosure & door links in an existing furnishing pocket. No walls, holes, collisions, or structural changes are committed.'));
- const archZone=facetSelect('Architecture furnishing pocket','Choose pocket',roomStyles.buildZones(unit).map(z=>({id:z.id,label:z.label||z.id})));archZone.options[0].remove();
+ const archZone=facetSelect('Architecture furnishing pocket','Choose pocket',roomStyles.buildZones(unit,livingMinX).map(z=>({id:z.id,label:z.label||z.id})));archZone.options[0].remove();
  const archX=make('input');archX.type='number';archX.min='0';archX.value='0';archX.setAttribute('aria-label','Review edge x');
  const archZ=make('input');archZ.type='number';archZ.min='0';archZ.value='0';archZ.setAttribute('aria-label','Review edge z');
  const archSide=facetSelect('Review edge side','Side',['N','E','S','W'].map(id=>({id,label:id})));archSide.options[0].remove();
@@ -995,7 +995,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  if(family&&fixtureEditor){
    fixturePanel=make('section');fixturePanel.className='w-build-fixture-panel';fixturePanel.hidden=true;
    fixturePanel.setAttribute('aria-label','Authored fixture design');
-   const status=make('p','Choose an authored mirror height or clear coffee-table position. Apply saves only this career’s design.');
+   const status=make('p','Choose authored mirror, coffee-table or sectional placement. Apply saves only this career’s design.');
    status.setAttribute('role','status');
    let current={...fixtureEditor.plan},prior={...current};
    const height=make('select');height.setAttribute('aria-label','Sister bedroom mirror height');
@@ -1008,25 +1008,43 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      const option=make('option',label);option.value=key;table.append(option);
    }
    table.value=current.coffeeTable||'west';
-   function showTable(){onCamera?.(COFFEE_LAYOUTS[table.value]);onCamera?.('free');}
-   function syncFixtureFields(){height.value=current.mirror;table.value=current.coffeeTable||'west';}
+   const sectional=make('select');sectional.setAttribute('aria-label','Living room sectional layout');
+   for(const [key,label] of [['original','Original couch placement'],['wall','Back against north wall (clear walkway)']]){
+     const option=make('option',label);option.value=key;sectional.append(option);
+   }
+   const sectionalDefault=fixtureEditor.sectionalDefault||'original';
+   sectional.value=current.sectional||sectionalDefault;
+   const width=make('select');width.setAttribute('aria-label','Living room size');
+   for(const [key,label] of [['medium','Medium · 47.25 m²'],['wide','Wide · 52.5 m²']]){
+     const option=make('option',label);option.value=key;width.append(option);
+   }
+   const widthDefault=fixtureEditor.livingPresetDefault||'wide';
+   width.value=current.livingPreset||widthDefault;
+   function showWidth(){onCamera?.({x:width.value==='wide'?-9.8:-9.1,z:5.25,fixtureAngle:Math.PI/4,fixtureZoom:1});onCamera?.('overhead');}
+   function showSectional(){onCamera?.({...SECTIONAL_LAYOUTS[sectional.value],fixtureAngle:Math.PI/4,fixtureZoom:.75});onCamera?.('overhead');}
+   function showTable(){onCamera?.({...COFFEE_LAYOUTS[table.value],fixtureZoom:.62});onCamera?.('overhead');}
+   function syncFixtureFields(){height.value=current.mirror;table.value=current.coffeeTable||'west';sectional.value=current.sectional||sectionalDefault;width.value=current.livingPreset||widthDefault;}
    function preview(next){
      const result=fixtureEditor.preview(next);
      if(!result.ok){status.textContent=result.reason;syncFixtureFields();return;}
      prior=current;current={...result.plan};syncFixtureFields();
-     status.textContent='Valid authored layout · mirror '+current.mirror+' · table '+(current.coffeeTable||'west')+' · not saved yet.';
+     status.textContent='Valid authored layout · mirror '+current.mirror+' · table '+(current.coffeeTable||'west')+' · couch '+(current.sectional||sectionalDefault)+' · room '+(current.livingPreset||widthDefault)+' · not saved yet.';
    }
    height.addEventListener('change',()=>preview({...current,mirror:height.value}));
-   height.addEventListener('focus',()=>{onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');});
+   height.addEventListener('focus',()=>{onCamera?.({x:-2.55,z:-8.9,fixtureAngle:Math.PI/4,fixtureZoom:1});onCamera?.('free');});
    table.addEventListener('focus',showTable);
-   table.addEventListener('change',()=>{preview({version:2,mirror:current.mirror,coffeeTable:table.value});showTable();});
+   table.addEventListener('change',()=>{preview(current.version>=3?{...current,coffeeTable:table.value}:{version:2,mirror:current.mirror,coffeeTable:table.value});showTable();});
+   sectional.addEventListener('focus',showSectional);
+   sectional.addEventListener('change',()=>{preview(current.version===4?{...current,sectional:sectional.value}:{version:3,mirror:current.mirror,coffeeTable:current.coffeeTable||'west',sectional:sectional.value});showSectional();});
+   width.addEventListener('focus',showWidth);
+   width.addEventListener('change',()=>{preview({version:4,mirror:current.mirror,coffeeTable:current.coffeeTable||'west',sectional:current.sectional||sectionalDefault,livingPreset:width.value});showWidth();});
    fixtureUndo=btn('Undo fixture edit',()=>preview(prior));
-   const reset=btn('Reset original fixture',()=>preview(current.version===1?{version:1,mirror:'original'}:{version:2,mirror:'original',coffeeTable:'west'}));
+   const reset=btn('Reset original fixture',()=>preview(current.version===1?{version:1,mirror:'original'}:current.version===2?{version:2,mirror:'original',coffeeTable:'west'}:current.version===3?{version:3,mirror:'original',coffeeTable:'west',sectional:sectionalDefault}:{version:4,mirror:'original',coffeeTable:'west',sectional:sectionalDefault,livingPreset:'wide'}));
    const saveFixture=btn('Apply fixture design & return',()=>{
      const result=fixtureEditor.commit(current);
      if(result?.ok)close();else {status.textContent=result?.reason||'Design was not saved.';current={...fixtureEditor.plan};syncFixtureFields();}
    });
-   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,make('h3','Living room · coffee table'),table,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
+   fixturePanel.append(make('h3','Sister bedroom · mirror'),status,height,make('h3','Living room · coffee table'),table,make('h3','Living room · sectional'),sectional,make('h3','Living room · physical size'),width,fixtureUndo,reset,saveFixture,btn('Discard fixture preview & return',close));
    const openFixture=btn('Edit authored fixture',()=>{
      if(fixtureMode){close();return;}
      if(hasChanges()){report('Apply or discard your furniture draft first.');return;}
@@ -1035,7 +1053,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      apply.disabled=true;previewSurface.style.pointerEvents='none';
      for(const node of modeBar.querySelectorAll('.w-build-mode-export'))node.disabled=true;
      openFixture.textContent='Discard fixture preview & return';
-     onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');height.focus();
+     onCamera?.({x:-2.55,z:-8.9,fixtureAngle:Math.PI/4,fixtureZoom:1});onCamera?.('free');height.focus();
    });
    modeBar.append(openFixture);
  }

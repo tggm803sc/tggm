@@ -104,7 +104,9 @@ import { buildCltTerminal, buildTourHub } from './world-tour-scenes.js';
 import { readBatchBConvoy } from '../batch-b-convoy.js';
 import { CLT_SCENE, HUB_SCENE, TOUR_SPOTS, readWorldTour, worldTourView } from '../world-tour.js';
 import { buildStudio } from './studio.js';
-import { canReachFamilyBreakfast, homeRoomAt } from './family-home.js';
+import { canReachFamilyBreakfast, homeRoomAt as authoredHomeRoomAt, familyRoomAtScene } from './family-home.js';
+import { readLivingStructure } from '../life/family-living-structure.js';
+import { prepareLivingWidth,applyPreparedLivingWidth } from './family-living-structure-patch.js';
 import { buildConnectedChester } from './connected-chester.js';
 import { createNearHumanReservation } from './near-human-reservation.js';
 import { buildChesterParkForestArchitecture } from './chester-architecture-residential.js';
@@ -129,7 +131,7 @@ import { buildCorridor } from './corridor-scene.js';
 import { buildApartments } from './apartment-scene.js';
 import { finishBuildRoom } from './tgg-room-surfaces.js';
 import { createApartmentFurnitureGhost, makeFurnitureVisual, refreshApartmentFurniture, noteBuiltObjectUse, updatePlacedObjects, setApartmentFurnitureGhostValidity } from './apartment-furniture.js';
-import { readFamilyFixtures, applyFamilyFixtures, findFamilyMirror, readFamilyCoffeeLayout } from '../life/family-fixtures.js';
+import { readFamilyFixtures, applyFamilyFixtures, findFamilyMirror, readFamilyCoffeeLayout, readFamilySectionalLayout, legacySectionalLayout, validateFamilyFixtures, previewFamilyFixtureColliders } from '../life/family-fixtures.js';
 import { ownsBuildZone, BUILD_ZONE, FAMILY_BUILD_UNIT, FAMILY_YARD_UNIT, familyBuildUnitAt, buildZone, furnitureBaseHeight, footprint, readRoom } from '../life/furniture-room.js';
 import { availableBuiltObjectUse, builtObjectActionLabel, spectrumOnline } from './tgg-built-object-use.js';
 import { createBuildBuyMotion } from './build-buy-motion.js';
@@ -296,6 +298,7 @@ import { createLoadingScreen } from '../ui/loading-screen.js';
 import { createAuthoredFigure, loadAuthoredCharacter } from './characters.js';
 import { loadIdentityFigure, resolvePlayerIdentity } from './identity-library.js';
 import { createDrivingAnimator, boneFor, AUTHORED_GROUPS } from './driving-animation.js';
+import { createLoveseatFit, standOwnsFurnitureUse, measureLoveseatOccupant } from './furniture-loveseat-fit.js';
 import { apartmentBedRest, availableFurnitureSeat, beginFurnitureSeat, requestFurnitureStand, advanceFurnitureSeat, furnitureSeatPose, nearestFurnitureApproach, furniturePathClear, SEAT_DURATION } from './furniture-seating.js';
 import { createIndoorSeatingController } from './indoor-npc-seating.js';
 import { seatedFurnitureActions } from './furniture-seat-context.js';
@@ -308,6 +311,7 @@ import { closeVehicleDoor, openVehicleDoor, updateVehicleDoors, vehicleDoorState
 import { VEHICLE_CAMERA_MODES, vehicleCameraMode, resolveVehicleCamera, resolveCameraCollision } from './vehicle-camera.js';
 import { mergeColliders, placementCollider } from './placement-solids.js';
 import { resolveFootCamera } from './foot-camera.js';
+import {familyDoorView,familyDoorEasedGuard} from './family-door-camera.js';
 import { localPorch,porchVisualBoxes,porchLensSafe,porchOuterCorrection,courtScoreboardCorrection } from './chester-local-set-camera.js';
 import { dialogueGestures, liveDialogueShot } from './live-dialogue-camera.js';
 import { footStride, longitudinalTravel, INITIAL_FOOT_STRIDE } from './foot-stride.js';
@@ -2521,7 +2525,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       sceneInfo = buildTourHub(readWorldTour(save)?.hub);
       sceneInfo.setStadiumVisual?.(worldTourView(save, tourContext()).stadium, engine.profile, stageDisplaySettings());
     } else if (sceneId === 'scene-family-home' || sceneId === 'scene-neighborhood') {
-      sceneInfo = buildConnectedChester({ settings:engine.settings, streetFrame:sceneId==='scene-neighborhood',nearHumanReservation });
+      sceneInfo = buildConnectedChester({ settings:engine.settings, streetFrame:sceneId==='scene-neighborhood',nearHumanReservation,livingPreset:readFamilyFixtures(save).livingPreset||'wide' });
       sceneInfo.bypassMotorsCounter=sceneInfo.motorsYard;
       sceneInfo.motorsYard=mountChesterMotorsYard(sceneInfo);
       applyFamilyFixtures(sceneInfo.home.root,readFamilyFixtures(save),sceneInfo);
@@ -4343,7 +4347,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const scene=sceneInfo;
     const shift=unit===FAMILY_YARD_UNIT||unit===FAMILY_BUILD_UNIT?(scene.familyPlotOffsetZ??0):0;
     const streetYard=shift!==0;
-    const zoneLocal=buildZone(unit);
+    const livingMinX=readLivingStructure(scene).wing.minX;
+    const zoneLocal=buildZone(unit,livingMinX);
     const zone={...zoneLocal,minZ:zoneLocal.minZ+shift,maxZ:zoneLocal.maxZ+shift};
     const center=unit===FAMILY_YARD_UNIT?{x:player.x,z:player.z}:{x:(zone.minX+zone.maxX)/2,z:(zone.minZ+zone.maxZ)/2};
     const position={x:player.x,z:player.z-shift};
@@ -4390,20 +4395,52 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     };
     const fixtureRoot=unit===FAMILY_BUILD_UNIT&&onChesterLot()?scene.home.root:null;
     let fixtureCommitted=readFamilyFixtures(save);
+    const fixtureSafety=()=>({player,additionalColliders:[...placedColliders.values()],
+      occupiedSeatIds:['home-sofa-left','home-sofa-right'].filter(id=>indoorSeating.isReserved(id)),
+      npcPositions:npcs.filter(npc=>npc.mesh?.visible&&Number.isFinite(npc.mesh.position.x+npc.mesh.position.z)).map(npc=>npc.mesh.position)});
+    // Apply a bounded shell and its furniture as one paused, reversible
+    // transaction. No scene load, actor/camera setter, or ordinary save write.
+    function applyNativeFamilyDesign(plan,{safe=true}={}){
+      const valid=validateFamilyFixtures(plan);
+      if(!valid.ok)return valid;
+      const safety=safe?fixtureSafety():{};
+      const checked=previewFamilyFixtureColliders(fixtureRoot,valid.plan,scene,safety);
+      if(!checked.ok)return checked;
+      const target=valid.plan.livingPreset||'wide';
+      if(readLivingStructure(scene).id===target)return applyFamilyFixtures(fixtureRoot,valid.plan,scene,safety);
+      const offset=scene.familyPlotOffsetZ??0;
+      const localPoint=p=>({...p,z:p.z-offset});
+      const localBox=b=>({...b,minZ:b.minZ-offset,maxZ:b.maxZ-offset});
+      const localSeat=s=>({...s,z:s.z-offset,approachZ:s.approachZ-offset,
+        ...(s.approaches?{approaches:s.approaches.map(localPoint)}:{})});
+      const width=prepareLivingWidth(scene,target,{settings:engine.settings,player:localPoint(player),
+        occupied:(safety.npcPositions||[]).map(localPoint),
+        placedColliders:(safety.additionalColliders||[]).map(localBox),
+        colliders:checked.colliders.map(localBox),seats:checked.seats.map(localSeat),
+        furnitureRoom:readRoom(save,FAMILY_BUILD_UNIT)});
+      if(!width.ok)return width;
+      try{
+        applyPreparedLivingWidth(width);
+        const result=applyFamilyFixtures(fixtureRoot,valid.plan,scene,safety);
+        if(!result.ok){width.undo();return result;}
+        return result;
+      }catch(error){width.undo();return {ok:false,reason:'Room edit could not be applied: '+error.message};}
+      finally{width.finish();footSurfaces=buildSurfaceIndex(scene.grounds||[]);}
+    }
     const fixtureEditor=fixtureRoot&&findFamilyMirror(fixtureRoot)?{
-      plan:fixtureCommitted,
-      preview:plan=>sceneInfo===scene?applyFamilyFixtures(fixtureRoot,plan,scene,{player}):{ok:false,reason:'Scene changed.'},
+      plan:fixtureCommitted,sectionalDefault:legacySectionalLayout(scene),livingPresetDefault:readLivingStructure(scene).id,
+      preview:plan=>sceneInfo===scene?applyNativeFamilyDesign(plan):{ok:false,reason:'Scene changed.'},
       commit:plan=>{
         if(sceneInfo!==scene||mode!=='foot')return {ok:false,reason:'Family house is no longer available.'};
-        const preview=applyFamilyFixtures(fixtureRoot,plan,scene,{player});
+        const preview=applyNativeFamilyDesign(plan);
         if(!preview.ok)return preview;
         const result=callbacks.onFamilyFixtures?.(plan);
-        if(!result?.ok){applyFamilyFixtures(fixtureRoot,fixtureCommitted,scene);return result||{ok:false,reason:'Save owner unavailable.'};}
+        if(!result?.ok){applyNativeFamilyDesign(fixtureCommitted,{safe:false});return result||{ok:false,reason:'Save owner unavailable.'};}
         save=result.save;fixtureCommitted=result.plan;hud.setSave?.(save);return result;
       },
-      restore:()=>applyFamilyFixtures(fixtureRoot,fixtureCommitted,scene),
+      restore:()=>applyNativeFamilyDesign(fixtureCommitted,{safe:false}),
     }:null;
-    furnitureBuild=openFurnitureBuild({save,unit,fixtureEditor,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
+    furnitureBuild=openFurnitureBuild({save,unit,livingMinX,fixtureEditor,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
       onPlace:item=>{
         const model=draftGroup.children.find(node=>node.name==='bought:'+item.id);
         if(model) furnitureMotion?.drop(model,{reducedMotion:reduceItemMotion(),dust:!streetYard});
@@ -4419,7 +4456,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         else if(action==='orbit')view.angle+=Math.PI/6;
         else if(action==='in')view.zoom=Math.max(.62,view.zoom-.12);
         else if(action==='out')view.zoom=Math.min(1.25,view.zoom+.12);
-        else if(typeof action==='object'&&action){view.x=action.x;view.z=action.z+shift;}
+        else if(typeof action==='object'&&action){view.x=action.x;view.z=action.z+shift;if(Number.isFinite(action.fixtureAngle))view.angle=action.fixtureAngle;if(Number.isFinite(action.fixtureZoom))view.zoom=Math.max(.62,Math.min(1.25,action.fixtureZoom));}
         updateCamera(1/60,true);
       },
       onPreview:preview=>{
@@ -4446,7 +4483,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       },
       onApply:draft=>{
         if(sceneInfo!==scene||mode!=='foot'||(unit==='2b'&&!ownsBuildZone(save)))return {ok:false,reason:'Furnishing area is no longer available.'};
-        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z-shift});
+        const result=callbacks.onFurnitureRoom?.(draft,obstacles(),unit,{x:player.x,z:player.z-shift},readLivingStructure(scene).wing.minX);
         if(result?.ok&&result.save){
           save=result.save;
           refreshApartmentFurniture(sceneInfo,save,group=>engine.disposeScene(group),unit);
@@ -5433,6 +5470,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
 
   function onChesterLot() { return Boolean(sceneInfo?.home && sceneInfo?.street); }
   function familyLocalZ(z) {return z-(sceneInfo?.familyPlotOffsetZ??0);}
+  function homeRoomAt(x,localZ){return sceneInfo?.home?familyRoomAtScene(sceneInfo,x,localZ):authoredHomeRoomAt(x,localZ);}
   function inFamilyInterior() {
     if (!onChesterLot() || mode !== 'foot') return false;
     const z=familyLocalZ(player.z);
@@ -8848,6 +8886,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   function startFurnitureSeat(seat) {
     if (!playerMesh || furnitureSeat || mode !== 'foot') return false;
     livePickup.cancel();
+    if(standOwnsFurnitureUse(seat)&&playerFigure?.identity==='casual-man-cc0'){
+      // Capture the actual planted standing shoe orientation, rather than
+      // sampling a mid-stride walk pose at the instant ACT is pressed.
+      playerFigure.setRole('idle',{fade:0});
+      playerFigure.mixer.update(0);
+    }
     const procedural = playerMesh.userData?.rig;
     const pelvis = playerFigure ? boneFor(playerFigure.model, AUTHORED_GROUPS.hips) : null;
     const hips = procedural?.legs || [];
@@ -8865,7 +8909,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // standing must put the hanging arms back, not leave them folded.
     const armJoints = [...(procedural?.arms || []), ...(procedural?.elbows || [])];
     furnitureRig = { mesh: playerMesh, pelvis, hips, knees, standingHipY,
-      rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]) };
+      rotations: [...hips,...knees,...armJoints].map(joint => [joint,joint.quaternion.clone()]),
+      loveseatFit:createLoveseatFit({figure:playerFigure,root:playerMesh,seat,floorY:player.y||0}) };
     if(kitchenRun?.phase==='sit'&&!kitchenRun.fast&&isChesterDiningChair(seat)){
       const model=sceneInfo?.root.getObjectByName(seat.id);
       if(model?.userData.mealMovable)furnitureRig.cookingChair={model,rest:model.position.clone(),slide:0};
@@ -8928,6 +8973,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       releaseSleepingRig();
     }
     if (furnitureRig?.mesh === playerMesh && playerMesh) {
+      furnitureRig.loveseatFit?.restore();
       for (const [joint,rotation] of furnitureRig.rotations) joint.quaternion.copy(rotation);
       const origin = furnitureSeat.origin;
       playerMesh.position.set(origin.x, origin.y, origin.z);
@@ -8947,6 +8993,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // Read reach from Jordan's seated body, not the standing capsule.
     // Objective completion is independent of the once-per-day meal reward.
     const seat = furnitureSeat.seat;
+    if(standOwnsFurnitureUse(seat))return null;
     const plan=readCrewHangout(save);
     const local=chesterCrewHangoutSpec(plan?.kind);
     if(local&&seat.id===local.seatId){
@@ -9115,7 +9162,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     furnitureSeat = next;
     const {pelvis,hips,knees,standingHipY} = furnitureRig;
-    const pose = furnitureSeatPose(next,standingHipY);
+    const pose = furnitureSeatPose(next,standingHipY,furnitureRig.loveseatFit?.hipClearance??.08);
     if(pendingRestaurantMeal&&next.phase==='seated'){
       const spot=pendingRestaurantMeal;
       pendingRestaurantMeal=null;
@@ -9164,13 +9211,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         furnitureRig.cookingChair=null;
       }
     }
-    const pull=.07*familyMeal.pull-chairSlide*pose.weight;
+    const pull=.07*familyMeal.pull-chairSlide*pose.weight+(furnitureRig.loveseatFit?.forwardOffset??0)*pose.weight;
     playerMesh.position.set(pose.x+Math.sin(pose.heading)*pull,next.origin.y,pose.z+Math.cos(pose.heading)*pull);
     playerMesh.rotation.set(0,pose.heading,0);
     if (playerFigure && pelvis) {
+      furnitureRig.loveseatFit?.restore();
       playerFigure.mixer.update(delta);
       playerMesh.updateMatrixWorld(true);
       playerMesh.position.y += pose.pelvisY - pelvis.getWorldPosition(new THREE.Vector3()).y;
+      furnitureRig.loveseatFit?.apply(pose);
     } else {
       // One pose owns every joint: hips/knees fold to the seat and the arms
       // settle toward the thighs by the same weight, instead of bent legs
@@ -10617,7 +10666,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // and the Crown's crown; at the default pitch the view is unchanged.
     const lookLift = Math.max(0, orbitPitch - 0.22) * 12;
     targetPoint.y += lookLift;
-    const localCameraRoom = sceneInfo?.cameraRooms?.find(room =>
+    const familyDoorCamera = onChesterLot()?familyDoorView({
+      player:{x:player.x,y:player.y||0,z:player.z},homeOffset:sceneInfo?.familyPlotOffsetZ??0,
+      roomId:homeRoomAt(player.x,homeZ)?.id,doors:interiorDoors,
+    }):null;
+    const localCameraRoom = familyDoorCamera || sceneInfo?.cameraRooms?.find(room =>
       player.x >= room.minX && player.x <= room.maxX &&
       player.z >= room.minZ && player.z <= room.maxZ &&
       (player.y || 0) < room.ceiling - 0.6);
@@ -10650,7 +10703,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // The tier, the hysteresis and the aim all come from one pure function so
     // they can be tested without a scene (test/foot-camera.test.js).
     const shopCamera=shopCameraSite(sceneInfo?.chesterShops,{x:player.x,y:player.y||0,z:player.z});
-    const cameraSolids=[...solidColliders(), ...(sceneInfo?.cameraBlockers || [])];
+    const cameraSolids=[...solidColliders(), ...(sceneInfo?.cameraBlockers || []), ...(familyDoorCamera?.boxes||[])];
     if(shopCamera){
       const local=constrainShopCamera(shopCamera,targetPoint,desired);
       targetPoint.set(local.target.x,local.target.y,local.target.z);
@@ -10767,11 +10820,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         fraction:Number(Math.min(1,boom/Math.max(.001,beforeBoom)).toFixed(3)),boom:Number(boom.toFixed(2)),
         localGuard:{site:'chester-court-scoreboard',reason:courtRepair.reason,sourceBoom:Number(beforeBoom.toFixed(2))}};
     }
+    const familyLeafGuard=familyDoorCamera?familyDoorEasedGuard({
+      view:familyDoorCamera,target:targetPoint,interpolated:cameraPosition,solved,aim,hideBody:solvedRig.hideBody,
+    }):null;
+    if(familyLeafGuard){
+      cameraPosition.set(familyLeafGuard.position.x,familyLeafGuard.position.y,familyLeafGuard.position.z);
+      cameraTarget.set(familyLeafGuard.aim.x,familyLeafGuard.aim.y,familyLeafGuard.aim.z);
+      cameraCollision={...cameraCollision,localGuard:{site:'family-'+familyDoorCamera.id,reason:familyLeafGuard.reason}};
+    }
     const separation = Math.hypot(cameraPosition.x-player.x,cameraPosition.z-player.z);
     if (solvedRig.hideBody && separation < 0.42) footBodyHidden = true;
     if (!solvedRig.hideBody && (separation > 0.60 || immediate)) footBodyHidden = false;
     if (nearChesterPorch) footBodyHidden=false;
     if (shopGuard) footBodyHidden=shopGuard.hideBody;
+    if (familyLeafGuard) footBodyHidden=familyLeafGuard.hideBody;
     if (porchRepair||courtRepair) footBodyHidden=false;
     if (playerMesh) playerMesh.visible = !footBodyHidden;
     engine.camera.position.copy(cameraPosition);
@@ -15115,9 +15177,16 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     debugFamilyFixtures:()=>import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA==='1'&&sceneInfo?.home?{
       plan:readFamilyFixtures(save),height:findFamilyMirror(sceneInfo.home.root)?.frame.position.y,
       glassHeight:findFamilyMirror(sceneInfo.home.root)?.glass.position.y,
+      livingPreset:readLivingStructure(sceneInfo).id,livingRoom:sceneInfo.home.rooms.find(r=>r.id==='living'),
+      livingGround:sceneInfo.home.grounds.find(r=>r.tag==='living'),
+      livingShell:sceneInfo.home.colliders.filter(r=>r.familyLivingOwner),
       coffeeLayout:readFamilyCoffeeLayout(sceneInfo.home.root),
       coffeeCollider:sceneInfo.colliders.find(row=>row.tag==='coffee-table'),
       coffeeAtlas:sceneInfo.homeAnchors.find(row=>row.id==='atlas'),
+      sectionalLayout:readFamilySectionalLayout(sceneInfo.home.root),
+      sectionalColliders:sceneInfo.colliders.filter(row=>['sofa','sofa-chaise-back','sofa-chaise'].includes(row.tag)),
+      sectionalSeats:sceneInfo.furnitureSeats.filter(row=>['home-sofa-left','home-sofa-right'].includes(row.id)),
+      sectionalVisual:['sofa-base','sofa-chaise-cushion','sofa-accent-pillow'].map(name=>{const node=sceneInfo.home.root.getObjectByName(name);return {name,z:node?.position.z,mergedBounds:node?.userData.mergedBounds??null};}),
     }:null,
     debugHomePhysicalControls:()=>sceneInfo?.homePhysicalControls?{
       ...sceneInfo.homePhysicalControls.snapshot(),outfit:playerAvatar?.outfit??null,
@@ -15956,9 +16025,13 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const match=act2Radio?.snapshot?.();
       return match?{match,crowd:cypherCrowd?.snapshot()}:null;
     },
+    debugLoveseatFit() {
+      if(import.meta.env?.VITE_TGG_FAMILY_HOUSE_QA!=='1'||furnitureSeat?.phase!=='seated'||!furnitureRig?.loveseatFit)return null;
+      return measureLoveseatOccupant(playerMesh,furnitureSeat.seat,furnitureSeat.origin.y);
+    },
     debugSeating() {
       return {player:furnitureSeat?{phase:furnitureSeat.phase,seat:furnitureSeat.seat.id,
-        body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null}:null,
+        body:playerMesh?.position?.toArray(),action:nextSeatedAction()?.kind||null,loveseatFit:furnitureRig?.loveseatFit?.snapshot()??null}:null,
         meal:familyMeal.snapshot(),supper:familySupper?{day:familySupper.day,seat:familySupper.seat,stage:familySupper.stage}:null,
         approach:furnitureApproach?.seat.id||null,indoor:indoorSeating.snapshot()};
     },

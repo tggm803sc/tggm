@@ -2884,11 +2884,11 @@ function startGame(missionId, options = {}) {
         hud.setSave(RUNTIME.save);
         return {...result,save:RUNTIME.save};
       },
-      onFurnitureRoom: (draft, colliders, unit='2b',player) => {
+      onFurnitureRoom: (draft, colliders, unit='2b',player,livingMinX) => {
         const scene=unit==='808'?'venue-studio-808':unit==='2b'?'apartments':['family-living','family-yard'].includes(unit)?RUNTIME.session?.sceneName:storefrontIdFromUnit(unit)?unit:null;
         if(!RUNTIME.save||!scene||RUNTIME.session?.sceneName!==scene||(['family-living','family-yard'].includes(unit)&&!['family-home','neighborhood'].includes(scene))) return {ok:false,reason:'Visit the furnishing area first.'};
         const previous=RUNTIME.save;
-        const result=changeRoom(previous,draft,{colliders,unit,player});
+        const result=changeRoom(previous,draft,{colliders,unit,player,livingMinX});
         if(!result.ok)return result;
         RUNTIME.save=result.save;
         const written=persistSave();
