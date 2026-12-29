@@ -8,6 +8,7 @@ import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,
 import {createSkyDrive,isSkyDrivePath} from './skydrive/routes.mjs';
 import {createControlReview,isControlReviewPath} from './control-review/routes.mjs';
 import {createRoutineGrants,isRoutinePath,routinePrincipal,routineTask} from './routine-grants.mjs';
+import {createInputLabIpc,isInputLabIpcPath,inputLabPrincipal} from './input-lab-ipc.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -127,6 +128,7 @@ async function readChunk(req,expected){
 }
 
 if(process.env.TGG_ROUTINE_GRANTS==='1'){if(!['127.0.0.1','::1'].includes(HOST))throw Error('TGG_ROUTINE_GRANTS_requires_explicit_loopback');await cancelOrphanRoutineTasks();}
+const labIpc=createInputLabIpc({enabled:process.env.TGG_INPUT_LAB_IPC==='1',host:HOST,port:PORT,listAdapters,listCredentials});
 const routine=createRoutineGrants({enabled:process.env.TGG_ROUTINE_GRANTS==='1',host:HOST,port:PORT,loadTransfer,objectPath,objectsRoot:OBJECTS,listAdapters,listCredentials,createTask,getTask,claimTask,transitionTask,cancelRoutineTask,audit:auditRoutine});
 
 async function route(req,res){
@@ -148,6 +150,8 @@ async function route(req,res){
   const principal=await principalFor(req);
   if(!principal)return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
   if(isRoutinePath(url.pathname))return routine.route(req,res,url,{principal,json,readJson});
+  if(isInputLabIpcPath(url.pathname))return labIpc.route(req,res,url,{principal,json,readJson});
+  if(inputLabPrincipal(principal))return json(res,403,{ok:false,error:'input_lab_request_only_scope'});
   if(routinePrincipal(principal))return json(res,403,{ok:false,error:'routine_only_scope'});
   if(isControlReviewPath(url.pathname))return controlReview.route(req,res,url,{json,readJson,principal});
 
@@ -178,6 +182,7 @@ async function route(req,res){
   const credentialMatch=url.pathname.match(/^\/v1\/credentials\/([0-9a-f-]{36})$/i);
   if(credentialMatch&&req.method==='DELETE'){
     requireMaster(principal);
+    labIpc.cancelCredential(credentialMatch[1]);
     return json(res,200,{ok:true,credential:await revokeCredential(credentialMatch[1])});
   }
 
@@ -328,4 +333,5 @@ const server=http.createServer((req,res)=>{
     }else res.destroy(error);
   });
 });
+server.on('close',()=>labIpc.stop());
 server.listen(PORT,HOST,()=>process.stdout.write('TGG CONNECT listening on http://'+HOST+':'+PORT+'\n'));

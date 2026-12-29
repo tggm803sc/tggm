@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const ID=/^[a-z][a-z0-9._-]{1,79}$/;
-const ALLOWED_SCOPES=new Set(['registry:read','tasks:read','tasks:write','tasks:approve','artifacts:read','artifacts:write','routine:run']);
+const ALLOWED_SCOPES=new Set(['registry:read','tasks:read','tasks:write','tasks:approve','artifacts:read','artifacts:write','routine:run','input-lab:request']);
 let FILE;
 let queue=Promise.resolve();
 
@@ -24,6 +24,7 @@ export async function createCredential(input,adapters){
     if(!Array.isArray(input.scopes)||!input.scopes.length||input.scopes.some(scope=>!ALLOWED_SCOPES.has(scope)))throw new Error('invalid_credential_scopes');
     if(!Array.isArray(input.projects)||!input.projects.length||input.projects.some(project=>!ID.test(project)))throw new Error('invalid_credential_projects');
     if(input.scopes.includes('routine:run')&&(input.scopes.length!==1||input.projects.length!==1))throw new Error('invalid_routine_credential_must_be_exclusive_single_project');
+    if(input.scopes.includes('input-lab:request')&&(input.scopes.length!==1||input.projects.length!==1||input.projects[0]!=='input-lab-fixture'||!['tgg-astro','tgg-skydrive'].includes(input.adapter_id)))throw new Error('invalid_input_lab_credential_must_be_exclusive_fixture_requester');
     const expiresAt=input.expires_at?Date.parse(input.expires_at):Date.now()+30*24*60*60*1000;
     if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+365*24*60*60*1000)throw new Error('invalid_credential_expiry');
     const token='tgc_'+crypto.randomBytes(32).toString('base64url');

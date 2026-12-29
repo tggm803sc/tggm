@@ -78,3 +78,18 @@ export async function downloadTransfer({baseUrl,token,id,destinationPath,expecte
     throw error;
   }
 }
+
+
+// Local service adapter only: existing dedicated Connect requester credential
+// comes from protected server configuration, never a renderer or assistant prompt.
+export async function requestInputLabVirtualPad({baseUrl,token,session,signal}){
+ const u=new URL(baseUrl);
+ if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password||u.pathname!=='/'||u.search||u.hash||
+  typeof token!=='string'||!token||typeof session!=='string'||!/^[a-f0-9]{32}$/.test(session))throw Error('local_fixed_lab_request_required');
+ const r=await fetch(new URL('/v1/input-lab-ipc/request',u),{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',signal,
+  headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({session,action:'own-window-virtual-pad-sample'})});
+ if(!r.ok)throw Error('local_input_lab_request_held');
+ const value=await r.json();
+ if(value?.receipt?.session!==session||value.receipt.action!=='own-window-virtual-pad-sample'||value.receipt.state!=='passed')throw Error('local_input_lab_receipt_unavailable');
+ return value.receipt;
+}

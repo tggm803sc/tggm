@@ -1,0 +1,39 @@
+name: TGG Connect fixed Input Lab local IPC
+on:
+  pull_request:
+    paths:
+      - 'tgg-connect/input-lab-ipc.mjs'
+      - 'tgg-connect/server.mjs'
+      - 'tgg-connect/credential-store.mjs'
+      - 'tgg-connect/client.mjs'
+      - 'tgg-connect/console.html'
+      - 'tgg-connect/test/input-lab-ipc.test.mjs'
+      - '.github/workflows/tgg-input-lab-ipc.yml'
+permissions:
+  contents: read
+jobs:
+  closed-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tgg-connect/test/input-lab-ipc.test.mjs tgg-connect/test/input-lab-intent.test.mjs tgg-connect/test/routine-grants.test.mjs
+  windows-local-pipe:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Real local Windows pipe and isolated authenticated Connect broker (synthetic peer only)
+        run: node --test tgg-connect/test/input-lab-ipc.test.mjs
