@@ -9,6 +9,7 @@ import net from 'node:net';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {uploadFile} from '../client.mjs';
 const require=createRequire(new URL('../../world/package.json',import.meta.url));
 const {chromium}=process.env.TGG_PLAYWRIGHT_MODULE?await import(process.env.TGG_PLAYWRIGHT_MODULE):require('playwright');
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tgg-control-browser-'));
@@ -16,7 +17,7 @@ const reserve=net.createServer();await new Promise(r=>reserve.listen(0,'127.0.0.
 const url='http://127.0.0.1:'+port,token='synthetic-connect-review-only-'.padEnd(48,'x');
 const child=spawn(process.execPath,[fileURLToPath(new URL('../server.mjs',import.meta.url))],
   {env:{...process.env,TGG_CONNECT_HOST:'127.0.0.1',TGG_CONNECT_PORT:String(port),TGG_CONNECT_TOKEN:token,TGG_CONNECT_DATA:temp,
-    TGG_SKYDRIVE_PASSWORD:'',TGG_CONTROL_REVIEW:'1',TGG_SOURCE_URL:'http://127.0.0.1:1',TGG_PROJECTS_URL:'http://127.0.0.1:1'},stdio:['ignore','pipe','pipe']});
+    TGG_SKYDRIVE_PASSWORD:'',TGG_CONTROL_REVIEW:'1',TGG_ROUTINE_GRANTS:'1',TGG_SOURCE_URL:'http://127.0.0.1:1',TGG_PROJECTS_URL:'http://127.0.0.1:1'},stdio:['ignore','pipe','pipe']});
 let browser,log='';child.stderr.on('data',c=>log+=c);
 const out=process.env.TGG_CONTROL_REVIEW_EVIDENCE_DIR?path.resolve(process.env.TGG_CONTROL_REVIEW_EVIDENCE_DIR):null;
 if(out)await fs.mkdir(out,{recursive:true});
@@ -46,6 +47,23 @@ try{
  assert.match(await lab.locator('[data-native-lab=status]').innerText(),/MATCH.*Not authenticated remote attestation/);noNative(await status());assert.equal((await status()).grant,null);
  await lab.getByRole('button',{name:'Review matching native result'}).click();assert.match(await lab.locator('[data-native-lab=status]').innerText(),/already reviewed/);
  await lab.getByRole('button',{name:'Clear metadata'}).click();assert.equal(await lab.locator('[data-native-lab=intent]').inputValue(),'');
+ // Actual owner console creates a bounded routine grant, then Take Back.
+ const credentialResponse=await fetch(url+'/v1/credentials',{method:'POST',headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({adapter_id:'tgg-relay',scopes:['routine:run'],projects:['tgg-routine-browser-fixture']})});
+ assert.equal(credentialResponse.status,201);const cred=(await credentialResponse.json()).credential;
+ const fixtureFile=path.join(temp,'routine-fixture.bin');await fs.writeFile(fixtureFile,Buffer.from('synthetic routine console fixture'));
+ const transfer=await uploadFile({baseUrl:url,token,filePath:fixtureFile,projectId:'tgg-routine-browser-fixture',source:'fixture',destination:'fixture'});
+ const routine=page.locator('#routine-grants');
+ await page.locator('#routineProject').fill('tgg-routine-browser-fixture');await page.locator('#routineCredential').fill(cred.id);await page.locator('#routineArtifacts').fill(transfer.id);
+ await routine.getByRole('button',{name:'Allow routine verification scope'}).click();
+ await page.waitForFunction(()=>document.getElementById('routineStatus').textContent.includes('Explicit owner scope created'));
+ const grants=await (await fetch(url+'/v1/routine/grants',{headers:{Authorization:'Bearer '+token}})).json();
+ assert.equal(grants.grants.length,1);assert.equal(grants.grants[0].project_id,'tgg-routine-browser-fixture');assert.deepEqual(grants.grants[0].artifact_ids,[transfer.id]);assert.equal(grants.grants[0].max_actions,1);assert.equal(grants.grants[0].used,0);
+ await routine.getByRole('button',{name:'Take Back routine grant'}).click();
+ await page.waitForFunction(()=>document.getElementById('routineStatus').textContent.includes('Take Back recorded'));
+ const revoked=await (await fetch(url+'/v1/routine/grants',{headers:{Authorization:'Bearer '+token}})).json();
+ assert.equal(revoked.grants[0].active,false);assert.equal(revoked.grants[0].revoked,true);
+ console.log('PASS real local owner console: exact nominated project/artifact/credential, explicit bounded routine grant, Take Back.');
+
  await page.getByRole('button',{name:'Select disposable fixture'}).click();
  await page.waitForFunction(()=>!document.getElementById('reviewAllow').disabled);
  assert.equal(await page.locator('#reviewMode').inputValue(),'view_only');

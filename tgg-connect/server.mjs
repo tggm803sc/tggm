@@ -4,9 +4,10 @@ import {createReadStream} from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask} from './core-store.mjs';
+import {initCoreStore,listAdapters,registerAdapter,createTask,getTask,listTasks,approveTask,claimTask,heartbeatTask,transitionTask,auditRoutine,cancelRoutineTask,cancelOrphanRoutineTasks} from './core-store.mjs';
 import {createSkyDrive,isSkyDrivePath} from './skydrive/routes.mjs';
 import {createControlReview,isControlReviewPath} from './control-review/routes.mjs';
+import {createRoutineGrants,isRoutinePath,routinePrincipal,routineTask} from './routine-grants.mjs';
 import {initCredentialStore,createCredential,listCredentials,revokeCredential,authenticateToken,hasScope} from './credential-store.mjs';
 
 const HOST=String(process.env.TGG_CONNECT_HOST||'127.0.0.1');
@@ -125,6 +126,9 @@ async function readChunk(req,expected){
   return Buffer.concat(parts);
 }
 
+if(process.env.TGG_ROUTINE_GRANTS==='1'){if(!['127.0.0.1','::1'].includes(HOST))throw Error('TGG_ROUTINE_GRANTS_requires_explicit_loopback');await cancelOrphanRoutineTasks();}
+const routine=createRoutineGrants({enabled:process.env.TGG_ROUTINE_GRANTS==='1',host:HOST,port:PORT,loadTransfer,objectPath,objectsRoot:OBJECTS,listAdapters,listCredentials,createTask,getTask,claimTask,transitionTask,cancelRoutineTask,audit:auditRoutine});
+
 async function route(req,res){
   const url=new URL(req.url,'http://127.0.0.1');
   if(isSkyDrivePath(url.pathname))return skyDrive(req,res,url);
@@ -143,6 +147,8 @@ async function route(req,res){
   });
   const principal=await principalFor(req);
   if(!principal)return json(res,401,{ok:false,error:'connect_auth_required'},{'www-authenticate':'Bearer realm="TGG CONNECT"'});
+  if(isRoutinePath(url.pathname))return routine.route(req,res,url,{principal,json,readJson});
+  if(routinePrincipal(principal))return json(res,403,{ok:false,error:'routine_only_scope'});
   if(isControlReviewPath(url.pathname))return controlReview.route(req,res,url,{json,readJson,principal});
 
   if(req.method==='GET'&&url.pathname==='/v1/adapters'){
@@ -178,11 +184,12 @@ async function route(req,res){
   if(req.method==='GET'&&url.pathname==='/v1/tasks'){
     requireScope(principal,'tasks:read');
     const all=await listTasks(url.searchParams.get('limit'),url.searchParams.get('status'));
-    const tasks=all.filter(task=>hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
+    const tasks=all.filter(task=>(principal.kind==='master'||!routineTask(task))&&hasScope(principal,'tasks:read',task.project_id)&&(principal.kind==='master'||task.target_adapter===principal.adapter_id));
     return json(res,200,{ok:true,tasks});
   }
   if(req.method==='POST'&&url.pathname==='/v1/tasks'){
     const input=await readJson(req);
+    if(routineTask(input))return json(res,403,{ok:false,error:'routine_grant_requires_owner_lane'});
     requireScope(principal,'tasks:write',input.project_id);
     if(principal.kind!=='master'&&input.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');
     return json(res,201,{ok:true,task:await createTask(input)});
@@ -191,6 +198,7 @@ async function route(req,res){
   if(taskParts[0]==='v1'&&taskParts[1]==='tasks'&&ID.test(taskParts[2]||'')){
     const taskId=taskParts[2],action=taskParts[3]||'';
     const task=await getTask(taskId);
+    if(routineTask(task)&&!(principal.kind==='master'&&req.method==='GET'&&!action))return json(res,403,{ok:false,error:'routine_task_requires_owner_lane'});
     if(req.method==='GET'&&!action){
       requireScope(principal,'tasks:read',task.project_id);
       if(principal.kind!=='master'&&task.target_adapter!==principal.adapter_id)throw new Error('adapter_task_scope_forbidden');

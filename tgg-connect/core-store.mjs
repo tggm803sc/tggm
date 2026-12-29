@@ -125,7 +125,7 @@ export async function listTasks(limit=50,status=null){
     const task=await withTaskLock(id,async()=>{
       const file=path.join(TASKS,name),current=JSON.parse(await fs.readFile(file,'utf8'));
       if(current.status==='running'&&current.lease_expires_at&&Date.parse(current.lease_expires_at)<=Date.now()){
-        current.status='queued';current.claimed_by=null;current.claim_id=null;current.claimed_at=null;current.lease_expires_at=null;current.updated_at=new Date().toISOString();
+        current.status=current.routine_grant_id?'cancelled':'queued';current.claimed_by=null;current.claim_id=null;current.claimed_at=null;current.lease_expires_at=null;current.updated_at=new Date().toISOString();
         await write(file,current);await audit({type:'task.lease_expired',task_id:current.task_id});
       }
       return current;
@@ -192,4 +192,36 @@ export async function transitionTask(id,input){
   await audit({type:'task.status_changed',task_id:id,status:next});
   return task;
   });
+}
+
+// Only the server's bounded routine lane calls these. They cannot be invoked as
+// task state transitions by the routine-only credential or ordinary worker.
+export async function auditRoutine(event){
+  if(!['routine.created','routine.revoked','routine.task_queued','routine.preflight','routine.verified'].includes(event.type))throw new Error('invalid_routine_audit');
+  await audit(event);
+}
+export async function cancelRoutineTask(id,reason){
+  return withTaskLock(id,async()=>{
+    let task;
+    try{task=await getTask(id);}catch(e){if(e.message==='task_not_found')return null;throw e;}
+    if(!task.routine_grant_id)throw new Error('routine_task_required');
+    if(['queued','running','blocked'].includes(task.status)){
+      task.status='cancelled';task.claimed_by=null;task.claim_id=null;task.claimed_at=null;task.lease_expires_at=null;
+      task.updated_at=new Date().toISOString();task.error=reason;
+      await write(path.join(TASKS,id+'.json'),task);
+      await audit({type:'routine.task_cancelled',task_id:id,grant_id:task.routine_grant_id,reason});
+    }
+    return task;
+  });
+}
+
+// The opt-in routine lane has no durable grants. After restart, any
+// unfinished routine-tagged ledger rows are held terminally, never requeued.
+export async function cancelOrphanRoutineTasks(){
+  for(const name of await fs.readdir(TASKS)){
+    if(!name.endsWith('.json'))continue;
+    const id=name.slice(0,-5);if(!UUID.test(id))continue;
+    const task=await getTask(id);
+    if(task.routine_grant_id&&['queued','running','blocked'].includes(task.status))await cancelRoutineTask(id,'routine_restart_no_grant');
+  }
 }
