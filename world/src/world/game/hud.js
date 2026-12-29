@@ -321,11 +321,14 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
     'aria-label': 'Change vehicle camera',
     onclick: () => state.handlers.camera?.(),
   });
+  const centerCabinBtn = h('button', { class:'w-touch-btn cabin-center hidden', type:'button',
+    text:'CENTER', title:'Face forward in the cabin (Home)', 'aria-label':'Center cabin look',
+    onclick: () => state.handlers.centerCabinLook?.() });
   const touchLayer = h(
     'div',
     { class: 'w-touch-controls', hidden: !touch },
     h('div', { class: 'w-touch-left' }, stick),
-    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, proBoostBtn),
+    h('div', { class: 'w-touch-right' }, gasBtn, brakeBtn, interactBtn, cameraBtn, proBoostBtn, centerCabinBtn),
   );
 
   const cabinBadge=h('button',{class:'w-cabin-ride',type:'button',hidden:true,
@@ -1670,9 +1673,10 @@ export function createHud({ root, touch = false, reducedMotion = false } = {}) {
       horizonFuel.textContent = fuel + '%';
     },
     /** Show the mobile camera control only while the player owns a vehicle. */
-    setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE' } = {}) {
+    setVehicleCamera({ active = false, mode = 'chase', label = 'Chase', short = 'CHASE', canCenterLook = false } = {}) {
       setCornerDriving(active);
       cameraBtn.classList.toggle('hidden', !active);
+      centerCabinBtn.classList.toggle('hidden', !active || !canCenterLook);
       gasBtn.classList.toggle('hidden', !active);
       if (!active && gasHeld) releaseGas();
       drivingViewBtn.classList.toggle('hidden', !active);

@@ -8591,6 +8591,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       event.preventDefault();
       return;
     }
+    if (down && code === 'Home' && !event.ctrlKey && !event.altKey && !event.metaKey && centerCabinLook()) {
+      event.preventDefault();
+      return;
+    }
     if (down && (code === 'c' || code === 'C' || code === 'v' || code === 'V') && mode === 'vehicle') {
       cycleVehicleCamera();
       event.preventDefault();
@@ -10307,6 +10311,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     // C / touch CAM (and the explicit full driving view) skip the cue.
     streetRevealStarted = null;
     streetRevealWeight = 0;
+    if (selected.id === 'cockpit' && vehicleCamera !== 'cockpit' && activeVehicleType === VEHICLE_TYPES.FAMILY_SEDAN) resetVehicleOrbit();
     vehicleCamera = selected.id;
     if (selected.id !== 'cockpit') hud.setPortraitHorizon?.(null);
     cameraTransition = 0;
@@ -10322,11 +10327,22 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       mode: selected.id,
       label: selected.label,
       short: selected.short,
+      canCenterLook: mode === 'vehicle' && selected.id === 'cockpit' && activeVehicleType === VEHICLE_TYPES.FAMILY_SEDAN,
     });
     if (announce && mode === 'vehicle') {
-      hud.showToast?.(`${selected.label} camera · ${livePad ? 'Right Stick click' : 'C / CAM'} to change`, 2.2);
+      if (selected.id === 'cockpit' && activeVehicleType === VEHICLE_TYPES.FAMILY_SEDAN)
+        hud.showToast?.('Cabin · drag or right stick to look · Home / CENTER to face forward', 3.5);
+      else hud.showToast?.(`${selected.label} camera · ${livePad ? 'Right Stick click' : 'C / CAM'} to change`, 2.2);
     }
     return vehicleCameraInfo();
+  }
+
+  function centerCabinLook() {
+    if (mode !== 'vehicle' || activeVehicleType !== VEHICLE_TYPES.FAMILY_SEDAN || vehicleCamera !== 'cockpit' ||
+        seatEntry || seatExit || hud.paused || hud.phoneOpen || hud.dialogueOpen || sequencerOpen) return false;
+    resetVehicleOrbit();
+    updateCamera(0, true);
+    return true;
   }
 
   function cycleVehicleCamera(options) {
@@ -10456,8 +10472,15 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       const snapCamera = immediate || changedGarageView;
       streetRevealWeight = streetRevealStarted === null ? 0 : movingDayStreetRevealWeight(elapsed - streetRevealStarted, reducedMotion);
       if (!streetRevealWeight) streetRevealStarted = null;
+      const cabinLook = activeVehicleType === VEHICLE_TYPES.FAMILY_SEDAN && (mounted || vehicleCamera) === 'cockpit'
+        ? { driverMoving: playerSeatId === 'driver' && Math.abs(vanState.speed) > 1.25 } : null;
+      if (cabinLook) {
+        const limit = cabinLook.driverMoving ? 1.15 : 2.8;
+        orbitYaw = Math.max(-limit, Math.min(limit, orbitYaw));
+      }
       const resolved = resolveVehicleCamera({
         mode: mounted || vehicleCamera,
+        cabinLook,
         van: vanState,
         time: elapsed,
         orbitYaw,
@@ -15615,6 +15638,9 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     /** Public control used by the keyboard and the mobile CAM button. */
     cycleVehicleCamera() {
       return cycleVehicleCamera();
+    },
+    centerCabinLook() {
+      return centerCabinLook();
     },
     /** Switch to the wide road-reading camera while immersive driving view is active. */
     setDrivingView(active) {

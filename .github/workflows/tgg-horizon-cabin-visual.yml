@@ -2,6 +2,9 @@ name: TGG Horizon cabin visual and driving proof
 on:
   pull_request:
     paths:
+      - world/src/world/game/vehicle-camera.js
+      - world/src/world/game/session.js
+      - world/test/world-horizon-cabin-look.test.js
       - world/src/world/game/horizon-instruments.js
       - world/src/world/game/sedan-cockpit.js
       - world/src/world/game/sedan.js
@@ -27,7 +30,7 @@ jobs:
         working-directory: world
       - name: Check family and shared sedan contracts
         working-directory: world
-        run: node --test test/world-family-sedan-cabin.test.js test/world-vehicle-sedan-cabin.test.js test/world-vehicle-lighting.test.js test/world-vehicle-sedan-roofline.test.js
+        run: node --test test/world-family-sedan-cabin.test.js test/world-vehicle-sedan-cabin.test.js test/world-vehicle-lighting.test.js test/world-vehicle-sedan-roofline.test.js test/world-horizon-cabin-look.test.js test/world-horizon-portrait-cockpit.test.js
       - name: Build both matching candidates
         env:
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}

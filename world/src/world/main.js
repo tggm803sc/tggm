@@ -3372,6 +3372,7 @@ function startGame(missionId, options = {}) {
     promptTap: () => session.tapInteract(),
     decorateHouse: () => session.openDecorateHome(),
     camera: () => session.cycleVehicleCamera(),
+    centerCabinLook: () => session.centerCabinLook(),
     drivingView: (active) => session.setDrivingView(active),
     save: () => {
       const result = persistSave();
