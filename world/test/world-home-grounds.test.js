@@ -41,3 +41,29 @@ test('the yard dressing keeps the mobile mesh budget', () => {
   assert.ok(batching.after <= 185, `keep mobile static scene below 185 meshes (${batching.after})`);
   assert.ok(batching.merged > 0);
 });
+
+test('rear extension keeps a generous within-lot route and no overlapping lawn under sister floor', async () => {
+  const { FAMILY_BACKYARD_REAR_Z, FAMILY_BACKYARD_FENCE_INNER_Z,
+    FAMILY_BACKYARD_LAWN, FAMILY_SISTER_ROOM, CHESTER_HOUSE_SETBACK } =
+      await import('../src/world/life/chester-property-layout.js');
+  const { HOUSES, chesterResidentialLot } = await import('../src/world/life/neighborhood.js');
+  const house = buildFamilyHome({settings:{mobile:true,detail:'low',dynamicLights:0},includeThresholdView:false});
+  const backWall = FAMILY_SISTER_ROOM.minZ-.15;
+  assert.ok(backWall-FAMILY_BACKYARD_FENCE_INNER_Z>=1.70, 'real rear access clearance before the capsule');
+  const lot = chesterResidentialLot(HOUSES.find(h=>h.player)).lot;
+  assert.ok(FAMILY_BACKYARD_REAR_Z-.075-CHESTER_HOUSE_SETBACK>=lot.minZ+1,'rear fence remains inside existing lot');
+  for (const [minX,maxX,minZ,maxZ] of FAMILY_BACKYARD_LAWN)
+    assert.ok(maxX<=FAMILY_SISTER_ROOM.minX || minX>=FAMILY_SISTER_ROOM.maxX ||
+      maxZ<=FAMILY_SISTER_ROOM.minZ || minZ>=FAMILY_SISTER_ROOM.maxZ,'lawn must not overlap interior');
+  for(const z of [-11.86,-12.13,-12.39]){
+    let p={x:0,y:.02,z:-9.6};
+    // Entire capsule can choose multiple lines, instead of one 7cm narrow track.
+    for(const [x,toZ] of [[0,z],[-7.6,z],[-7.6,-8.63],[-7.12,-8.63]]){
+      const next=moveCapsule(p,x-p.x,toZ-p.z,house.colliders);
+      assert.ok(Math.hypot(next.x-x,next.z-toZ)<.05,`normal capsule route to shed approach ${x},${toZ} blocked at ${next.x},${next.z}`);
+      p={...p,x:next.x,z:next.z};
+    }
+  }
+  assert.ok(house.batching.after<=185);
+  assert.deepEqual(house.grounds.filter(g=>g.tag==='backyard-lawn').map(g=>[g.minX,g.maxX,g.minZ,g.maxZ]),FAMILY_BACKYARD_LAWN);
+});
