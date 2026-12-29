@@ -1,0 +1,46 @@
+name: TGG Native Whole House Furnishing
+on:
+  pull_request:
+    paths:
+      - world/src/world/life/family-furnishing-pockets.js
+      - world/src/world/life/family-furnishing-proposal.js
+      - world/src/world/ui/furniture-build.js
+      - world/test/family-furnishing-proposal.test.js
+      - world/test/family-furnishing-wide-pocket.test.js
+      - world/scripts/accept-family-native-furnish.mjs
+      - .github/workflows/tgg-family-native-furnishing.yml
+permissions:
+  contents: read
+jobs:
+  native-house-furnish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Existing catalog, safe sockets, actual native quote and width limits
+        run: node --test --test-concurrency=1 test/family-furnishing-proposal.test.js test/family-furnishing-wide-pocket.test.js test/family-living-structure.test.js test/world-furniture-room.test.js
+      - name: Build actual private QA game
+        run: VITE_TGG_FAMILY_HOUSE_QA=1 npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Native physical width, whole-house furnishing, normal touch and Continue
+        run: |
+          mkdir -p /tmp/tgg-native-house-furnish
+          node scripts/slice5-localhost.mjs --solo 4173 >/tmp/tgg-native-house-furnish/server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
+          TGG_CHROME="$(command -v google-chrome)" node scripts/accept-family-native-furnish.mjs http://127.0.0.1:4173/world.html /tmp/tgg-native-house-furnish/captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-house-furnishing-evidence
+          path: /tmp/tgg-native-house-furnish
+          retention-days: 7
+          if-no-files-found: warn

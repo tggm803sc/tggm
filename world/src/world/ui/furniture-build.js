@@ -1,3 +1,4 @@
+import { proposeFamilyFurnishing } from '../life/family-furnishing-proposal.js';
 import {closeFamilyFixturePreview,COFFEE_LAYOUTS,SECTIONAL_LAYOUTS} from '../life/family-fixtures.js';
 import { mountUnrealExport } from './unreal-export.js';
 import { mountUnifiedReview } from './tgg-unified-review.js';
@@ -97,7 +98,7 @@ export function nearestPreviewTile(room,item,colliders,livingMinX){
 
 /** Small touch-friendly floor-plan editor. Draft changes never change cash or
  * the world; Apply calls the existing career save owner once. */
-export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',livingMinX,player,mountDisposablePromptReview,onDisposablePromptPreview,fixtureEditor}){
+export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onLayout,onPlace,onCamera,projectBuildFloor,unit='2b',livingMinX,player,mountDisposablePromptReview,onDisposablePromptPreview,fixtureEditor,familyFurnishContext}){
  const original=readRoom(save,unit),zone=buildZone(unit,livingMinX),studio=unit==='808',family=unit===FAMILY_BUILD_UNIT,yard=unit===FAMILY_YARD_UNIT;
  const {catalogue,index}=scopedCatalog(unit);
  const storefront=storefrontDefinition(storefrontIdFromUnit(unit));
@@ -667,6 +668,29 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
   }),presetStatus);
  // Opt-in only for the disposable Game Studio host. The live game does not
  // supply this factory; it cannot expose the prompt staging surface there.
+ const familyAiReview=family&&typeof familyFurnishContext==='function'?make('section'):null;
+ if(familyAiReview){
+  familyAiReview.setAttribute('aria-label','TGG AI whole-house furnishings');
+  const summary=make('p','Local TGG plan: keep existing fixtures, clear walking routes, preview useful catalog pieces. No charges before Apply.');
+  summary.setAttribute('role','status');
+  const rows=make('ul');
+  const previewAll=btn('Preview whole-house furnishing plan',()=>{
+   const quote=changeRoom(save,draft,options);
+   if(!quote.ok){summary.textContent=quote.reason;return;}
+   const context=familyFurnishContext();
+   const result=proposeFamilyFurnishing({...context,room:draft,cash:Math.max(0,save.profile.cash-quote.cost),
+     validateDraft:next=>validateRoom(next,options)});
+   rows.replaceChildren();
+   if(!result.ok||result.nativeValidationRequired){summary.textContent=result.reason||'Native plan validation required.';return;}
+   for(const r of result.report)rows.append(make('li',r.room.replaceAll('-',' ')+': '+(r.state==='proposed'?r.label+' · '+money(r.price):r.reason)));
+   const checked=validateRoom(result.room,options);
+   const finalQuote=checked.ok?changeRoom(save,checked.room,options):checked;
+   if(!checked.ok||!finalQuote.ok){summary.textContent=finalQuote.reason||'Plan failed the native Apply quote.';return;}
+   stage(checked.room);
+   summary.textContent=result.additions.length+' proposed pieces · '+money(result.quotedCost)+' quote only · '+result.route.baselineClear+' measured clear samples retained · Apply required.';
+  });
+  familyAiReview.append(make('h3','TGG AI · furnish the whole house'),summary,previewAll,rows);
+ }
  const promptReview=typeof mountDisposablePromptReview==='function'&&unit===FAMILY_BUILD_UNIT?mountDisposablePromptReview({
   getContext:()=>{const quote=changeRoom(save,draft,options);return {room:draft,colliders,availableCash:quote.ok?save.profile.cash-quote.cost:0,valid:quote.ok,reason:quote.reason};},
   previewRoom:(room,zoneId)=>onDisposablePromptPreview?.(room,zoneId),
@@ -973,7 +997,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
  });
  gridExpand.setAttribute('aria-pressed','false');
  floor.append(planHeading,planHint,coords,gridExpand,grid,snapControl,angle);
- shelf.append(groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,...(promptReview?[promptReview.panel]:[]),architecture,unifiedReview.panel,finishPanel,cameraBar,note,browse,
+ shelf.append(...(familyAiReview?[familyAiReview]:[]),groupBar,catalogPanel,finishes,checkout,inspector,inventory,lotReview,...(promptReview?[promptReview.panel]:[]),architecture,unifiedReview.panel,finishPanel,cameraBar,note,browse,
   ...(zones.length>1?[roomPick]:[]),...(studio||storefront||family||yard?[]:[starterPanel]),
   floor,select,btn('New item',()=>{selected=null;showCandidate=true;provisionalId=null;snapCandidate();render();}),list,usePanel,
   ...(studio||storefront||family||yard?[]:[make('h3','TGG Room Designer · offline'),

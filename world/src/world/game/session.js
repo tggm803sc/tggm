@@ -4440,7 +4440,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       },
       restore:()=>applyNativeFamilyDesign(fixtureCommitted,{safe:false}),
     }:null;
-    furnitureBuild=openFurnitureBuild({save,unit,livingMinX,fixtureEditor,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
+    const familyFurnishContext=unit===FAMILY_BUILD_UNIT&&scene.home?()=>{
+      const dz=scene.familyPlotOffsetZ??0;
+      const point=p=>({...p,z:p.z-dz});
+      const rect=b=>({...b,minZ:b.minZ-dz,maxZ:b.maxZ-dz});
+      // Actual authored home scene plus relevant current obstacles and owned
+      // native furniture; no generated fake coordinates or model/network call.
+      const local=obstacles().filter(b=>[b.minX,b.maxX,b.minZ,b.maxZ].every(Number.isFinite)&&
+        b.minX<b.maxX&&b.minZ<b.maxZ&&b.maxX>-12.5&&b.minX<15&&b.maxZ>-12&&b.minZ<8);
+      return {rooms:scene.home.rooms.map(rect),colliders:local,
+        doors:scene.home.doors.map(d=>({...d,hingeZ:d.hingeZ-dz})),
+        seats:scene.home.furnitureSeats.map(seat=>({...seat,z:seat.z-dz,approachZ:seat.approachZ-dz})),
+        player:point(player),occupied:npcs.filter(n=>n.mesh?.visible).map(n=>point(n.mesh.position))};
+    }:null;
+    furnitureBuild=openFurnitureBuild({save,unit,livingMinX,fixtureEditor,familyFurnishContext,player:position,colliders:obstacles(),projectBuildFloor,onLayout:syncDraft,
       onPlace:item=>{
         const model=draftGroup.children.find(node=>node.name==='bought:'+item.id);
         if(model) furnitureMotion?.drop(model,{reducedMotion:reduceItemMotion(),dust:!streetYard});
