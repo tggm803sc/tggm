@@ -34,7 +34,14 @@ for (const streetFrame of [false,true]) {
         .find(hit=>hit.object.material?.name==='residential-atlas-textile');
       near(rug.point.y,FAMILY_FINISHED_FLOOR_Y+.03);
     }
-    for(const [x,localZ] of [[-9.5,4.8],[11,12],[3.6,7.5],[1,-8]]) {
+    for(const [x,localZ] of [[-11,4.8],[-10.25,6.4]]){
+      const ray=below(x,localZ+z);
+      near(ray.intersectObject(root.getObjectByName('floor-living'))[0].point.y,FAMILY_FINISHED_FLOOR_Y);
+      near(ray.intersectObject(root.getObjectByName('floor-continuous-home'))[0].point.y,-.01);
+      assert.equal(ray.intersectObject(grass).length,0,'no grass under new wing');
+      near(groundAt(surface,x,localZ+z).top,FAMILY_FINISHED_FLOOR_Y);
+    }
+    for(const [x,localZ] of [[-12.5,4.8],[-9.5,2],[11,12],[3.6,7.5],[1,-8]]) {
       near(below(x,localZ+z).intersectObject(grass)[0].point.y,-.025);
     }
   });
