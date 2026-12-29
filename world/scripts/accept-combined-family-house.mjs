@@ -65,10 +65,17 @@ async function record(name, value = {}) {
 // simulation pose on consecutive animation frames. Never stop a held stick
 // based on its pre-release coordinate (the older test overshot on release).
 async function renderedTicks(count, limitMs=10000){
- await page.evaluate(({count,limitMs})=>new Promise((resolve,reject)=>{
-  let remaining=count,id=0;
-  const timeout=setTimeout(()=>{cancelAnimationFrame(id);reject(Error('No animation frames during bounded touch pulse'));},limitMs);
-  const advance=()=>{if(--remaining<=0){clearTimeout(timeout);resolve();}else id=requestAnimationFrame(advance);};
+ return page.evaluate(({count,limitMs})=>new Promise((resolve,reject)=>{
+  let delivered=0,id=0;
+  const timeout=setTimeout(()=>{
+    cancelAnimationFrame(id);
+    // Always release at the existing deadline. A slow software renderer can
+    // deliver some rather than every requested tick; the actual released,
+    // settled pose and subsequent engine PNG still gate every waypoint.
+    if(delivered>0)resolve({delivered,requested:count,partial:true});
+    else reject(Error('Zero animation frames during bounded touch pulse'));
+  },limitMs);
+  const advance=()=>{if(++delivered>=count){clearTimeout(timeout);resolve({delivered,requested:count,partial:false});}else id=requestAnimationFrame(advance);};
   id=requestAnimationFrame(advance);
  }),{count,limitMs});
 }
@@ -119,7 +126,9 @@ async function walk(x,z,name,radius=.52){
    held=true;
    try{
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:rect.x+rect.width/2+rect.width*.38*vx,y:rect.y+rect.height/2+rect.width*.38*vy}]});
-    await renderedTicks(count);
+    const tickReceipt=await renderedTicks(count);
+    assert.ok(tickReceipt.delivered>0&&tickReceipt.delivered<=count);
+    if(tickReceipt.partial)await record('Partial bounded pulse released',{waypoint:name,...tickReceipt});
    }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});held=false;}
    pulses++;last=await settledPose();
   }
