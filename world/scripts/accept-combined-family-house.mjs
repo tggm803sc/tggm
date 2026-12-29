@@ -7,10 +7,15 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import {createCareerSave,writeSave,SAVE_KEY} from '../src/world/save.js';
+import {withWorldPosition} from '../src/world/world-position.js';
+import {changeFamilyFixtures} from '../src/world/life/family-fixtures.js';
 
 assert(process.argv[2] && process.argv[3], 'Required: isolated candidate URL and evidence directory');
 const base = new URL(process.argv[2]);
 const mode='play';
+const lower=process.env.TGG_COMBINED_SEGMENT==='lower';
+assert(!process.env.TGG_COMBINED_SEGMENT||lower,'Unknown combined QA segment');
 const out = process.argv[3];
 const qa = 'tgg-world:qa:family-house:saves:v1';
 // Optional caller attestation: invoke only against a separately verified exact bundle.
@@ -29,13 +34,25 @@ const browser = await chromium.launch({
 });
 const canonical = 'tgg-world:saves:v1';
 const sentinel = 'regular-career-must-not-change';
+const storage=[{name:canonical,value:sentinel}];
+if(lower){
+  // Independent disposable saved hall checkpoint, matching the previous
+  // upper route's last measured return location. NOT a continuous replay
+  // of its browser context or a claim to have applied the fixture here.
+  let {save}=createCareerSave({profile:{id:'combined-lower-house-qa',name:'Jordan QA',cash:4000,careerId:'producer'}});
+  save.world.hour=10;save.world.timeOfDay='day';
+  const design=changeFamilyFixtures(save,{version:1,mirror:'higher'});assert.ok(design.ok);
+  save=withWorldPosition(design.save,{version:1,sceneId:'scene-family-home',mode:'foot',player:{x:0,z:-6.36,y:.03,heading:0},vehicle:null,seatId:null});
+  const mem=new Map();assert.ok(writeSave(save,{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}).ok);
+  storage.push({name:qa,value:mem.get(SAVE_KEY)});
+}
 const play = mode === 'play';
 const portrait = play && process.env.TGG_FAMILY_VIEWPORT === 'portrait';
 const page = await browser.newPage({
   viewport: portrait ? { width: 390, height: 844 } : { width: 720, height: 440 },
   hasTouch: play, isMobile: play,
   storageState: { cookies: [], origins: [{ origin: base.origin,
-    localStorage: [{ name: canonical, value: sentinel }] }] },
+    localStorage: storage }] },
 });
 const cdp = await page.context().newCDPSession(page);
 await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -224,10 +241,24 @@ function ensureSave(before,after,{allowFixture=false}={}){
 }
 let pass=false, blocker=null;
 try{
+ let initial;
+ if(lower){
+   console.log('Opening INDEPENDENT disposable saved hall checkpoint (not uninterrupted upper route)');
+   await page.goto(base.href,{waitUntil:'domcontentloaded'});
+   await page.getByRole('button',{name:/^continue(?:\s|$)/i}).first().click();
+   await checkScene('scene-family-home');await paint();
+   assert.equal(await canonicalGuard(),sentinel,'Must be a QA-scoped build');
+   await markRefs();initial=await state();
+   assert.ok(Math.hypot(initial.pose.player.x,initial.pose.player.z+6.36)<.15);
+   assert.deepEqual(initial.fixture.plan,{version:1,mirror:'higher'});
+   assert.deepEqual(initial.stored,initial.fixture.plan);
+   assert.equal(initial.fixture.height,1.75);assert.equal(initial.fixture.glassHeight,1.75);
+   await capture('00-lower-hall-seed');
+ }else{
  await newLife();assert.equal(await canonicalGuard(),sentinel,'Must be a QA-scoped build');await capture('00-in-bed');
  await interact(/get out of bed/,'wake up');
  await route([[-4.8,-3.03,'bedroom aisle',.45],[-1.5,-3,'bedroom door',.45],[-2,-5.7,'sister hall',.30],[-2,-8.50,'sister bedroom',.35]]);
- await markRefs();const initial=await state();assert.equal(initial.fixture.height,1.60);assert.equal(initial.stored,null);assert.equal(initial.sentinel,sentinel);
+ await markRefs();initial=await state();assert.equal(initial.fixture.height,1.60);assert.equal(initial.stored,null);assert.equal(initial.sentinel,sentinel);
  await capture('01-sister-room-original');
  await page.keyboard.press('b');const dialog=page.getByRole('dialog',{name:/Chester Family House.*Build and Buy/});await dialog.waitFor();
  await dialog.getByRole('button',{name:'Edit authored fixture',exact:true}).click();const panel=dialog.getByLabel('Authored fixture design');await panel.waitFor();const paused=await state();
@@ -239,7 +270,9 @@ try{
  await route([[5.05,-6.55,'ensuite approach',.23],[5.05,-8.38,'parents ensuite',.23]]);await capture('04-parents-ensuite');
  await route([[5.05,-6.55,'ensuite return',.23],[4.6,-5.4,'parents room return',.26],[1.65,-5.4,'parents hall exit',.27],[0,-6,'rear door interior',.35],[0,-8.2,'rear door through to patio',.35]]);await capture('05-rear-patio');
  await route([[0,-10.9,'patio west of table',.3],[0,-12.13,'wide rear passage east',.22],[-7.6,-12.13,'rear passage west',.22],[-7.6,-8.63,'shed west approach',.22],[-7.12,-8.63,'shed exterior door',.22]]);await capture('06-shed-exterior-only');
- await route([[-7.6,-8.63,'shed return',.22],[-7.6,-12.13,'west rear return',.22],[0,-12.13,'east rear return',.22],[0,-10.9,'patio return',.3],[0,-8.2,'step return',.35],[0,-6,'rear door return',.35],[-1.5,-1,'hall return',.36],[-1.6,1.91,'bath approach',.25],[-4.44,1.91,'bathroom through door',.22]]);await capture('07-bathroom');
+ await route([[-7.6,-8.63,'shed return',.22],[-7.6,-12.13,'west rear return',.22],[0,-12.13,'east rear return',.22],[0,-10.9,'patio return',.3],[0,-8.2,'step return',.35],[0,-6,'rear door return',.35]]);
+ }
+ await route([[-1.5,-1,'hall return',.36],[-1.6,1.91,'bath approach',.25],[-4.44,1.91,'bathroom through door',.22]]);await capture('07-bathroom');
  await route([[-1.6,1.91,'bathroom exit',.26],[-1.6,2.8,'living opening',.40],[-1.6,4.2,'living room',.45]]);await capture('08-living');
  // Same short physical doorway approach used in local laundry acceptance.
  await route([[-1.6,2.8,'living return',.40],[0.3,1.58,'kitchen door approach',.35],[3.7,1.58,'kitchen physical door',.28]]);await capture('09-kitchen');
@@ -252,17 +285,17 @@ try{
  await route([[6.6,-1.94,'utility return approach',.24],[6.6,1.20,'utility exit',.25],[7.62,1.25,'stocked fridge safe handle',.18]]);
  const beforeFridge=await state();const fridge=()=>page.evaluate(()=>window.__TGG_WORLD__.session.debugManualFridge());assert.equal((await fridge()).targetOpen,false);await interact(/open fridge/i,'open stocked fridge');await page.waitForFunction(()=>{const f=window.__TGG_WORLD__.session.debugManualFridge();return f.targetOpen&&f.stocked&&f.open>.85;});await capture('13-fridge-open');await interact(/close fridge/i,'close stocked fridge');await page.waitForFunction(()=>{const f=window.__TGG_WORLD__.session.debugManualFridge();return !f.targetOpen&&f.open<.05;});ensureSave(beforeFridge,await state());
  await route([[7.75,3,'kitchen east aisle',.38],[8.35,3.25,'garage approach',.29],[10.05,3.25,'garage side door',.42],[10.52,2.91,'garage parked car',.42]]);await capture('14-garage');
- const end=await state();ensureSave(initial,end,{allowFixture:true});assert.ok(end.sameSession&&end.sameCanvas);assert.deepEqual(end.stored,{version:1,mirror:'higher'});
+ const end=await state();ensureSave(initial,end,{allowFixture:!lower});assert.ok(end.sameSession&&end.sameCanvas);assert.deepEqual(end.stored,{version:1,mirror:'higher'});
  await resume('scene-family-home');const resumed=await state();assert.deepEqual(resumed.fixture.plan,{version:1,mirror:'higher'});assert.equal(resumed.fixture.height,1.75);assert.equal(resumed.fixture.glassHeight,1.75);assert.deepEqual(resumed.stored,resumed.fixture.plan);assert.ok(Math.hypot(end.pose.player.x-resumed.pose.player.x,end.pose.player.z-resumed.pose.player.z)<.8,'Continue did not restore walked-to garage position');ensureSave(end,resumed);assert.equal(await canonicalGuard(),sentinel);await capture('15-continued-in-garage');
- assert.deepEqual(errors,[]);assert.ok(deck.length===16&&new Set(deck.map(x=>x.sha256)).size>10);pass=true;
+ assert.deepEqual(errors,[]);assert.ok(lower?deck.length===10&&new Set(deck.map(x=>x.sha256)).size>=8:deck.length===16&&new Set(deck.map(x=>x.sha256)).size>10);pass=true;
 } catch(error){
  blocker={message:error.message,pose:await pose().catch(()=>null),prompt:await prompt.textContent({timeout:2000}).catch(()=>null),errors};console.error('Blocked',JSON.stringify(blocker));
  await page.screenshot({path:join(out,'failure.png'),timeout:5000}).catch(()=>{});process.exitCode=1;
 } finally {
- clearTimeout(timer);await writeFile(join(out,'receipt.json'),JSON.stringify({pass,candidateSha,candidatePr:candidatePr?Number(candidatePr):null,identitySource:candidateSha?'caller verified exact candidate bundle':null,scope:'isolated fresh-career combined family house; shed exterior only',normalInput:true,actualRenderedFrames:deck.length,ordinarySaveUntouched:pass,fixtureAppliedAndContinued:pass,blocker,frames:deck,evidence,errors},null,2));
+ clearTimeout(timer);await writeFile(join(out,'receipt.json'),JSON.stringify({pass,candidateSha,candidatePr:candidatePr?Number(candidatePr):null,identitySource:candidateSha?'caller verified exact candidate bundle':null,scope:lower?'independent disposable saved hall checkpoint; lower-floor only, no continuous upper route claimed':'isolated fresh-career combined family house; shed exterior only',normalInput:true,actualRenderedFrames:deck.length,ordinarySaveUntouched:pass,fixtureAppliedAndContinued:pass&&!lower,seededFixtureContinued:pass&&lower,blocker,frames:deck,evidence,errors},null,2));
  if(candidateSha){
-  const route='Bed → sister room mirror Apply → parents bedroom/ensuite → rear patio and shed exterior → bathroom → living → kitchen → washer/dryer → stocked fridge → garage → Save and Continue';
-  const item={id:'walkthrough-house',kind:'walkthrough',title:'House AI walkthrough',state:pass?'passed':'blocked',evidence:pass?`${deck.length} actual engine captures; normal touch/ACT and native B editor; fixture persisted after Continue; regular career sentinel unchanged.`:`Stopped before final route/save acceptance; ${deck.length} actual engine captures; no full walkthrough or isolation result claimed.`,proof:pass?{renderedFrames:deck.length,saveIsolation:true,route}:null};
+  const route=lower?'Independent saved hall checkpoint → bathroom → living → kitchen → washer/dryer → stocked fridge → garage → Save and Continue; upper-route continuity not claimed':'Bed → sister room mirror Apply → parents bedroom/ensuite → rear patio and shed exterior → bathroom → living → kitchen → washer/dryer → stocked fridge → garage → Save and Continue';
+  const item={id:lower?'walkthrough-house-lower':'walkthrough-house',kind:'walkthrough',title:lower?'House lower-floor QA segment':'House AI walkthrough',state:pass?'passed':'blocked',evidence:pass?lower?`${deck.length} actual engine captures from independent disposable hall save; normal touch/ACT and fixture retained after Continue; regular career sentinel unchanged; not uninterrupted.`:`${deck.length} actual engine captures; normal touch/ACT and native B editor; fixture persisted after Continue; regular career sentinel unchanged.`:`Stopped before final route/save acceptance; ${deck.length} actual engine captures; no full walkthrough or isolation result claimed.`,proof:pass?{renderedFrames:deck.length,saveIsolation:true,route}:null};
   await writeFile(join(out,'review-feed.json'),JSON.stringify({schema:'tgg.game-studio.review-feed.v1',sha:candidateSha,...(candidatePr?{pr:Number(candidatePr)}:{}),updatedAt:new Date().toISOString(),items:[item]},null,2));
  }
  await browser.close().catch(()=>{});
