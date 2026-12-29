@@ -48,3 +48,58 @@ jobs:
           name: TGG-Clock-2027-Android
           path: android/tgg-clock-2027/out/
           retention-days: 7
+  verify-runtime:
+    needs: build-clock
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TGG-Clock-2027-Android
+          path: apk
+      - name: Confirm the APK from this run
+        run: |
+          echo "$(cut -d' ' -f1 apk/SHA256.txt)  apk/TGG-Clock-2027-debug.apk" | sha256sum -c -
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - name: Enable KVM access
+        run: if test -e /dev/kvm; then sudo chmod 666 /dev/kvm; fi
+      - name: Android 34 visual and DOM readiness test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -memory 1536 -cores 2
+          script: |
+            mkdir -p smoke
+            adb install -r apk/TGG-Clock-2027-debug.apk
+            adb shell pm grant com.tgg.clock android.permission.POST_NOTIFICATIONS
+            adb shell appops set com.tgg.clock SCHEDULE_EXACT_ALARM allow
+            adb logcat -c
+            adb shell am start -W -n com.tgg.clock/.MainActivity | tee smoke/activity.txt
+            sleep 15
+            adb shell pidof com.tgg.clock | tee smoke/pid.txt
+            adb exec-out screencap -p > smoke/clock.png
+            adb logcat -d -s TGGClock:I AndroidRuntime:E chromium:E > smoke/runtime-log.txt
+            grep -q 'Status: ok' smoke/activity.txt
+            test -s smoke/pid.txt
+            grep -q 'TGG_UI_READY' smoke/runtime-log.txt
+            if grep -q 'Process: com.tgg.clock' smoke/runtime-log.txt; then cat smoke/runtime-log.txt; exit 1; fi
+            python3 -c "import pathlib; p=pathlib.Path('smoke/clock.png').read_bytes(); assert p[:8]==bytes([137,80,78,71,13,10,26,10]) and len(p)>1000"
+            echo 'PASS: exact build installed, app started, DOM clock initialized, screenshot captured.' | tee smoke/result.txt
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TGG-Clock-2027-Visual-Proof
+          path: smoke/
+          if-no-files-found: ignore
+          retention-days: 7
