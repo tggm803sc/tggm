@@ -1,0 +1,78 @@
+{
+  "sourcePR": 1435,
+  "sourceRevision": "f196164259e7986d64117ee7337aa2994ceace71",
+  "sourceReceiptSha256": "bcb0afea98e4aa7f15de6ecdfb7fc3f67a1c48ad3a26cccdb4c655272458de76",
+  "sourceEvidence": "07-save-continue-wide-and-furnished",
+  "startingCash": 4000,
+  "quotedCost": 687,
+  "expectedCash": 3313,
+  "fixtures": {
+    "version": 4,
+    "mirror": "original",
+    "coffeeTable": "south",
+    "sectional": "wall",
+    "livingPreset": "wide"
+  },
+  "room": {
+    "format": "tgg.room-blueprint.v2",
+    "unit": "family-living",
+    "items": [
+      {
+        "id": "ai-furnish-bedroom",
+        "catalogId": "tgg-night-record-crate",
+        "x": -8.45,
+        "z": -4.95,
+        "rotation": 90
+      },
+      {
+        "id": "ai-furnish-bathroom",
+        "catalogId": "kit-classic-shelf-2",
+        "x": -6.65,
+        "z": 2.82,
+        "rotation": 180
+      },
+      {
+        "id": "ai-furnish-hall",
+        "catalogId": "tgg-pro-tgg-arch-shoe-tower-chester-classic-heritage",
+        "x": 2.4,
+        "z": 2.9,
+        "rotation": 180
+      },
+      {
+        "id": "ai-furnish-living",
+        "catalogId": "side-table",
+        "x": -10.28,
+        "z": 4.1,
+        "rotation": 0
+      },
+      {
+        "id": "ai-furnish-kitchen",
+        "catalogId": "kit-classic-shelf-1",
+        "x": 7.65,
+        "z": 0.4,
+        "rotation": 0
+      },
+      {
+        "id": "ai-furnish-parents-bedroom",
+        "catalogId": "warm-floor-lamp",
+        "x": 4.3,
+        "z": -4.05,
+        "rotation": 0
+      },
+      {
+        "id": "ai-furnish-parents-ensuite",
+        "catalogId": "woven-area-rug",
+        "x": 5.15,
+        "z": -9.22,
+        "rotation": 90
+      },
+      {
+        "id": "ai-furnish-utility",
+        "catalogId": "tgg-pro-tgg-arch-hamper-sorter-chester-classic-heritage",
+        "x": 7.25,
+        "z": -3.02,
+        "rotation": 0
+      }
+    ]
+  }
+}
