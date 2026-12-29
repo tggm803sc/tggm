@@ -134,6 +134,7 @@ export function vehicleCameraPose({
   profile = DEFAULT_CAMERA,
   portraitCockpitAspect = null,
   motion = null,
+  cabinLook = null,
 } = {}) {
   const selected = vehicleCameraMode(mode);
   const reveal = selected.id === 'chase' && !reducedMotion && Number.isFinite(streetReveal)
@@ -148,8 +149,11 @@ export function vehicleCameraPose({
   // Use the full inside-windshield mount in narrow viewports. Interpolating
   // the authored eye at intermediate aspect ratios would cross the dashboard.
   // The session supplies this only for that car's driver seat.
-  const portrait = selected.id === 'cockpit' && Number.isFinite(portraitCockpitAspect)
+  const portraitRequested = selected.id === 'cockpit' && Number.isFinite(portraitCockpitAspect)
     && portraitCockpitAspect > 0 && portraitCockpitAspect < 0.78 ? 1 : 0;
+  const freeLook = selected.id === 'cockpit' && cabinLook &&
+    (Math.abs(orbitYaw) > 0.025 || Math.abs(orbitPitch - 0.22) > 0.025);
+  const portrait = freeLook ? 0 : portraitRequested;
   let localPosition;
   let localTarget;
 
@@ -157,6 +161,19 @@ export function vehicleCameraPose({
     const pose = camera.driver;
     localPosition = { x: pose.position.x, y: pose.position.y + pitch * pose.heightPitch, z: pose.position.z };
     localTarget = { x: pose.target.x, y: pose.target.y, z: pose.target.z };
+  } else if (freeLook) {
+    const pose = camera.cockpit;
+    // A true head rotation, not an orbit around the dashboard. The existing
+    // neutral driver/portrait frame is unchanged until deliberately looking.
+    const limit = cabinLook.driverMoving ? 1.15 : 2.8;
+    const yaw = Math.max(-limit, Math.min(limit, orbitYaw));
+    const tilt = Math.max(-0.38, Math.min(0.38, (0.22 - orbitPitch) * 0.9));
+    localPosition = { x: pose.eye.x, y: Math.max(1.26, Math.min(1.30, pose.eye.y)), z: pose.eye.z };
+    localTarget = {
+      x: localPosition.x + Math.sin(yaw) * Math.cos(tilt) * 4,
+      y: localPosition.y + Math.sin(tilt) * 4,
+      z: localPosition.z + Math.cos(yaw) * Math.cos(tilt) * 4,
+    };
   } else if (selected.id === 'cockpit') {
     const pose = camera.cockpit;
     const eye = portrait && pose.portraitEye ? pose.portraitEye : pose.eye;
@@ -271,7 +288,7 @@ export function vehicleCameraPose({
   const responseAimY = body ? -bodyPitch * 2.6 : 0;
   // Keep the narrow-view eye under the headliner during suspension motion.
   const eyeY = position.y + responseY * (1 - portrait * 0.88);
-  const cabEyeY = portrait ? Math.min(eyeY, 1.29) : eyeY;
+  const cabEyeY = freeLook ? Math.max(1.17, Math.min(1.31, eyeY)) : portrait ? Math.min(eyeY, 1.29) : eyeY;
   return {
     mode: selected.id,
     position: new THREE.Vector3(position.x, Math.max(0.45, cabEyeY), position.z),
@@ -279,7 +296,7 @@ export function vehicleCameraPose({
     fov: responseFov,
     roll: body ? bodyRoll * 0.35 : 0,
     hideBody: selected.id === 'cockpit',
-    portraitCockpit: portrait > 0,
+    portraitCockpit: portraitRequested > 0,
   };
 }
 

@@ -54,6 +54,44 @@ try {
   };
   const stopped = await record('cockpit-idle');
   assert.ok(Math.abs(stopped.position.x - 9.8) < 0.02 && Math.abs(stopped.position.z - 192) < 0.02);
+  const lookFrames = [];
+  if (prefix === 'after') {
+    assert.equal(await page.evaluate(() => typeof window.__TGG_WORLD__.session.centerCabinLook), 'function');
+    // Actual mouse drag from the staged driver seat; no camera QA pose setters.
+    const drag = async (from, to) => {
+      await page.mouse.move(from, 300);
+      await page.mouse.down();
+      await page.mouse.move(to, 300, { steps: 12 });
+      await page.mouse.up();
+    };
+    const frame = () => page.evaluate(() => window.__TGG_WORLD__.session.debugVehicleCameraFrame());
+    const initial = await frame();
+    for (const [label, from, to, sign] of [['left', 550, 875, -1], ['right', 875, 550, 1], ['rear', 1000, 390, 1]]) {
+      await page.keyboard.press('Home');
+      await page.waitForFunction(() => {
+        const f = window.__TGG_WORLD__.session.debugVehicleCameraFrame();
+        return f.target.z - f.camera.z > 3.8;
+      });
+      await drag(from,to);
+      await page.waitForFunction(({sign,label}) => {
+        const f = window.__TGG_WORLD__.session.debugVehicleCameraFrame();
+        return sign * (f.target.x - f.camera.x) > 1 &&
+          (label !== 'rear' || f.target.z - f.camera.z < -2.5);
+      }, {sign,label});
+      const actual = await frame();
+      assert.ok(Math.abs(actual.camera.x-initial.camera.x)<.12 && Math.abs(actual.camera.z-initial.camera.z)<.12);
+      assert.equal(actual.mode,'cockpit');
+      assert.equal(actual.speed,0);
+      assert.deepEqual(actual.van,initial.van);
+      lookFrames.push({ ...(await record('look-'+label)), actual });
+    }
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => {
+      const f = window.__TGG_WORLD__.session.debugVehicleCameraFrame();
+      return Math.abs(f.target.x-f.camera.x)<.15 && f.target.z-f.camera.z>3.8;
+    });
+    lookFrames.push({...(await record('look-centered')),actual:await frame()});
+  }
   await page.keyboard.down('w');
   try {
     await page.waitForFunction(() => {
@@ -71,7 +109,7 @@ try {
   } finally { await page.keyboard.up('s'); }
   const reverse = await record('reverse');
   assert.deepEqual(errors, []);
-  const frames = [stopped, drive, reverse];
+  const frames = [stopped, ...lookFrames, drive, reverse];
   await writeFile(join(out, prefix + '.json'), JSON.stringify({ staged: true, vehicle: 'family-sedan', frames }, null, 2));
   console.log(JSON.stringify(frames.map(({ name, position, instruments }) => ({ name, position, instruments }))));
 } finally { await browser.close(); }
