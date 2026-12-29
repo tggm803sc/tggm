@@ -29,3 +29,13 @@ jobs:
           if ($p.ExitCode -eq 3) { throw 'HOLD: Windows runner did not provide a focused interactive fixture window.' }
           if ($p.ExitCode -ne 0) { throw "Own-window native semantic UI proof failed: $($p.ExitCode)" }
           Write-Output 'PASS: Windows UIA ValuePattern / InvokePattern, exact own PID and control identity, fixed text, in-process rendered pixel, no action without Allow, Take Back, actual 30s expiry, fixed intent review is non-authorizing, correlated native receipt and one-use intent.'
+
+      - name: Local virtual keyboard and pointer pairing proof
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path out/input-lab/TGG-Engine-Studio.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--verify-virtual-pad' -PassThru
+          if (!$p.WaitForExit(75000)) { Stop-Process -Id $p.Id -Force; throw 'Own virtual-pad fixture timed out.' }
+          if ($p.ExitCode -eq 3) { throw 'HOLD: Windows runner did not provide the focused local fixture.' }
+          if ($p.ExitCode -ne 0) { throw "Own-window virtual pad proof failed: $($p.ExitCode)" }
+          Write-Output 'PASS: wrong code refused, paired view-only, explicit Allow, native virtual keyboard and drawn pointer target, changed own-render pixel, automatic completion revoke, Take Back, actual 30-second expiry.'

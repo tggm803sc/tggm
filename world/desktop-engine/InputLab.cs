@@ -28,6 +28,7 @@ internal sealed class InputLab : Form
     private readonly Button reviewIntent = new() { Text = "Review pasted intent", Left = 20, Top = 453, Width = 170 };
     private readonly Label intentStatus = new() { Left = 20, Top = 487, Width = 420, Height = 44, Text = "Optional Astro / Connect metadata. Does not grant permission." };
     private readonly TextBox receiptOutput = new() { Name = "TggLabReceipt", AccessibleName = "Native fixture receipt, copy to Astro or Connect", Left = 20, Top = 540, Width = 420, Height = 74, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, MaxLength = 1500 };
+    private readonly Button virtualPad = new() { Name = "TggLabOpenVirtualPad", Text = "Open local virtual keyboard / pointer", Left = 197, Top = 453, Width = 243 };
     private InputLabIntent? reviewedIntent;
     private InputLabIntent? activeIntent;
     private readonly HashSet<string> consumedIntents = new(StringComparer.Ordinal);
@@ -65,6 +66,7 @@ internal sealed class InputLab : Form
         activeIntent = null;
         intentInput.ReadOnly = running;
         reviewIntent.Enabled = !running;
+        virtualPad.Enabled = !running;
         status.Text = why + " VIEW ONLY. A new Allow is required.";
     }
 
@@ -84,6 +86,7 @@ internal sealed class InputLab : Form
         receiptOutput.Clear();
         intentInput.ReadOnly = true;
         reviewIntent.Enabled = false;
+        virtualPad.Enabled = false;
         lastRevocation = "";
         grantStart = Stopwatch.GetTimestamp();
         granted = true;
@@ -116,7 +119,7 @@ internal sealed class InputLab : Form
                 Text = "One disposable TGG window. Fixed sample only; no game, desktop, or real files." },
             allow, takeBack, run, value, click, frame, status,
             new Label { Left = 20, Top = 365, Width = 420, Height = 22, Text = "Optional fixed Astro / Connect intent (paste exact JSON)" },
-            intentInput, reviewIntent, intentStatus, receiptOutput });
+            intentInput, reviewIntent, virtualPad, intentStatus, receiptOutput });
         intentInput.TextChanged += (_, _) =>
         {
             if (granted || running) return;
@@ -125,6 +128,7 @@ internal sealed class InputLab : Form
             intentStatus.Text = "Review the exact fixed intent. No permission granted.";
         };
         reviewIntent.Click += (_, _) => ReviewPastedIntent();
+        virtualPad.Click += (_, _) => { if (!granted && !running) InputLabVirtualPad.ShowLocal(this); };
         allow.Click += (_, _) => Grant();
         takeBack.Click += (_, _) => Revoke("Take Back selected.");
         run.Click += async (_, _) => { await RunSample(); };
@@ -247,7 +251,7 @@ internal sealed class InputLab : Form
             value.ReadOnly = true;
             if (!proof) Revoke("Sample did not complete.");
             allow.Enabled = !granted;
-            if (!granted) { intentInput.ReadOnly = false; reviewIntent.Enabled = true; }
+            if (!granted) { intentInput.ReadOnly = false; reviewIntent.Enabled = true; virtualPad.Enabled = true; }
         }
     }
 
