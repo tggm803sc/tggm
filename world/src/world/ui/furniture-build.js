@@ -1008,7 +1008,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      const option=make('option',label);option.value=key;table.append(option);
    }
    table.value=current.coffeeTable||'west';
-   function showTable(){onCamera?.(COFFEE_LAYOUTS[table.value]);onCamera?.('free');}
+   function showTable(){onCamera?.({...COFFEE_LAYOUTS[table.value],fixtureZoom:.62});onCamera?.('overhead');}
    function syncFixtureFields(){height.value=current.mirror;table.value=current.coffeeTable||'west';}
    function preview(next){
      const result=fixtureEditor.preview(next);
@@ -1017,7 +1017,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      status.textContent='Valid authored layout · mirror '+current.mirror+' · table '+(current.coffeeTable||'west')+' · not saved yet.';
    }
    height.addEventListener('change',()=>preview({...current,mirror:height.value}));
-   height.addEventListener('focus',()=>{onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');});
+   height.addEventListener('focus',()=>{onCamera?.({x:-2.55,z:-8.9,fixtureZoom:1});onCamera?.('free');});
    table.addEventListener('focus',showTable);
    table.addEventListener('change',()=>{preview({version:2,mirror:current.mirror,coffeeTable:table.value});showTable();});
    fixtureUndo=btn('Undo fixture edit',()=>preview(prior));
@@ -1035,7 +1035,7 @@ export function openFurnitureBuild({save,colliders,onApply,onClose,onPreview,onL
      apply.disabled=true;previewSurface.style.pointerEvents='none';
      for(const node of modeBar.querySelectorAll('.w-build-mode-export'))node.disabled=true;
      openFixture.textContent='Discard fixture preview & return';
-     onCamera?.({x:-2.55,z:-8.9});onCamera?.('free');height.focus();
+     onCamera?.({x:-2.55,z:-8.9,fixtureZoom:1});onCamera?.('free');height.focus();
    });
    modeBar.append(openFixture);
  }

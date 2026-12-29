@@ -4419,7 +4419,12 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         else if(action==='orbit')view.angle+=Math.PI/6;
         else if(action==='in')view.zoom=Math.max(.62,view.zoom-.12);
         else if(action==='out')view.zoom=Math.min(1.25,view.zoom+.12);
-        else if(typeof action==='object'&&action){view.x=action.x;view.z=action.z+shift;}
+        else if(typeof action==='object'&&action){
+          view.x=action.x;view.z=action.z+shift;
+          // For this authored table only, use the existing roof-hidden overhead
+          // framing to avoid walls and the standing player's model.
+          if(action.fixtureZoom===.62||action.fixtureZoom===1)view.zoom=action.fixtureZoom;
+        }
         updateCamera(1/60,true);
       },
       onPreview:preview=>{
