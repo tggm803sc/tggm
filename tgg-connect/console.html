@@ -29,15 +29,78 @@ button.secondary{background:#1b2a43;color:#c8d9f4;border:1px solid #344968}butto
 <section class="panel"><h2>Queue a work item</h2><label for="project">Project ID</label><input id="project" value="tgg-world" maxlength="80"><label for="adapter">Target worker</label><select id="adapter"><option value="tgg-relay">tgg-relay</option></select><label for="operation">Registered operation</label><input id="operation" value="artifact.verify" maxlength="100"><label for="inputs">Inputs (JSON object)</label><textarea id="inputs">{}</textarea><label for="approval">Approval policy</label><select id="approval"><option value="false">No approval required (safe allowlisted task)</option><option value="true">Require operator approval</option></select><button id="enqueue">Add to TGG queue</button><div id="enqueueStatus" class="status"></div></section>
 <section class="panel"><h2>Adapters</h2><div id="adapters" class="muted">Connect to load adapter status.</div></section>
 <section class="panel wide"><div class="row"><h2 style="margin:0;flex:1">Task ledger</h2><select id="filter" style="max-width:170px"><option value="">All statuses</option><option>queued</option><option>running</option><option>blocked</option><option>succeeded</option><option>failed</option><option>cancelled</option></select></div><div id="tasks" class="muted" style="margin-top:12px">Connect to inspect tasks.</div></section>
+<section class="panel wide" id="control-review" data-tgg-control-review="synthetic-only">
+<h2>Selected disposable Studio session · permission review</h2>
+<p class="muted"><strong>Simulation only. Native host not connected.</strong> This rehearses the existing Game Studio handoff's permission boundary. It does not view a screen, capture pixels, inject keyboard/mouse input, start a receiver or connect to another device.</p>
+<div id="reviewStatus" class="status" aria-live="polite">Connect to inspect the opt-in local review.</div>
+<div class="metric"><span>EXACT TARGET · SYNTHETIC FIXTURE ONLY</span><p id="reviewTarget" style="overflow-wrap:anywhere">No target selected or discovered.</p></div>
+<div class="row"><button class="secondary" id="reviewSelect" disabled>Select disposable fixture</button><label for="reviewMode">Rehearsal scope<select id="reviewMode" disabled><option value="view_only">Read-only view policy (default)</option><option value="game_input">Game-only pulse policy (no input)</option></select></label></div>
+<div class="row"><button id="reviewAllow" disabled>Allow · rehearsal only (30 seconds)</button><button id="reviewTakeBack" class="secondary" disabled>Take Back</button><button id="reviewLoss" class="secondary" disabled>Simulate feed loss</button></div>
+<p id="reviewLease" class="muted">No review lease. Live view unavailable · input unavailable.</p>
+<p class="muted">A real selected-window handoff must be separately verified on the owner’s PC, using the existing disposable room and authenticated receiver. No desktop or protected-window access is available in this application.</p>
+</section>
 <section class="panel wide"><h2>Operating boundary</h2><div class="muted">This console queues and audits work; it does not grant external workspace access. Workers can execute only registered capabilities and project-scoped tasks. Push, merge, deploy, publish, delete, credential, release, restore, import and export actions stay approval-gated. A task is not complete until a worker records evidence.</div></section>
 </div></main>
 <script>
 (()=>{let token='';const $=id=>document.getElementById(id);const api=async(path,options={})=>{const r=await fetch(path,{...options,headers:{authorization:'Bearer '+token,'content-type':'application/json',...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'HTTP '+r.status);return data;};
 const say=(id,msg,good=false)=>{$(id).textContent=msg;$(id).className='status '+(good?'ok':'bad');};
 function safe(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+let review=null,reviewClock=null,reviewBusy=false,reviewEpoch=0;
+const stopReviewClock=()=>{if(reviewClock!==null)clearInterval(reviewClock);reviewClock=null;};
+function renderReview(data){
+  if(data?.simulationOnly!==true||data.nativeConnected!==false||data.captureAvailable!==false||data.inputAvailable!==false||data.forwarded!==false)throw Error('Review scope not verified.');
+  review=data;
+  const t=data.availableTarget,selected=Boolean(data.target),active=Boolean(data.grant);
+  $('reviewTarget').textContent=(data.targetLabel||'Synthetic fixture')+' · '+(selected?'selected':'not selected')+
+    ' · window '+t.windowId+' · room '+t.roomId+' · session '+t.sessionId+' · receiver '+t.receiverId;
+  $('reviewSelect').disabled=reviewBusy||active;$('reviewMode').disabled=reviewBusy||!selected||active;
+  $('reviewAllow').disabled=reviewBusy||!selected||active||!data.selectionId;$('reviewTakeBack').disabled=reviewBusy||!selected;
+  $('reviewLoss').disabled=reviewBusy||!active;
+  $('reviewStatus').textContent=active?(data.reviewReady?'Synthetic receiver and game acknowledgements matched. No native capability granted.':'Awaiting synthetic acknowledgements.'):'No native session connected · '+data.reason;
+  $('reviewLease').textContent=active?data.grant.mode.replace('_',' ')+' rehearsal · '+Math.ceil(data.grant.expiresInMs/1000)+'s remaining · no capture / no input forwarded':'No review lease. Live view unavailable · input unavailable.';
+  if(!active)stopReviewClock();
+}
+function reviewUnavailable(message){
+  stopReviewClock();review=null;
+  $('reviewStatus').textContent=message;$('reviewTarget').textContent='No target selected or discovered.';
+  $('reviewLease').textContent='No confirmed review lease. Native view/input unavailable.';
+  for(const id of ['reviewSelect','reviewMode','reviewAllow','reviewTakeBack','reviewLoss'])$(id).disabled=true;
+}
+async function refreshReview(){
+  if(!token)return;const epoch=reviewEpoch;
+  try{const data=await api('/v1/control-review/status');if(epoch===reviewEpoch)renderReview(data);}
+  catch{if(epoch===reviewEpoch)reviewUnavailable('Local control review disabled or unavailable. No native view or input granted.');}
+}
+async function reviewAction(action,extra={}){
+  if(!review||reviewBusy)return;reviewBusy=true;renderReview(review);
+  const epoch=reviewEpoch,target=review.availableTarget,heldToken=token;
+  try{
+    const data=await api('/v1/control-review/'+action,{method:'POST',body:JSON.stringify({target,...extra})});
+    if(epoch!==reviewEpoch){
+      if(data.grant)fetch('/v1/control-review/take-back',{method:'POST',keepalive:true,headers:{authorization:'Bearer '+heldToken,'content-type':'application/json'},body:JSON.stringify({target})}).catch(()=>{});
+      return;
+    }
+    reviewBusy=false;renderReview(data);
+    if(data.grant){stopReviewClock();reviewClock=setInterval(()=>{if(!reviewBusy)refreshReview();},500);}
+  }catch{if(epoch===reviewEpoch){reviewBusy=false;reviewUnavailable('Review request held · no native connection. Refresh to inspect state.');}}
+}
+function emergencyRelease(){
+  if(!token||!review||(!review.grant&&!reviewBusy&&!review.selectionId))return;
+  const target=review.availableTarget;
+  reviewEpoch++;reviewBusy=false;stopReviewClock();
+  fetch('/v1/control-review/take-back',{method:'POST',keepalive:true,cache:'no-store',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({target})}).catch(()=>{});
+  reviewUnavailable('Take Back requested on visibility/focus loss. Unconfirmed review expires within 30 seconds. No native input.');
+}
+$('reviewSelect').onclick=()=>reviewAction('select');
+$('reviewAllow').onclick=()=>reviewAction('allow',{mode:$('reviewMode').value,selectionId:review?.selectionId});
+$('reviewTakeBack').onclick=()=>reviewAction('take-back');
+$('reviewLoss').onclick=()=>reviewAction('simulate-loss',{reason:'feed-lost'});
+window.addEventListener('pagehide',emergencyRelease);
+window.addEventListener('blur',emergencyRelease);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)emergencyRelease();});
 async function refresh(){if(!token)throw new Error('Connect with an operator token first');const [tasks,adapters]=await Promise.all([api('/v1/tasks?limit=100'),api('/v1/adapters')]);const list=tasks.tasks||[],ad=adapters.adapters||[];$('taskCount').textContent=list.length;$('blockedCount').textContent=list.filter(x=>x.status==='blocked').length;$('adapterCount').textContent=ad.length;$('updated').textContent='Updated '+new Date().toLocaleTimeString();$('adapters').innerHTML=ad.map(x=>'<div class="task"><div><strong>'+safe(x.display_name||x.adapter_id)+'</strong><small>'+safe(x.adapter_id)+' · '+safe((x.capabilities||[]).join(', '))+'</small></div><span class="state">'+safe(x.status||'unknown')+'</span></div>').join('')||'No adapters';const selected=$('adapter').value;$('adapter').innerHTML=ad.map(x=>'<option value="'+safe(x.adapter_id)+'">'+safe(x.adapter_id)+'</option>').join('');if(ad.some(x=>x.adapter_id===selected))$('adapter').value=selected;$('tasks').innerHTML=list.filter(x=>!$('filter').value||x.status===$('filter').value).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))).map(x=>'<div class="task"><div><strong>'+safe(x.operation)+' · '+safe(x.project_id)+'</strong><small>'+safe(x.task_id)+' · '+safe(x.target_adapter)+' · '+safe(x.created_at)+'</small></div><span class="state '+safe(x.status)+'">'+safe(x.status)+(x.approval?.required?' · approval':'')+'</span></div>').join('')||'<div class="muted">No tasks match this filter.</div>';}
-$('connect').onclick=async()=>{token=$('token').value.trim();if(!token){say('session','Enter the local operator token.');return;}try{await refresh();say('session','Connected. This tab holds the token in memory only.',true);}catch(e){token='';say('session',e.message);}};
-$('refresh').onclick=async()=>{try{await refresh();say('session','Status refreshed.',true);}catch(e){say('session',e.message);}};
+$('connect').onclick=async()=>{emergencyRelease();token=$('token').value.trim();if(!token){say('session','Enter the local operator token.');return;}try{await refresh();await refreshReview();say('session','Connected. This tab holds the token in memory only.',true);}catch(e){token='';say('session',e.message);}};
+$('refresh').onclick=async()=>{try{await refresh();await refreshReview();say('session','Status refreshed.',true);}catch(e){say('session',e.message);}};
 $('filter').onchange=()=>{if(token)refresh().catch(e=>say('session',e.message));};
 $('enqueue').onclick=async()=>{try{if(!token)throw new Error('Connect first');const inputs=JSON.parse($('inputs').value||'{}');if(!inputs||Array.isArray(inputs)||typeof inputs!=='object')throw new Error('Inputs must be a JSON object');const operation=$('operation').value.trim();const required=$('approval').value==='true'||/(push|merge|deploy|publish|delete|permission|credential|release|restore|import|export)/i.test(operation);const body={schema:'tgg.connect.task.v1',task_id:crypto.randomUUID(),created_at:new Date().toISOString(),requested_by:'tgg-connect-console',project_id:$('project').value.trim(),operation,target_adapter:$('adapter').value,inputs,approval:{required,policy:required?'operator-review':'allowlisted-safe-operation'},idempotency_key:'console-'+crypto.randomUUID()};const result=await api('/v1/tasks',{method:'POST',body:JSON.stringify(body)});say('enqueueStatus','Queued task '+result.task.task_id+' ('+result.task.status+').',true);await refresh();}catch(e){say('enqueueStatus',e.message);}};
 })();

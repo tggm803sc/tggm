@@ -1,0 +1,35 @@
+name: TGG selected disposable session permission review
+on:
+  pull_request:
+    paths:
+      - 'tgg-connect/control-review/**'
+      - 'tgg-connect/test/control-review*.mjs'
+      - 'tgg-connect/console.html'
+      - 'tgg-connect/server.mjs'
+      - '.github/workflows/tgg-control-review.yml'
+permissions:
+  contents: read
+jobs:
+  local-policy-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Existing Connect and new policy tests
+        run: node --test tgg-connect/test/*.test.mjs
+      - name: Install existing browser test dependency
+        run: npm ci --prefix world --ignore-scripts
+      - name: Real Connect console synthetic review
+        env:
+          TGG_CHROME: /usr/bin/google-chrome
+          TGG_CONTROL_REVIEW_EVIDENCE_DIR: /tmp/tgg-control-review-evidence
+        run: node tgg-connect/test/control-review-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: control-review-synthetic-evidence
+          path: /tmp/tgg-control-review-evidence/
+          if-no-files-found: warn
