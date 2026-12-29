@@ -26,7 +26,7 @@ The responsive PWA includes a manifest, original app icon and network-only servi
 
 ## Local AI tool contract — search only
 
-The owner can press **AI search access**, select the current folder, and grant 15 minutes of read-only name metadata access. The server returns a temporary pairing code once; the selected local agent would use it as a Bearer credential. Grants are folder-scoped, include descendants only, are held only as hashes in process memory, expire after at most 30 minutes, can be revoked in-app and disappear on restart. No file bytes, arbitrary paths, broad Connect operations, writing, sharing or deletion are authorized. A user-installed local model adapter can call these routes directly **after the owner approves access**; this release does not connect or execute the local model, give it desktop control, or claim voice integration.
+The owner can press **AI search access**, select the current folder, and grant 15 minutes of read-only name metadata access. The server returns a temporary pairing code once; the selected local agent would use it as a Bearer credential. Grants are folder-scoped, include descendants only, are held only as hashes in process memory, expire after at most 30 minutes, can be revoked in-app and disappear on restart. No file bytes, arbitrary paths, broad Connect operations, writing, sharing or deletion are authorized. Use **Open Astro Work Desk** after granting access to open the existing local Astro workspace at its fixed loopback URL. Manually copy the temporary code into Astro’s **TGG SkyDrive** approved-folder search field, never into ordinary chat. No credential is appended to the link, sent automatically, or passed in a referrer. If the workspace is offline, start it from TGG OS first. The separately reviewed Astro Work Desk adapter supports this scoped filename-metadata search; SkyDrive itself does not initiate model execution, launch another service, provide desktop control, or claim voice integration.
 
 | Method and endpoint | Purpose | Owner | Agent search grant |
 | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ The owner can press **AI search access**, select the current folder, and grant 1
 
 Use `root` for the owner’s top-level folder. An agent that omits `folder` starts at its granted root; it cannot escape the scope. Agent list/search omits global quota usage, and ancestor breadcrumbs before the approved root are removed.
 
-**Next integration:** use the existing TGG Library MCP and Connect permissions to add explicit, user-approved read-only workstation-folder discovery (specific allowlisted paths, no writes, no secret directories, no background scan). Then connect a real installed local-model worker (Astro/Ollama) via a scoped tool grant and verify a real user-visible request. Add secure cross-device connection only after a separate physical-device pass.
+**Next integration:** use the existing TGG Library MCP and Connect permissions to add explicit, user-approved read-only workstation-folder discovery (specific allowlisted paths, no writes, no secret directories, no background scan). The existing Astro Work Desk has its own reviewed local-model adapter, reached through the fixed owner-click handoff above. Physical device pairing and approval of a real owner folder remain separate. Add secure cross-device connection only after a separate physical-device pass.
 
 ## Development checks
 

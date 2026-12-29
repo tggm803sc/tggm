@@ -51,6 +51,10 @@ try{
  await page.getByText('Search results for session-final').waitFor();await page.getByRole('button',{name:/session-final.txt/}).waitFor();
  await page.getByRole('button',{name:'AI search access'}).click();await page.getByRole('button',{name:'Grant folder search'}).click();
  await page.getByLabel('One-time display: local agent pairing code').waitFor();const code=await page.getByLabel('One-time display: local agent pairing code').inputValue();assert.match(code,/^tggsd_/);
+ const destination='http://127.0.0.1:42072/?open=work-desk';const handoff=page.getByRole('link',{name:/Open Astro Work Desk/});
+ assert.equal(await handoff.getAttribute('href'),destination);assert.equal(await handoff.getAttribute('target'),'_blank');assert.equal(await handoff.getAttribute('rel'),'noopener noreferrer');assert.equal(await handoff.getAttribute('referrerpolicy'),'no-referrer');
+ let actualHandoff;await context.route(destination,async route=>{actualHandoff={url:route.request().url(),referer:route.request().headers().referer,authorization:route.request().headers().authorization};await route.fulfill({contentType:'text/html',body:'<h1>Synthetic Astro destination</h1>'});});
+ const opened=context.waitForEvent('page');await handoff.click();const astro=await opened;await astro.getByRole('heading',{name:'Synthetic Astro destination'}).waitFor();assert.deepEqual(actualHandoff,{url:destination,referer:undefined,authorization:undefined});assert.equal(await astro.evaluate(()=>window.opener===null),true);assert.equal(actualHandoff.url.includes(code),false);await astro.close();await context.unroute(destination);
  const api=await fetch(url+'/v1/skydrive/search?q=session-final',{headers:{authorization:'Bearer '+code}});assert.equal(api.status,200);assert.equal((await api.json()).files.length,1);
  await page.getByRole('button',{name:'Revoke',exact:true}).click();await page.getByText('No active search grants.').waitFor();
  assert.equal((await fetch(url+'/v1/skydrive/list',{headers:{authorization:'Bearer '+code}})).status,401);
@@ -64,7 +68,7 @@ try{
  await page.reload();await page.getByRole('heading',{name:/Welcome to/}).waitFor();assert.equal(await page.getByLabel('Local unlock phrase').inputValue(),'');
  assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
  if(out)await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify({browser:'Chromium',mobileViewport:[390,844],desktopViewport:[1280,800],syntheticDataOnly:true,
-   actions:['unlock','folder','upload','preview','version','rename','download','search','grant','scope search','revoke','lock','reload locked'],
+   actions:['unlock','folder','upload','preview','version','rename','download','search','grant','fixed Astro handoff without code/referrer','scope search','revoke','lock','reload locked'],
    privateStorage,errors,outside,scope:'loopback; no physical device or model claim'},null,2));
  console.log('PASS real Chromium SkyDrive app: folder, upload, text preview, immutable version, rename, byte-identical download, search grant/revoke, lock/reload and no private storage/network leakage.');
 }finally{
