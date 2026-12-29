@@ -163,3 +163,41 @@ This source-only milestone is a separate lane from the Input Lab and existing ga
 In the local owner console, nominate one registered `artifact.verify` adapter, its exact credential ID (not the bearer value), one project, exact completed same-project transfer IDs, 1–5 actions and 1–15 minutes. Grant freezes each approved SHA and byte count, restricts size to 64 MiB per artifact, and is in-memory, one active per adapter/project or credential. Click **Allow routine verification scope** once. Existing worker command `node tgg-connect/worker.mjs --routine-only --once` (or operator-controlled polling without `--once`) uses its existing environment-based local Connect URL, adapter ID and dedicated scoped credential. It queues only the already nominated IDs within the action budget with idempotence, claims one at a time, explicitly preflights exact project/adapter/artifact/digest/claim, and requests streamed server-owned SHA-256 verification. No artifact bytes or arbitrary file paths are returned to the worker, and no shell, git import, file mutation or native action is in this lane. Existing task ledger/evidence and audit store record grant scope, queue, preflight, verified hash/size or cancellation; no credential secret.
 
 **Take Back routine grant** revokes its scope and cancels queued/claimed actions. In-flight verification checks the grant/claim lifetime at each read chunk and before receipt; results that complete before revocation are historical receipts. Monotonic and wall time limits, one-use per nomination, max actions, credential revocation/expiry, scope mismatch, integrity failure or worker error fail closed. No automatic rearm after expiry, cancellation, failure or service restart; on opt-in restart orphaned unfinished routine task rows are cancelled, and they can never enter the ordinary worker/approval lane. The general worker also refuses transfer/project mismatch. First milestone is exact artifact metadata/SHA verification only; no desktop or game input permissions are relaxed, and native own-window input still requires its own local 30-second Allow.
+
+### Opt-in Input Lab fixed own-window local IPC (Windows only)
+
+Separate from file storage and routine verification, this bounded review lane
+reuses the existing local Connect service and owner console. It is disabled by
+default and may be enabled only on Windows with explicit loopback binding by
+TGG_INPUT_LAB_IPC=1. No new HTTP listener or remote transport is created.
+
+* In the disposable native Input Lab virtual pad, the owner creates the
+  one-use local Connect ticket. Its ephemeral capability is copied only into
+  the existing Connect owner pairing panel; it never goes to the requester
+  or assistant context. The named pipe is derived from a strict generated
+  session ID and the native server enforces CurrentUserOnly.
+* An existing owner-registered TGG Astro or TGG SkyDrive adapter with
+  capability input-lab.ipc.request must have a new exclusive scoped Connect
+  credential: scope input-lab:request, exactly project input-lab-fixture.
+  No other general task or artifact routes are authorized by that credential.
+  The owner pairs the exact adapter and credential ID to the named fixture.
+  Pairing is view-only and never grants native input.
+* The authenticated local service may call POST /v1/input-lab-ipc/request
+  with exactly session and action own-window-virtual-pad-sample. Use the
+  existing client helper requestInputLabVirtualPad from service-side protected
+  configuration only, not a renderer, chat or user-facing credential field.
+  No requester can choose keys, text, pointer coordinates or another window.
+* The native owner returns to the visible fixture and explicitly selects
+  Allow. The same-user pipe request executes only the fixed synthetic pad
+  sample with native focus, 30-second and action-budget checks. Final receipt
+  binds the exact session, request, requester adapter, nominated credential,
+  action, time range and own rendered pixel/value proof. A broker or receipt
+  cannot create an owner grant. Take Back, credential revoke, focus loss,
+  disconnect, expiry, completion or process stop terminates the scope.
+* Owner pairing/status/Take Back are in the existing Connect console. No
+  clipboard access, OS key/mouse injection, screen/desktop capture, arbitrary
+  app discovery, new startup entry, storage/profile changes or remote
+  phone-to-PC route. Capability is never included in receipt/status/audit.
+  An agent-specific production credential/service or installed bridge still
+  needs independent owner setup and acceptance; the SkyDrive unlock does not
+  authorize this scope. Synthetic broker tests are not native device proof.
