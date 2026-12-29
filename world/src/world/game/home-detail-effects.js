@@ -24,6 +24,7 @@ export const CHESTER_BED_REST=Object.freeze({
 export const BATH_CONTROL_REACH=.30;
 export const APARTMENT_TV=Object.freeze({x:7.14,z:3.94,radius:.32,name:'apartment-television-screen'});
 export const CHESTER_TV_SCREEN='family-television-screen';
+export const SISTER_TV=Object.freeze({x:-1.70,z:-9.02,radius:.24,screenZ:-10.19,name:'sister-bedroom-television-screen'});
 
 export function bathControlAt(fixtures,player,{zOffset=0,clear=()=>true}={}){
   if (!Number.isFinite(player?.x)||!Number.isFinite(player?.z)) return null;
