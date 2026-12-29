@@ -219,6 +219,65 @@ const existingCupboard=(n)=>{
     ||x>6.52&&x<7.08&&y>.06&&y<.88&&z>6.15&&z<6.22;
 };
 
+/** Independent, disposable manual refrigerator use. Reuses the cooking
+ * model's existing safe stock/hinge, never creates a meal receipt or new
+ * furniture, and never hides anything but the authored closed assembly. */
+export function createManualFamilyFridge({root,low=true}={}){
+  if(!root?.isObject3D)return null;
+  let mounted=null,target=0,open=0;
+  function mount(){
+    const closed=root.getObjectByName('tgg-kitchen-closed-fridge');
+    if(!closed?.isMesh||!closed.visible)return false;
+    const effect=group(root,'tgg-manual-family-fridge');
+    const materials={
+      steel:mat('#aab2b4',{roughness:.35,metalness:.58}),chrome:mat('#c6c9c7',{roughness:.32,metalness:.68}),
+      white:mat('#e8e8d0',{roughness:.31}),dark:mat('#161d20'),blue:mat('#365b92'),
+      egg:mat('#fff0ca'),cardboard:mat('#b49b6a'),green:mat('#53723a'),red:mat('#ac3823'),
+      meat:mat('#a35949'),olive:mat('#66735c'),shelf:mat('#d4dfd6',{roughness:.38}),
+      light:new MeshBasicMaterial({color:'#f4c47e'}),
+    };
+    const fridge=refrigerator(effect,CHESTER_LIVE_KITCHEN_FIXTURES.fridge,materials,low);
+    mounted={closed,visible:closed.visible,effect,fridge,materials};
+    closed.visible=false;
+    fridge.lamp.visible=false;
+    return true;
+  }
+  function dispose(){
+    if(!mounted){target=open=0;return;}
+    const {closed,visible,effect,materials}=mounted;
+    closed.visible=visible;
+    const geos=new Set(),mats=new Set(Object.values(materials));
+    effect.traverse(node=>{if(node.geometry)geos.add(node.geometry);if(node.material)mats.add(node.material);});
+    effect.removeFromParent();
+    geos.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());
+    mounted=null;target=open=0;
+  }
+  return {
+    toggle(){
+      if(target){target=0;return true;}
+      if(!mounted&&!mount())return false;
+      target=1;return true;
+    },
+    update(dt,{near=true,instant=false}={}){
+      if(!mounted)return;
+      if(!near)target=0;
+      const step=instant?1:Math.min(1,Math.max(0,Number(dt)||0)/.55);
+      open=target?Math.min(1,open+step):Math.max(0,open-step);
+      const t=EASE(open);
+      mounted.fridge.door.rotation.y=1.45*t;
+      mounted.fridge.lamp.visible=t>.075;
+      if(mounted.fridge.practical)mounted.fridge.practical.intensity=2.3*t;
+      if(!open&&!target)dispose();
+    },
+    snapshot(){
+      let leafDraws=0;
+      mounted?.effect.traverseVisible(node=>{if(node.isMesh)leafDraws++;});
+      return {active:!!mounted,targetOpen:!!target,open:EASE(open),stocked:!!mounted,leafDraws};
+    },
+    dispose,
+  };
+}
+
 export function createLiveKitchenProps({root,fixtures={},mobile=false,low=mobile,audio=null}={}) {
   if(!root?.isObject3D)return null;
   fixtures=fixtures||{};

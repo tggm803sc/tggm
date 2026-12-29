@@ -136,7 +136,7 @@ import { createLivePickup } from './live-pickup.js';
 import { createSeatedTvRemote,isFamilyTvRemoteSeat } from './seated-tv-remote.js';
 import { createTvCaptionVoice } from './tv-caption-voice.js';
 import { createFamilyMealVisual, isChesterDiningChair, mealPresentationDelta } from './live-family-meal.js';
-import { createLiveKitchenProps } from './live-kitchen-props.js';
+import { createLiveKitchenProps, createManualFamilyFridge } from './live-kitchen-props.js';
 import { createLiveKitchenReach } from './live-kitchen-reach.js';
 import {
   CHESTER_COOKING_STATIONS, COOKING_RECIPES, cookingChairSlide, cancelKitchenSequence, fixtureWorldPoint,
@@ -675,6 +675,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   const kitchenReach = createLiveKitchenReach();
   let kitchenRun=null,kitchenProps=null,kitchenRoom=null,kitchenSeat=null,kitchenPath=null,kitchenLastProps=null;
   let kitchenPaintedMeal=false,kitchenSettle=null,kitchenTravelSeconds=0;
+  let manualFridge=null;
   const kitchenActive=()=>!!kitchenRun&&kitchenRun.phase!=='done'&&kitchenRun.phase!=='cancelled';
   // An optional in-world pop-up has its own transient clock. The save writer
   // is reached only for a physically completed challenge.
@@ -1133,6 +1134,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     darkDaysTunnel=null;
     if(darkDaysDrive?.status==='running')darkDaysDrive=null;
     if(kitchenActive())stopKitchenCooking("Left the kitchen");
+    manualFridge?.dispose();manualFridge=null;
     homeDetails.reset();
     seatedTvRemote.release();tvCaptionVoice.stop();
     hud.setHomeTvRemote?.(null);
@@ -4578,6 +4580,27 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if(reason&&reason!=='Left the kitchen')hud.showToast('Cooking stopped · '+reason,3.2);
   }
 
+  function manualFridgeNear(){
+    if(mode!=='foot'||currentMissionId||!footState.grounded||furnitureSeat||furnitureApproach||kitchenActive()||liveDialogue||!onChesterLot())return false;
+    const z=familyLocalZ(player.z);
+    if(homeRoomAt(player.x,z)?.id!=='kitchen')return false;
+    // A stop just south of the fridge puts the player clear of its swinging
+    // hinge, and outside the existing free-roam cook-a-meal interaction.
+    const safeHandle=Math.hypot(player.x-7.62,z-1.25)<.39;
+    const starterFront=save.world?.entry?.stage==='family-home'&&
+      player.x<7.23&&Math.hypot(player.x-7.12,z-2.02)<.38;
+    return safeHandle||starterFront;
+  }
+  function offerManualFridge(){
+    if(!manualFridgeNear())return false;
+    setPrompt(manualFridge?.snapshot().targetOpen?'Press E to close fridge':'Press E to open fridge');
+    if(interactPressed){
+      interactPressed=false;
+      if(!manualFridge)manualFridge=createManualFamilyFridge({root:sceneInfo?.home?.root,low:true});
+      if(manualFridge?.toggle())foley.interaction('fridge-open',{id:'manual-fridge'+currentSceneId});
+    }
+    return true;
+  }
   function canOfferKitchenCooking(familyInterior){
     if(!familyInterior||currentMissionId||!footState.grounded||furnitureSeat||furnitureApproach||
         playerIdentityStatus==='loading'||liveDialogue||save.world?.entry?.stage==='family-home')return false;
@@ -4586,6 +4609,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   }
 
   function beginKitchenCooking(){
+    manualFridge?.dispose();manualFridge=null;
     const gate=chesterCookStatus(save,{day:cityDay});
     if(!gate.ok){hud.showToast(gate.reason,3);return false;}
     const {stove,sink,routes}=kitchenApproach(), solids=solidColliders();
@@ -4773,6 +4797,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     }
     const pendingBreakfast = breakfastReach && movingDayBreakfastPending() && !movingDayFamilyPending();
     const supperReach = breakfastReach && !furnitureApproach && familySupperStatus(save,{day:cityDay}).ok;
+    if(offerManualFridge())return;
     if(canOfferKitchenCooking(familyInterior)){
       const gate=chesterCookStatus(save,{day:cityDay});
       setPrompt(gate.ok?'Press E to cook a meal':gate.reason);
@@ -7367,9 +7392,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     const home=onChesterLot()&&homeRoomAt(x,z)?.id==='kitchen';
     // The physical cooking sequence owns the same refrigerator interaction.
     // Its real opening plays the cue, while generic foley remains elsewhere.
-    if(home&&canOfferKitchenCooking(home))return false;
+    if(home&&(canOfferKitchenCooking(home)||manualFridgeNear()))return false;
     const choices=home?[
-      {x:7.6,z:2,kind:'fridge-open',label:'Open fridge'},
       {x:7.4,z:5.95,kind:'stove-sizzle',label:'Check stove'},
     ]:currentSceneId==='scene-apartments'&&ownsBuildZone(save)?[
       {x:7.6,z:-2.4,kind:'fridge-open',label:'Open fridge'},
@@ -14196,6 +14220,10 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         if(furnitureSeat?.phase==='sitting-down')furnitureSeat=requestFurnitureStand(furnitureSeat);
       }
     }
+    if(manualFridge){
+      if(blocked||photoMode||cinematicPlayer?.active||mode!=='foot'||kitchenActive()){manualFridge.dispose();manualFridge=null;}
+      else {manualFridge.update(delta,{near:manualFridgeNear(),instant:reduceItemMotion()});if(!manualFridge.snapshot().active)manualFridge=null;}
+    }
     const finishedCare=homeDetails.update(mealDelta,player,{blocked:blocked||photoMode||!!cinematicPlayer?.active||mode!=='foot',programClock:homeTvProgramClock()});
     if(finishedCare&&sceneInfo){
       const place=onChesterLot()?'chester-family-home':ownsBuildZone(save)&&currentSceneId==='scene-apartments'?'apartment-2b':null;
@@ -15843,6 +15871,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       return snap&&{...snap,position:{x:player.x,y:player.y||0,z:player.z,heading:player.heading},
         props:kitchenProps?.snapshot?.()??kitchenLastProps,settled:kitchenSettle,chairSlide:furnitureRig?.cookingChair?.slide||0};
     },
+    debugManualFridge:()=>manualFridge?.snapshot()??{active:false,targetOpen:false,open:0,stocked:false,leafDraws:0},
     debugHomeDetails:()=>homeDetails.snapshot(),
     debugSeatedTvRemote:()=>seatedTvRemote.snapshot(),
     debugChesterBus:()=>localBus?.read()||null,
