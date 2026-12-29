@@ -33,7 +33,7 @@ jobs:
           curl -fsS --retry 12 --retry-connrefused http://127.0.0.1:4173/world.html -o /dev/null
           export TGG_CHROME="$(command -v google-chrome)"
           TGG_EVIDENCE_DIR=/tmp/tgg-furnished-house/captures node scripts/accept-furnished-family-house.mjs http://127.0.0.1:4173/world.html captures
-          TGG_EVIDENCE_DIR=/tmp/tgg-furnished-house/play node scripts/accept-furnished-family-house.mjs http://127.0.0.1:4173/world.html play
+          TGG_FAMILY_YARD=1 TGG_EVIDENCE_DIR=/tmp/tgg-furnished-house/play node scripts/accept-furnished-family-house.mjs http://127.0.0.1:4173/world.html play
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

@@ -134,6 +134,20 @@ try {
   assert.equal(await page.evaluate(key => localStorage.getItem(key), canonical), sentinel, 'Build must use the separate QA save key');
   if(play){
    await interact(/get out of bed/,'wake up in bed');
+   if(process.env.TGG_FAMILY_YARD==='1'){
+     for(const [x,z,name,radius] of [
+       [-4.8,-3.03,'bedroom aisle for yard',.45],[-1.5,-3,'bedroom exit for yard',.55],
+       [0,-6,'rear door interior',.35],[0,-8.2,'rear step',.35],[0,-10.9,'back patio west of table',.3],
+       [0,-12.13,'wide rear passage east',.22],[-7.6,-12.13,'rear passage west',.22],
+       [-7.6,-8.63,'shed west approach',.22],[-7.12,-8.63,'shed door from lawn',.22],
+     ])await walk(x,z,name,radius);
+     await paint();
+     const image=await page.evaluate(()=>window.__TGG_WORLD__.session.captureFrame());
+     assert.ok(image?.startsWith('data:image/png;base64,'),'actual rendered game frame at shed');
+     await writeFile(join(out,'actual-yard-shed-arrival.png'),Buffer.from(image.split(',')[1],'base64'));
+     await record('Rear shed exterior reached by normal movement',{inEngine:true,pose:await pose(),regularSaveUnchanged:await page.evaluate(key=>localStorage.getItem(key),canonical)===sentinel});
+     for(const [x,z,name,radius] of [[-7.6,-8.63,'shed return',.22],[-7.6,-12.13,'west rear return',.22],[0,-12.13,'east rear return',.22],[0,-10.9,'patio return',.3],[0,-8.2,'step return',.35],[0,-6,'rear door return',.35],[-1.5,-3,'hall return',.45],[-4.8,-3.03,'return to bedroom aisle',.45]])await walk(x,z,name,radius);
+   }
    for(const [x,z,name,radius] of [[-4.8,-3.03,'bedroom aisle',.45],[-1.5,-3,'bedroom door',.55],[-2,-5.7,'sister room hall approach',.30],[-2,-8.50,'sister bedroom via door',.35],[-2,-5.7,'sister bedroom return through door',.35],[-1.5,-1,'north hall',.55],[-1.6,1.5,'south hall',.55],[-1.6,2.8,'living opening',.48],[-1.6,4.2,'living room',.52],[2.5,5.7,'kitchen approach',.55],[4,5.7,'kitchen doorway',.52],[4.4,3.6,'family table',.50],[4.1,5.6,'kitchen exit',.50],[4,5.7,'garage approach start',.43],[4.25,3.30,'west of table',.27],[7.75,3,'kitchen east aisle',.38],[8.35,3.25,'garage approach',.29],[10.05,3.25,'garage side door',.42],[10.52,2.91,'garage parked car',.42]])await walk(x,z,name,radius);
    await page.screenshot({path:join(out,'actual-garage-arrival.png')});
    assert.equal(await page.evaluate(key=>localStorage.getItem(key),canonical),sentinel);
@@ -155,6 +169,8 @@ try {
     ['09-parents-ensuite',[4.9,1.55,-8,7.5,.9,-9.5]],
     ['10-laundry',[6,1.5,-1.1,8.2,.8,-1.8]],
     ['11-garage',[10,1.6,2.5,12,.9,-2]],
+    ['12-rear-annex-and-yard',[-.12,2.1,-12.45,-3.0,1.35,-9.7]],
+    ['13-shed-exterior',[-7.75,1.6,-11.9,-5.8,1.1,-8.75]],
    ]) await capture(name,shot);
   }
   assert.deepEqual(errors, [], 'Uncaught browser errors');

@@ -31,7 +31,7 @@ import { buildFamilyFrontage, buildStackhouseRoof, buildSisterAnnexRoof } from '
 import { buildLivingPlant, LIVING_PLANT, SOUTH_FAMILY_FRAME, SOUTH_LIVING_WINDOW } from './home-living-finish.js';
 import { GARAGE_BAY, GARAGE_DRIVE, buildGarageFitout } from './home-garage.js';
 import { garageConcrete, garagePlaster, garageWorkbenchTop } from '../reality/garage-finishes.js';
-import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, familyToChester } from '../life/chester-property-layout.js';
+import { FAMILY_PORCH_EXIT, FAMILY_FALLBACK_CAR, FAMILY_FINISHED_FLOOR_Y, FAMILY_LIVING_SLAB, FAMILY_SISTER_ROOM, FAMILY_SISTER_PASSAGE, FAMILY_BACKYARD_REAR_Z, FAMILY_BACKYARD_LAWN, familyToChester } from '../life/chester-property-layout.js';
 import { FAMILY_DRIVEWAY, FAMILY_GARAGE_PASSAGE, FAMILY_GARAGE_START } from './family-driveway-link.js';
 import { buildChesterThresholdView } from './chester.js';
 import { buildHomeDetailPalette, mapHomeDetailUVs } from './home-surface-detail.js';
@@ -1166,16 +1166,17 @@ function garden(root, colliders) {
   const lawn = material('#424d36', { roughness: 1 });
   const timber = material('#6a5541', { roughness: 0.95 });
   const stone = material('#797770', { roughness: 0.95 });
-  for (const [minX,maxX,minZ,maxZ] of [[-9.2,4.35,-12.22,-7.10],[8.25,9.2,-12.22,-7.10],[4.35,8.25,-12.22,-10.15]]) {
+  for (const [minX,maxX,minZ,maxZ] of FAMILY_BACKYARD_LAWN) {
     root.add(box(maxX-minX,0.04,maxZ-minZ,lawn,[(minX+maxX)/2,0,(minZ+maxZ)/2]));
   }
   root.add(box(2.2, 0.06, 0.85, stone, [0, 0.03, -7.56]));
   root.add(box(5.6, 0.12, 2.72, stone, [1.40, 0.06, -9.31]));
-  for (const [x, z, w, d] of [[0,-12.22,18.45,0.12],[-9.16,-9.69,0.12,5.10],[9.16,-9.69,0.12,5.10]]) {
+  const fenceFront=-7.14, rear=FAMILY_BACKYARD_REAR_Z, fenceMid=(fenceFront+rear)/2;
+  for (const [x, z, w, d] of [[0,rear,18.45,0.12],[-9.16,fenceMid,0.12,fenceFront-rear],[9.16,fenceMid,0.12,fenceFront-rear]]) {
     root.add(box(w, 1.1, d, timber, [x, 0.57, z]));
     colliders.push({ minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2,tag:'yard-fence' });
   }
-  for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, -12.19]));
+  for (const x of [-9.16,-6,-3,0,3,6,9.16]) root.add(box(0.15, 1.24, 0.15, timber, [x, 0.64, FAMILY_BACKYARD_REAR_Z+.03]));
   // Independent bench solids let the interaction sweep into its own
   // cushion only. Gaps are 0.03 m; a walking capsule still cannot get through.
   colliders.push({ minX:PICNIC_BENCH.minX, maxX:PICNIC_BENCH.maxX, minZ:-10.20, maxZ:-9.50, tag:'yard-picnic-table' });
@@ -1612,7 +1613,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     spawn: { x: -5.6, z: -3.0, heading: Math.PI / 2 },
     // The walkable bounds must include the porch and drive: stopping at z = 7
     // left the player wedged in the open front door, unable to step outside.
-    bounds: { minX: -9, maxX: 14.65, minZ: -12.25, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
+    bounds: { minX: -9, maxX: 14.65, minZ: FAMILY_BACKYARD_REAR_Z-.03, maxZ: FAMILY_DRIVEWAY.homeZ+1.15 },
     // The facade view is static. The front door hands off to the actual,
     // playable neighborhood, leaving the Moving Day checkpoint unchanged.
     doorExit: defineDoorExit({
@@ -1660,7 +1661,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
     // y = 0: the porch step and any floor boundary stopped existing at runtime.
     grounds: [
       { minX: -9, maxX: 9, minZ: -7.10, maxZ: 7.2, top: 0, y: 0, tag: 'continuous-home-floor' },
-      ...[[-9.2,4.35,-12.22,-7.10],[8.25,9.2,-12.22,-7.10],[4.35,8.25,-12.22,-10.15]].map(([minX,maxX,minZ,maxZ]) =>
+      ...FAMILY_BACKYARD_LAWN.map(([minX,maxX,minZ,maxZ]) =>
         ({minX,maxX,minZ,maxZ,top:0.02,y:0.02,tag:'backyard-lawn'})),
       { minX:4.4,maxX:5.74,minZ:-7.15,maxZ:-7.0,top:0,y:0,tag:'ensuite-threshold' },
       { minX:-1.1,maxX:1.1,minZ:-7.985,maxZ:-7.10,top:0.06,y:0.06,tag:'backyard-step' },
