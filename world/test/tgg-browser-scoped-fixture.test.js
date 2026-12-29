@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {fixtureLease, runScopedFixture} from '../tools/tgg-browser/src/scoped-fixture.mjs';
+const ordered=['navigate','inspect','click','verify'];
+test('explicit operator approval; no general URL/action or replay',()=>{assert.throws(()=>fixtureLease());let tick=0;const l=fixtureLease({approved:true,clock:()=>tick});assert.throws(()=>l.authorize('https://outside.invalid'));assert.throws(()=>l.authorize('click'));for(const a of ordered)l.authorize(a);assert.throws(()=>l.authorize('click'));l.complete();assert.equal(l.status().remaining,0);assert.throws(()=>l.authorize('navigate'));});
+test('Take Back and monotonic deadline fail closed',()=>{let tick=0;const l=fixtureLease({approved:true,clock:()=>tick});l.authorize('navigate');tick=30_000;assert.throws(()=>l.authorize('inspect'));assert.equal(l.status().state,'expired');const b=fixtureLease({approved:true,clock:()=>0});b.authorize('navigate');b.takeBack();assert.throws(()=>b.authorize('inspect'));assert.equal(b.status().state,'taken_back');});
+test('no startup or input without approval or with aborted signal',async()=>{await assert.rejects(()=>runScopedFixture());const x=new AbortController();x.abort();await assert.rejects(()=>runScopedFixture({approved:true,takeBackSignal:x.signal}));});
