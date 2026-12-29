@@ -103,6 +103,13 @@ export function canReachFamilyBreakfast(x, z) {
   return Math.hypot(dx, dz) <= BREAKFAST_REACH;
 }
 
+/** Extend only rendered bathroom tile to its actual interior wall faces.
+ * The room's historical navigation bounds, door thresholds and save locations
+ * remain unchanged; the exposed underlying strip was not finished tile. */
+export function familyVisualFloorExtent(room) {
+  return room.id==='bathroom'?{...room,minZ:WALL/2,maxZ:3.5-WALL/2}:room;
+}
+
 function floorSlab(room, y = 0, finish = null) {
   const width = room.maxX - room.minX;
   const depth = room.maxZ - room.minZ;
@@ -1465,7 +1472,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
   // first: individual room floors, then walls with real doorways.
   root.add(floorSlab({ id: 'continuous-home', ...FAMILY_LIVING_SLAB, floor: '#3f322c' }, -0.01));
   const finishFloor = buildHomeFloorPalette();
-  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(room, roomFloorY(room.id), finishFloor)));
+  HOME_ROOMS.filter(room => room.id !== 'parents-ensuite').forEach((room) => root.add(floorSlab(familyVisualFloorExtent(room), roomFloorY(room.id), finishFloor)));
 
   const detail = buildHomeDetailPalette();
   const wallMat = detail('plaster','plaster', { color: '#c9bda8' });
@@ -1566,7 +1573,7 @@ export function buildFamilyHome({ settings = {}, includeThresholdView = true } =
 
   for (const room of HOME_ROOMS) {
     const floor = root.getObjectByName('floor-' + room.id);
-    if (floor) groundResidentialFloor(floor, room, colliders);
+    if (floor) groundResidentialFloor(floor, familyVisualFloorExtent(room), colliders);
   }
 
   const npcs = [
