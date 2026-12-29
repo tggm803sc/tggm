@@ -50,10 +50,10 @@ button.secondary{background:#1b2a43;color:#c8d9f4;border:1px solid #344968}butto
 </section>
 <section class="panel wide" id="input-lab-ipc">
 <h2>TGG Input Lab · local Connect request</h2>
-<p class="muted">Only the disposable own-window virtual pad, same Windows user. In Input Lab choose Create local Connect ticket; copy it here within 60 seconds. Pairing does not grant control. An explicitly approved scoped Astro or SkyDrive requester can ask for one fixed sample; return to the native visible window and choose Allow. Take Back cancels. No general desktop, other windows, network sharing or arbitrary keys.</p>
+<p class="muted">Only the disposable own-window virtual pad, same Windows user. In Input Lab choose Create local Connect ticket; copy it here within 60 seconds. Pairing does not grant control. An explicitly approved scoped Astro, SkyDrive or Codex fixture requester can ask for one fixed sample; return to the native visible window and choose Allow. Take Back cancels. No general desktop, other windows, network sharing or arbitrary keys.</p>
 <label>One-use local ticket (cleared on submit)<textarea id="ipcTicket" maxlength="1024" rows="3" autocomplete="off" spellcheck="false" disabled></textarea></label>
 <div class="row"><label>Registered requester<select id="ipcAdapter" disabled><option value="tgg-astro">TGG Astro</option><option value="tgg-skydrive">TGG SkyDrive</option><option value="tgg-codex">TGG Codex · fixture only</option></select></label><label>Exact exclusive fixture credential ID (not bearer)<input id="ipcCredential" maxlength="36" autocomplete="off" disabled></label></div>
-<div class="row"><button type="button" id="ipcPair" disabled>Pair requester · view-only</button><button type="button" class="secondary" id="ipcRefresh" disabled>Refresh local request</button><button type="button" class="secondary" id="ipcTakeBack" disabled>Take Back</button></div>
+<div class="row"><button type="button" id="ipcPair" disabled>Pair requester · view-only</button><button type="button" class="secondary" id="ipcRefresh" disabled>Refresh local request</button><button type="button" class="secondary" id="ipcTakeBack" disabled>Take Back Input Lab</button></div>
 <p id="ipcStatus" role="status" class="muted">Opt-in local Windows IPC unavailable until the existing owner connection is ready.</p>
 </section>
 <section class="panel wide" id="routine-grants">
