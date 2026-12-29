@@ -95,7 +95,7 @@ jobs:
           "SHA-256: $hash" | Out-File -FilePath (Join-Path (Resolve-Path out).Path 'TGG-Engine-Studio-Content.sha256')
       - uses: actions/upload-artifact@v4
         # The discovery draft runs tests without publishing either Windows archive.
-        if: github.head_ref != 'dot/studio-window-discovery-labels'
+        if: github.head_ref != 'dot/studio-window-discovery-labels' && github.head_ref != 'dot/tgg-native-own-window-input-lab-20261229'
         with:
           name: TGG-Engine-Studio-Content
           path: |
@@ -105,7 +105,7 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         # The discovery draft runs tests without publishing either Windows archive.
-        if: github.head_ref != 'dot/studio-window-discovery-labels'
+        if: github.head_ref != 'dot/studio-window-discovery-labels' && github.head_ref != 'dot/tgg-native-own-window-input-lab-20261229'
         with:
           name: TGG-Engine-Studio-Windows-x64
           path: out/TGG-Engine-Studio

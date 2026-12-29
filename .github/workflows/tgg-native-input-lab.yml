@@ -1,0 +1,31 @@
+name: Native own-window Input Lab
+on:
+  pull_request:
+    paths:
+      - 'world/desktop-engine/**'
+      - '.github/workflows/tgg-native-input-lab.yml'
+permissions:
+  contents: read
+jobs:
+  own-window:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Build existing native Engine Studio
+        shell: pwsh
+        run: |
+          dotnet build world/desktop-engine/Tgg.Engine.Studio.csproj -c Release -r win-x64 --self-contained false -o out/input-lab
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Visible disposable native UIA and frame proof
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path out/input-lab/TGG-Engine-Studio.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--verify-input-lab' -PassThru
+          if (!$p.WaitForExit(75000)) { Stop-Process -Id $p.Id -Force; throw 'Own disposable fixture timed out.' }
+          if ($p.ExitCode -eq 3) { throw 'HOLD: Windows runner did not provide a focused interactive fixture window.' }
+          if ($p.ExitCode -ne 0) { throw "Own-window native semantic UI proof failed: $($p.ExitCode)" }
+          Write-Output 'PASS: Windows UIA ValuePattern / InvokePattern, exact own PID and control identity, fixed text, in-process rendered pixel, no action without Allow, Take Back, actual 30s expiry.'

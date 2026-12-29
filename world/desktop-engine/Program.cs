@@ -49,6 +49,8 @@ internal static class Program
         bool check = args.Length > 0;
         try
         {
+            if (args is ["--input-lab"]) return InputLab.Open(false);
+            if (args is ["--verify-input-lab"]) return InputLab.Open(true);
             var bundle = EnginePackage.Read(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "web")));
             if (check)
             {
@@ -139,6 +141,8 @@ internal sealed class EngineWindow : Form
         checkRoom.AccessibleName = "Check the local TGG Shared Test Room";
         checkRoom.ToolTipText = "Reads only the embedded Game Studio room panel; does not connect to Windows or start a game.";
         checkRoom.Click += async (_, _) => await CheckRoomAsync();
+        var lab = new ToolStripButton("Input Lab") { Name = "TggOpenInputLab", ToolTipText = "Open a disposable native UI test only; no desktop or game control." };
+        lab.Click += (_, _) => { using var fixture = new InputLab(false); fixture.ShowDialog(this); };
         var reference = new ToolStripButton("Reference tutorial");
         reference.Click += (_, _) =>
         {
@@ -167,7 +171,7 @@ internal sealed class EngineWindow : Form
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "TGG update"); }
         });
         status.Text = "Opening local studio…";
-        tools.Items.AddRange(new ToolStripItem[] { studio, editor, checkRoom, production, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
+        tools.Items.AddRange(new ToolStripItem[] { studio, editor, checkRoom, production, lab, reference, updates, new ToolStripSeparator(), status, deliveryStatus });
         tools.Enabled = false;
         Controls.Add(view);
         Controls.Add(discoveryStrip);
