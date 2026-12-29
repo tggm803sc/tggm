@@ -53,6 +53,9 @@ internal static class Program
             if (args is ["--verify-input-lab"]) return InputLab.Open(true);
             if (args is ["--verify-virtual-pad"]) return InputLabVirtualPad.VerifyLocal();
             if (args is ["--verify-virtual-pad-ipc"]) return InputLabVirtualPad.VerifyIpcLocal();
+#if TGG_BROKER_FIXTURE
+            if (args is ["--verify-virtual-pad-broker"]) return InputLabVirtualPad.VerifyBrokerLocal();
+#endif
             var bundle = EnginePackage.Read(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "web")));
             if (check)
             {

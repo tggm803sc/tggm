@@ -11,6 +11,10 @@
     <PlatformTarget>x64</PlatformTarget>
     <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TggBrokerFixture)' == 'true'">
+    <DefineConstants>$(DefineConstants);TGG_BROKER_FIXTURE</DefineConstants>
+    <AssemblyName>TGG-Engine-Studio-Broker-Fixture</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
