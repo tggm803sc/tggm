@@ -1,4 +1,5 @@
 import { freshActionOpening } from './action-opening.js';
+import { isChesterOpeningReview } from './chester-exterior-opening.js';
 /**
  * TGG World persistent career saves.
  *
@@ -11,7 +12,8 @@ import { ORIGIN_DEFAULT, newLifeState } from './entry.js';
 export const SAVE_FORMAT = 'tgg-world-save';
 export const SAVE_VERSION = 1;
 const buildFlags = import.meta.env || {};
-const qaScope = buildFlags.VITE_TGG_FAMILY_HOUSE_QA === '1' ? 'family-house'
+const qaScope = typeof location !== 'undefined' && isChesterOpeningReview(location.search)
+  ? 'chester-exterior-review' : buildFlags.VITE_TGG_FAMILY_HOUSE_QA === '1' ? 'family-house'
   : buildFlags.VITE_TGG_ACT2_QA === '1' ? 'act2-batch-a'
   : buildFlags.VITE_TGG_MASTER_LOCALHOST === '1' ? 'master-all-slices'
   : buildFlags.VITE_TGG_SLICE4_PORTABLE === '1' ? 'slice-4'

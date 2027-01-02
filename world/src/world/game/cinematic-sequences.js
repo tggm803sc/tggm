@@ -62,6 +62,31 @@ export function movingDayStreetRevealWeight(seconds, reducedMotion = false) {
   return 1 - t*t*(3 - 2*t);
 }
 
+// Explicit alternate opening for a disposable fresh career. All camera
+// coordinates belong to the existing connected Chester street frame. The
+// sequence does not stage or translate Jordan, the house, or the personal car.
+export const CHESTER_EXTERIOR_OPENING_SEQUENCE = Object.freeze({
+  id: 'chester-exterior-opening-review',
+  kind: 'opening',
+  title: 'CHESTER, SOUTH CAROLINA',
+  subtitle: 'CHAPTER ONE · A NEW DAY',
+  score: 'explore',
+  skippable: true,
+  shots: [
+    push(3.8, { pos: [9, 4.1, 8], target: [0, 1.9, -17], fov: 54 },
+      { pos: [6, 3.4, 5], target: [0, 1.8, -17], fov: 49 }, {
+        title: 'CHESTER, SOUTH CAROLINA', chapter: 'A NEW DAY',
+      }),
+    push(3.4, { pos: [4.2, 2.5, 0.4], target: [0, 1.35, -6.2], fov: 45 },
+      { pos: [3.2, 2.1, -0.7], target: [0, 1.4, -6.2], fov: 43 }, {
+        title: 'YOUR LIFE. YOUR CITY.', chapter: 'CHAPTER ONE',
+      }),
+    shot(2.4, { pos: [-2.8, 2.1, 0.3], target: [0, 1.45, -6.2], fov: 46 }, {
+      title: 'YOUR NEXT MOVE', chapter: 'CHESTER',
+    }),
+  ],
+});
+
 export const CINEMATIC_SEQUENCES = Object.freeze({
   'tgg-ident': {
     id: 'tgg-ident',

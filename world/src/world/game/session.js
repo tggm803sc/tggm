@@ -1,3 +1,4 @@
+import { CHESTER_OPENING_CHOICES, CHESTER_OPENING_STUDIO_MARKER, chesterOpeningStudioPoint, readChesterOpeningReview } from '../chester-exterior-opening.js';
 import { SOUTHERN_I77 } from '../data/i77-southern.js';
 import { buildSouthernI77 } from './i77-southern.js';
 import { I85_SCENE } from '../data/exit13-i85.js';
@@ -276,7 +277,7 @@ import { applyVehicleRim, buildVehicle, disposeVehicle } from './vehicle-factory
 import { VEHICLE_TYPES, driverSeatFor, isVehicleType, vehicleConfig } from './vehicle-config.js';
 import { buildStudioCharacter, setStudioExpression, updateStudioFace } from './character-2026.js';
 import { createCinematicPlayer } from './cinematics.js';
-import { CINEMATIC_SEQUENCES, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
+import { CINEMATIC_SEQUENCES, CHESTER_EXTERIOR_OPENING_SEQUENCE, missionIntroSequence, bedExitPose, movingDayStreetRevealWeight } from './cinematic-sequences.js';
 import { proceduralBedRig, proceduralBedExitPose } from './bed-exit-rig.js';
 import {
   createClipPlayer,
@@ -495,6 +496,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
    */
   const loadingScreen = createLoadingScreen();
   let firstFrameSeen = false;
+  let chesterOpeningResume = null;
   loadingScreen.stage('scene');
   // The character pipeline is only worth having if the player's real model goes
   // through it. `playerCharacter` holds the validated rig, its expression driver
@@ -5779,6 +5781,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     if (!run) {
       if (pendingWorldMission && navTarget) return navTarget;
       if (navTarget?.id?.startsWith('custom-music:')) return navTarget;
+      if (navTarget?.id === CHESTER_OPENING_STUDIO_MARKER) return navTarget;
       if (awaitingStarterGarageDeparture(save)) {
         if (currentSceneId === 'scene-neighborhood' && !vanMesh) {
           return sceneInfo?.homeAnchors?.find(a => a.id === 'home-door') || null;
@@ -6159,6 +6162,8 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       roadLinks: currentMissionId ? [] : availableRoadLinks().map(roadLinkPoint),
       driving: mode === 'vehicle' });
     if(!currentMissionId&&!pendingWorldMission){
+      const studioReviewPoint = readChesterOpeningReview(save) && chesterOpeningStudioPoint(currentSceneId, sceneInfo);
+      if (studioReviewPoint) result.points.push(studioReviewPoint);
       for(const spot of sceneCypherSpots())result.points.push({...spot,id:'cypher:'+(spot.markerId||spot.id),kind:'location'});
       const meetup=readCrewHangout(save);
       const patio=chesterCrewHangoutSpec(meetup?.kind)&&sceneInfo?.chesterSocial?.hangoutSite?.(meetup.kind);
@@ -10020,6 +10025,83 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return { ok: true, id: sequence?.id || null, duration: playerPlayer.duration };
   }
 
+  function routeChesterOpeningStudio() {
+    if (readChesterOpeningReview(save)?.state !== 'studio' ||
+        !chesterOpeningStudioPoint(currentSceneId, sceneInfo)) return false;
+    // Use the existing local GPS marker system, never the Meridian venue or an
+    // enterScene shortcut. The real walk-in interaction owns the studio door.
+    return navigateTo(CHESTER_OPENING_STUDIO_MARKER);
+  }
+
+  function showChesterOpeningChoice(bound) {
+    if (destroyed || sceneInfo !== bound || currentMissionId ||
+        readChesterOpeningReview(save)?.state !== 'pending') return;
+    const studioAvailable = !!chesterOpeningStudioPoint(currentSceneId, sceneInfo);
+    const options = studioAvailable ? CHESTER_OPENING_CHOICES : CHESTER_OPENING_CHOICES.filter(c => c.id === 'free-roam');
+    void hud.choose({
+      speaker: 'CHAPTER ONE · CHESTER',
+      line: 'Choose your next move.',
+      detail: studioAvailable
+        ? 'Explore freely or walk to the real local Studio 808 Annex. No mission rewards are granted by this choice.'
+        : 'The local studio route is not available here. You can explore Chester.',
+      options, controllerChoice: true,
+    }).then(choice => {
+      if (destroyed || sceneInfo !== bound || currentMissionId ||
+          !options.some(option => option.id === choice)) return;
+      const saved = callbacks.onChesterOpeningReviewAction?.('choose', choice);
+      if (!saved) {
+        hud.showToast('Opening choice not saved. Continue this review to try again.', 4);
+        return;
+      }
+      save = saved;
+      hud.setSave(save);
+      if (choice === 'studio') {
+        if (routeChesterOpeningStudio()) {
+          hud.showTutorial('Follow the local Studio 808 Chester Annex GPS pin. Walk to the door and press E to enter.', 8);
+        }
+      } else {
+        hud.showTutorial('Explore Chester · WASD to walk · E to interact · P for phone and map', 7);
+        drawMap();
+        syncPhone();
+      }
+      engine.renderer.domElement.focus?.();
+    });
+  }
+
+  // Called only by the host on explicit fresh review or Continue in the
+  // isolated review namespace. Wait for the actual first render; resuming
+  // a pending choice never replays the cinematic or resets the physical pose.
+  function resumeChesterOpeningReview({ cinematic = false } = {}) {
+    const state = readChesterOpeningReview(save)?.state;
+    if (!callbacks.onChesterOpeningReviewAction || !state || currentMissionId ||
+        !['scene-neighborhood', 'scene-family-home'].includes(currentSceneId)) return false;
+    if (state !== 'pending' && state !== 'studio') return false;
+    chesterOpeningResume = { scene: sceneInfo, cinematic: cinematic && currentSceneId === 'scene-neighborhood' && mode === 'foot' };
+    return true;
+  }
+
+  function applyChesterOpeningResume() {
+    const request = chesterOpeningResume;
+    if (!request) return;
+    chesterOpeningResume = null;
+    if (destroyed || sceneInfo !== request.scene || currentMissionId) return;
+    const state = readChesterOpeningReview(save)?.state;
+    if (state === 'studio') {
+      routeChesterOpeningStudio();
+      return;
+    }
+    if (state !== 'pending') return;
+    const finish = () => showChesterOpeningChoice(request.scene);
+    // Reduced motion skips authored camera movement completely but preserves
+    // the same choice. The player is never posed or moved by the sequence.
+    const reduced = reducedMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (request.cinematic && !reduced) {
+      const result = playCinematic(CHESTER_EXTERIOR_OPENING_SEQUENCE, { onEnd: finish });
+      if (result.ok) return;
+    }
+    finish();
+  }
+
   function playCinematicById(id) {
     if (CINEMATIC_SEQUENCES[id]) return playCinematic(CINEMATIC_SEQUENCES[id]);
     if (String(id).startsWith('intro-')) {
@@ -11904,7 +11986,11 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         const checkpoint=worldPosition();
         if(!checkpoint){hud.showToast('Stand clear of the doorway before entering.',2.4);return true;}
         chesterArchitectureReturn=checkpoint;
-        enterScene(scene);
+        const entered = enterScene(scene);
+        if (entered?.ok && scene === CHESTER_ARCH_STUDIO && readChesterOpeningReview(save)?.state === 'studio') {
+          const saved = callbacks.onChesterOpeningReviewAction?.('arrive');
+          if (saved) { save = saved; hud.setSave(save); }
+        }
         audio.door();
         hud.showTutorial(label+' · follow the aisle to the marked counter, or return to the door.',6.3);
       }
@@ -13728,6 +13814,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
       loadingScreen.stage('render');
       loadingScreen.ready();
     }
+    if (chesterOpeningResume && playerMesh) applyChesterOpeningResume();
     // The debug surface is created by the app bootstrap after the session, so
     // the QA hooks are installed on the first frame that finds it.
     if (typeof window !== 'undefined' && window.__TGG_WORLD__ && !window.__TGG_WORLD__.vehicleMotion) {
@@ -14548,6 +14635,7 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
   // can hand it to its own player instead of a second overlay.
   const publicApi = {
     start,
+    resumeChesterOpeningReview,
     restart,
     cabinReceipt:(id)=>cabinRide?.id===id?cabinRide.receipt:null,
     rideshareSnapshot,
