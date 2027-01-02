@@ -48,9 +48,23 @@ function waterTextures(){
  const map=make(rgba,'harbor-water-procedural-color');map.colorSpace=THREE.SRGBColorSpace;
  return [map,make(normal,'harbor-water-procedural-normal')];
 }
-export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail}={}){
+// Small original color texture: foliage speckle, not a photographed leaf atlas.
+function foliageTexture(){
+ const size=64, bytes=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;
+  const h=((Math.imul(x+1,374761393)^Math.imul(y+1,668265263))>>>0)%101;
+  const v=Math.round(160+h*.8);
+  bytes.set([v,v,v,255],i);
+ }
+ const tex=new THREE.DataTexture(bytes,size,size);tex.name='harbor-foliage-procedural-color';
+ tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+ tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
+ return tex;
+}
+export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail,landscapeDetail=true}={}){
  const root=new THREE.Group();root.name=HARBOR.id;
- root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail};
+ root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail,landscapeDetail};
  const materials=new Map(),geometries=new Map(),ownedTextures=[];
  function mat(k){
   if(!materials.has(k)){
@@ -59,6 +73,10 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
    if(k==='water'&&waterDetail){
     const [color,normal]=waterTextures();ownedTextures.push(color,normal);
     material.map=color;material.normalMap=normal;material.normalScale.set(.62,.62);
+   }
+   if(k==='green'&&landscapeDetail){
+    material.color.set(0xffffff);
+    if(surfaceDetail){material.map=foliageTexture();ownedTextures.push(material.map)}
    }
    materials.set(k,material);
   }
@@ -140,10 +158,34 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
   box('bench-back',x+1.7,.73,8.78,1.65,.43,.13,'timber');
   for(const dx of [-.63,.63])box('bench-leg',x+1.7+dx,.26,8.6,.1,.34,.32,'metal');
  }
- for(const x of [-66,-55,-6,12,66]){
-  cylinder('tree-trunk',x,0,0,.21,3.4,'timber');
+ for(const [tree,x] of [-66,-55,-6,12,66].entries()){
+  const z=landscapeDetail?1.4:0;
+  const trunk=cylinder('tree-trunk',x,0,z,.21,3.4,'timber');
   const key='tree-canopy';if(!geometries.has(key))geometries.set(key,new THREE.IcosahedronGeometry(1.65,1));
-  const mesh=new THREE.Mesh(geometries.get(key),mat('green'));mesh.name='street-tree-canopy';mesh.position.set(x,3.75,0);mesh.scale.set(1,.9,1);root.add(mesh);
+  const geo=geometries.get(key);
+  if(!landscapeDetail){
+   const mesh=new THREE.Mesh(geo,mat('green'));mesh.name='street-tree-canopy';mesh.position.set(x,3.75,z);mesh.scale.set(1,.9,1);root.add(mesh);
+   continue;
+  }
+  trunk.scale.set(.84,1,.84);trunk.userData.tint=0x806c58;
+  // Low planted area stays entirely before the promenade's z=2 edge.
+  const bed=box('tree-planting-bed',x,.012,z,2.6,.05,1.1,'green');bed.userData.tint=0x78945e;
+  for(let i=0;i<3;i++){
+   const a=tree*.79+i*2.094;
+   const branch=cylinder('tree-branch',x,0,z,.21,3.4,'timber');
+   branch.scale.set(.25,.48,.25);branch.position.set(x+Math.cos(a)*.35,3.25,z+Math.sin(a)*.35);
+   branch.rotation.set(Math.sin(a)*.6,0,-Math.cos(a)*.6);branch.userData.tint=0x6a5b48;
+  }
+  // Same shared icosahedron, multiple asymmetric, instanced colored clusters.
+  for(let i=0;i<7;i++){
+   const a=tree*.79+i*2.399,r=i===0?0:.64+((i*3)%5)*.09;
+   const size=i===0?.68:.42+((i*5)%4)*.07;
+   const mesh=new THREE.Mesh(geo,mat('green'));mesh.name='street-tree-canopy';
+   mesh.position.set(x+Math.cos(a)*r,3.87+(i===0?.6:Math.sin(i*1.6)*.37),z+Math.sin(a)*r);
+   mesh.scale.set(size*(1+(i%3)*.10),size*.82,size*(1+(i%2)*.10));
+   mesh.rotation.set(i*.3,a,i*.19);mesh.userData.tint=[0x3c633a,0x567a3d,0x294d2d][(tree+i)%3];
+   root.add(mesh);
+  }
  }
  // A few low-contrast lines, not animated reflections or another postprocess.
  for(let n=0;n<18;n++)box('harbor-ripple',-65+(n*43%130),-.09,22+(n*17%42),3.4,.012,.065,'blue');
@@ -162,7 +204,9 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
   const instances=new THREE.InstancedMesh(first.geometry,first.material,group.length);
   instances.name='harbor-batch:'+first.name;
   instances.userData.semanticNames=group.map(mesh=>mesh.name);
-  group.forEach((mesh,i)=>instances.setMatrixAt(i,mesh.matrix));
+  const tinted=group.some(mesh=>mesh.userData.tint!==undefined);
+  group.forEach((mesh,i)=>{instances.setMatrixAt(i,mesh.matrix);if(tinted)instances.setColorAt(i,new THREE.Color(mesh.userData.tint??0xffffff));});
+  if(instances.instanceColor)instances.instanceColor.needsUpdate=true;
   instances.instanceMatrix.needsUpdate=true;
   instances.computeBoundingBox();instances.computeBoundingSphere();
   root.add(instances);

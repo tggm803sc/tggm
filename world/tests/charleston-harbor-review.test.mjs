@@ -69,3 +69,17 @@ test('water tile is periodic, deterministic, bounded and independently disposed'
  let disposed=0;wa.map.addEventListener('dispose',()=>disposed++);wa.normalMap.addEventListener('dispose',()=>disposed++);
  a.dispose();assert.equal(disposed,2);assert.ok(b.root.children.length>0);b.dispose();plain.dispose();
 });
+
+test('landscape review uses shared instancing, varied canopy clusters and beds outside the pedestrian corridor',()=>{
+ const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview({landscapeDetail:false}),matrix=new THREE.Matrix4(),pos=new THREE.Vector3();
+ const names=x=>x.root.children.flatMap(m=>m.userData.semanticNames);
+ assert.equal(names(a).filter(n=>n==='street-tree-canopy').length,35);
+ assert.equal(names(b).filter(n=>n==='street-tree-canopy').length,5);
+ assert.equal(names(a).filter(n=>n==='tree-branch').length,15);
+ const bed=a.root.children.find(m=>m.userData.semanticNames.includes('tree-planting-bed'));
+ assert.equal(bed.count,5);assert.ok(bed.instanceColor);
+ for(let i=0;i<bed.count;i++){bed.getMatrixAt(i,matrix);pos.setFromMatrixPosition(matrix);assert.ok(pos.z+.55<=2)}
+ assert.equal(footRouteClear(),true);
+ assert.ok(a.root.children.length<=45);
+ a.dispose();b.dispose();
+});
