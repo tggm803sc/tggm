@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {HARBOR,harborSurface,footRouteClear} from '../src/world/harbor/charleston-layout.js';
-import {buildCharlestonHarborReview} from '../src/world/harbor/charleston-blockout.js';
+import {buildCharlestonHarborReview,harborBoxGeometry} from '../src/world/harbor/charleston-blockout.js';
 test('review does not unlock/register any live destination',()=>assert.equal(HARBOR.status,'planned'));
 test('road and parking are distinct from water',()=>{assert.equal(harborSurface(HARBOR.spawn.x,HARBOR.spawn.z),'road');assert.equal(harborSurface(-31,-16),'parking');assert.equal(harborSurface(0,48),'water')});
 test('pier connects to promenade without moving Atlas coordinates',()=>{assert.equal(harborSurface(30,13),'pier');assert.equal(harborSurface(30,43),'pier');assert.match(HARBOR.atlasPolicy,/Preserve existing landmark IDs/);});
@@ -9,3 +9,23 @@ test('entire designated pedestrian route has a clear surface',()=>assert.equal(f
 test('water and obstructed routes fail closed',()=>{assert.equal(footRouteClear([{x:0,z:0},{x:0,z:40}]),false);assert.equal(footRouteClear([{x:-55,z:-5},{x:-25,z:-5}]),false);assert.equal(footRouteClear([{x:30,z:43},{x:30,z:57}]),false)});
 test('scene original geometry within modest review budget',()=>{const {root,dispose}=buildCharlestonHarborReview();let meshes=0,instances=0,tris=0,mats=new Set();root.traverse(m=>{if(m.isMesh){meshes++;instances+=m.count||1;tris+=(m.geometry.index?.count||m.geometry.attributes.position.count)/3*(m.count||1);mats.add(m.material);assert.ok(m.geometry.attributes.position.count>0)}});assert.ok(instances>100);assert.ok(meshes<=45);assert.ok(tris<16000);assert.ok(mats.size<=15);assert.equal(root.userData.unlock,false);dispose();assert.equal(root.children.length,0);console.log('mesh/triangle/material review budget',meshes,instances,tris,mats.size)});
 test('repeated construction is independent',()=>{const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview();assert.notEqual(a.root,b.root);assert.equal(a.root.children.length,b.root.children.length);a.dispose();assert.ok(b.root.children.length>0);b.dispose()});
+
+test('meter-space tiling respects the dimensions of every box face',()=>{
+ const g=harborBoxGeometry(8,2,4),uv=g.attributes.uv,n=g.attributes.normal;
+ for(let i=0;i<6;i++){
+  const k=i*4, us=[],vs=[];
+  for(let j=k;j<k+4;j++){us.push(uv.getX(j));vs.push(uv.getY(j))}
+  assert.equal(Math.max(...us)-Math.min(...us),Math.abs(n.getX(k))>.5?2:4);
+  assert.equal(Math.max(...vs)-Math.min(...vs),Math.abs(n.getY(k))>.5?2:1);
+ }
+ g.dispose();
+});
+test('detail and plain profiles preserve all geometry and instance transforms',()=>{
+ const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview({surfaceDetail:false});
+ const signature=x=>x.root.children.map(m=>[m.name,m.count,m.geometry.index?.count||m.geometry.attributes.position.count,[...m.instanceMatrix.array]]);
+ assert.deepEqual(signature(a),signature(b));
+ const pbr=[...new Set(a.root.children.map(m=>m.material.userData.pbr).filter(Boolean))].sort();
+ assert.deepEqual(pbr,['asphalt','brick','concrete','wood']);
+ assert.ok(b.root.children.every(m=>!m.material.userData.pbr));
+ a.dispose();b.dispose();
+});

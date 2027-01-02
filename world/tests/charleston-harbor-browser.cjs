@@ -1,32 +1,55 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.TGG_PLAYWRIGHT||'playwright');
-const root=path.resolve(__dirname,'..'),out=path.resolve(root,'../evidence'),origin='http://127.0.0.1:8766';
-const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#183741;overflow:hidden} #label{position:absolute;left:12px;top:12px;color:#fff;background:#141e24e8;padding:9px 12px;border-radius:8px;font:14px system-ui;z-index:2}canvas{display:block}</style><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script></head><body><div id="label">TGG CHARLESTON HARBOR — REVIEW ONLY<br>Original modular blockout · planned / locked</div><script type="module">
+const root=path.resolve(__dirname,'..'),out=path.resolve(root,'../evidence/material-pass'),origin='http://127.0.0.1:8766';
+const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#183741;overflow:hidden} #label{position:absolute;left:12px;top:12px;color:#fff;background:#141e24e8;padding:9px 12px;border-radius:8px;font:14px system-ui;z-index:2}canvas{display:block}</style><script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/examples/jsm/":"/vendor/examples/jsm/"}}</script></head><body><div id="label">TGG CHARLESTON HARBOR — REVIEW ONLY<br>Material review · planned / locked</div><script type="module">
 import * as THREE from 'three';
 import {buildCharlestonHarborReview} from '/src/world/harbor/charleston-blockout.js';
-const {root}=buildCharlestonHarborReview(),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(46,innerWidth/innerHeight,.1,700);
+const opts=new URLSearchParams(location.search),detail=opts.get('detail')!=='0',close=opts.get('close')==='1';
+document.getElementById('label').append(detail?' · CC0 surface detail':' · plain baseline');
+const loaded=new Promise((resolve,reject)=>{
+ if(!detail){resolve();return}
+ THREE.DefaultLoadingManager.onLoad=resolve;
+ THREE.DefaultLoadingManager.onError=u=>reject(new Error('Texture failed: '+u));
+});
+const {root}=buildCharlestonHarborReview({surfaceDetail:detail}),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(46,innerWidth/innerHeight,.1,700);
 scene.background=new THREE.Color(0xa8c3cf);scene.add(root);scene.add(new THREE.HemisphereLight(0xfff3df,0x68838a,2.1));
 const sun=new THREE.DirectionalLight(0xffe1be,2.7);sun.position.set(-65,85,-38);scene.add(sun);
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(1);renderer.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(renderer.domElement);
-camera.position.set(innerWidth<600?130:112,innerWidth<600?151:103,innerWidth<600?155:114);camera.lookAt(0,0,8);renderer.render(scene,camera);
-window.harborProof={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,reviewOnly:root.userData.reviewOnly,unlocked:root.userData.unlock,rendered:true};
+await loaded;
+const maps=new Set();
+root.traverse(m=>{if(m.isMesh)for(const k of ['map','normalMap','roughnessMap'])if(m.material[k])maps.add(m.material[k])});
+const textures=[...maps].map(t=>({file:t.name,width:t.image?.naturalWidth||0,height:t.image?.naturalHeight||0}));
+if(close){camera.position.set(-22,3.6,12);camera.lookAt(-43,2.2,-1);}
+else{camera.position.set(innerWidth<600?130:112,innerWidth<600?151:103,innerWidth<600?155:114);camera.lookAt(0,0,8);}
+renderer.render(scene,camera);
+window.harborProof={calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,reviewOnly:root.userData.reviewOnly,unlocked:root.userData.unlock,detail,close,textures,rendered:true};
 </script></body></html>`;
 (async()=>{const browser=await chromium.launch({executablePath:process.env.TGG_CHROME,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--mute-audio']});const results=[];
 try{
-for(const viewport of [{width:1100,height:760},{width:390,height:844}]){
+fs.mkdirSync(out,{recursive:true});
+const textureDir=process.env.TGG_TEXTURE_ROOT||path.join(root,'public/assets/2026/web');
+const approvedTextures=new Set(['asphalt_02','concrete_floor_02','red_brick_03','wood_planks'].flatMap(k=>['diff','nor','rough'].map(s=>k+'_'+s+'_1k.jpg')));
+for(const spec of [{width:1100,height:760,detail:true,close:false,name:'harbor-desktop'},{width:390,height:844,detail:true,close:false,name:'harbor-phone'},{width:1100,height:760,detail:false,close:true,name:'harbor-close-plain'},{width:1100,height:760,detail:true,close:true,name:'harbor-close-detail'}]){
+ const {width,height,detail,close,name}=spec,viewport={width,height};
  const c=await browser.newContext({viewport,serviceWorkers:'block'}),bad=[],errors=[];
  await c.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==origin){bad.push(u.href);return r.abort()}
  if(u.pathname==='/')return r.fulfill({contentType:'text/html',body:html});
- const allowed=['/src/world/harbor/charleston-layout.js','/src/world/harbor/charleston-blockout.js','/vendor/three.module.js','/vendor/three.core.js'];
+ if(u.pathname.startsWith('/assets/2026/web/')){
+  const file=path.basename(u.pathname);if(!approvedTextures.has(file)){bad.push(u.pathname);return r.abort()}
+  return r.fulfill({contentType:'image/jpeg',body:fs.readFileSync(path.join(textureDir,file))});
+ }
+ const allowed=['/src/world/harbor/charleston-layout.js','/src/world/harbor/charleston-blockout.js','/src/world/game/street-kit.js','/vendor/three.module.js','/vendor/three.core.js','/vendor/examples/jsm/geometries/RoundedBoxGeometry.js','/vendor/examples/jsm/utils/BufferGeometryUtils.js'];
  if(!allowed.includes(u.pathname)){bad.push(u.pathname);return r.abort()}
- const p=u.pathname.startsWith('/vendor/')?path.join(root,'node_modules','three','build',path.basename(u.pathname)):path.join(root,u.pathname.slice(1));
+ const p=u.pathname.startsWith('/vendor/examples/')?path.join(root,'node_modules','three',u.pathname.slice('/vendor/'.length)):u.pathname.startsWith('/vendor/')?path.join(root,'node_modules','three','build',path.basename(u.pathname)):path.join(root,u.pathname.slice(1));
  return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(p)});
  });
- const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message)); await p.goto(origin+'/');
+ const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message)); await p.goto(origin+'/?detail='+(detail?'1':'0')+'&close='+(close?'1':'0'));
  await p.waitForFunction(()=>window.harborProof?.rendered,{},{timeout:30000});
  const proof=await p.evaluate(()=>window.harborProof);assert.equal(proof.unlocked,false);assert.ok(proof.calls<=45);assert.ok(proof.triangles>1000&&proof.triangles<16000);assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
- await p.screenshot({path:path.join(out,viewport.width>600?'harbor-desktop.png':'harbor-phone.png')});
- results.push({...viewport,...proof,errors,bad});console.log('PASS',JSON.stringify(results.at(-1)));await c.close();
+ assert.equal(proof.textures.length,detail?12:0); assert.ok(proof.textures.every(t=>t.width>0&&t.height>0));
+ await p.screenshot({path:path.join(out,name+'.png')});
+ results.push({name,...viewport,...proof,errors,bad});console.log('PASS',JSON.stringify(results.at(-1)));await c.close();
 }
+const a=results.find(r=>r.name==='harbor-close-plain'),b=results.find(r=>r.name==='harbor-close-detail');assert.equal(a.calls,b.calls);assert.equal(a.triangles,b.triangles);
 }finally{await browser.close();fs.writeFileSync(path.join(out,'browser-receipt.json'),JSON.stringify({scope:'Rendered original 3D module in isolated browser review; no actual game integration, gameplay, physics, geographic accuracy, physical device or RTX FPS claims.',results},null,2));}
 })().catch(e=>{console.error(e);process.exitCode=1});

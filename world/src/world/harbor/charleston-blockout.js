@@ -1,19 +1,40 @@
 /** Review-only original environment geometry. Callers own the scene and disposal. */
 import * as THREE from 'three';
 import { HARBOR } from './charleston-layout.js';
+import { pbr } from '../game/street-kit.js';
 
 const palette={
  asphalt:0x3d4145, concrete:0xc8c2b1, paint:0xe9dbc1, brick:0x8d5141, stucco:0xddd0b3,
  glass:0x334a52, metal:0x3a4647, timber:0x876f52, water:0x497c86, coping:0xa79e83, green:0x557753,
  roof:0x4a5352, trim:0xf2dac0, white:0xf5ead8, blue:0x597984,
 };
-export function buildCharlestonHarborReview(){
+// Reuse the existing CC0 project texture pool; no added asset payload.
+const surfaceMaterials={asphalt:'asphalt',concrete:'concrete',brick:'brick',timber:'wood'};
+export function harborBoxGeometry(w,h,d){
+ const g=new THREE.BoxGeometry(w,h,d),uv=g.attributes.uv,n=g.attributes.normal;
+ // BoxGeometry's face UVs follow each face's own axes. Scale by metres
+ // so adjacent short and long surfaces don't stretch one image across a block.
+ for(let i=0;i<uv.count;i++){
+  const sx=Math.abs(n.getX(i))>.5?d:w;
+  const sy=Math.abs(n.getY(i))>.5?d:h;
+  uv.setXY(i,uv.getX(i)*sx/2,uv.getY(i)*sy/2);
+ }
+ uv.needsUpdate=true;
+ return g;
+}
+export function buildCharlestonHarborReview({surfaceDetail=true}={}){
  const root=new THREE.Group();root.name=HARBOR.id;
- root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id};
+ root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail};
  const materials=new Map(),geometries=new Map();
- function mat(k){if(!materials.has(k))materials.set(k,new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0}));return materials.get(k);}
+ function mat(k){
+  if(!materials.has(k)){
+   const key=surfaceDetail&&surfaceMaterials[k];
+   materials.set(k,key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0}));
+  }
+  return materials.get(k);
+ }
  function box(name,x,y,z,w,h,d,k,angle=0){
-  const key=[w,h,d].join('/');if(!geometries.has(key))geometries.set(key,new THREE.BoxGeometry(w,h,d));
+  const key=[w,h,d].join('/');if(!geometries.has(key))geometries.set(key,harborBoxGeometry(w,h,d));
   const mesh=new THREE.Mesh(geometries.get(key),mat(k));mesh.name=name;mesh.position.set(x,y+h/2,z);mesh.rotation.y=angle;root.add(mesh);return mesh;
  }
  function cylinder(name,x,y,z,r,h,k,segments=12){
