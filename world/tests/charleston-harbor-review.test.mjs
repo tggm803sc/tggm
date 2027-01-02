@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {HARBOR,harborSurface,footRouteClear} from '../src/world/harbor/charleston-layout.js';
 import {buildCharlestonHarborReview,harborBoxGeometry} from '../src/world/harbor/charleston-blockout.js';
 test('review does not unlock/register any live destination',()=>assert.equal(HARBOR.status,'planned'));
@@ -28,4 +29,27 @@ test('detail and plain profiles preserve all geometry and instance transforms',(
  assert.deepEqual(pbr,['asphalt','brick','concrete','wood']);
  assert.ok(b.root.children.every(m=>!m.material.userData.pbr));
  a.dispose();b.dispose();
+});
+
+test('side and rear windows attach to building surfaces, and entries exclude overlapping lower windows',()=>{
+ const {root,dispose}=buildCharlestonHarborReview(),matrix=new THREE.Matrix4(),pos=new THREE.Vector3();
+ let side=0,rear=0,entry=0;
+ for(const batch of root.children)for(let i=0;i<batch.count;i++){
+  const name=batch.userData.semanticNames[i];
+  batch.getMatrixAt(i,matrix);pos.setFromMatrixPosition(matrix);
+  const buildings=HARBOR.blocked.slice(0,3);
+  if(name==='side-window-frame'){
+   side++;assert.ok(buildings.some(b=>Math.abs(Math.abs(pos.x-b.x)-b.width/2-.065)<.001&&Math.abs(pos.z-b.z)<b.depth/2));
+  }
+  if(name==='rear-window-frame'){
+   rear++;assert.ok(buildings.some(b=>Math.abs(pos.z-(b.z-b.depth/2-.065))<.001&&Math.abs(pos.x-b.x)<b.width/2));
+  }
+  if(name==='front-window-frame'&&pos.y<3){
+   const b=buildings.find(b=>Math.abs(pos.z-(b.z+b.depth/2+.065))<.001&&Math.abs(pos.x-b.x)<b.width/2);
+   assert.ok(b);assert.ok(Math.abs(pos.x-b.x)>=2.15);
+  }
+  if(name==='entrance-handle')entry++;
+ }
+ assert.ok(side>=24);assert.ok(rear>=18);assert.equal(entry,3);assert.equal(footRouteClear(),true);
+ dispose();
 });

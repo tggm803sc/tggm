@@ -5,7 +5,7 @@ import { pbr } from '../game/street-kit.js';
 
 const palette={
  asphalt:0x3d4145, concrete:0xc8c2b1, paint:0xe9dbc1, brick:0x8d5141, stucco:0xddd0b3,
- glass:0x334a52, metal:0x3a4647, timber:0x876f52, water:0x497c86, coping:0xa79e83, green:0x557753,
+ glass:0x496571, metal:0x3a4647, timber:0x876f52, water:0x497c86, coping:0xa79e83, green:0x557753,
  roof:0x4a5352, trim:0xf2dac0, white:0xf5ead8, blue:0x597984,
 };
 // Reuse the existing CC0 project texture pool; no added asset payload.
@@ -42,6 +42,17 @@ export function buildCharlestonHarborReview({surfaceDetail=true}={}){
   const mesh=new THREE.Mesh(geometries.get(key),mat(k));mesh.name=name;mesh.position.set(x,y+h/2,z);root.add(mesh);return mesh;
  }
  function surface(name,r,y,h,k){return box(name,r.x,y,r.z,r.width,h,r.depth,k);}
+ // All window sides use the same instanced geometry. The outward normal is
+ // derived from the face rotation; no window is floating across a walkway.
+ function opening(name,x,z,y,angle){
+  const nx=Math.sin(angle),nz=Math.cos(angle);
+  const piece=(suffix,offset,dy,w,h,d,k)=>box(name+'-'+suffix,x+nx*offset,y+dy,z+nz*offset,w,h,d,k,angle);
+  piece('frame',.065,0,2.2,1.75,.11,'trim');
+  piece('glass',.135,.12,1.9,1.48,.10,'glass');
+  piece('mullion',.195,.10,.075,1.5,.06,'metal');
+  piece('transom',.197,1.08,1.9,.065,.065,'metal');
+ }
+
  // Local review land and abstract tidal basin; no copyrighted reference assets.
  box('land',0,-.25,-14.5,152,.25,57,'concrete');
  box('tidal-harbor',0,-.18,40.5,152,.08,53,'water');
@@ -66,17 +77,24 @@ export function buildCharlestonHarborReview({surfaceDetail=true}={}){
   box(b.id,b.x,0,b.z,b.width,h,b.depth,style);
   box(b.id+'-cornice',b.x,h,b.z,b.width+.35,.3,b.depth+.35,'trim');
   box(b.id+'-roof',b.x,h+.3,b.z,b.width+.2,.25,b.depth+.2,'roof');
-  const facadeZ=b.z+b.depth/2+.065;
+  const facadeZ=b.z+b.depth/2;
   const bays=Math.floor(b.width/3.2);
   for(let n=0;n<bays;n++){
    const x=b.x+(n-(bays-1)/2)*3.2;
    for(const y of [1.0,4.75]){
-    box('recess-frame',x,y,facadeZ,2.2,1.75,.11,'trim');
-    box('window-panel',x,y+.12,facadeZ+.07,1.9,1.48,.10,'glass');
-    box('window-mullion',x,y+.1,facadeZ+.13,.075,1.5,.06,'metal');
+    if(y===1.0&&Math.abs(x-b.x)<2.15)continue; // no window across the entry
+    opening('front-window',x,facadeZ,y,0);
    }
+   opening('rear-window',x,b.z-b.depth/2,4.75,Math.PI);
   }
-  box('entrance',b.x,0,facadeZ+.12,1.65,2.4,.16,'glass');
+  const sideBays=Math.floor(b.depth/3.2);
+  for(const side of [-1,1])for(let n=0;n<sideBays;n++){
+   const z=b.z+(n-(sideBays-1)/2)*3.2;
+   for(const y of [1,4.75])opening('side-window',b.x+side*b.width/2,z,y,side*Math.PI/2);
+  }
+  box('entrance-frame',b.x,0,facadeZ+.065,2.05,2.5,.13,'trim');
+  box('entrance',b.x,.06,facadeZ+.18,1.65,2.34,.16,'glass');
+  box('entrance-handle',b.x+.61,.94,facadeZ+.29,.075,.34,.06,'metal');
   box('awning',b.x,2.6,facadeZ+.65,b.width*.55,.17,1.4,'blue');
  }
  // Original event pavilion is separated from the contact point and walk line.
@@ -88,6 +106,7 @@ export function buildCharlestonHarborReview({surfaceDetail=true}={}){
   cylinder('lamp-pole',x,.26,3.2,.075,3.4,'metal');
   box('lamp-head',x,3.55,3.2,.52,.18,.29,'metal');
   box('bench-seat',x+1.7,.60,8.6,1.65,.13,.43,'timber');
+  box('bench-back',x+1.7,.73,8.78,1.65,.43,.13,'timber');
   for(const dx of [-.63,.63])box('bench-leg',x+1.7+dx,.26,8.6,.1,.34,.32,'metal');
  }
  for(const x of [-66,-55,-6,12,66]){
