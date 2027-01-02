@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {measureHarborColliders,reviewHarborRoute,reviewHarborRoundTrip} from '../src/world/harbor/charleston-route-review.js';
 import {HARBOR,harborSurface,footRouteClear} from '../src/world/harbor/charleston-layout.js';
 import {buildCharlestonHarborReview,harborBoxGeometry,harborWaterHeight,harborLeafCardGeometry} from '../src/world/harbor/charleston-blockout.js';
 test('review does not unlock/register any live destination',()=>assert.equal(HARBOR.status,'planned'));
@@ -117,4 +118,40 @@ test('optional CC0 pavers and existing stucco finish preserve geometry and surfa
  let disposed=0;Object.values(paverAssets).forEach(t=>t.addEventListener('dispose',()=>disposed++));a.dispose();b.dispose();assert.equal(disposed,0);
  const no=buildCharlestonHarborReview({paverAssets:{color:paverAssets.color}});assert.equal(no.root.userData.paverDetail,false);no.dispose();
  [...Object.values(paverAssets),...Object.values(photoAssets)].forEach(t=>t.dispose());
+});
+
+test('actual scene obstacle bounds allow the full designated foot route and return',()=>{
+ const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview({landscapeDetail:false});
+ for(const x of [a,b]){
+  const receipt=reviewHarborRoundTrip(x.root);assert.equal(receipt.passed,true);assert.equal(receipt.locked,true);
+  assert.equal(receipt.outbound.segments,4);assert.equal(receipt.outbound.distance,receipt.back.distance);assert.ok(receipt.outbound.obstacleCount>200);
+ }
+ a.dispose();b.dispose();
+});
+test('prepared paths fail closed for actual rendered rails, buildings, bench and tree beds',()=>{
+ const {root,dispose}=buildCharlestonHarborReview();
+ for(const route of [
+  [{x:0,z:12.7},{x:0,z:13.6}],
+  [{x:-44,z:-13},{x:-44,z:2}],
+  [{x:-34.3,z:7},{x:-34.3,z:10}],
+  [{x:-55,z:.2},{x:-55,z:2.4}]
+ ]){
+  const r=reviewHarborRoute(root,route,{radius:.1});assert.equal(r.passed,false,JSON.stringify(r));assert.equal(r.reason,'rendered-obstacle');
+ }
+ dispose();
+});
+test('shoreline and pier end enforce body-radius clearance, not only center points',()=>{
+ const {root,dispose}=buildCharlestonHarborReview();
+ for(const route of [[{x:0,z:12},{x:0,z:13.7}],[{x:30,z:43},{x:30,z:51.8}],[{x:24.2,z:13.2},{x:24.2,z:14.2}]]){
+  const r=reviewHarborRoute(root,route);assert.equal(r.reason,'water-clearance');
+ }
+ const r=reviewHarborRoute(root,[{x:-75.8,z:0},{x:-75.6,z:1}]);assert.equal(r.reason,'outside-clearance');
+ dispose();
+});
+test('missing and unknown rendered parts, nonlocal transforms and malformed inputs cannot certify clearance',()=>{
+ const a=buildCharlestonHarborReview();assert.equal(reviewHarborRoute(a.root,[]).reason,'invalid-route');
+ a.root.position.x=1;assert.equal(reviewHarborRoundTrip(a.root).outbound.reason,'nonlocal-review-root');a.root.position.x=0;
+ const batch=a.root.children.find(m=>m.userData.semanticNames.includes('shore-rail'));
+ batch.userData.semanticNames[0]='unknown-obstacle';assert.equal(measureHarborColliders(a.root).reason,'unclassified-rendered-part');
+ a.dispose();assert.equal(reviewHarborRoundTrip(a.root).outbound.reason,'missing-required-rendered-part');
 });
