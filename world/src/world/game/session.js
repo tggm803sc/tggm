@@ -1,6 +1,6 @@
 import { SOUTHERN_I77 } from '../data/i77-southern.js';
 import { buildSouthernI77 } from './i77-southern.js';
-import { COLUMBIA_APPROACH, COLUMBIA_ARRIVAL, COLUMBIA_REVIEW_FEATURE, isColumbiaReviewScene, columbiaRoadExit, COLUMBIA_REVIEW_PLAN, canPlanColumbiaReview, columbiaDepartureSpawn } from '../data/columbia-corridor-review.js';
+import { COLUMBIA_APPROACH, COLUMBIA_ARRIVAL, COLUMBIA_REVIEW_FEATURE, isColumbiaReviewScene, columbiaRoadExit, COLUMBIA_REVIEW_PLAN, canPlanColumbiaReview, columbiaDepartureSpawn, canEnterColumbiaReviewVehicle } from '../data/columbia-corridor-review.js';
 import { buildColumbiaApproach, buildColumbiaArrival } from './columbia-corridor-review.js';
 import { I85_SCENE } from '../data/exit13-i85.js';
 import { buildI85Exit13 } from './exit13-i85.js';
@@ -14234,6 +14234,20 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
         : local ? local.instruction + exitHint
         : stopped ? 'Press E to get out' : 'Drive · W/S accelerate and reverse · A/D steer · Space brake');
       if (stopped && interactPressed) { interactPressed = false; exitVehicle(); }
+    }
+    else if (!currentMissionId && mode === 'foot' && isColumbiaReviewScene(currentSceneId)) {
+      // The regional road scenes have no home/venue anchors. Without this
+      // branch the generic dispatcher falls through to airport objectives,
+      // leaving a stale exit prompt and no way to re-enter the parked car.
+      if (canEnterColumbiaReviewVehicle({sceneId:currentSceneId,mode,missionId:currentMissionId,
+        player,vehicle:vanMesh ? vanState : null})) {
+        const seat=nearestEntrySeat();
+        const label=seat?.id==='driver'
+          ? `drive the ${currentVehicleConfig().promptName}`
+          : `sit in the ${String(seat?.label || 'passenger').toLowerCase()} seat`;
+        setPrompt(`Press E to ${label}`);
+        if (interactPressed) { interactPressed=false; enterVehicle(seat?.id || 'driver'); }
+      } else setPrompt(null);
     }
     else if (sceneInfo?.homeAnchors?.length && mode === 'foot') {
       const homeScene = currentSceneId;
