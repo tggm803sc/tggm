@@ -1,0 +1,100 @@
+/** Review-only original environment geometry. Callers own the scene and disposal. */
+import * as THREE from 'three';
+import { HARBOR } from './charleston-layout.js';
+
+const palette={
+ asphalt:0x3d4145, concrete:0xc8c2b1, paint:0xe9dbc1, brick:0x8d5141, stucco:0xddd0b3,
+ glass:0x334a52, metal:0x3a4647, timber:0x876f52, water:0x497c86, coping:0xa79e83, green:0x557753,
+ roof:0x4a5352, trim:0xf2dac0, white:0xf5ead8, blue:0x597984,
+};
+export function buildCharlestonHarborReview(){
+ const root=new THREE.Group();root.name=HARBOR.id;
+ root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id};
+ const materials=new Map(),geometries=new Map();
+ function mat(k){if(!materials.has(k))materials.set(k,new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0}));return materials.get(k);}
+ function box(name,x,y,z,w,h,d,k,angle=0){
+  const key=[w,h,d].join('/');if(!geometries.has(key))geometries.set(key,new THREE.BoxGeometry(w,h,d));
+  const mesh=new THREE.Mesh(geometries.get(key),mat(k));mesh.name=name;mesh.position.set(x,y+h/2,z);mesh.rotation.y=angle;root.add(mesh);return mesh;
+ }
+ function cylinder(name,x,y,z,r,h,k,segments=12){
+  const key='c/'+[r,h,segments].join('/');if(!geometries.has(key))geometries.set(key,new THREE.CylinderGeometry(r,r,h,segments));
+  const mesh=new THREE.Mesh(geometries.get(key),mat(k));mesh.name=name;mesh.position.set(x,y+h/2,z);root.add(mesh);return mesh;
+ }
+ function surface(name,r,y,h,k){return box(name,r.x,y,r.z,r.width,h,r.depth,k);}
+ // Local review land and abstract tidal basin; no copyrighted reference assets.
+ box('land',0,-.25,-14.5,152,.25,57,'concrete');
+ box('tidal-harbor',0,-.18,40.5,152,.08,53,'water');
+ surface('arrival-street',HARBOR.road,.01,.12,'asphalt');
+ surface('parking-zone',HARBOR.parking,.02,.1,'asphalt');
+ surface('pedestrian-promenade',HARBOR.promenade,.03,.23,'concrete');
+ surface('timber-pier',HARBOR.pier,.03,.28,'timber');
+ for(let x=-62;x<=62;x+=8)box('lane-marking',x,.135,-27,3,.012,.13,'paint');
+ for(let x=-44;x<=-18;x+=3)box('parking-stripe',x,.125,-16,.10,.012,5.6,'paint');
+ // Low curb and timber planking give close views recognizable scale.
+ for(let x=-65;x<=65;x+=2)if(x<23||x>37)box('seawall-cap',x,.15,13.7,1.98,.19,.5,'coping');
+ for(let z=13.2;z<52;z+=.9)box('pier-plank',30,.31,z,11.9,.035,.86,'timber');
+ for(let x=-64;x<=64;x+=4){
+  if(x>=24&&x<=36)continue; // public pier opening, no gate or invisible fence
+  cylinder('shore-rail-post',x,.33,13.25,.08,1.05,'metal');
+  if(x<20||x>36)box('shore-rail',x+1.95,1.15,13.25,3.9,.07,.07,'metal');
+ }
+ for(let z=15;z<=51;z+=3.75)for(const x of [24.2,35.8])cylinder('pier-railing-post',x,.33,z,.07,1.02,'metal');
+ for(const x of [24.2,35.8])box('pier-handrail',x,1.24,32,.07,.08,38,'metal');
+ for(const b of HARBOR.blocked.slice(0,3)){
+  const h=b.id==='warehouse'?6.5:8.2, style=b.id==='market-brick'?'brick':'stucco';
+  box(b.id,b.x,0,b.z,b.width,h,b.depth,style);
+  box(b.id+'-cornice',b.x,h,b.z,b.width+.35,.3,b.depth+.35,'trim');
+  box(b.id+'-roof',b.x,h+.3,b.z,b.width+.2,.25,b.depth+.2,'roof');
+  const facadeZ=b.z+b.depth/2+.065;
+  const bays=Math.floor(b.width/3.2);
+  for(let n=0;n<bays;n++){
+   const x=b.x+(n-(bays-1)/2)*3.2;
+   for(const y of [1.0,4.75]){
+    box('recess-frame',x,y,facadeZ,2.2,1.75,.11,'trim');
+    box('window-panel',x,y+.12,facadeZ+.07,1.9,1.48,.10,'glass');
+    box('window-mullion',x,y+.1,facadeZ+.13,.075,1.5,.06,'metal');
+   }
+  }
+  box('entrance',b.x,0,facadeZ+.12,1.65,2.4,.16,'glass');
+  box('awning',b.x,2.6,facadeZ+.65,b.width*.55,.17,1.4,'blue');
+ }
+ // Original event pavilion is separated from the contact point and walk line.
+ for(const x of [26,34])for(const z of [47,51])cylinder('pavilion-post',x,.345,z,.14,3.5,'metal');
+ box('event-roof',30,3.85,49,9.5,.25,6.5,'roof');
+ box('event-sign-panel',30,2.7,46.05,4.2,.7,.14,'trim');
+ // Repeat bounded detail assets; no additional dynamic lights or gameplay hooks.
+ for(const x of [-60,-36,-12,12,48,60]){
+  cylinder('lamp-pole',x,.26,3.2,.075,3.4,'metal');
+  box('lamp-head',x,3.55,3.2,.52,.18,.29,'metal');
+  box('bench-seat',x+1.7,.60,8.6,1.65,.13,.43,'timber');
+  for(const dx of [-.63,.63])box('bench-leg',x+1.7+dx,.26,8.6,.1,.34,.32,'metal');
+ }
+ for(const x of [-66,-55,-6,12,66]){
+  cylinder('tree-trunk',x,0,0,.21,3.4,'timber');
+  const key='tree-canopy';if(!geometries.has(key))geometries.set(key,new THREE.IcosahedronGeometry(1.65,1));
+  const mesh=new THREE.Mesh(geometries.get(key),mat('green'));mesh.name='street-tree-canopy';mesh.position.set(x,3.75,0);mesh.scale.set(1,.9,1);root.add(mesh);
+ }
+ // A few low-contrast lines, not animated reflections or another postprocess.
+ for(let n=0;n<18;n++)box('harbor-ripple',-65+(n*43%130),-.09,22+(n*17%42),3.4,.012,.065,'blue');
+ // Batch static instances by shared geometry and material, keeping transforms
+ // and semantic names for an eventual exact-runtime integration review.
+ root.updateMatrixWorld(true);
+ const groups=new Map();
+ for(const mesh of [...root.children]){
+  const key=mesh.geometry.uuid+'/'+mesh.material.uuid;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(mesh);
+ }
+ root.clear();
+ for(const group of groups.values()){
+  const first=group[0];
+  const instances=new THREE.InstancedMesh(first.geometry,first.material,group.length);
+  instances.name='harbor-batch:'+first.name;
+  instances.userData.semanticNames=group.map(mesh=>mesh.name);
+  group.forEach((mesh,i)=>instances.setMatrixAt(i,mesh.matrix));
+  instances.instanceMatrix.needsUpdate=true;
+  instances.computeBoundingBox();instances.computeBoundingSphere();
+  root.add(instances);
+ }
+ return {root,layout:HARBOR,dispose(){for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();root.clear();}};
+}

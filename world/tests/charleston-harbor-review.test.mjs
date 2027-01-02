@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HARBOR,harborSurface,footRouteClear} from '../src/world/harbor/charleston-layout.js';
+import {buildCharlestonHarborReview} from '../src/world/harbor/charleston-blockout.js';
+test('review does not unlock/register any live destination',()=>assert.equal(HARBOR.status,'planned'));
+test('road and parking are distinct from water',()=>{assert.equal(harborSurface(HARBOR.spawn.x,HARBOR.spawn.z),'road');assert.equal(harborSurface(-31,-16),'parking');assert.equal(harborSurface(0,48),'water')});
+test('pier connects to promenade without moving Atlas coordinates',()=>{assert.equal(harborSurface(30,13),'pier');assert.equal(harborSurface(30,43),'pier');assert.match(HARBOR.atlasPolicy,/Preserve existing landmark IDs/);});
+test('entire designated pedestrian route has a clear surface',()=>assert.equal(footRouteClear(),true));
+test('water and obstructed routes fail closed',()=>{assert.equal(footRouteClear([{x:0,z:0},{x:0,z:40}]),false);assert.equal(footRouteClear([{x:-55,z:-5},{x:-25,z:-5}]),false);assert.equal(footRouteClear([{x:30,z:43},{x:30,z:57}]),false)});
+test('scene original geometry within modest review budget',()=>{const {root,dispose}=buildCharlestonHarborReview();let meshes=0,instances=0,tris=0,mats=new Set();root.traverse(m=>{if(m.isMesh){meshes++;instances+=m.count||1;tris+=(m.geometry.index?.count||m.geometry.attributes.position.count)/3*(m.count||1);mats.add(m.material);assert.ok(m.geometry.attributes.position.count>0)}});assert.ok(instances>100);assert.ok(meshes<=45);assert.ok(tris<16000);assert.ok(mats.size<=15);assert.equal(root.userData.unlock,false);dispose();assert.equal(root.children.length,0);console.log('mesh/triangle/material review budget',meshes,instances,tris,mats.size)});
+test('repeated construction is independent',()=>{const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview();assert.notEqual(a.root,b.root);assert.equal(a.root.children.length,b.root.children.length);a.dispose();assert.ok(b.root.children.length>0);b.dispose()});
