@@ -1,0 +1,32 @@
+TGG Maps 2027 — stable test signing receipt
+Date: 2026-12-26
+
+Purpose: allow future test APK updates to install over an older test APK (same signing key),
+without committing the private key or password to the repository.
+
+Implementation:
+- app/build.gradle.kts reads optional environment variables:
+  TGG_MAPS_KEYSTORE, TGG_MAPS_KEYSTORE_PASSWORD, TGG_MAPS_KEY_ALIAS, TGG_MAPS_KEY_PASSWORD.
+- If TGG_MAPS_KEYSTORE points to an existing file, a "stableTest" signing config signs both
+  debug and release builds. Without these variables, the normal Android debug key is used.
+- Local test keystore lives outside the repository at $HOME/.tgg/tgg-maps-test.keystore
+  (PKCS12, RSA 3072, alias tggmaps-test). Password file $HOME/.tgg/tgg-maps-test-pass.txt is mode 600.
+  Neither file is tracked by git or included in the APK/receipts.
+- .github/workflows/tgg-maps-android.yml has an optional "Optional stable test signing" step for the
+  build job. If repository secrets TGG_MAPS_KEYSTORE_BASE64, TGG_MAPS_KEYSTORE_PASSWORD,
+  TGG_MAPS_KEY_ALIAS and TGG_MAPS_KEY_PASSWORD are set, CI decodes the keystore to $RUNNER_TEMP and
+  signs with it; otherwise CI uses the default debug signing. No secret values are in the workflow.
+
+Local signed APK:
+- Path: tgg-maps-android/app/build/outputs/apk/debug/app-debug.apk
+- Version: 2027.2.0 (versionCode 2)
+- Size: 62,156,454 bytes
+- SHA-256: caa70af428e10caedb58abec82356654c7d1397ec6312e34de46b0685bec2804
+- apksigner: Verifies; APK Signature Scheme v2: true
+- Certificate DN: CN=TGG Maps 2027 Test, OU=TGG Maps, O=TGG, L=Chester, ST=SC, C=US
+- Certificate SHA-256: 69136cff51155d0ba1a1944983f86a79c62cabc324b3c36bd44b4773a13a962d
+- Full output: receipts/apk-verify.txt; hash: receipts/apk-sha256.txt.
+
+Limit: the GitHub Actions debug artifact is rebuilt and signed with the runner debug key when the
+optional secrets are absent, so it is not updatable over the stable-signed local APK. Set the repo
+secrets above to make CI artifacts use the same stable test key.

@@ -1,0 +1,51 @@
+TGG Maps 2027 — Phase 3 live emulator checks
+Date: 2026-12-26. Emulator: tgg_maps_api35 (Android 15 / API 35, x86_64, KVM, SwiftShader).
+APK under test: version 2027.2.0 (versionCode 2), stable test-signed, sha256 caa70af428e10caedb58abec82356654c7d1397ec6312e34de46b0685bec2804.
+No physical phone, no car head unit, no public service, no paid API.
+
+1. Offline road graph download (online)
+- Served tgg-maps-android/offline-graphs/ on host http://127.0.0.1:10080 (emulator sees 10.0.2.2:10080).
+- Offline tab > OFFLINE ROAD GRAPHS > Chester County "Download graph".
+- UI changed to "Road graph installed · 422 KB · real road routing offline".
+- Device file: /data/user/0/com.tgg.maps/files/offline_graphs/chester.graph = 432,510 bytes (matches repo file).
+- Screenshot: screenshots/21-offline-graph-installed.png.
+
+2. True offline road navigation (airplane mode)
+- Airplane mode enabled; Wi-Fi and mobile data disabled; ping 10.0.2.2 failed ("Network is unreachable").
+- Map tab > quick stop Studio 808.
+- Notice: "Offline road route: OSM road graph (Driving)."
+- Route HUD: "Step 2 of 3 · offline-graph · driving", "Turn left onto York Street", "Road: York Street", "Limit 50 km/h",
+  "Primary · 389 m", "Alt 1 · 577 m", "Remaining 384 m", "Reroutes 0", "Traffic: No live traffic feed URL set."
+- Screenshot: screenshots/22-offline-road-route.png.
+- Offline reroute: tapped "Demo off-route". Notice became "Off route. Rerouted via offline road graph (Driving).",
+  HUD showed "Step 3 of 4 · offline-graph · driving", "Limit 50 km/h", "Remaining 382 m", "Reroutes 1".
+- Screenshot: screenshots/23-offline-road-reroute.png.
+- The direct-line fallback notice is unchanged and never says safe navigation.
+
+3. Deep link from another TGG app (online)
+- Command: adb shell "am start -W -a android.intent.action.VIEW -d 'tggmaps://navigate?lat=34.707500&lon=-81.211800&name=Shared%20Studio%20808'"
+- App opened directly on a route to "Shared Studio 808" with "Route ready: OSRM + OpenStreetMap (Driving)."
+- Screenshot: screenshots/24-deep-link-online.png.
+- Earlier attempt failed only because an unquoted '&' truncated the shell URL; after shell quoting it worked.
+
+4. Nearby businesses (online, Overpass/OpenStreetMap)
+- Map tab > NEARBY > "Gas stations".
+- Notice: "Nearby OpenStreetMap: Gas stations (7)."
+- Screenshot: screenshots/25-nearby-gas.png.
+- EV charging / Food / Grocery use the same Overpass adapter; parser and query unit-tested.
+
+5. Honest traffic display
+- With no feed URL configured, navigation HUD shows "Traffic: No live traffic feed URL set."
+- OpenTrafficFeedAdapter freshness/never-fabricate rules are unit-tested (MockWebServer fresh and stale responses).
+
+6. Android Auto service presence (build-level check only)
+- APK manifest includes service com.tgg.maps.car.TggMapsCarAppService with androidx.car.app.CarAppService,
+  res/xml/automotive_app_desc.xml (<uses name="template" />), and androidx.car.app:app:1.4.0 dependency.
+- See receipts/phase3-manifest.txt. NOT tested on a car head unit or Desktop Head Unit (not available here).
+
+7. Other Phase 3 checks
+- Automated UI tests (on lower-memory 1.5 GB emulator): 6/6 pass, see instrumentation-tests.txt and low-memory-phone-test.txt.
+- Saved places/parking/private trip history tested by phase3_savedPlacesParkingAndPrivateHistory.
+- Profiles (Driving/Walking/Cycling/Truck), avoid-tolls toggle, Star AI hands-free command chips tested by
+  phase3_profilesAvoidTollsAndHandsFreeCommands.
+- TGG Connect approval and authorized worker execution: separate receipts/connect-phase3.txt.

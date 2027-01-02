@@ -1,0 +1,67 @@
+TGG Maps 2027 — GitHub Actions receipt (Phase 3)
+
+Workflow: "TGG Maps 2027 Android" (.github/workflows/tgg-maps-android.yml)
+Free GitHub-hosted capacity only. No paid runners, no paid APIs.
+
+Latest green run (receipt collection fix)
+- Commit 37f8bfc ("fix(tgg-maps): keep emulator receipt collection on one shell line in CI")
+- Push run: 53238877248, completed success (both jobs success)
+  https://github.com/tggm803sc/tggm/actions/runs/53238877248
+- PR run: 53238882018, completed success (both jobs success)
+  https://github.com/tggm803sc/tggm/actions/runs/53238882018
+- Emulator job: Android 15 (API 35) x86_64 KVM emulator, 6/6 instrumentation tests passed
+  (0 failures, 0 errors, 0 skipped; 67.686 s). Receipts are now collected inside the
+  emulator runner script while the emulator is still up.
+- Downloaded artifacts from PR run 53238882018 and checked here:
+  - tgg-maps-2027-debug-apk (id 18442011028): app-debug.apk 61,952,390 bytes, SHA-256
+    fb13d828c8f4942f8e80853a5f514856a20cba93e5cc6650465ecd9ce54da18f; matches the
+    app-debug.apk.sha256 inside the artifact; unzip -t reports no errors. Runner debug
+    signing (no stable signing secrets), so this hash differs from the stable local APK.
+  - tgg-maps-2027-emulator-receipts (id 18441583842): fresh 6-test XML
+    instrumentation/TEST-emulator-5554 - 15-_app-.xml (timestamp 2027-01-02T03:02:58),
+    26 screenshots, emulator-getprop.txt (Android 15, SDK 35, sdk_gphone64_x86_64),
+    crash-logcat.txt empty (0 bytes).
+  - tgg-maps-2027-unit-tests (id 18441322734): 82 tests, 0 failures, 0 errors, 0 skipped.
+- The push run 53238877248 has the same checks green; its artifacts are ids
+  18441178085 (APK), 18440793861 (emulator receipts), 18441866175 (unit tests).
+- Earlier runs 52349990990 / 52349999492 failed only in the receipt collection shell
+  step after 6/6 tests had passed; fixed in 37f8bfc and in the runs above.
+
+Green run (Phase 3)
+- Run id: 51999024131 (push event), commit 8518e9e (Phase 3 feature commit)
+- URL: https://github.com/tggm803sc/tggm/actions/runs/51999024131
+- Status: completed success (both jobs success)
+- Job "Instrumentation tests on Android emulator" (ubuntu-24.04, KVM):
+  success, 2026-12-26T19:44:22Z -> 19:49:58Z, all 13 steps success.
+  reactivecircus/android-emulator-runner@v2, API 35, google_apis, x86_64, pixel_6.
+  6 instrumentation tests passed (0 failures), screenshots pulled, crash logcat empty.
+- Job "Test and build debug APK" (ubuntu-24.04):
+  success, 2026-12-26T19:54:13Z -> 19:56:56Z, all 17 steps success.
+  Optional stable test signing step reported no stable signing secrets, so the runner
+  used the default Android debug signing. 82 unit tests passed; debug APK built,
+  aapt2 badging + apksigner verify passed; SHA-256 file created.
+- A pull_request run (51999028881) for the same commit was also queued; this push run
+  is the receipt. Draft PR #1299 remained open, draft and unmerged (head 8518e9e).
+
+Artifacts listed for that run (download from the run page, Artifacts section; 90 days)
+- tgg-maps-2027-debug-apk (artifact id 17931777827): zip 30,070,188 bytes. Contains
+  app/build/outputs/apk/debug/app-debug.apk and app-debug.apk.sha256. This CI APK is
+  debug-signed with the runner key and is not the stable-signed local APK. The zip was
+  not downloaded here because anonymous GitHub API download hit the public rate limit;
+  job success + artifact listing were checked through the public API.
+- tgg-maps-2027-emulator-receipts (artifact id 17932341204): 7,430,465 bytes.
+  Contains 6-test instrumentation XML, screenshots, crash log and emulator getprop/log.
+- tgg-maps-2027-unit-tests (artifact id 17932531043): 38,231 bytes.
+
+Local stable-signed APK (separate from CI artifact)
+- Path: tgg-maps-android/app/build/outputs/apk/debug/app-debug.apk
+- Size 62,156,454 bytes; sha256
+  caa70af428e10caedb58abec82356654c7d1397ec6312e34de46b0685bec2804
+- Signed with cert SHA-256 69136cff51155d0ba1a1944983f86a79c62cabc324b3c36bd44b4773a13a962d
+  (CN=TGG Maps 2027 Test); apksigner v2 verified. See apk-sha256.txt, apk-verify.txt,
+  stable-signing.txt.
+- Debug APKs are not bit-for-bit reproducible; compare against the sha file inside the
+  downloaded artifact zip for the copy you install.
+
+Earlier Phase 2 run
+- 51984609217 (commit 273601b): both jobs success (45 unit tests, 4 emulator tests).

@@ -1,0 +1,58 @@
+TGG Maps 2027 — Phase 3 TGG Connect approval and authorized worker receipt
+Date: 2026-12-26 (UTC)
+Relay: local only at http://127.0.0.1:10050 (tgg-connect/server.mjs, data folder $HOME/.tgg/connect)
+No public deployment, no paid API, no token value stored in this repository or this receipt.
+The relay was not running at the start; it was started on loopback with the existing master token file and left running for app tests.
+
+1. Approve the existing maps.trip.summary task
+- Task id: 07514d2b-504a-47a1-8fed-6d1ba6d6a6a7
+- Before: operation maps.trip.summary, target_adapter tgg-maps-2027, status blocked, approval.required true, approval.approved false, claimed_by null.
+- Action: POST /v1/tasks/07514d2b-504a-47a1-8fed-6d1ba6d6a6a7/approve with master token, body {"actor":"tgg-maps-operator-local"}.
+- After: HTTP 200, status queued, approval.approved true, approved_by tgg-maps-operator-local, approved_at 2026-12-26T18:20:11.923Z, claimed_by null.
+- Not claimed or executed: no worker operation supports maps.trip.summary. It stays queued in the local ledger.
+
+2. Authorized worker test (real tgg-connect/worker.mjs, operation artifact.verify)
+a. Register worker adapter (master token, POST /v1/adapters): HTTP 201.
+   adapter_id tgg-maps-worker, display_name "TGG Maps Authorized Worker", version 2027.3.0, runtime node,
+   capabilities ["artifact.verify"], auth_modes ["scoped-adapter-token"], scopes ["project:*"].
+b. Create scoped credential (master token, POST /v1/credentials): HTTP 201.
+   credential id 4bd49712-44fc-40b4-8e90-3322321a24d8, adapter tgg-maps-worker,
+   scopes registry:read, tasks:read, tasks:write, artifacts:read, artifacts:write,
+   projects ["tgg-maps-android"], expires_at 2027-01-25T18:20:27.857Z.
+   Token was kept only in a mode-600 temp file under /tmp and is not recorded here.
+c. Test artifact: /tmp/tgg-maps-worker-artifact.txt, 52 bytes, sha256 ad67786c82f2131474857a4238856c8436378feaac8adb3ede0a5e8442ce5e6a.
+   Uploaded with tgg-connect/client.mjs uploadFile using the scoped worker token, source tgg-maps-2027,
+   destination tgg-maps-worker, project tgg-maps-android.
+   Transfer id: 37915cd5-61fa-4e09-9439-76d5029c2bf9, status complete, 1 chunk, completed_at 2026-12-26T18:20:35.916Z.
+   GET /v1/transfers/<id> with the scoped worker token returned complete with matching sha256.
+d. Create task (scoped worker token, POST /v1/tasks): HTTP 201.
+   Task id: f91738d3-fb2c-4db2-a592-81a18609aafe, schema tgg.connect.task.v1, operation artifact.verify,
+   target_adapter tgg-maps-worker, project_id tgg-maps-android, inputs.transfer_id 37915cd5-61fa-4e09-9439-76d5029c2bf9,
+   approval {required:true, policy:"operator"}, requested_by tgg-maps-2027.
+   Initial status: blocked, approval.approved false.
+e. Approve task (master token, POST /v1/tasks/<id>/approve): HTTP 200.
+   status queued, approval.approved true, approved_by tgg-maps-operator-local, approved_at 2026-12-26T18:20:53.586Z.
+f. Worker run (foreground, once):
+   TGG_CONNECT_URL=http://127.0.0.1:10050 TGG_CONNECT_TOKEN=<redacted, from temp file> TGG_CONNECT_WORKER_ADAPTER=tgg-maps-worker TGG_CONNECT_WORKER_OPERATIONS=artifact.verify node tgg-connect/worker.mjs --once
+   stdout:
+     TGG CONNECT worker online: tgg-maps-worker
+     TGG CONNECT task succeeded: f91738d3-fb2c-4db2-a592-81a18609aafe
+     TGG CONNECT worker stopped: tgg-maps-worker
+   No stderr.
+   Final task (GET with scoped worker token): status succeeded, outputs.verified true,
+   outputs.transfer_id 37915cd5-61fa-4e09-9439-76d5029c2bf9, outputs.filename tgg-maps-worker-artifact.txt,
+   outputs.bytes 52, outputs.sha256 ad67786c82f2131474857a4238856c8436378feaac8adb3ede0a5e8442ce5e6a,
+   evidence [{type:"artifact.sha256", transfer_id:..., sha256:..., bytes:52}], error null, approved_by tgg-maps-operator-local.
+
+3. Negative authorization checks with the scoped worker token
+- POST /v1/tasks/f91738d3-fb2c-4db2-a592-81a18609aafe/approve -> HTTP 403, error scope_forbidden (no tasks:approve scope).
+- GET /v1/tasks/07514d2b-504a-47a1-8fed-6d1ba6d6a6a7 (task for another adapter) -> HTTP 403, error adapter_task_scope_forbidden.
+- GET /v1/tasks?limit=50 -> HTTP 200, returns only 1 task: f91738d3-fb2c-4db2-a592-81a18609aafe (target tgg-maps-worker, succeeded).
+- GET /v1/adapters -> HTTP 200 (allowed by registry:read scope).
+- Master-token check of maps.trip.summary task after all steps: status queued, approval.approved true, claimed_by null.
+
+4. Notes and limits
+- Local loopback relay only. No production merge, no public host, no public deployment.
+- The existing scoped token file for adapter tgg-maps-2027 was not modified.
+- The worker verifies uploaded artifacts only (artifact.verify). It does not run arbitrary commands and does not execute maps.trip.summary.
+- App-side trip summary creation and scoped-token usage were tested in Phase 2; this receipt covers Phase 3 item 9 (operator approval + authorized worker execution).

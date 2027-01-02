@@ -1,0 +1,5 @@
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.tgg.maps.TggMapsApplication" (Raw: "com.tgg.maps.TggMapsApplication")
+                    A: http://schemas.android.com/apk/res/android:scheme(0x01010027)="tggmaps" (Raw: "tggmaps")
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.intent.action.SEND" (Raw: "android.intent.action.SEND")
+            A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.tgg.maps.car.TggMapsCarAppService" (Raw: "com.tgg.maps.car.TggMapsCarAppService")
+                    A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.car.app.CarAppService" (Raw: "androidx.car.app.CarAppService")
