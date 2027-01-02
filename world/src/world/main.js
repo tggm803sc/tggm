@@ -189,6 +189,7 @@ import { useBuiltObject } from './game/tgg-built-object-use.js';
 import { completeTrip, createTrip, runTrip } from './life/travel.js';
 import { greetApartmentNeighbor, inviteApartmentNeighbor, adventureReturnScene } from './life-interactions.js';
 import { continueDecision } from './entry.js';
+import { arriveChesterOpeningStudio, chooseChesterOpeningReview, isChesterOpeningReview, prepareChesterOpeningReview } from './chester-exterior-opening.js';
 import { readWorldPosition, withWorldPosition } from './world-position.js';
 import { applyWorldTour } from './world-tour.js';
 import { roadLinksFor } from './world-road-links.js';
@@ -1258,6 +1259,22 @@ async function openCouchCrew() {
   }
 }
 
+function showChesterOpeningReviewNotice() {
+  if (!isChesterOpeningReview(location.search)) return;
+  // Use the screen's existing label area so the review notice does not add
+  // another row, overflow the phone viewport, or cover the vehicle controls.
+  const brand = root.querySelector('.tgg-brand-copy strong');
+  const tagline = root.querySelector('.sr-tagline');
+  if (brand) {
+    brand.textContent = 'TGG World · Review';
+    brand.setAttribute('title', 'Chester exterior opening review · separate test career saves');
+  }
+  if (tagline) {
+    tagline.textContent = 'Chester exterior opening review · separate test career saves.';
+    tagline.setAttribute('role', 'status');
+  }
+}
+
 function showMenu() {
   clearRoot();
   applyAccessibility();
@@ -1355,6 +1372,7 @@ function showMenu() {
       showMenu();
     },
   });
+  showChesterOpeningReviewNotice();
   attachMenuAudio(root);
   const sound = RUNTIME.save?.settings?.sound !== false;
   menuScore.setEnabled(sound);
@@ -1403,16 +1421,17 @@ function showVehicleCollection(mode = 'change') {
       persistSave({ force: mode === 'create' });
       markMovingDay('ride');
       if (mode === 'create') {
-        // A new life opens inside the family home, in the bedroom. The first
-        // Moving Day step (getting out of bed) belongs to the player, not the
-        // menu, so nothing is ticked here.
-        startGame('family-home', { opening: true });
+        // The normal new life opens in the bedroom and still requires each
+        // Moving Day objective. Only the disposable review URL opts in to the
+        // alternate exterior opening; no additional objective is ticked here.
+        startGame('family-home', { opening: true, exteriorOpeningReview: isChesterOpeningReview(location.search) });
         return;
       }
       RUNTIME.hud?.showToast?.(picked.line, 3.2);
       showMenu();
     },
   });
+  showChesterOpeningReviewNotice();
 }
 
 /** The recovery menu's answers. None of them edits money, progress or missions. */
@@ -1505,6 +1524,21 @@ function startGame(missionId, options = {}) {
     );
     return;
   }
+  // Only the confirmed fresh-career vehicle picker can request this alternate
+  // entrance, and its URL has a distinct disposable save namespace.
+  let exteriorOpeningReview = false;
+  if (!checkpoint && missionId === 'family-home' && options.opening === true &&
+      options.exteriorOpeningReview === true && isChesterOpeningReview(location.search)) {
+    const previous = RUNTIME.save;
+    const prepared = prepareChesterOpeningReview(previous, { requested: true, freshCreation: true });
+    if (prepared.ok) {
+      RUNTIME.save = prepared.save;
+      if (persistSave()?.ok) {
+        missionId = 'scene-neighborhood';
+        exteriorOpeningReview = true;
+      } else RUNTIME.save = previous;
+    }
+  }
   clearRoot();
   RUNTIME.lastMission = missionId;
   document.body.classList.add('world-playing');
@@ -1530,8 +1564,8 @@ function startGame(missionId, options = {}) {
   RUNTIME.hud = hud;
   RUNTIME.audio = audio;
   hud.setSave(RUNTIME.save);
-  // Normal play begins in the live world. Film sequences remain explicit
-  // Studio previews and never seize the camera on scene entry.
+  // Normal play still begins in the live world. The alternate cinematic is
+  // enabled only by an explicit fresh-career review in an isolated save scope.
   const display = applyDisplaySettings();
   const recorder = createPlaytestRecorder();
   const session = createSession({
@@ -1542,6 +1576,19 @@ function startGame(missionId, options = {}) {
     save: RUNTIME.save,
     displayProfile: display,
     callbacks: {
+      onChesterOpeningReviewAction: (action, choice) => {
+        if (!isChesterOpeningReview(location.search)) return null;
+        const previous = RUNTIME.save;
+        const next = action === 'choose' ? chooseChesterOpeningReview(previous, choice)
+          : action === 'arrive' ? arriveChesterOpeningStudio(previous) : { ok: false };
+        if (!next.ok) return null;
+        RUNTIME.save = next.save;
+        if (!persistSave()?.ok) {
+          RUNTIME.save = previous;
+          return null;
+        }
+        return RUNTIME.save;
+      },
       onMissionComplete: ({ missionId: completedId, rewards }) => {
         const mission = missionById(completedId);
         const applied = applyMissionResult(RUNTIME.save, {
@@ -3365,6 +3412,9 @@ function startGame(missionId, options = {}) {
 
   if (checkpoint) session.restoreWorldPosition(checkpoint);
   else session.start(missionId, options);
+  if (isChesterOpeningReview(location.search) && (exteriorOpeningReview || options.resumePosition)) {
+    session.resumeChesterOpeningReview({ cinematic: exteriorOpeningReview });
+  }
   if (mindsetPreview) {
     disposeMindset = mountMindset({
       root, getSave: () => RUNTIME.save, place: () => session.digitalMindsetContext(),
