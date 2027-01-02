@@ -1,0 +1,325 @@
+✔ legacy body choices map to the approved 3D figure without mutating saves (0.6168ms)
+✔ mobile retries the same rig and switches only to the matching full variant (21.0524ms)
+✔ total asset failure refuses to substitute any different body (0.6041ms)
+✔ the realism pass keeps the body and head budgets (63.3814ms)
+✔ the skull carries form shading instead of one flat skin value (23.1679ms)
+✔ eyes are narrowed and carry a wet iris, not a bare bead (24.5043ms)
+✔ hair reads as a fibre material, not a moulded cap (18.6461ms)
+✔ clothing has real construction lines (36.8558ms)
+✔ the same save rebuilds the same person (32.1358ms)
+✔ every authored look still builds after the realism pass (709.246ms)
+✔ character customization includes clothing, accessories and four facial blendshapes (63.9534ms)
+✔ rig hierarchy and generated skin weights are valid and serialize with the character (38.3514ms)
+✔ character rebuilds preserve the rig and expression while changing wardrobe (28.8127ms)
+✔ animation tracks support position, rotation and scale keys, playback, stop and duplication (14.9973ms)
+✔ validated clips can be inserted from the shared library and invalid clips are refused (36.406ms)
+✔ mocap capability reporting is honest and distinguishes unsupported camera access (17.4836ms)
+THREE.GLTFExporter: userData of 'Nova' won't be serialized because of JSON.stringify error - Converting circular structure to JSON
+    --> starting at object with constructor 'Object'
+    |     property 'characterInstance' -> object with constructor 'Object'
+    |     property 'group' -> object with constructor 'Object'
+    |     property 'object' -> object with constructor 'Object'
+    --- property 'userData' closes the circle
+THREE.GLTFExporter: Creating normalized normal attribute from the non-normalized one.
+THREE.GLTFExporter: Creating normalized normal attribute from the non-normalized one.
+THREE.GLTFExporter: Creating normalized normal attribute from the non-normalized one.
+✔ a real rigged GLB carries skin, skeleton and animation through export and import (196.4968ms)
+✔ invalid glTF rig and animation references are rejected structurally (19.4206ms)
+✔ skin inspection reads interleaved skin attributes at their real stride (16.9327ms)
+✔ skin inspection detects unweighted vertices and invalid bone references (14.6764ms)
+✔ opening and neighborhood reuse the same authored 3D street composition and scale (3.9206ms)
+✔ exterior materials keep independent tileable color variation without network or canvases (8.176ms)
+✔ Carolina planting prototypes have colored branching trunks, crown detail and compact distant meshes (17.0347ms)
+✔ foliage is shared without moving on leaving home and stays within a bounded draw and triangle count (2.1434ms)
+✔ Market and Chester Counter boards are not occluded by old eaves or canopy at standing height (69.9044ms)
+✔ scene PMREM blur stays within Three r160’s 20-sample capture budget (0.925ms)
+✔ original turf: deterministic tiled diffuse, nonflat normal, bounded roughness and alpha (87.5269ms)
+✔ desktop maps linear/sRGB correct, mipmapped and bounded; mobile exactly one 128 map (10.0169ms)
+✔ metric UV projection preserves actual geometry/normal data and adjacent phase (2.0882ms)
+✔ real house garden owns turf maps; driveway geometry/height and backyard collision still present (554.5793ms)
+✔ actual street threshold preview owns new low-cost turf map rather than flat grass (83.6962ms)
+▶ live wardrobe
+  ✔ accepts known IDs only and leaves old careers on the original look (1.87ms)
+  ✔ keeps every layer in saved looks and the career without touching progression (1.7481ms)
+  ✔ packs private apparel and hair under bones without touching the shared model (41.6299ms)
+  ✔ tints only a private copy of the licensed material using mutable-free uniforms (2.2977ms)
+✔ live wardrobe (48.9293ms)
+✔ opening detail is figure-local and keeps the original wardrobe compile hook (1.6987ms)
+✔ casual-man-rigged keeps exact joints, UVs and draw topology while refining only the face and crown (214.3757ms)
+✔ casual-man-mobile keeps exact joints, UVs and draw topology while refining only the face and crown (138.4688ms)
+✔ opening shader preserves the source hook, gates the detail, and keeps separate skin, weave and shoe responses (0.8944ms)
+✔ the mobile body derives from the original rig and preserves its animation clips (15.1031ms)
+✔ the licensed player asset ships with a CC0 licence, checksum and honest gaps (11.7786ms)
+✔ the identity loads once and exposes authored plus generated clips (2.8937ms)
+✔ generated idle keeps the authored relaxed arms instead of A-pose arms (0.5584ms)
+✔ idle and talk plant both feet and keep quaternion bindings through crossfades (4.1536ms)
+✔ a clone reports the licensed source and switches roles without rebuilding (31.9622ms)
+✔ a failed identity load falls back instead of caching a broken resource (1.2579ms)
+✔ identity scale trusts a human-scale file and corrects an obvious outlier (1.1225ms)
+✔ the world and the Avatar Studio both use the licensed identity with a procedural fallback (8.9309ms)
+✔ body source is validated, saved and defaults to the licensed rig (2.483ms)
+✔ sky binding ignores a removed district and selects the new scene dome (0.888ms)
+✔ clock colours affect the actual painted gradient and overcast hides stars and sun (1.2676ms)
+✔ opt-in realistic horizon matches the supplied fog colour without changing default painting (2.4593ms)
+✖ frontage is one bounded colored draw entirely outside the interior (27.4769ms)
+✔ built family home keeps the 185-mesh mobile budget and normal exit (651.2199ms)
+✔ Horizon gains a distinctive two-screen cabin without changing shared driver contracts (281.3171ms)
+✔ live Horizon canvas presents true mph, fuel, drive and reverse without a false camera feed (99.967ms)
+✔ both Horizon displays clear the steering wheel and trim from the driver eye (146.0229ms)
+✔ Horizon rear has rounded quarters and two lens clusters, without changing other sedans (370.1434ms)
+✔ sculpted fascia clears the existing rear and side envelope, with no changed lamp contracts (99.2867ms)
+✔ Horizon front has angled lens pairs and no extra rendered geometry budget or lights (244.2045ms)
+✔ the backyard has a shed, a garden bed and a clear patio route (670.885ms)
+✔ the yard dressing keeps the mobile mesh budget (323.8352ms)
+✔ rear extension keeps a generous within-lot route and no overlapping lawn under sister floor (244.1077ms)
+✔ Horizon rotors spin; four stationary calipers follow their steering or axle mount (218.7483ms)
+✔ Wheel finish and career paint stay independent from brake finish; GT is unchanged (171.5255ms)
+✔ rolled fenders arch clear of all four tires and face outward (210.4496ms)
+✔ usable glazing and hinge-local mirrors show the existing four-seat cabin (162.2587ms)
+✔ Horizon has a single clear pane per hinged door and untinted cabin sightlines (94.69ms)
+✔ the opening career resolves to the sculpted Horizon, not a generic sedan (264.1455ms)
+✔ four Horizon tires stay grounded and both sides show raised split alloy spokes (105.8479ms)
+✔ portrait Horizon uses the near-windshield sight line below the roof (1.5327ms)
+✔ landscape cockpit and all seven alternate camera poses remain identical (1.6105ms)
+✔ both live dials repaint whichever upload canvas the quality profile chose (1.1783ms)
+✔ Horizon shell batches identical surfaces without deleting or moving triangles (1412.2291ms)
+✔ Door, paint, glazing, lighting, named mount and rotating wheels stay independent (102.776ms)
+✔ Horizon batches only fixed cabin surfaces and preserves every seat cushion and control mount (402.2679ms)
+✔ the city clock selects night, day and dusk lighting (2.8625ms)
+✔ dawn and dusk blend instead of snapping between presets (0.4816ms)
+✔ lighting wraps past midnight and always returns valid values (0.5805ms)
+✔ lighting keyframes cover the full day in order (0.1485ms)
+✔ clothing masks distinguish the starter jacket and denim from face, hair and sneakers (1.5463ms)
+✔ the active player gets private colour uniforms without cloning the atlas or changing the source (2.6887ms)
+✔ untextured fallback and static assets are not retinted (1.7755ms)
+✔ authored room surfaces have deterministic detail and opaque texels (83.8212ms)
+✔ contact shading uses wall geometry, not an artificial line across the doorway (3.2481ms)
+✔ canopy shading and clusters share one mesh per shrub or tree (12.0235ms)
+✔ mobile home keeps room-specific contact maps and the visible new finishes (575.7529ms)
+[TGG World] studio showcase TypeError: Invalid URL
+    at new URL (node:internal/url:895:25)
+    at assetUrl (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:28:10)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:33:16)
+    at mountStudioShowcase (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:77:5)
+    at attachScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:2609:7)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:1896:5)
+    at Object.start (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:14981:7)
+    at sedanSession (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-vehicle-sedan-cabin.test.js:38:18)
+    at TestContext.<anonymous> (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-vehicle-sedan-cabin.test.js:54:31)
+    at Test.runInAsyncScope (node:async_hooks:227:14) {
+  code: 'ERR_INVALID_URL',
+  input: 'assets/studio/studio-monolith-source.glb'
+}
+[TGG World] studio showcase TypeError: Invalid URL
+    at new URL (node:internal/url:895:25)
+    at assetUrl (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:28:10)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:33:16)
+    at mountStudioShowcase (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:77:5)
+    at attachScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:2609:7)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:1896:5)
+    at Object.start (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:14981:7)
+    at sedanSession (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-vehicle-sedan-cabin.test.js:38:18)
+    at TestContext.<anonymous> (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-vehicle-sedan-cabin.test.js:100:45)
+    at Test.runInAsyncScope (node:async_hooks:227:14) {
+  code: 'ERR_INVALID_URL',
+  input: 'assets/studio/studio-monolith-source.glb'
+}
+✔ the sedan driver door opens for entry, closes behind the driver, and reopens for exit (1094.9024ms)
+✔ the rear-left seat is entered and left through the rear door, and cannot drive (684.0852ms)
+✔ the digital cluster is unoccluded and readable from the cockpit eye (33.9593ms)
+[TGG World] studio showcase TypeError: Invalid URL
+    at new URL (node:internal/url:895:25)
+    at assetUrl (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:28:10)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:33:16)
+    at mountStudioShowcase (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:77:5)
+    at attachScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:2609:7)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:1896:5)
+    at Object.start (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:14981:7)
+    at TestContext.<anonymous> (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-vehicle-sedan-roofline.test.js:193:11)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+  code: 'ERR_INVALID_URL',
+  input: 'assets/studio/studio-monolith-source.glb'
+}
+real geography charlotte failed: [TypeError: Failed to parse URL from geo/charlotte.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/charlotte.json'
+  }
+}
+[district] outfit male-suit unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] outfit female-suit unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] outfit male-hoodie unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] outfit female-punk unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] authored cast failed Error: no authored outfits loaded: male-suit: fetch failed; female-suit: fetch failed; male-hoodie: fetch failed; female-punk: fetch failed
+    at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/district-cast.js:123:15
+✔ the licensed body fits the sedan seat under the roof and above the floor in all four seats (1584.1131ms)
+[TGG World] studio showcase TypeError: Invalid URL
+    at new URL (node:internal/url:895:25)
+    at assetUrl (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:28:10)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:33:16)
+    at mountStudioShowcase (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/studio-showcase.js:77:5)
+    at attachScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:2609:7)
+    at loadScene (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:1896:5)
+    at Object.start (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/session.js:14981:7)
+    at TestContext.<anonymous> (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-vehicle-sedan-seat.test.js:63:11)
+    at async Test.run (node:internal/test_runner/test:1409:7)
+    at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+  code: 'ERR_INVALID_URL',
+  input: 'assets/studio/studio-monolith-source.glb'
+}
+real geography charlotte failed: [TypeError: Failed to parse URL from geo/charlotte.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/charlotte.json'
+  }
+}
+[district] outfit male-suit unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] outfit female-suit unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] outfit male-hoodie unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] outfit female-punk unavailable [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[district] authored cast failed Error: no authored outfits loaded: male-suit: fetch failed; female-suit: fetch failed; male-hoodie: fetch failed; female-punk: fetch failed
+    at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/game/district-cast.js:123:15
+✔ the licensed body parents to the sedan, seats, and exits to the kerb (1991.5605ms)
+ℹ tests 92
+ℹ suites 1
+ℹ pass 91
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3310.0299
+
+✖ failing tests:
+
+test at test\world-family-frontage.test.js:6:1
+✖ frontage is one bounded colored draw entirely outside the interior (27.4769ms)
+  AssertionError [ERR_ASSERTION]: cladding never reaches the interior rooms
+      at TestContext.<anonymous> (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/test/world-family-frontage.test.js:14:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

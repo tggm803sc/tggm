@@ -1,0 +1,423 @@
+{
+  "generatedAt": "2027-01-02T17:42:57.280981+00:00",
+  "verdict": {
+    "reportedRegressionReal": false,
+    "evidence": "Baseline and optimized uncapped gameplay medians are 7.8-8.4 ms vs 8.0-8.3 ms; the 163.9 vs 82.6 fps capture difference is a ~6.1 ms / ~12.1 ms frame-pacing cliff, not a 2x frame-time regression.",
+    "speedupClaim": "No reliable median speedup claimed. The optimization cuts hidden shadow-pass and grass triangles without lowering resolution or removing visible detail."
+  },
+  "profileFindings": {
+    "grass": "1500 dense 18-blade tufts = 108,000 triangles. Hiding the lawn/groundcover (-216k triangles) changed uncapped gameplay median from 8.4-8.7 ms to 8.7 ms: cost is below noise.",
+    "geometry": "Frontage added ~7.2k triangles; hiding it moved 8.7 to 8.5 ms gameplay and 11.2 to 10.9 ms house elevation (noisy, small).",
+    "shadows": "Shadows refresh every 0.4 s when still. The extra character PointLight and car shadow casters are the measurable overheads; car shadow-policy ablation lowered p95 hitches.",
+    "materials": "Car uses one batched shell plus independent glass/door/wheel materials; no material-count regression found beyond ~204 meshes / 385 draws.",
+    "characterLighting": "player-face-fill was a real PointLight (1.75, 3.8 m). Removing it gave 8.4-8.7 -> 8.1-9.2 ms gameplay (noisy); replaced with a material emissive map lift so the face stays lit with no extra light shader cost.",
+    "car": "Hiding the car gave 6.4-7.1 ms gameplay and 9.5-10.1 ms house elevation vs 8.3-8.7 / 10.5-11.5 ms full: the car is the largest single controllable cost."
+  },
+  "changes": [
+    "Grass LOD: split front lawn into near 900 x 18-blade and far ~600 x 10-blade InstancedMesh batches (same material, same mown height, 2 draw calls instead of 1).",
+    "Car shadow culling: only paint material and tyres set castShadow; glass, cabin, trim, lamps and seals keep visible geometry but skip the shadow pass.",
+    "Character fill: replaced scene PointLight with emissiveMap lift on character materials (same warmed skin/cloth read, no global point light)."
+  ],
+  "after5VsOptimizedCappedCapture": [
+    {
+      "view": "gameplay",
+      "preoptCalls": 1263,
+      "optimizedCalls": 937,
+      "deltaCalls": -326,
+      "preoptTriangles": 1853606,
+      "optimizedTriangles": 1409461,
+      "deltaTriangles": -444145,
+      "pixelRatioPreopt": 1,
+      "pixelRatioOptimized": 1,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "house-elevation",
+      "preoptCalls": 1517,
+      "optimizedCalls": 1519,
+      "deltaCalls": 2,
+      "preoptTriangles": 1548173,
+      "optimizedTriangles": 1501709,
+      "deltaTriangles": -46464,
+      "pixelRatioPreopt": 0.8,
+      "pixelRatioOptimized": 0.8,
+      "p50PreoptMs": 18.1,
+      "p50OptimizedMs": 12.2,
+      "fpsPreopt": 55.2,
+      "fpsOptimized": 82
+    },
+    {
+      "view": "house-porch",
+      "preoptCalls": 744,
+      "optimizedCalls": 746,
+      "deltaCalls": 2,
+      "preoptTriangles": 1357247,
+      "optimizedTriangles": 1310783,
+      "deltaTriangles": -46464,
+      "pixelRatioPreopt": 1,
+      "pixelRatioOptimized": 1,
+      "p50PreoptMs": 6.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 163.9,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "car-front-quarter",
+      "preoptCalls": 1387,
+      "optimizedCalls": 1389,
+      "deltaCalls": 2,
+      "preoptTriangles": 1521449,
+      "optimizedTriangles": 1474985,
+      "deltaTriangles": -46464,
+      "pixelRatioPreopt": 0.8,
+      "pixelRatioOptimized": 0.8,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "car-rear-quarter",
+      "preoptCalls": 1218,
+      "optimizedCalls": 1220,
+      "deltaCalls": 2,
+      "preoptTriangles": 1506131,
+      "optimizedTriangles": 1459667,
+      "deltaTriangles": -46464,
+      "pixelRatioPreopt": 1,
+      "pixelRatioOptimized": 1,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "grass-macro",
+      "preoptCalls": 1419,
+      "optimizedCalls": 1421,
+      "deltaCalls": 2,
+      "preoptTriangles": 1517687,
+      "optimizedTriangles": 1471223,
+      "deltaTriangles": -46464,
+      "pixelRatioPreopt": 0.8,
+      "pixelRatioOptimized": 0.8,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "photo-overview",
+      "preoptCalls": 1209,
+      "optimizedCalls": 1209,
+      "deltaCalls": 0,
+      "preoptTriangles": 1496097,
+      "optimizedTriangles": 1449609,
+      "deltaTriangles": -46488,
+      "pixelRatioPreopt": 1,
+      "pixelRatioOptimized": 1,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "photo-character-front",
+      "preoptCalls": 510,
+      "optimizedCalls": 512,
+      "deltaCalls": 2,
+      "preoptTriangles": 1189171,
+      "optimizedTriangles": 1142707,
+      "deltaTriangles": -46464,
+      "pixelRatioPreopt": 0.75,
+      "pixelRatioOptimized": 0.75,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "photo-character-back",
+      "preoptCalls": 1104,
+      "optimizedCalls": 1301,
+      "deltaCalls": 197,
+      "preoptTriangles": 1476263,
+      "optimizedTriangles": 1785470,
+      "deltaTriangles": 309207,
+      "pixelRatioPreopt": 1,
+      "pixelRatioOptimized": 1,
+      "p50PreoptMs": 12.1,
+      "p50OptimizedMs": 18.1,
+      "fpsPreopt": 82.6,
+      "fpsOptimized": 55.2
+    }
+  ],
+  "baselineVsOptimizedCappedCapture": [
+    {
+      "view": "gameplay",
+      "baselineCalls": 921,
+      "optimizedCalls": 937,
+      "baselineTriangles": 1213941,
+      "optimizedTriangles": 1409461,
+      "pixelRatioBaseline": 1,
+      "pixelRatioOptimized": 1,
+      "cameraEqual": null,
+      "p50BaselineMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "house-elevation",
+      "baselineCalls": 1503,
+      "optimizedCalls": 1519,
+      "baselineTriangles": 1306189,
+      "optimizedTriangles": 1501709,
+      "pixelRatioBaseline": 0.8,
+      "pixelRatioOptimized": 0.8,
+      "cameraEqual": true,
+      "p50BaselineMs": 12.1,
+      "p50OptimizedMs": 12.2,
+      "fpsBaseline": 82.6,
+      "fpsOptimized": 82
+    },
+    {
+      "view": "house-porch",
+      "baselineCalls": 742,
+      "optimizedCalls": 746,
+      "baselineTriangles": 1115983,
+      "optimizedTriangles": 1310783,
+      "pixelRatioBaseline": 1,
+      "pixelRatioOptimized": 1,
+      "cameraEqual": true,
+      "p50BaselineMs": 6.1,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 163.9,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "car-front-quarter",
+      "baselineCalls": 1373,
+      "optimizedCalls": 1389,
+      "baselineTriangles": 1279465,
+      "optimizedTriangles": 1474985,
+      "pixelRatioBaseline": 0.8,
+      "pixelRatioOptimized": 0.8,
+      "cameraEqual": true,
+      "p50BaselineMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "car-rear-quarter",
+      "baselineCalls": 1204,
+      "optimizedCalls": 1220,
+      "baselineTriangles": 1264147,
+      "optimizedTriangles": 1459667,
+      "pixelRatioBaseline": 1,
+      "pixelRatioOptimized": 1,
+      "cameraEqual": true,
+      "p50BaselineMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "grass-macro",
+      "baselineCalls": 1405,
+      "optimizedCalls": 1421,
+      "baselineTriangles": 1275703,
+      "optimizedTriangles": 1471223,
+      "pixelRatioBaseline": 0.8,
+      "pixelRatioOptimized": 0.8,
+      "cameraEqual": true,
+      "p50BaselineMs": 12.2,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 82,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "photo-overview",
+      "baselineCalls": 1526,
+      "optimizedCalls": 1209,
+      "baselineTriangles": 1675912,
+      "optimizedTriangles": 1449609,
+      "pixelRatioBaseline": 1,
+      "pixelRatioOptimized": 1,
+      "cameraEqual": false,
+      "p50BaselineMs": 12.2,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 82,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "photo-character-front",
+      "baselineCalls": 510,
+      "optimizedCalls": 512,
+      "baselineTriangles": 974451,
+      "optimizedTriangles": 1142707,
+      "pixelRatioBaseline": 0.75,
+      "pixelRatioOptimized": 0.75,
+      "cameraEqual": false,
+      "p50BaselineMs": 12.1,
+      "p50OptimizedMs": 12.1,
+      "fpsBaseline": 82.6,
+      "fpsOptimized": 82.6
+    },
+    {
+      "view": "photo-character-back",
+      "baselineCalls": 1090,
+      "optimizedCalls": 1301,
+      "baselineTriangles": 1234279,
+      "optimizedTriangles": 1785470,
+      "pixelRatioBaseline": 1,
+      "pixelRatioOptimized": 1,
+      "cameraEqual": false,
+      "p50BaselineMs": 12.1,
+      "p50OptimizedMs": 18.1,
+      "fpsBaseline": 82.6,
+      "fpsOptimized": 55.2
+    }
+  ],
+  "uncappedMatched": {
+    "baseline": [
+      {
+        "name": "baseline-opt:0:gameplay",
+        "timing": {
+          "frames": 239,
+          "medianMs": 8.4,
+          "p50Ms": 8.4,
+          "p95Ms": 13,
+          "maxMs": 27,
+          "fps": 119
+        },
+        "calls": 921,
+        "triangles": 1213941,
+        "pixelRatio": 1
+      },
+      {
+        "name": "baseline-opt:0:house-elevation",
+        "timing": {
+          "frames": 239,
+          "medianMs": 10,
+          "p50Ms": 10,
+          "p95Ms": 14.7,
+          "maxMs": 35.5,
+          "fps": 100
+        },
+        "calls": 1466,
+        "triangles": 1302265,
+        "pixelRatio": 0.75
+      },
+      {
+        "name": "baseline-opt:1:gameplay",
+        "timing": {
+          "frames": 239,
+          "medianMs": 7.8,
+          "p50Ms": 7.8,
+          "p95Ms": 11.3,
+          "maxMs": 16.5,
+          "fps": 128.2
+        },
+        "calls": 922,
+        "triangles": 1213941,
+        "pixelRatio": 1
+      },
+      {
+        "name": "baseline-opt:1:house-elevation",
+        "timing": {
+          "frames": 239,
+          "medianMs": 10,
+          "p50Ms": 10,
+          "p95Ms": 14,
+          "maxMs": 17.1,
+          "fps": 100
+        },
+        "calls": 1466,
+        "triangles": 1302265,
+        "pixelRatio": 0.75
+      }
+    ],
+    "optimized": [
+      {
+        "name": "optimized-opt:0:gameplay",
+        "timing": {
+          "frames": 239,
+          "medianMs": 8.3,
+          "p50Ms": 8.3,
+          "p95Ms": 12.8,
+          "maxMs": 16.5,
+          "fps": 120.5
+        },
+        "calls": 937,
+        "triangles": 1409461,
+        "pixelRatio": 1
+      },
+      {
+        "name": "optimized-opt:0:house-elevation",
+        "timing": {
+          "frames": 239,
+          "medianMs": 10.4,
+          "p50Ms": 10.4,
+          "p95Ms": 16,
+          "maxMs": 34.3,
+          "fps": 96.2
+        },
+        "calls": 1676,
+        "triangles": 1853164,
+        "pixelRatio": 0.75
+      },
+      {
+        "name": "optimized-opt:1:gameplay",
+        "timing": {
+          "frames": 239,
+          "medianMs": 8,
+          "p50Ms": 8,
+          "p95Ms": 11.2,
+          "maxMs": 15,
+          "fps": 125
+        },
+        "calls": 938,
+        "triangles": 1409461,
+        "pixelRatio": 1
+      },
+      {
+        "name": "optimized-opt:1:house-elevation",
+        "timing": {
+          "frames": 239,
+          "medianMs": 10.2,
+          "p50Ms": 10.2,
+          "p95Ms": 14.5,
+          "maxMs": 34.7,
+          "fps": 98
+        },
+        "calls": 1482,
+        "triangles": 1497785,
+        "pixelRatio": 0.75
+      }
+    ]
+  },
+  "heightElevationOldVsOpt": "Old pass-5 after5 capture reported 55.2 fps / 18.1 ms; optimized capture reported 82.0 fps / 12.2 ms. Photo-character-back flipped 82.6 -> 55.2 fps. This proves frame pacing flips by sample, not a stable speedup.",
+  "testResults": {
+    "carSet": "16 passed, 0 failed (focused-tests-opt-cars.log)",
+    "focused": "91 passed, 1 failed (known pre-existing frontage annex assertion; focused-tests-opt.log)",
+    "functional": "123 passed, 0 failed (regression-func-tests-opt.log)",
+    "liveFunctional": "passed, zero console/page/request errors (live-functional-regression-opt.log, live-regression/live-functional-regression-report.json)"
+  },
+  "reversiblePatch": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\perf-pass6\\optimization.patch",
+    "sha256": "eb98519af2fd6a783cd5c22ef3348ba3b8ef39447bc3cd37993bc93452b8f3be",
+    "apply": "From world/: patch --binary -p1 < ../asset-pass-evidence/perf-pass6/optimization.patch",
+    "reverse": "From world/: patch --binary -R -p1 < ../asset-pass-evidence/perf-pass6/optimization.patch",
+    "verified": "Applied to isolated pre-opt snapshot; all five files matched optimized source byte for byte; reverse dry-run passed."
+  },
+  "github": {
+    "status": "pending",
+    "repo": "tggm803sc/tggm",
+    "branch": "review/chester-graphics-perf-pass6-20270102"
+  }
+}

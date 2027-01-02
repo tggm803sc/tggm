@@ -1,0 +1,123 @@
+--- a/src/world/game/session.js
++++ b/src/world/game/session.js
+@@ -1435,13 +1435,24 @@
+     return true;
+   }
+ 
+-  /** One small hero fill, so the face reads when the key light is behind. */
++  /** Material-only hero fill: lift character maps without a global point light. */
+   function addFaceFill(mesh) {
+-    const faceFill = new THREE.PointLight(0xffead8, 1.75, 3.8, 2);
+-    faceFill.position.set(0, 1.45, -0.68);
+-    faceFill.name = 'player-face-fill';
+-    mesh.add(faceFill);
+-    return faceFill;
++    const fill = new THREE.Color(0xffead8);
++    const seen = new Set();
++    mesh.traverse((node) => {
++      if (!node.isMesh) return;
++      const materials = Array.isArray(node.material) ? node.material : [node.material];
++      for (const mat of materials) {
++        if (!mat || seen.has(mat) || mat.userData?.tggFaceFill || !mat.map || !mat.emissive?.isColor || mat.emissiveMap) continue;
++        seen.add(mat);
++        mat.emissiveMap = mat.map;
++        mat.emissive.copy(fill);
++        mat.emissiveIntensity = 0.12;
++        mat.userData.tggFaceFill = true;
++        mat.needsUpdate = true;
++      }
++    });
++    return null;
+   }
+ 
+   /**
+--- a/src/world/game/sedan.js
++++ b/src/world/game/sedan.js
+@@ -597,5 +597,10 @@
+     wheelbase: config.dimensions?.wheelbase ?? 3.05,
+     track: (config.dimensions?.width ?? 1.88) - 0.24,
+   };
++  // Shadow LOD: only painted bodywork and tyres need to cast. Glass, cabin,
++  // trim, lamps and seals keep their visible shape but skip the shadow pass.
++  group.traverse((node) => {
++    if (node.isMesh) node.userData.vehicleShadowCaster = node.material === paint || node.material === wheelMat;
++  });
+   return group;
+ }
+--- a/src/world/game/vehicle-lighting.js
++++ b/src/world/game/vehicle-lighting.js
+@@ -235,7 +235,8 @@
+     if(!node.isMesh)return;
+     const materials=Array.isArray(node.material)?node.material:[node.material];
+     node.castShadow=!!enabled&&!node.userData.vehicleGroundEffect&&
+-            materials.every(material=>!material?.transparent||material.alphaTest>0);
++      node.userData.vehicleShadowCaster!==false&&
++      materials.every(material=>!material?.transparent||material.alphaTest>0);
+   });
+ }
+ 
+--- a/src/world/game/chester.js
++++ b/src/world/game/chester.js
+@@ -756,12 +756,13 @@
+   // behind the camera instead of on the visible front lawn.
+   const count = low ? 140 : 1500;
+   const grass = chesterPlantGeometry('grass', { distant: false, dense: true });
++  const grassFar = low ? null : chesterPlantGeometry('grass', { distant: false, dense: true, lod: 'far' });
+   const material = new THREE.MeshStandardMaterial({ color: '#c6d6b0', vertexColors: true, roughness: 0.9, metalness: 0 });
+   material.name = 'chester-front-lawn-blades';
+-  const tufts = new THREE.InstancedMesh(grass, material, count);
+-  tufts.name = 'chester-front-lawn-tufts';
+-  tufts.receiveShadow = true;
+-  tufts.castShadow = false;
++  // Two instanced LOD batches: full 18-blade tufts near the lawn centre and
++  // 10-blade tufts at the outer edge keep the mown silhouette with fewer tris.
++  const buckets = low ? [{ name: 'chester-front-lawn-tufts', matrices: [] }]
++    : [{ name: 'chester-front-lawn-tufts', matrices: [] }, { name: 'chester-front-lawn-tufts-far', matrices: [] }];
+   const rand = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+   const matrix = new THREE.Matrix4(), position = new THREE.Vector3();
+   const rotation = new THREE.Quaternion(), scale = new THREE.Vector3();
+@@ -790,11 +791,20 @@
+     // length, instead of reading like tall ornamental reeds.
+     scale.set(s, s * (0.42 + rand(i * 3 + 5) * 0.22), s);
+     matrix.compose(position, rotation, scale);
+-    tufts.setMatrixAt(i, matrix);
++    const far = !low && Math.hypot(x + 2.15, houseZ - 15.25) > 8.2;
++    buckets[far ? 1 : 0].matrices.push(matrix.clone());
+   }
+-  tufts.instanceMatrix.needsUpdate = true;
+-  tufts.computeBoundingSphere?.();
+-  root.add(tufts);
++  buckets.forEach((bucket, index) => {
++    if (!bucket.matrices.length) return;
++    const tufts = new THREE.InstancedMesh(index ? grassFar : grass, material, bucket.matrices.length);
++    tufts.name = bucket.name;
++    tufts.receiveShadow = true;
++    tufts.castShadow = false;
++    bucket.matrices.forEach((m, i) => tufts.setMatrixAt(i, m));
++    tufts.instanceMatrix.needsUpdate = true;
++    tufts.computeBoundingSphere?.();
++    root.add(tufts);
++  });
+ }
+ 
+ function buildStreetGround(root, settings = {}) {
+--- a/src/world/game/chester-vegetation.js
++++ b/src/world/game/chester-vegetation.js
+@@ -165,7 +165,7 @@
+   clump(bag,vec(-.011,.992,.011),.068,.072,.071,16,pine[2],0);
+ }
+ 
+-export function chesterPlantGeometry(species, { distant = false, dense = false } = {}) {
++export function chesterPlantGeometry(species, { distant = false, dense = false, lod = 'near' } = {}) {
+   const bag = partBag();
+   if (species==='oak') liveOak(bag,distant);
+   else if (species==='pine') loblolly(bag,distant);
+@@ -181,7 +181,7 @@
+       }
+     }
+   } else if (species==='grass') {
+-    const count = dense ? 18 : 12;
++    const count = dense ? (lod === 'far' ? 10 : 18) : 12;
+     for(let i=0;i<count;i++) {
+       const a=i*GOLDEN;
+       const d=vec(Math.cos(a), dense ? .52+.22*(i%4) : .85+.20*(i%4), Math.sin(a));

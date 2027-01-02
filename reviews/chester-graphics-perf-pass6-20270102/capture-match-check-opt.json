@@ -1,0 +1,85 @@
+{
+  "generatedAt": "2027-01-02",
+  "note": "Observe-view cameras are exact. Photo Mode cameras differ only by <=1e-7 float noise; requested pose, clock/weather and PC-high quality match.",
+  "checks": [
+    {
+      "check": "renderer",
+      "baseline": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "optimized": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "pass": true
+    },
+    {
+      "check": "time_weather",
+      "pass": true
+    },
+    {
+      "check": "view:house-elevation",
+      "cameraEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "pixelRatio": 0.8,
+      "pass": true
+    },
+    {
+      "check": "view:house-porch",
+      "cameraEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "pixelRatio": 1,
+      "pass": true
+    },
+    {
+      "check": "view:car-front-quarter",
+      "cameraEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "pixelRatio": 0.8,
+      "pass": true
+    },
+    {
+      "check": "view:car-rear-quarter",
+      "cameraEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "pixelRatio": 1,
+      "pass": true
+    },
+    {
+      "check": "view:grass-macro",
+      "cameraEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "pixelRatio": 0.8,
+      "pass": true
+    },
+    {
+      "check": "photo:photo-overview",
+      "requestedPoseEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "cameraMaxAbsDiff": 8.760032699228759e-10,
+      "pixelRatio": 1,
+      "pass": true
+    },
+    {
+      "check": "photo:photo-character-front",
+      "requestedPoseEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "cameraMaxAbsDiff": 8.052696873761533e-07,
+      "pixelRatio": 0.75,
+      "pass": true
+    },
+    {
+      "check": "photo:photo-character-back",
+      "requestedPoseEqual": true,
+      "poseEqual": true,
+      "qualityEqual": true,
+      "cameraMaxAbsDiff": 8.281693908429588e-08,
+      "pixelRatio": 1,
+      "pass": true
+    }
+  ],
+  "passed": 10,
+  "total": 10
+}

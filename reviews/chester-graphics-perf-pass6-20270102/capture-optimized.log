@@ -1,0 +1,179 @@
+{
+  "label": "optimized",
+  "rendererMode": "rtx",
+  "buildIdentity": {
+    "candidateBase": "49c2f92b",
+    "isolatedCheckout": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world",
+    "captureDistRoot": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\dist",
+    "capturePublicRoot": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\public",
+    "buildSha": "perf-pass6-20270102",
+    "distWorldHtmlSha256": "bd7fecb0c783df1d3500ac7aae95d3538665fc41bd3f97fb73343476c057c792",
+    "worldChunk": "world-CcXsxbID.js",
+    "worldChunkSha256": "ca6e7bd2e8eba9e65f176b0132bb0c372a604970d9f43d04f4a9f57d98539469",
+    "publicRuntimeSha256": "72fc8d93dc507f30145dc208db6a402d135f4dcc07631f5719e9496035f0a7f6",
+    "meridianGlbSha256": "113c7e90a80a3f4c9483ee250ea96025d459627684ae77d8c664ffe606d90c1a",
+    "avatarGlbSha256": "047b3f5ac1c5fdc870bf91c9e3187d14db0f1a309bfcb2edb05d3a3d536a28e7"
+  },
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "gameplay": {
+    "frameStats": {
+      "frames": 228,
+      "p50Ms": 12.1,
+      "p95Ms": 18.2,
+      "fps": 82.6,
+      "scene": "scene-family-home"
+    },
+    "draw": {
+      "calls": 937,
+      "triangles": 1409461,
+      "textures": 138
+    },
+    "playerIdentity": {
+      "status": "licensed",
+      "asset": "casual-man-cc0",
+      "label": "Casual Man",
+      "license": "CC0-1.0",
+      "faceRig": false,
+      "variant": "full",
+      "error": null
+    },
+    "playerBody": "casual-man-cc0"
+  },
+  "views": [
+    {
+      "name": "house-elevation",
+      "draw": {
+        "calls": 1519,
+        "triangles": 1501709,
+        "textures": 178
+      },
+      "frameStats": {
+        "frames": 82,
+        "p50Ms": 12.2,
+        "p95Ms": 24.2,
+        "fps": 82,
+        "scene": "scene-family-home"
+      },
+      "bytes": 1239940
+    },
+    {
+      "name": "house-porch",
+      "draw": {
+        "calls": 746,
+        "triangles": 1310783,
+        "textures": 180
+      },
+      "frameStats": {
+        "frames": 99,
+        "p50Ms": 12.1,
+        "p95Ms": 18.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "bytes": 2179470
+    },
+    {
+      "name": "car-front-quarter",
+      "draw": {
+        "calls": 1389,
+        "triangles": 1474985,
+        "textures": 181
+      },
+      "frameStats": {
+        "frames": 92,
+        "p50Ms": 12.1,
+        "p95Ms": 18.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "bytes": 1376136
+    },
+    {
+      "name": "car-rear-quarter",
+      "draw": {
+        "calls": 1220,
+        "triangles": 1459667,
+        "textures": 186
+      },
+      "frameStats": {
+        "frames": 95,
+        "p50Ms": 12.1,
+        "p95Ms": 18.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "bytes": 1732847
+    },
+    {
+      "name": "grass-macro",
+      "draw": {
+        "calls": 1421,
+        "triangles": 1471223,
+        "textures": 189
+      },
+      "frameStats": {
+        "frames": 87,
+        "p50Ms": 12.1,
+        "p95Ms": 18.3,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "bytes": 1351324
+    }
+  ],
+  "photos": [
+    {
+      "name": "photo-overview",
+      "draw": {
+        "calls": 1209,
+        "triangles": 1449609,
+        "textures": 189
+      },
+      "frameStats": {
+        "frames": 72,
+        "p50Ms": 12.1,
+        "p95Ms": 18.3,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "bytes": 1986772
+    },
+    {
+      "name": "photo-character-front",
+      "draw": {
+        "calls": 512,
+        "triangles": 1142707,
+        "textures": 196
+      },
+      "frameStats": {
+        "frames": 79,
+        "p50Ms": 12.1,
+        "p95Ms": 18.3,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "bytes": 1186111
+    },
+    {
+      "name": "photo-character-back",
+      "draw": {
+        "calls": 1301,
+        "triangles": 1785470,
+        "textures": 196
+      },
+      "frameStats": {
+        "frames": 64,
+        "p50Ms": 18.1,
+        "p95Ms": 24.2,
+        "fps": 55.2,
+        "scene": "scene-family-home"
+      },
+      "bytes": 2180701
+    }
+  ],
+  "errors": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedRequests": []
+  }
+}
