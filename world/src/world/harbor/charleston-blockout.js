@@ -62,21 +62,45 @@ function foliageTexture(){
  tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
  return tex;
 }
-export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail,landscapeDetail=true}={}){
+// Atlas rectangles are measured from Poly Haven island_tree_03 leaf sheets.
+// Geometry is original; the actual CC0 review textures are caller-provided.
+export function harborLeafCardGeometry(){
+ const uvBoxes=[[0,0,155,528],[160,0,350,420],[356,0,503,390],[516,0,688,405],[694,0,855,435],[0,595,197,1024],[207,580,378,1024],[418,610,590,1024]];
+ const vertices=[],uvs=[],indices=[],q=new THREE.Quaternion(),e=new THREE.Euler();
+ for(let i=0;i<70;i++){
+  const a=i*2.399963, y=1-2*(i+.5)/70,rad=1.55*Math.cbrt((i%17+.6)/17);
+  const x=Math.cos(a)*Math.sqrt(1-y*y)*rad,z=Math.sin(a)*Math.sqrt(1-y*y)*rad;
+  const w=.32+(i%5)*.027,h=.68+(i%7)*.014;
+  const [u0,v0,u1,v1]=uvBoxes[i%uvBoxes.length].map(n=>n/1024);
+  q.setFromEuler(e.set(i*1.618,a,i*.737));
+  const base=vertices.length/3;
+  for(const [px,py,u,v] of [[-w/2,-h/2,u0,1-v1],[w/2,-h/2,u1,1-v1],[w/2,h/2,u1,1-v0],[-w/2,h/2,u0,1-v0]]){
+   const p=new THREE.Vector3(px,py,0).applyQuaternion(q);vertices.push(p.x+x,p.y+y*rad,p.z+z);uvs.push(u,v);
+  }
+  indices.push(base,base+1,base+2,base,base+2,base+3);
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+ g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+ g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail,landscapeDetail=true,photoAssets=null}={}){
+ const photoLandscape=Boolean(surfaceDetail&&landscapeDetail&&photoAssets?.leafColor?.isTexture&&photoAssets?.leafAlpha?.isTexture&&photoAssets?.grassColor?.isTexture);
  const root=new THREE.Group();root.name=HARBOR.id;
- root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail,landscapeDetail};
+ root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail,landscapeDetail,photoLandscape};
  const materials=new Map(),geometries=new Map(),ownedTextures=[];
  function mat(k){
   if(!materials.has(k)){
    const key=surfaceDetail&&surfaceMaterials[k];
-   const material=key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0});
+   const material=k==='leaf'?new THREE.MeshStandardMaterial({color:0xffffff,map:photoAssets.leafColor,alphaMap:photoAssets.leafAlpha,alphaTest:.45,side:THREE.DoubleSide,roughness:.9}):key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0});
    if(k==='water'&&waterDetail){
     const [color,normal]=waterTextures();ownedTextures.push(color,normal);
     material.map=color;material.normalMap=normal;material.normalScale.set(.62,.62);
    }
    if(k==='green'&&landscapeDetail){
     material.color.set(0xffffff);
-    if(surfaceDetail){material.map=foliageTexture();ownedTextures.push(material.map)}
+    if(photoLandscape)material.map=photoAssets.grassColor;
+    else if(surfaceDetail){material.map=foliageTexture();ownedTextures.push(material.map)}
    }
    materials.set(k,material);
   }
@@ -161,7 +185,7 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
  for(const [tree,x] of [-66,-55,-6,12,66].entries()){
   const z=landscapeDetail?1.4:0;
   const trunk=cylinder('tree-trunk',x,0,z,.21,3.4,'timber');
-  const key='tree-canopy';if(!geometries.has(key))geometries.set(key,new THREE.IcosahedronGeometry(1.65,1));
+  const key='tree-canopy';if(!geometries.has(key))geometries.set(key,photoLandscape?harborLeafCardGeometry():new THREE.IcosahedronGeometry(1.65,1));
   const geo=geometries.get(key);
   if(!landscapeDetail){
    const mesh=new THREE.Mesh(geo,mat('green'));mesh.name='street-tree-canopy';mesh.position.set(x,3.75,z);mesh.scale.set(1,.9,1);root.add(mesh);
@@ -169,7 +193,7 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
   }
   trunk.scale.set(.84,1,.84);trunk.userData.tint=0x806c58;
   // Low planted area stays entirely before the promenade's z=2 edge.
-  const bed=box('tree-planting-bed',x,.012,z,2.6,.05,1.1,'green');bed.userData.tint=0x78945e;
+  const bed=box('tree-planting-bed',x,.012,z,2.6,.05,1.1,'green');bed.userData.tint=photoLandscape?0xffffff:0x78945e;
   for(let i=0;i<3;i++){
    const a=tree*.79+i*2.094;
    const branch=cylinder('tree-branch',x,0,z,.21,3.4,'timber');
@@ -180,10 +204,10 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
   for(let i=0;i<7;i++){
    const a=tree*.79+i*2.399,r=i===0?0:.64+((i*3)%5)*.09;
    const size=i===0?.68:.42+((i*5)%4)*.07;
-   const mesh=new THREE.Mesh(geo,mat('green'));mesh.name='street-tree-canopy';
+   const mesh=new THREE.Mesh(geo,mat(photoLandscape?'leaf':'green'));mesh.name='street-tree-canopy';
    mesh.position.set(x+Math.cos(a)*r,3.87+(i===0?.6:Math.sin(i*1.6)*.37),z+Math.sin(a)*r);
    mesh.scale.set(size*(1+(i%3)*.10),size*.82,size*(1+(i%2)*.10));
-   mesh.rotation.set(i*.3,a,i*.19);mesh.userData.tint=[0x3c633a,0x567a3d,0x294d2d][(tree+i)%3];
+   mesh.rotation.set(i*.3,a,i*.19);mesh.userData.tint=(photoLandscape?[0xe4edce,0xffffff,0xd4e3ba]:[0x3c633a,0x567a3d,0x294d2d])[(tree+i)%3];
    root.add(mesh);
   }
  }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {HARBOR,harborSurface,footRouteClear} from '../src/world/harbor/charleston-layout.js';
-import {buildCharlestonHarborReview,harborBoxGeometry,harborWaterHeight} from '../src/world/harbor/charleston-blockout.js';
+import {buildCharlestonHarborReview,harborBoxGeometry,harborWaterHeight,harborLeafCardGeometry} from '../src/world/harbor/charleston-blockout.js';
 test('review does not unlock/register any live destination',()=>assert.equal(HARBOR.status,'planned'));
 test('road and parking are distinct from water',()=>{assert.equal(harborSurface(HARBOR.spawn.x,HARBOR.spawn.z),'road');assert.equal(harborSurface(-31,-16),'parking');assert.equal(harborSurface(0,48),'water')});
 test('pier connects to promenade without moving Atlas coordinates',()=>{assert.equal(harborSurface(30,13),'pier');assert.equal(harborSurface(30,43),'pier');assert.match(HARBOR.atlasPolicy,/Preserve existing landmark IDs/);});
@@ -82,4 +82,22 @@ test('landscape review uses shared instancing, varied canopy clusters and beds o
  assert.equal(footRouteClear(),true);
  assert.ok(a.root.children.length<=45);
  a.dispose();b.dispose();
+});
+
+test('optional photo foliage uses bounded original alpha cards; caller-owned maps are not disposed',()=>{
+ const g=harborLeafCardGeometry();assert.equal(g.index.count/3,140);assert.equal(g.attributes.position.count,280);
+ assert.ok([...g.attributes.uv.array].every(v=>v>=0&&v<=1));g.dispose();
+ const assets={leafColor:new THREE.Texture(),leafAlpha:new THREE.Texture(),grassColor:new THREE.Texture()};
+ let disposed=0;Object.values(assets).forEach(t=>t.addEventListener('dispose',()=>disposed++));
+ const a=buildCharlestonHarborReview({photoAssets:assets});
+ assert.equal(a.root.userData.photoLandscape,true);assert.ok(a.root.children.length<=45);
+ let tris=0;const mats=new Set();
+ for(const m of a.root.children){tris+=(m.geometry.index?.count||m.geometry.attributes.position.count)/3*m.count;mats.add(m.material)}
+ assert.ok(tris<16000);assert.ok(mats.size<=15);
+ const leaf=a.root.children.find(m=>m.userData.semanticNames.includes('street-tree-canopy'));
+ assert.equal(leaf.material.alphaMap,assets.leafAlpha);assert.equal(leaf.material.alphaTest,.45);
+ assert.equal(leaf.material.transparent,false);assert.equal(leaf.material.side,THREE.DoubleSide);
+ a.dispose();assert.equal(disposed,0);
+ const b=buildCharlestonHarborReview({photoAssets:{leafColor:assets.leafColor}});assert.equal(b.root.userData.photoLandscape,false);b.dispose();
+ Object.values(assets).forEach(t=>t.dispose());
 });
