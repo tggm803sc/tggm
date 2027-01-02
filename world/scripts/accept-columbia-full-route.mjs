@@ -68,8 +68,13 @@ try{
  await page.getByRole('button',{name:/World map/i}).click();
  await page.locator('.tgg-map-layer[data-layer="south-carolina"]').click();
  await page.getByRole('button',{name:'Columbia, planned',exact:true}).click();
- assert.ok(await page.getByRole('button',{name:'NOT IN THIS BUILD',exact:true}).isDisabled());
- await page.getByRole('button',{name:'PLAN I-77 SOUTH REVIEW ROUTE',exact:true}).click();
+ assert.equal(await page.locator('.tgg-map-root').getAttribute('data-selected-south-carolina'),'columbia');
+ const locked=page.getByRole('button',{name:/^NOT IN THIS BUILD(?:\s|$)/i});
+ assert.equal(await locked.count(),1,'expected one locked regional destination');
+ assert.ok(await locked.isDisabled());
+ const review=page.getByRole('button',{name:/^PLAN I-77 SOUTH REVIEW ROUTE(?:\s|$)/i});
+ assert.equal(await review.count(),1,'eligible career has a single review GPS route');
+ await review.click();
  const planned=await state();assert.equal(planned.scene,seeded.scene);assert.ok(Math.hypot(planned.vehicle.x-seeded.vehicle.x,planned.vehicle.z-seeded.vehicle.z)<.5);
  record('normal_map_selection',{locked:true,positionUnchanged:true,scene:planned.scene});
  let cdp=await context.newCDPSession(page),touching=false;
@@ -127,4 +132,4 @@ try{
  await follow(back,'scene-neighborhood',{pace:7,minDistance:1500,maxDeviation:4.8});
  await brake();record('returned_chester',await state());await page.screenshot({path:new URL('return.png',out).pathname});
  assert.deepEqual(evidence.errors,[]);evidence.passed=true;
-}catch(e){evidence.failure=String(e);throw e}finally{await writeFile(new URL('receipt.json',out),JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));await context?.close();await browser?.close()}
+}catch(e){evidence.failure=String(e);if(page){try{evidence.lastPageText=(await page.locator('body').innerText({timeout:5000})).slice(0,8000);await page.screenshot({path:new URL('failure.png',out).pathname,timeout:10000});}catch{}}throw e}finally{await writeFile(new URL('receipt.json',out),JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));await context?.close();await browser?.close()}
