@@ -83,7 +83,7 @@ try{
   const rect=await page.locator('.w-stick').boundingBox();assert.ok(rect);
   await cdp.send('Input.dispatchTouchEvent',{type:touching?'touchMove':'touchStart',touchPoints:[{id:1,x:rect.x+rect.width/2+x*rect.width*.38,y:rect.y+rect.height/2+y*rect.height*.38}]});touching=true;
  }
- async function follow(path,target,{pace=9,minDistance=0,finish=null,maxDeviation=4}={}){
+ async function follow(path,target,{pace=9,minDistance=0,finish=null,maxDeviation=4,lookahead=2,steerGain=1.85,steerLimit=.82}={}){
   const points=densify(path),first=await state(); let closest=0,travel=0,prior=first.vehicle,deviation=0;
   try{for(let frame=0;frame<5000;frame++){
    const a=await state(),p=a.vehicle;
@@ -94,9 +94,9 @@ try{
    for(let k=closest;k<Math.min(points.length,closest+20);k++){const d=Math.hypot(points[k].x-p.x,points[k].z-p.z);if(d<nearest){closest=k;nearest=d}}
    deviation=Math.max(deviation,nearest);assert.ok(nearest<=maxDeviation,'left authored road '+JSON.stringify({a,nearest,closest}));
    if(finish?.(p)){assert.ok(travel>=minDistance);record('drive_segment',{scene:a.scene,metres:travel,maxDeviation:deviation,arrival:a});return a}
-   const aim=points[Math.min(points.length-1,closest+Math.round(2+Math.abs(p.speed)*.4))];
+   const aim=points[Math.min(points.length-1,closest+Math.max(1,Math.round(lookahead+Math.abs(p.speed)*.4)))];
    const error=norm(Math.atan2(aim.x-p.x,aim.z-p.z)-p.heading);
-   await stick(-Math.max(-.82,Math.min(.82,error*1.85)),p.speed<pace?-.72:p.speed>pace+1.5?.35:0);
+   await stick(-Math.max(-steerLimit,Math.min(steerLimit,error*steerGain)),p.speed<pace?-.72:p.speed>pace+1.5?.35:0);
    await tick(12);
    if(frame%200===0)console.log('drive progress',first.scene,frame,Math.round(travel),p);
   }throw Error('route timed out '+JSON.stringify(await state()))}finally{await stick(0,0)}
@@ -145,10 +145,13 @@ try{
  const restored=await state();assert.equal(restored.scene,before.scene);assert.ok(Math.hypot(restored.vehicle.x-before.vehicle.x,restored.vehicle.z-before.vehicle.z)<1.5);assert.deepEqual(await persistent(),saved);
  record('arrival_save_reload',{before,restored,careerAndGarageUnchanged:true});
  cdp=await context.newCDPSession(page);touching=false;
- // Wide paved district U-turn, same vehicle, then the authored return crossings.
- const p=restored.vehicle,turn=[{x:p.x,z:p.z},{x:4,z:26}];
- for(let i=1;i<=16;i++){const t=Math.PI*i/16;turn.push({x:4*Math.cos(t),z:26-4*Math.sin(t)})}turn.push({x:-4,z:90});
- await follow(turn,'scene-corridor-columbia',{pace:4.4,minDistance:40});
+ // The original four-metre-radius arc was tighter than the vehicle could
+ // follow at its commanded speed. Use the 16m paved avenue's width, slower
+ // input and shorter steering lookahead; keep the same off-path assertion.
+ const p=restored.vehicle,radius=5.8,turn=[{x:p.x,z:p.z},{x:radius,z:32},{x:radius,z:26}];
+ for(let i=1;i<=24;i++){const t=Math.PI*i/24;turn.push({x:radius*Math.cos(t),z:26-radius*Math.sin(t)})}
+ turn.push({x:-radius,z:40},{x:-4,z:62},{x:-4,z:90});
+ await follow(turn,'scene-corridor-columbia',{pace:2.8,minDistance:40,lookahead:1,steerGain:2.2,steerLimit:.9});
  await follow(straight(5,9,520),'scene-i77-southern',{minDistance:480});
  await follow(straight(5,-5,415),'scene-corridor',{minDistance:390});
  const back=[{x:2.6,z:18},{x:2.6,z:860}];
