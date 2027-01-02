@@ -1,0 +1,25 @@
+{
+  "generatedAt": "2027-01-02T18:56:03.922873+00:00",
+  "buildSha": "pass7-family-frontage-20270102",
+  "buildCommand": "TGG_CHESTER_CINEMATIC_BUILD=1 VITE_TGG_BUILD_SHA=pass7-family-frontage-20270102 npx vite build --config vite.chester-cinematic.config.mjs",
+  "distWorldHtml": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\dist\\world.html",
+    "sha256": "1f7aec7015c873075e2537f3f0123216053bdc6a36c1df5f10844d2df0bbb33c",
+    "bytes": 12266
+  },
+  "worldChunk": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\dist\\assets\\world-B3Xk_pYP.js",
+    "sha256": "699a1bddfc5deb92526edea734698fe78ec0c6e452994e9205d6baa52c786173",
+    "bytes": 5321326
+  },
+  "publicRuntime": {
+    "sha256": "72fc8d93dc507f30145dc208db6a402d135f4dcc07631f5719e9496035f0a7f6"
+  },
+  "packageLock": {
+    "sha256": "03387cb722ab8984b43e74f81fd9318c85eeccfea75dab5482d2db5bf3425c50"
+  },
+  "distChecks": {
+    "frontageMaterialPresent": true,
+    "cc0DetailSourcePresent": true
+  }
+}

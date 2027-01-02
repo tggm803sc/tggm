@@ -1,0 +1,152 @@
+{
+  "label": "after",
+  "caps": "uncapped",
+  "results": [
+    {
+      "name": "after:0:gameplay",
+      "timing": {
+        "frames": 239,
+        "medianMs": 8.2,
+        "p50Ms": 8.2,
+        "p95Ms": 9.5,
+        "maxMs": 11.6,
+        "fps": 122
+      },
+      "fps": 122,
+      "p50": 8.2,
+      "p95": 9.7,
+      "calls": 935,
+      "tris": 1455925,
+      "ratio": 1,
+      "step": 0
+    },
+    {
+      "name": "after:0:house-elevation",
+      "timing": {
+        "frames": 239,
+        "medianMs": 10.3,
+        "p50Ms": 10.3,
+        "p95Ms": 11.4,
+        "maxMs": 13.5,
+        "fps": 97.1
+      },
+      "fps": 97.1,
+      "p50": 10.3,
+      "p95": 11.4,
+      "calls": 1674,
+      "tris": 1899628,
+      "ratio": 0.75,
+      "step": 0
+    },
+    {
+      "name": "after:0:house-porch",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.9,
+        "p50Ms": 7.9,
+        "p95Ms": 9.1,
+        "maxMs": 11.9,
+        "fps": 126.6
+      },
+      "fps": 126.6,
+      "p50": 7.9,
+      "p95": 9.2,
+      "calls": 745,
+      "tris": 1357247,
+      "ratio": 1,
+      "step": 0
+    },
+    {
+      "name": "after:0:frontage-closeup",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.3,
+        "p50Ms": 7.3,
+        "p95Ms": 8.4,
+        "maxMs": 9.6,
+        "fps": 137
+      },
+      "fps": 137,
+      "p50": 7.3,
+      "p95": 8.4,
+      "calls": 603,
+      "tris": 1325611,
+      "ratio": 1,
+      "step": 0
+    },
+    {
+      "name": "after:1:gameplay",
+      "timing": {
+        "frames": 239,
+        "medianMs": 8.1,
+        "p50Ms": 8.1,
+        "p95Ms": 9.5,
+        "maxMs": 11,
+        "fps": 123.5
+      },
+      "fps": 123.5,
+      "p50": 8.1,
+      "p95": 9.5,
+      "calls": 936,
+      "tris": 1455925,
+      "ratio": 1,
+      "step": 0
+    },
+    {
+      "name": "after:1:house-elevation",
+      "timing": {
+        "frames": 239,
+        "medianMs": 9.9,
+        "p50Ms": 9.9,
+        "p95Ms": 11.5,
+        "maxMs": 12.5,
+        "fps": 101
+      },
+      "fps": 101,
+      "p50": 9.9,
+      "p95": 11.5,
+      "calls": 1480,
+      "tris": 1544249,
+      "ratio": 0.75,
+      "step": 0
+    },
+    {
+      "name": "after:1:house-porch",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.6,
+        "p50Ms": 7.6,
+        "p95Ms": 9,
+        "maxMs": 10.3,
+        "fps": 131.6
+      },
+      "fps": 131.6,
+      "p50": 7.6,
+      "p95": 9,
+      "calls": 745,
+      "tris": 1357247,
+      "ratio": 1,
+      "step": 0
+    },
+    {
+      "name": "after:1:frontage-closeup",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.3,
+        "p50Ms": 7.3,
+        "p95Ms": 8.3,
+        "maxMs": 9.1,
+        "fps": 137
+      },
+      "fps": 137,
+      "p50": 7.3,
+      "p95": 8.3,
+      "calls": 603,
+      "tris": 1325611,
+      "ratio": 1,
+      "step": 0
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}

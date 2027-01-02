@@ -1,0 +1,353 @@
+{
+  "label": "after",
+  "buildSha": "pass7-family-frontage-20270102",
+  "url": "http://127.0.0.1:4198/world.html",
+  "capturedAt": "2027-01-02T18:51:47.029Z",
+  "views": [
+    {
+      "name": "frontage-closeup",
+      "requestedPose": {
+        "x": 3.2,
+        "y": 1.55,
+        "z": 11.2,
+        "tx": 4.85,
+        "ty": 1.42,
+        "tz": 7.35
+      },
+      "actual": {
+        "x": 3.2,
+        "y": 1.55,
+        "z": 11.2,
+        "tx": 4.85,
+        "ty": 1.42,
+        "tz": 7.35,
+        "camera": {
+          "x": 3.2,
+          "y": 1.55,
+          "z": 11.2
+        }
+      },
+      "pose": {
+        "scene": "scene-family-home",
+        "mode": "foot",
+        "navigation": {
+          "journey": null,
+          "pendingVenue": null,
+          "target": null
+        },
+        "player": {
+          "x": -2.4,
+          "y": 0,
+          "z": 16.4,
+          "heading": 3.14,
+          "yaw": 3.142,
+          "orbitYaw": 0,
+          "speed": 0
+        },
+        "camera": {
+          "x": 3.2,
+          "y": 1.55,
+          "z": 11.2
+        },
+        "framing": {
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "boom": 2.9
+          }
+        },
+        "surfaces": 1023,
+        "colliders": 683
+      },
+      "frameStats": {
+        "frames": 194,
+        "p50Ms": 6.1,
+        "p95Ms": 12.1,
+        "fps": 163.9,
+        "scene": "scene-family-home"
+      },
+      "camera": {
+        "x": 3.2,
+        "y": 1.55,
+        "z": 11.2,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 602,
+        "triangles": 1325611,
+        "textures": 147
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-frontage-closeup.png",
+        "bytes": 1919113
+      }
+    },
+    {
+      "name": "frontage-left-closeup",
+      "requestedPose": {
+        "x": -3.9,
+        "y": 1.55,
+        "z": 11,
+        "tx": -2.72,
+        "ty": 1.5,
+        "tz": 7.35
+      },
+      "actual": {
+        "x": -3.9,
+        "y": 1.55,
+        "z": 11,
+        "tx": -2.72,
+        "ty": 1.5,
+        "tz": 7.35,
+        "camera": {
+          "x": -3.9,
+          "y": 1.55,
+          "z": 11
+        }
+      },
+      "pose": {
+        "scene": "scene-family-home",
+        "mode": "foot",
+        "navigation": {
+          "journey": null,
+          "pendingVenue": null,
+          "target": null
+        },
+        "player": {
+          "x": -2.4,
+          "y": 0,
+          "z": 16.4,
+          "heading": 3.14,
+          "yaw": 3.142,
+          "orbitYaw": 0,
+          "speed": 0
+        },
+        "camera": {
+          "x": -3.9,
+          "y": 1.55,
+          "z": 11
+        },
+        "framing": {
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "boom": 2.9
+          }
+        },
+        "surfaces": 1023,
+        "colliders": 683
+      },
+      "frameStats": {
+        "frames": 169,
+        "p50Ms": 6.1,
+        "p95Ms": 12.2,
+        "fps": 163.9,
+        "scene": "scene-family-home"
+      },
+      "camera": {
+        "x": -3.9,
+        "y": 1.55,
+        "z": 11,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 802,
+        "triangles": 1388515,
+        "textures": 150
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-frontage-left-closeup.png",
+        "bytes": 2035823
+      }
+    },
+    {
+      "name": "house-porch",
+      "requestedPose": {
+        "x": -1.45,
+        "y": 1.65,
+        "z": 12.65,
+        "tx": 0,
+        "ty": 1.46,
+        "tz": 7.83
+      },
+      "actual": {
+        "x": -1.45,
+        "y": 1.65,
+        "z": 12.65,
+        "tx": 0,
+        "ty": 1.46,
+        "tz": 7.83,
+        "camera": {
+          "x": -1.45,
+          "y": 1.65,
+          "z": 12.65
+        }
+      },
+      "pose": {
+        "scene": "scene-family-home",
+        "mode": "foot",
+        "navigation": {
+          "journey": null,
+          "pendingVenue": null,
+          "target": null
+        },
+        "player": {
+          "x": -2.4,
+          "y": 0,
+          "z": 16.4,
+          "heading": 3.14,
+          "yaw": 3.142,
+          "orbitYaw": 0,
+          "speed": 0
+        },
+        "camera": {
+          "x": -1.45,
+          "y": 1.65,
+          "z": 12.65
+        },
+        "framing": {
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "boom": 2.9
+          }
+        },
+        "surfaces": 1023,
+        "colliders": 683
+      },
+      "frameStats": {
+        "frames": 172,
+        "p50Ms": 6.1,
+        "p95Ms": 12.2,
+        "fps": 163.9,
+        "scene": "scene-family-home"
+      },
+      "camera": {
+        "x": -1.45,
+        "y": 1.65,
+        "z": 12.65,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 150
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-house-porch.png",
+        "bytes": 2271346
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

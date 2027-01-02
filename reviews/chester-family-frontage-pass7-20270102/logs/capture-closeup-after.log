@@ -1,0 +1,81 @@
+{
+  "label": "after",
+  "buildSha": "pass7-family-frontage-20270102",
+  "views": [
+    {
+      "name": "frontage-closeup",
+      "draw": {
+        "calls": 602,
+        "triangles": 1325611,
+        "textures": 147
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "bytes": 1919113
+    },
+    {
+      "name": "frontage-left-closeup",
+      "draw": {
+        "calls": 802,
+        "triangles": 1388515,
+        "textures": 150
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "bytes": 2035823
+    },
+    {
+      "name": "house-porch",
+      "draw": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 150
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "bytes": 2271346
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

@@ -1,0 +1,268 @@
+{
+  "generatedAt": "2027-01-02T18:56:03.922873+00:00",
+  "timeWeatherEqual": true,
+  "rendererEqual": true,
+  "views": [
+    {
+      "view": "car-front-quarter",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1152,
+          "height": 720
+        },
+        "pixelRatio": 0.8,
+        "adaptiveScale": 0.8,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 1387,
+        "triangles": 1521449,
+        "textures": 181
+      },
+      "drawAfter": {
+        "calls": 1387,
+        "triangles": 1521449,
+        "textures": 181
+      }
+    },
+    {
+      "view": "car-rear-quarter",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 1218,
+        "triangles": 1506131,
+        "textures": 186
+      },
+      "drawAfter": {
+        "calls": 1218,
+        "triangles": 1506131,
+        "textures": 186
+      }
+    },
+    {
+      "view": "grass-macro",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1152,
+          "height": 720
+        },
+        "pixelRatio": 0.8,
+        "adaptiveScale": 0.8,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 1419,
+        "triangles": 1517687,
+        "textures": 189
+      },
+      "drawAfter": {
+        "calls": 1419,
+        "triangles": 1517687,
+        "textures": 189
+      }
+    },
+    {
+      "view": "house-elevation",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1152,
+          "height": 720
+        },
+        "pixelRatio": 0.8,
+        "adaptiveScale": 0.8,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 1517,
+        "triangles": 1548173,
+        "textures": 178
+      },
+      "drawAfter": {
+        "calls": 1517,
+        "triangles": 1548173,
+        "textures": 178
+      }
+    },
+    {
+      "view": "house-porch",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 180
+      },
+      "drawAfter": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 180
+      }
+    },
+    {
+      "view": "closeup:frontage-closeup",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 602,
+        "triangles": 1325611,
+        "textures": 147
+      },
+      "drawAfter": {
+        "calls": 602,
+        "triangles": 1325611,
+        "textures": 147
+      }
+    },
+    {
+      "view": "closeup:frontage-left-closeup",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 802,
+        "triangles": 1388515,
+        "textures": 150
+      },
+      "drawAfter": {
+        "calls": 802,
+        "triangles": 1388515,
+        "textures": 150
+      }
+    },
+    {
+      "view": "closeup:house-porch",
+      "poseMaxDiff": 0.0,
+      "cameraMaxDiff": 0.0,
+      "qualityEqual": true,
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "drawSame": true,
+      "drawBefore": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 150
+      },
+      "drawAfter": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 150
+      }
+    }
+  ],
+  "allMatched": true,
+  "errors": {
+    "before": 0,
+    "after": 0
+  }
+}

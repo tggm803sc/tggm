@@ -1,0 +1,1048 @@
+{
+  "label": "after",
+  "rendererMode": "rtx",
+  "url": "http://127.0.0.1:4198/world.html",
+  "capturedAt": "2027-01-02T18:52:50.434Z",
+  "buildIdentity": {
+    "candidateBase": "49c2f92b",
+    "isolatedCheckout": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world",
+    "captureDistRoot": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\dist",
+    "capturePublicRoot": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\public",
+    "buildSha": "pass7-family-frontage-20270102",
+    "distWorldHtmlSha256": "1f7aec7015c873075e2537f3f0123216053bdc6a36c1df5f10844d2df0bbb33c",
+    "worldChunk": "world-B3Xk_pYP.js",
+    "worldChunkSha256": "699a1bddfc5deb92526edea734698fe78ec0c6e452994e9205d6baa52c786173",
+    "publicRuntimeSha256": "72fc8d93dc507f30145dc208db6a402d135f4dcc07631f5719e9496035f0a7f6",
+    "meridianGlbSha256": "113c7e90a80a3f4c9483ee250ea96025d459627684ae77d8c664ffe606d90c1a",
+    "avatarGlbSha256": "047b3f5ac1c5fdc870bf91c9e3187d14db0f1a309bfcb2edb05d3a3d536a28e7"
+  },
+  "expectedWeather": {
+    "id": "clear",
+    "label": "Clear",
+    "rain": 0,
+    "cloud": 0.12,
+    "fog": 0.9,
+    "wind": 0.25,
+    "exposure": 1.03,
+    "skyMix": 0,
+    "skyTint": "#7d8ea1",
+    "day": 14,
+    "index": 2,
+    "roll": 0.31,
+    "storm": false,
+    "wetness": 0.15,
+    "hour": 17.8,
+    "nextChangeIn": 0.2
+  },
+  "expectedTime": {
+    "day": 14,
+    "hour": 17.8,
+    "seed": 0
+  },
+  "renderer": {
+    "canvas": {
+      "width": 1440,
+      "height": 900
+    },
+    "vendor": "Google Inc. (NVIDIA)",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+    "debugShaders": true,
+    "devicePixelRatio": 1
+  },
+  "gameplay": {
+    "pose": {
+      "scene": "scene-family-home",
+      "mode": "foot",
+      "navigation": {
+        "journey": null,
+        "pendingVenue": null,
+        "target": null
+      },
+      "player": {
+        "x": -2.4,
+        "y": 0,
+        "z": 16.4,
+        "heading": 3.14,
+        "yaw": 3.142,
+        "orbitYaw": 0,
+        "speed": 0
+      },
+      "camera": {
+        "x": -2.4,
+        "y": 3.97,
+        "z": 19.3
+      },
+      "framing": {
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        }
+      },
+      "surfaces": 1023,
+      "colliders": 683
+    },
+    "frameStats": {
+      "frames": 240,
+      "p50Ms": 6.1,
+      "p95Ms": 12.2,
+      "fps": 163.9,
+      "scene": "scene-family-home"
+    },
+    "playerIdentity": {
+      "status": "licensed",
+      "asset": "casual-man-cc0",
+      "label": "Casual Man",
+      "license": "CC0-1.0",
+      "faceRig": false,
+      "variant": "full",
+      "error": null
+    },
+    "playerBody": "casual-man-cc0",
+    "clock": {
+      "hour": 17.939266666665617,
+      "day": 14
+    },
+    "quality": {
+      "profile": "pc-high",
+      "buffer": {
+        "width": 1440,
+        "height": 900
+      },
+      "pixelRatio": 1,
+      "adaptiveScale": 1,
+      "qualityStep": 0,
+      "drawDistance": 220,
+      "detail": "high",
+      "shadows": true,
+      "post": true,
+      "ambientOcclusion": true
+    },
+    "draw": {
+      "calls": 935,
+      "triangles": 1455925,
+      "textures": 138
+    }
+  },
+  "overview": {
+    "name": "photo-overview",
+    "requestedPhotoPose": {
+      "yaw": 3.171592653589793,
+      "pitch": 0.05,
+      "distance": 13.5
+    },
+    "pose": {
+      "scene": "scene-family-home",
+      "mode": "foot",
+      "navigation": {
+        "journey": null,
+        "pendingVenue": null,
+        "target": null
+      },
+      "player": {
+        "x": -2.4,
+        "y": 0,
+        "z": 16.4,
+        "heading": 3.14,
+        "yaw": 3.142,
+        "orbitYaw": 0,
+        "speed": 0
+      },
+      "camera": {
+        "x": -2,
+        "y": 2.47,
+        "z": 29.88
+      },
+      "framing": {
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        }
+      },
+      "surfaces": 1023,
+      "colliders": 683
+    },
+    "clock": {
+      "hour": 18.252870833332242,
+      "day": 14
+    },
+    "frameStats": {
+      "frames": 87,
+      "p50Ms": 12.1,
+      "p95Ms": 12.2,
+      "fps": 82.6,
+      "scene": "scene-family-home"
+    },
+    "quality": {
+      "profile": "pc-high",
+      "buffer": {
+        "width": 1440,
+        "height": 900
+      },
+      "pixelRatio": 1,
+      "adaptiveScale": 1,
+      "qualityStep": 0,
+      "drawDistance": 220,
+      "detail": "high",
+      "shadows": true,
+      "post": true,
+      "ambientOcclusion": true
+    },
+    "draw": {
+      "calls": 1209,
+      "triangles": 1496097,
+      "textures": 189
+    },
+    "camera": {
+      "position": [
+        -1.9955668160478448,
+        2.4747187853600967,
+        29.87706155710846
+      ],
+      "quaternion": [
+        -0.04710804876261955,
+        0.014982781375476269,
+        0.000706673732770031,
+        0.9987771766596736
+      ],
+      "near": 0.1,
+      "far": 300,
+      "fov": 40
+    },
+    "shot": {
+      "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-photo-overview.png",
+      "bytes": 1939080,
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "observeViews": [
+    {
+      "name": "house-elevation",
+      "requestedPose": {
+        "x": 8.9,
+        "y": 2.42,
+        "z": 17.4,
+        "tx": 0.2,
+        "ty": 1.49,
+        "tz": 7.75
+      },
+      "actual": {
+        "x": 8.9,
+        "y": 2.42,
+        "z": 17.4,
+        "tx": 0.2,
+        "ty": 1.49,
+        "tz": 7.75,
+        "camera": {
+          "x": 8.9,
+          "y": 2.42,
+          "z": 17.4
+        }
+      },
+      "camera": {
+        "x": 8.9,
+        "y": 2.42,
+        "z": 17.4,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "frameStats": {
+        "frames": 114,
+        "p50Ms": 12.1,
+        "p95Ms": 12.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1152,
+          "height": 720
+        },
+        "pixelRatio": 0.8,
+        "adaptiveScale": 0.8,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 1517,
+        "triangles": 1548173,
+        "textures": 178
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-house-elevation.png",
+        "bytes": 1270530
+      }
+    },
+    {
+      "name": "house-porch",
+      "requestedPose": {
+        "x": -1.45,
+        "y": 1.65,
+        "z": 12.65,
+        "tx": 0,
+        "ty": 1.46,
+        "tz": 7.83
+      },
+      "actual": {
+        "x": -1.45,
+        "y": 1.65,
+        "z": 12.65,
+        "tx": 0,
+        "ty": 1.46,
+        "tz": 7.83,
+        "camera": {
+          "x": -1.45,
+          "y": 1.65,
+          "z": 12.65
+        }
+      },
+      "camera": {
+        "x": -1.45,
+        "y": 1.65,
+        "z": 12.65,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "frameStats": {
+        "frames": 159,
+        "p50Ms": 6.1,
+        "p95Ms": 12.2,
+        "fps": 163.9,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 744,
+        "triangles": 1357247,
+        "textures": 180
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-house-porch.png",
+        "bytes": 2271271
+      }
+    },
+    {
+      "name": "car-front-quarter",
+      "requestedPose": {
+        "x": -1.1,
+        "y": 1.28,
+        "z": 13.3,
+        "tx": -5.3,
+        "ty": 0.72,
+        "tz": 9.7
+      },
+      "actual": {
+        "x": -1.1,
+        "y": 1.28,
+        "z": 13.3,
+        "tx": -5.3,
+        "ty": 0.72,
+        "tz": 9.7,
+        "camera": {
+          "x": -1.1,
+          "y": 1.28,
+          "z": 13.3
+        }
+      },
+      "camera": {
+        "x": -1.1,
+        "y": 1.28,
+        "z": 13.3,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "frameStats": {
+        "frames": 121,
+        "p50Ms": 12.1,
+        "p95Ms": 12.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1152,
+          "height": 720
+        },
+        "pixelRatio": 0.8,
+        "adaptiveScale": 0.8,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 1387,
+        "triangles": 1521449,
+        "textures": 181
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-car-front-quarter.png",
+        "bytes": 1386658
+      }
+    },
+    {
+      "name": "car-rear-quarter",
+      "requestedPose": {
+        "x": -9.9,
+        "y": 1.34,
+        "z": 13.1,
+        "tx": -5.6,
+        "ty": 0.74,
+        "tz": 9.6
+      },
+      "actual": {
+        "x": -9.9,
+        "y": 1.34,
+        "z": 13.1,
+        "tx": -5.6,
+        "ty": 0.74,
+        "tz": 9.6,
+        "camera": {
+          "x": -9.9,
+          "y": 1.34,
+          "z": 13.1
+        }
+      },
+      "camera": {
+        "x": -9.9,
+        "y": 1.34,
+        "z": 13.1,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "frameStats": {
+        "frames": 137,
+        "p50Ms": 6.1,
+        "p95Ms": 12.2,
+        "fps": 163.9,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 1218,
+        "triangles": 1506131,
+        "textures": 186
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-car-rear-quarter.png",
+        "bytes": 1747103
+      }
+    },
+    {
+      "name": "grass-macro",
+      "requestedPose": {
+        "x": -1.9,
+        "y": 0.58,
+        "z": 18.6,
+        "tx": -2.5,
+        "ty": 0.07,
+        "tz": 17.1
+      },
+      "actual": {
+        "x": -1.9,
+        "y": 0.58,
+        "z": 18.6,
+        "tx": -2.5,
+        "ty": 0.07,
+        "tz": 17.1,
+        "camera": {
+          "x": -1.9,
+          "y": 0.58,
+          "z": 18.6
+        }
+      },
+      "camera": {
+        "x": -1.9,
+        "y": 0.58,
+        "z": 18.6,
+        "target": {
+          "x": -2.4,
+          "y": 1.25,
+          "z": 16.4
+        },
+        "distance": 3.97,
+        "fov": 58,
+        "vehicle": "chase",
+        "streetReveal": 0,
+        "active": false,
+        "transition": 0,
+        "collision": {
+          "collided": false,
+          "fraction": 1,
+          "fallback": null,
+          "boom": 2.9
+        },
+        "orbit": {
+          "yaw": 0,
+          "pitch": 0.14
+        }
+      },
+      "frameStats": {
+        "frames": 122,
+        "p50Ms": 12.1,
+        "p95Ms": 12.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1152,
+          "height": 720
+        },
+        "pixelRatio": 0.8,
+        "adaptiveScale": 0.8,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 1419,
+        "triangles": 1517687,
+        "textures": 189
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-grass-macro.png",
+        "bytes": 1353184
+      }
+    }
+  ],
+  "photoShots": [
+    {
+      "name": "photo-overview",
+      "requestedPhotoPose": {
+        "yaw": 3.171592653589793,
+        "pitch": 0.05,
+        "distance": 13.5
+      },
+      "pose": {
+        "scene": "scene-family-home",
+        "mode": "foot",
+        "navigation": {
+          "journey": null,
+          "pendingVenue": null,
+          "target": null
+        },
+        "player": {
+          "x": -2.4,
+          "y": 0,
+          "z": 16.4,
+          "heading": 3.14,
+          "yaw": 3.142,
+          "orbitYaw": 0,
+          "speed": 0
+        },
+        "camera": {
+          "x": -2,
+          "y": 2.47,
+          "z": 29.88
+        },
+        "framing": {
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "boom": 2.9
+          }
+        },
+        "surfaces": 1023,
+        "colliders": 683
+      },
+      "clock": {
+        "hour": 18.252870833332242,
+        "day": 14
+      },
+      "frameStats": {
+        "frames": 87,
+        "p50Ms": 12.1,
+        "p95Ms": 12.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 1209,
+        "triangles": 1496097,
+        "textures": 189
+      },
+      "camera": {
+        "position": [
+          -1.9955668160478448,
+          2.4747187853600967,
+          29.87706155710846
+        ],
+        "quaternion": [
+          -0.04710804876261955,
+          0.014982781375476269,
+          0.000706673732770031,
+          0.9987771766596736
+        ],
+        "near": 0.1,
+        "far": 300,
+        "fov": 40
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-photo-overview.png",
+        "bytes": 1939080,
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "name": "photo-character-front",
+      "requestedPhotoPose": {
+        "yaw": 0.04,
+        "pitch": 0.02,
+        "distance": 2.35
+      },
+      "pose": {
+        "scene": "scene-family-home",
+        "mode": "foot",
+        "navigation": {
+          "journey": null,
+          "pendingVenue": null,
+          "target": null
+        },
+        "player": {
+          "x": -2.4,
+          "y": 0,
+          "z": 16.4,
+          "heading": 3.14,
+          "yaw": 3.142,
+          "orbitYaw": 0,
+          "speed": 0
+        },
+        "camera": {
+          "x": -2.49,
+          "y": 1.85,
+          "z": 14.05
+        },
+        "framing": {
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "boom": 2.9
+          }
+        },
+        "surfaces": 1023,
+        "colliders": 683
+      },
+      "clock": {
+        "hour": 18.252870833332242,
+        "day": 14
+      },
+      "frameStats": {
+        "frames": 115,
+        "p50Ms": 6.1,
+        "p95Ms": 12.2,
+        "fps": 163.9,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1281,
+          "height": 801
+        },
+        "pixelRatio": 0.89,
+        "adaptiveScale": 0.89,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 510,
+        "triangles": 1189171,
+        "textures": 196
+      },
+      "camera": {
+        "position": [
+          -2.493955735050421,
+          1.8469973779955946,
+          14.052362246637202
+        ],
+        "quaternion": [
+          0.002678891723855968,
+          0.9907894459820692,
+          0.13392656990489524,
+          -0.01981845461143397
+        ],
+        "near": 0.1,
+        "far": 275.8,
+        "fov": 40
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-photo-character-front.png",
+        "bytes": 1566910,
+        "width": 1281,
+        "height": 801
+      }
+    },
+    {
+      "name": "photo-character-back",
+      "requestedPhotoPose": {
+        "yaw": 3.181592653589793,
+        "pitch": 0.02,
+        "distance": 2.35
+      },
+      "pose": {
+        "scene": "scene-family-home",
+        "mode": "foot",
+        "navigation": {
+          "journey": null,
+          "pendingVenue": null,
+          "target": null
+        },
+        "player": {
+          "x": -2.4,
+          "y": 0,
+          "z": 16.4,
+          "heading": 3.14,
+          "yaw": 3.142,
+          "orbitYaw": 0,
+          "speed": 0
+        },
+        "camera": {
+          "x": -2.31,
+          "y": 1.85,
+          "z": 18.75
+        },
+        "framing": {
+          "collision": {
+            "collided": false,
+            "fraction": 1,
+            "fallback": null,
+            "boom": 2.9
+          }
+        },
+        "surfaces": 1023,
+        "colliders": 683
+      },
+      "clock": {
+        "hour": 18.252870833332242,
+        "day": 14
+      },
+      "frameStats": {
+        "frames": 94,
+        "p50Ms": 12.1,
+        "p95Ms": 12.2,
+        "fps": 82.6,
+        "scene": "scene-family-home"
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "draw": {
+        "calls": 1104,
+        "triangles": 1476263,
+        "textures": 196
+      },
+      "camera": {
+        "position": [
+          -2.3060438744861718,
+          1.8469968667293495,
+          18.747650255858748
+        ],
+        "quaternion": [
+          -0.1339257947065279,
+          0.019818433553037775,
+          0.0026788730867339373,
+          0.9907895512381597
+        ],
+        "near": 0.1,
+        "far": 300,
+        "fov": 40
+      },
+      "shot": {
+        "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-photo-character-back.png",
+        "bytes": 2194489,
+        "width": 1440,
+        "height": 900
+      }
+    }
+  ],
+  "debugKeys": [
+    "debugSparring",
+    "debugFamilyFixtures",
+    "debugHomePhysicalControls",
+    "debugRoomMixer",
+    "debugActionOpening",
+    "debugChesterHeritage",
+    "debugWalnutRailroad",
+    "debugEastChester",
+    "debugCarolinasCast",
+    "debugChesterRehearsal",
+    "debugChesterWalkInShops",
+    "debugLiveDialogue",
+    "debugDispatch",
+    "debugCoopGuests",
+    "debugDrive",
+    "debugTeleport",
+    "debugObserve",
+    "debugCamera",
+    "debugAvatarBodySculpt",
+    "debugDeliverWorldPackage",
+    "debugDeliveredAssets",
+    "debugPlacedAssets",
+    "debugStreamPlacements",
+    "debugSetVan",
+    "getInVehicle",
+    "debugEnterVehicle",
+    "debugExitVehicle",
+    "debugVehicle",
+    "debugAdrenaline",
+    "debugDriveState",
+    "debugTextureAudit",
+    "debugSetVehicleType",
+    "debugDoors",
+    "debugSetDoor",
+    "debugOccupantFit",
+    "debugDriverFit",
+    "debugFoot",
+    "debugGroundAt",
+    "debugCastFigures",
+    "debugPavementRoute",
+    "debugFace",
+    "debugResetFrames",
+    "debugWalkability",
+    "debugCollision",
+    "debugBody",
+    "debugCooking",
+    "debugManualFridge",
+    "debugFamilyLaundry",
+    "debugHomeDetails",
+    "debugSisterTv",
+    "debugSeatedTvRemote",
+    "debugChesterBus",
+    "debugChesterDowntownVisitors",
+    "debugNearHumanDetail",
+    "debugParkJoggers",
+    "debugRowanVisual",
+    "debugLocalBus",
+    "debugSouthboundStandby",
+    "debugExpressCoach",
+    "debugCypherBattle",
+    "debugSeating",
+    "debugItemMotion",
+    "debugPlacedFurniture",
+    "debugChesterPickup",
+    "debugPose",
+    "debugFrameStats",
+    "debugDoorStates",
+    "debugWalkProbe",
+    "debugPointBlocked",
+    "debugQc",
+    "debugSetVehicleCamera",
+    "debugCycleVehicleCamera",
+    "debugVehicleCameraFrame",
+    "debugScene",
+    "debugNpcs",
+    "debugHead",
+    "debugEnterVenue",
+    "debugLeaveVenue",
+    "debugChartCovers",
+    "debugSetHour",
+    "debugSetDay",
+    "debugPopulation",
+    "debugRidePassenger",
+    "debugChesterArchitecture",
+    "debugChesterCity",
+    "debugChesterSidewalk",
+    "debugBlockPartyVignettes",
+    "debugCast",
+    "debugStageAsset",
+    "debugStagingAsset",
+    "debugStagingScan",
+    "debugStagingDistance",
+    "debugUnstageAsset",
+    "debugRollbackAsset",
+    "debugStudioRow",
+    "debugStudioBooking",
+    "debugTake",
+    "debugLabel",
+    "debugRecordTake",
+    "debugSecondSingle",
+    "debugRelease",
+    "debugPromotion",
+    "debugStartCampaign",
+    "debugCircuit",
+    "debugSupport",
+    "debugCrownStart",
+    "debugCrownCues",
+    "debugCrownAutoSet",
+    "debugCrown",
+    "debugSettleNight",
+    "debugAdvanceDay",
+    "debugAssetHistory",
+    "debugShowcase",
+    "debugSetCastVisible",
+    "debugSetTrafficTime",
+    "debugSetCamera",
+    "debugTick",
+    "debugTriggers",
+    "debugPosition",
+    "debugRenderAudit",
+    "debugPick",
+    "debugHide",
+    "debugCrowdProbe",
+    "debugSignProbe",
+    "debugSignBoxes",
+    "debugNavGraph",
+    "debugColliders",
+    "debugState"
+  ],
+  "pageScreenshot": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\pass7-family-house-surface\\captures\\after-rtx-page.png",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

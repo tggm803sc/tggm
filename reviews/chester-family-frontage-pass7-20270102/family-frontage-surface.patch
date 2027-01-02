@@ -1,0 +1,98 @@
+--- a/src/world/game/family-exterior-textures.js
++++ b/src/world/game/family-exterior-textures.js
+@@ -5,7 +5,7 @@
+  * CPU bytes are immutable shared source; scene materials own their GPU textures.
+  */
+ import * as THREE from 'three';
+-import { pbr } from './street-kit.js';
++import { pbr, loadTexture } from './street-kit.js';
+ import { chesterFinish } from './chester-residential-materials.js';
+ export const TURF_TILE_METRES=1.6;
+ export const PAVING_TILE_METRES=2.4;
+@@ -111,6 +111,25 @@
+  mat.name='tgg-family-paving';mat.userData.familyExteriorTexture={kind:'paving',source:mat.userData.pbr==='concrete'?'existing-cc0-concrete-floor-02':'original-fallback',tileMeters:PAVING_TILE_METRES};
+  return mat;
+ }
++/** Existing verified Poly Haven CC0 wood detail on the painted frontage.
++ * Keeps the original worn-paint albedo and vertex colours, so every panel,
++ * trim, shutter and stone keeps its colour. Only desktop full detail adds the
++ * normal/roughness grain; mobile and low detail keep the single-map material. */
++export function buildFamilyFrontageMaterial(settings={},fallback='wornPaint'){
++ const low=turfQuality(settings).maps===1;
++ const mat=new THREE.MeshStandardMaterial({map:chesterFinish(fallback),vertexColors:true,roughness:.91,metalness:0});
++ if(!low){
++  const normal=loadTexture('wood_planks_nor_1k.jpg',{anisotropy:4});
++  const rough=loadTexture('wood_planks_rough_1k.jpg',{anisotropy:4});
++  if(normal){mat.normalMap=normal;mat.normalScale.set(.58,.58);}
++  if(rough)mat.roughnessMap=rough;
++ }
++ mat.name='tgg-family-frontage-painted';
++ mat.userData.familyExteriorTexture={kind:'frontage-painted-timber',
++  source:mat.normalMap?'existing-cc0-wood-planks-detail':'original-wornPaint-fallback',
++  detail:!!mat.normalMap,fullDetail:!low,tileMeters:1.75};
++ return mat;
++}
+ /** Metric planar UVs, translated in authored coordinates before batching.
+  * Only UV changes; never positions, normal vectors, indices or colliders. */
+ export function projectExteriorUV(geometry,metres,offset={x:0,y:0,z:0}){
+--- a/src/world/game/family-frontage.js
++++ b/src/world/game/family-frontage.js
+@@ -6,6 +6,7 @@
+ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+ import { batchStaticScene } from './static-batch.js';
+ import { chesterFinish, projectChesterUV } from './chester-residential-materials.js';
++import { buildFamilyFrontageMaterial } from './family-exterior-textures.js';
+ import { FAMILY_SISTER_ROOM } from '../life/chester-property-layout.js';
+ import { SOUTH_LIVING_WINDOW } from './home-living-finish.js';
+ 
+@@ -27,7 +28,7 @@
+   return geometry;
+ }
+ 
+-export function buildFamilyFrontage({ closedWindows = true } = {}) {
++export function buildFamilyFrontage({ closedWindows = true, settings = {} } = {}) {
+   const parts=[];
+   const part=(w,h,d,x,y,z,color,roll=0)=>{
+     if (w<=0.005) return;
+@@ -182,7 +183,7 @@
+   part(wr-wl+.20,.065,.12,wx,winLow-.045,north-.035,TRIM);
+   const g=mergeGeometries(parts);
+   parts.forEach(p=>p.dispose());
+-  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({ map:chesterFinish('wornPaint'), vertexColors:true,roughness:.91 }));
++  const mesh=new THREE.Mesh(g,buildFamilyFrontageMaterial(settings));
+   mesh.name='family-frontage-batched';
+   mesh.receiveShadow=true;
+   return mesh;
+--- a/src/world/game/family-home.js
++++ b/src/world/game/family-home.js
+@@ -1194,8 +1194,8 @@
+   return exteriorDoors;
+ }
+ 
+-function exterior(root) {
+-  root.add(buildFamilyFrontage({ closedWindows: false }),buildStackhouseRoof(),buildSisterAnnexRoof());
++function exterior(root, settings = {}) {
++  root.add(buildFamilyFrontage({ closedWindows: false, settings }),buildStackhouseRoof(),buildSisterAnnexRoof());
+ }
+ 
+ // Each independently solid bench uses its visible cushion surface. Keep
+@@ -1554,7 +1554,7 @@
+   const ensuiteDoor = parentsEnsuite(root, colliders, wallMat, ceilingMat);
+   const familyLaundry=utility(root, colliders);
+   const furnishingDetails=buildFamilyFurnishingDetails(root,colliders);
+-  exterior(root);
++  exterior(root, settings);
+   garden(root, colliders, settings);
+   // The bedroom leaf pivots on the room-facing side of the south jamb. It
+   // folds beside the partition rather than standing across the bedroom view;
+--- a/src/world/game/chester.js
++++ b/src/world/game/chester.js
+@@ -180,7 +180,7 @@
+   const group = new THREE.Group();
+   group.name = 'chester-stackhouse-exterior';
+   group.position.z=row.z;
+-  group.add(buildFamilyFrontage(), buildStackhouseRoof(),buildSisterAnnexRoof({street:true}));
++  group.add(buildFamilyFrontage({ settings }), buildStackhouseRoof(),buildSisterAnnexRoof({street:true}));
+   const sister=FAMILY_SISTER_ROOM;
+   colliders.push({minX:sister.minX-.15,maxX:sister.maxX+.15,minZ:sister.minZ-.15+row.z,maxZ:sister.maxZ+.15+row.z,tag:'sister-annex',maxY:3.3});
+   const body = box(row.w + .28, 2.89, row.d + .28,

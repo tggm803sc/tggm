@@ -1,0 +1,168 @@
+{
+  "generatedAt": "2027-01-02T18:56:03.922873+00:00",
+  "mode": "uncapped RTX 4060 ANGLE D3D11, PC-high, 2 passes x 240 frames per view",
+  "before": {
+    "gameplay": [
+      {
+        "medianMs": 8,
+        "p95Ms": 9.6,
+        "fps": 125,
+        "calls": 935,
+        "triangles": 1455925,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 8.2,
+        "p95Ms": 9.2,
+        "fps": 122,
+        "calls": 936,
+        "triangles": 1455925,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      }
+    ],
+    "house-elevation": [
+      {
+        "medianMs": 10,
+        "p95Ms": 11.3,
+        "fps": 100,
+        "calls": 1673,
+        "triangles": 1899628,
+        "pixelRatio": 0.75,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 10.2,
+        "p95Ms": 11.6,
+        "fps": 98,
+        "calls": 1480,
+        "triangles": 1544249,
+        "pixelRatio": 0.75,
+        "qualityStep": 0
+      }
+    ],
+    "house-porch": [
+      {
+        "medianMs": 7.5,
+        "p95Ms": 8.6,
+        "fps": 133.3,
+        "calls": 745,
+        "triangles": 1357247,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 8.1,
+        "p95Ms": 9.3,
+        "fps": 123.5,
+        "calls": 745,
+        "triangles": 1357247,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      }
+    ],
+    "frontage-closeup": [
+      {
+        "medianMs": 7.3,
+        "p95Ms": 8.5,
+        "fps": 137,
+        "calls": 603,
+        "triangles": 1325611,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 7.4,
+        "p95Ms": 8.6,
+        "fps": 135.1,
+        "calls": 603,
+        "triangles": 1325611,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      }
+    ]
+  },
+  "after": {
+    "gameplay": [
+      {
+        "medianMs": 8.2,
+        "p95Ms": 9.5,
+        "fps": 122,
+        "calls": 935,
+        "triangles": 1455925,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 8.1,
+        "p95Ms": 9.5,
+        "fps": 123.5,
+        "calls": 936,
+        "triangles": 1455925,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      }
+    ],
+    "house-elevation": [
+      {
+        "medianMs": 10.3,
+        "p95Ms": 11.4,
+        "fps": 97.1,
+        "calls": 1674,
+        "triangles": 1899628,
+        "pixelRatio": 0.75,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 9.9,
+        "p95Ms": 11.5,
+        "fps": 101,
+        "calls": 1480,
+        "triangles": 1544249,
+        "pixelRatio": 0.75,
+        "qualityStep": 0
+      }
+    ],
+    "house-porch": [
+      {
+        "medianMs": 7.9,
+        "p95Ms": 9.1,
+        "fps": 126.6,
+        "calls": 745,
+        "triangles": 1357247,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 7.6,
+        "p95Ms": 9,
+        "fps": 131.6,
+        "calls": 745,
+        "triangles": 1357247,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      }
+    ],
+    "frontage-closeup": [
+      {
+        "medianMs": 7.3,
+        "p95Ms": 8.4,
+        "fps": 137,
+        "calls": 603,
+        "triangles": 1325611,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      },
+      {
+        "medianMs": 7.3,
+        "p95Ms": 8.3,
+        "fps": 137,
+        "calls": 603,
+        "triangles": 1325611,
+        "pixelRatio": 1,
+        "qualityStep": 0
+      }
+    ]
+  }
+}

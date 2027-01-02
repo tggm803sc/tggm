@@ -1,0 +1,370 @@
+{
+  "label": "after",
+  "url": "http://127.0.0.1:4198/world.html",
+  "caps": "uncapped",
+  "generatedAt": "2027-01-02T18:53:46.385Z",
+  "results": [
+    {
+      "name": "after:0:gameplay",
+      "timing": {
+        "frames": 239,
+        "medianMs": 8.2,
+        "p50Ms": 8.2,
+        "p95Ms": 9.5,
+        "maxMs": 11.6,
+        "fps": 122
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 8.2,
+        "p95Ms": 9.7,
+        "fps": 122,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 935,
+        "triangles": 1455925,
+        "textures": 138
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 935,
+        "triangles": 1455925,
+        "geometries": 560,
+        "textures": 138,
+        "programs": 109
+      }
+    },
+    {
+      "name": "after:0:house-elevation",
+      "timing": {
+        "frames": 239,
+        "medianMs": 10.3,
+        "p50Ms": 10.3,
+        "p95Ms": 11.4,
+        "maxMs": 13.5,
+        "fps": 97.1
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 10.3,
+        "p95Ms": 11.4,
+        "fps": 97.1,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 1674,
+        "triangles": 1899628,
+        "textures": 178
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1080,
+          "height": 675
+        },
+        "pixelRatio": 0.75,
+        "adaptiveScale": 0.75,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 1674,
+        "triangles": 1899628,
+        "geometries": 873,
+        "textures": 178,
+        "programs": 116
+      }
+    },
+    {
+      "name": "after:0:house-porch",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.9,
+        "p50Ms": 7.9,
+        "p95Ms": 9.1,
+        "maxMs": 11.9,
+        "fps": 126.6
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 7.9,
+        "p95Ms": 9.2,
+        "fps": 126.6,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 745,
+        "triangles": 1357247,
+        "textures": 180
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 745,
+        "triangles": 1357247,
+        "geometries": 881,
+        "textures": 180,
+        "programs": 116
+      }
+    },
+    {
+      "name": "after:0:frontage-closeup",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.3,
+        "p50Ms": 7.3,
+        "p95Ms": 8.4,
+        "maxMs": 9.6,
+        "fps": 137
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 7.3,
+        "p95Ms": 8.4,
+        "fps": 137,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 603,
+        "triangles": 1325611,
+        "textures": 182
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 603,
+        "triangles": 1325611,
+        "geometries": 888,
+        "textures": 182,
+        "programs": 116
+      }
+    },
+    {
+      "name": "after:1:gameplay",
+      "timing": {
+        "frames": 239,
+        "medianMs": 8.1,
+        "p50Ms": 8.1,
+        "p95Ms": 9.5,
+        "maxMs": 11,
+        "fps": 123.5
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 8.1,
+        "p95Ms": 9.5,
+        "fps": 123.5,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 936,
+        "triangles": 1455925,
+        "textures": 182
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 936,
+        "triangles": 1455925,
+        "geometries": 889,
+        "textures": 182,
+        "programs": 116
+      }
+    },
+    {
+      "name": "after:1:house-elevation",
+      "timing": {
+        "frames": 239,
+        "medianMs": 9.9,
+        "p50Ms": 9.9,
+        "p95Ms": 11.5,
+        "maxMs": 12.5,
+        "fps": 101
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 9.9,
+        "p95Ms": 11.5,
+        "fps": 101,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 1480,
+        "triangles": 1544249,
+        "textures": 182
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1080,
+          "height": 675
+        },
+        "pixelRatio": 0.75,
+        "adaptiveScale": 0.75,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 1480,
+        "triangles": 1544249,
+        "geometries": 889,
+        "textures": 182,
+        "programs": 116
+      }
+    },
+    {
+      "name": "after:1:house-porch",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.6,
+        "p50Ms": 7.6,
+        "p95Ms": 9,
+        "maxMs": 10.3,
+        "fps": 131.6
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 7.6,
+        "p95Ms": 9,
+        "fps": 131.6,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 745,
+        "triangles": 1357247,
+        "textures": 182
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 745,
+        "triangles": 1357247,
+        "geometries": 889,
+        "textures": 182,
+        "programs": 116
+      }
+    },
+    {
+      "name": "after:1:frontage-closeup",
+      "timing": {
+        "frames": 239,
+        "medianMs": 7.3,
+        "p50Ms": 7.3,
+        "p95Ms": 8.3,
+        "maxMs": 9.1,
+        "fps": 137
+      },
+      "frameStats": {
+        "frames": 240,
+        "p50Ms": 7.3,
+        "p95Ms": 8.3,
+        "fps": 137,
+        "scene": "scene-family-home"
+      },
+      "draw": {
+        "calls": 603,
+        "triangles": 1325611,
+        "textures": 182
+      },
+      "quality": {
+        "profile": "pc-high",
+        "buffer": {
+          "width": 1440,
+          "height": 900
+        },
+        "pixelRatio": 1,
+        "adaptiveScale": 1,
+        "qualityStep": 0,
+        "drawDistance": 220,
+        "detail": "high",
+        "shadows": true,
+        "post": true,
+        "ambientOcclusion": true
+      },
+      "renderer": {
+        "calls": 603,
+        "triangles": 1325611,
+        "geometries": 889,
+        "textures": 182,
+        "programs": 116
+      }
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": []
+}

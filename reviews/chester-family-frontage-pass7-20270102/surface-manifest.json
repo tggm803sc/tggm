@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2027-01-02T18:56:03.922873+00:00",
+  "buildSha": "pass7-family-frontage-20270102",
+  "surfaceSet": "Chester Family House frontage painted timber (siding, trim, shutters, window boxes)",
+  "assetUse": "Existing verified Poly Haven CC0-1.0 wood_planks_1k normal and roughness maps already shipped in public/assets/2026/web and documented in street-kit.js. No downloads, no new assets, no paid content.",
+  "whatChanged": [
+    "family-exterior-textures.js: buildFamilyFrontageMaterial keeps original wornPaint albedo + vertex colors and adds CC0 wood normal/rough maps on desktop full detail; mobile/low keeps single-map material.",
+    "family-frontage.js: frontage mesh uses the new material and accepts settings.",
+    "family-home.js / chester.js: pass profile settings to buildFamilyFrontage so both interior and neighbourhood scenes share the same full-quality desktop material."
+  ],
+  "preserved": [
+    "geometry",
+    "vertex colors",
+    "UV layout",
+    "colliders",
+    "mesh budget",
+    "single frontage draw",
+    "lockfile",
+    "quality settings",
+    "save data"
+  ],
+  "packageLockUnchanged": true,
+  "packageLockSha256": "03387cb722ab8984b43e74f81fd9318c85eeccfea75dab5482d2db5bf3425c50",
+  "patch": {
+    "path": "family-frontage-surface.patch",
+    "bytes": 4930,
+    "sha256": "7140da77cf6b17d423d265e3d7e3ac7590d3671c001b0c776b9197dd2fb75bfe",
+    "verify": {
+      "fwd": {
+        "exit": 0,
+        "exact": true
+      },
+      "rev": {
+        "exit": 0,
+        "exact": true
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "src/world/game/family-exterior-textures.js",
+      "pre_surface_sha256": "e2dabe6c8fa7b3c09d062d3ce63e62868f0321a5fd03cd71aae1a7f5cf2d0cfa",
+      "current_sha256": "472c4739baf5005b750d88be31b97fe8a28d804e8077d240faad5d9bde46772b",
+      "changed": true
+    },
+    {
+      "path": "src/world/game/family-frontage.js",
+      "pre_surface_sha256": "9b94ed755fcf54db038b0eb30fac67584aa00ecf8956932d394a537b75d79f95",
+      "current_sha256": "a7a77f6fc47e13426f7a508085f953a1cc494e93b09156930087e0961cfb8b69",
+      "changed": true
+    },
+    {
+      "path": "src/world/game/family-home.js",
+      "pre_surface_sha256": "ef0b8f0ebfd1b419d8d7d6ed42dd5723d55633d4c7ab9cc8fa3c251d7217b643",
+      "current_sha256": "7b13ad305964c9b0dc8eaccb4d1d6aa3ba49f6d3995c2f30eabc650b29b4babd",
+      "changed": true
+    },
+    {
+      "path": "src/world/game/chester.js",
+      "pre_surface_sha256": "7705d9f99dbb2f09a9a5e9ddfab2d2e0a234e5495c9ffe282e6a377e3e0efa3b",
+      "current_sha256": "833ca6152ab68135d757b0879e6fbbe4311d961dc0f83e116aa4c90729b9e459",
+      "changed": true
+    }
+  ]
+}

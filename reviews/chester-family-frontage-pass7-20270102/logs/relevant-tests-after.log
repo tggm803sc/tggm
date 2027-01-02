@@ -1,0 +1,156 @@
+✔ Chester horizon footprints carry bounded, spatially tiled roof and wall maps on Mobile Low (41.3961ms)
+✔ Material upgrade preserves the original Chester occupancy and never opts other slugs in (30.3443ms)
+✔ Chester Free Roam mounts the courthouse and textured downtown before background geo responds (489.2177ms)
+✔ actual garage, house and complete apron surfaces match at the scene boundary (887.76ms)
+✔ adaptive budget and weather cannot clip Chester behind the player (0.8118ms)
+✔ concrete render and ground cover every metre from the bay through the apron and onto the street (506.196ms)
+✔ opening and neighborhood reuse the same authored 3D street composition and scale (3.5654ms)
+✔ exterior materials keep independent tileable color variation without network or canvases (6.091ms)
+real geography chester failed: [TypeError: Failed to parse URL from geo/chester.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/chester.json'
+  }
+}
+real geography i77 failed: [TypeError: Failed to parse URL from geo/i77.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/i77.json'
+  }
+}
+✔ transparent shadow/brake planes cannot cast a solid black rectangle on a shadowed graphics profile (112.3535ms)
+✔ the sedan contact patch follows the rendered road height rather than peeking onto a lower verge (711.8719ms)
+✔ curb poles have aligned physical bases while through vehicles and an SC-9 handoff clear them (352.0959ms)
+✔ infill selects exact centers from the attributed Chester OSM extract (41.1277ms)
+✔ mobile budgets and protected real lanes/landmark footprint clearances (79.9119ms)
+✔ Gadsden approach adds three distinct licensed parcels without overlapping protected corridors (61.1389ms)
+✔ Chester infill brick and timber use the existing shipped PBR maps (16.3187ms)
+✔ the live Chester scene retains all three Gadsden parcels without touching the murals (460.6324ms)
+✔ laundry fixtures are visible without closing the kitchen connection (559.8179ms)
+real geography chester failed: [TypeError: Failed to parse URL from geo/chester.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/chester.json'
+  }
+}
+[TGG World] licensed identity unavailable in headless fixture [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+[TGG World] licensed identity unavailable in headless fixture [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+real geography chester failed: [TypeError: Failed to parse URL from geo/chester.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/chester.json'
+  }
+}
+✔ a new life starts inside the family home and can walk it (2134.881ms)
+✔ the front door keeps the same scene through a full porch walk, in either saved frame (5735.36ms)
+✔ the living-room opening clears the walking capsule beside the coat rack (205.4684ms)
+[TGG World] licensed identity unavailable in headless fixture [TypeError: fetch failed] {
+  [cause]: Error: not implemented... yet...
+      at makeNetworkError (node:internal/deps/undici/undici:11841:35)
+      at schemeFetch (node:internal/deps/undici/undici:13394:34)
+      at mainFetch (node:internal/deps/undici/undici:13242:30)
+      at fetching (node:internal/deps/undici/undici:13211:7)
+      at fetch (node:internal/deps/undici/undici:13075:20)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at FileLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43500:3)
+      at GLTFLoader.load (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/examples/jsm/loaders/GLTFLoader.js:235:10)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/node_modules/three/build/three.module.js:43369:10
+}
+real geography chester failed: [TypeError: Failed to parse URL from geo/chester.json] {
+  [cause]: TypeError: Invalid URL
+      at new URL (node:internal/url:895:25)
+      at new Request (node:internal/deps/undici/undici:12107:25)
+      at fetch (node:internal/deps/undici/undici:13032:25)
+      at fetch (node:internal/deps/undici/undici:17857:10)
+      at fetch (node:internal/bootstrap/web/exposed-window-or-worker:83:12)
+      at file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:49:30
+      at loadGeoPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/dataset.js:52:7)
+      at buildRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:55:62)
+      at mount (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:262:22)
+      at attachRealPlace (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102-isolated-asset-pass/world/src/world/geo/district.js:299:24) {
+    code: 'ERR_INVALID_URL',
+    input: 'geo/chester.json'
+  }
+}
+✔ the Chester breakfast action wins over the dining chair at the touch walkthrough approach (1651.3384ms)
+✔ touch settling beside a reachable east chair keeps pending opening breakfast actionable once (1722.4423ms)
+✔ breakfast reach stays by the table and out of Denise’s west approach (0.1783ms)
+✔ Chester rooms have distinct metre-scaled finishes and preserve local floor contact maps (562.661ms)
+✔ bedroom glazing is a real sightline but the walking collider remains continuous (334.4661ms)
+✔ sectional chaise has real floor collision with a clear hall approach (264.9404ms)
+✔ framed family and concert prints have distinct image content and low-quality lights can be disabled (430.1367ms)
+✔ the new marker survives checklist writes, but old saves do not acquire it (2.8605ms)
+✔ selected starter car loads in the garage, survives Continue and drives onto Main Street (5859.5613ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12711.0925
