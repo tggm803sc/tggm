@@ -102,3 +102,19 @@ test('optional photo foliage uses bounded original alpha cards; caller-owned map
  const b=buildCharlestonHarborReview({photoAssets:{leafColor:assets.leafColor}});assert.equal(b.root.userData.photoLandscape,false);b.dispose();
  Object.values(assets).forEach(t=>t.dispose());
 });
+
+test('optional CC0 pavers and existing stucco finish preserve geometry and surface contracts',()=>{
+ const paverAssets={color:new THREE.Texture(),normal:new THREE.Texture(),rough:new THREE.Texture()};
+ const photoAssets={leafColor:new THREE.Texture(),leafAlpha:new THREE.Texture(),grassColor:new THREE.Texture()};
+ const a=buildCharlestonHarborReview({photoAssets,paverAssets,wallDetail:true}),b=buildCharlestonHarborReview({photoAssets});
+ const signature=x=>x.root.children.map(m=>[m.userData.semanticNames,m.geometry.index?.count||m.geometry.attributes.position.count,[...m.instanceMatrix.array]]);
+ assert.deepEqual(signature(a),signature(b));assert.equal(a.root.userData.paverDetail,true);
+ const promenade=a.root.children.find(m=>m.userData.semanticNames.includes('pedestrian-promenade'));
+ assert.equal(promenade.material.map,paverAssets.color);assert.equal(promenade.material.normalMap,paverAssets.normal);assert.equal(promenade.material.roughnessMap,paverAssets.rough);
+ const stucco=a.root.children.find(m=>m.userData.semanticNames.includes('market-stucco'));assert.equal(stucco.material.userData.pbr,'concreteWall');
+ assert.equal(footRouteClear(),true);
+ assert.ok(a.root.children.length<=45);assert.ok(new Set(a.root.children.map(m=>m.material)).size<=15);
+ let disposed=0;Object.values(paverAssets).forEach(t=>t.addEventListener('dispose',()=>disposed++));a.dispose();b.dispose();assert.equal(disposed,0);
+ const no=buildCharlestonHarborReview({paverAssets:{color:paverAssets.color}});assert.equal(no.root.userData.paverDetail,false);no.dispose();
+ [...Object.values(paverAssets),...Object.values(photoAssets)].forEach(t=>t.dispose());
+});

@@ -84,15 +84,20 @@ export function harborLeafCardGeometry(){
  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();return g;
 }
-export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail,landscapeDetail=true,photoAssets=null}={}){
+export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail,landscapeDetail=true,photoAssets=null,wallDetail=false,paverAssets=null}={}){
+ const paverDetail=Boolean(surfaceDetail&&paverAssets?.color?.isTexture&&paverAssets?.normal?.isTexture&&paverAssets?.rough?.isTexture);
  const photoLandscape=Boolean(surfaceDetail&&landscapeDetail&&photoAssets?.leafColor?.isTexture&&photoAssets?.leafAlpha?.isTexture&&photoAssets?.grassColor?.isTexture);
  const root=new THREE.Group();root.name=HARBOR.id;
- root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail,landscapeDetail,photoLandscape};
+ root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail,landscapeDetail,photoLandscape,wallDetail:Boolean(surfaceDetail&&wallDetail),paverDetail};
  const materials=new Map(),geometries=new Map(),ownedTextures=[];
  function mat(k){
   if(!materials.has(k)){
-   const key=surfaceDetail&&surfaceMaterials[k];
-   const material=k==='leaf'?new THREE.MeshStandardMaterial({color:0xffffff,map:photoAssets.leafColor,alphaMap:photoAssets.leafAlpha,alphaTest:.45,side:THREE.DoubleSide,roughness:.9}):key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0});
+   const key=surfaceDetail&&(k==='stucco'&&wallDetail?'concreteWall':surfaceMaterials[k]);
+   const material=k==='leaf'?new THREE.MeshStandardMaterial({color:0xffffff,map:photoAssets.leafColor,alphaMap:photoAssets.leafAlpha,alphaTest:.45,side:THREE.DoubleSide,roughness:.9}):key?pbr(key,[1,1],{color:k==='stucco'?0xe9e0d0:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k]??0xffffff,roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0});
+   if(k==='pavers'&&paverDetail){
+    material.color.set(0xffffff);material.map=paverAssets.color;material.normalMap=paverAssets.normal;material.roughnessMap=paverAssets.rough;
+    material.roughness=1;material.normalScale.set(.45,.45);
+   }
    if(k==='water'&&waterDetail){
     const [color,normal]=waterTextures();ownedTextures.push(color,normal);
     material.map=color;material.normalMap=normal;material.normalScale.set(.26,.26);material.roughness=.64;
@@ -131,12 +136,12 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
  box('tidal-harbor',0,-.18,40.5,152,.08,53,'water');
  surface('arrival-street',HARBOR.road,.01,.12,'asphalt');
  surface('parking-zone',HARBOR.parking,.02,.1,'asphalt');
- surface('pedestrian-promenade',HARBOR.promenade,.03,.23,'concrete');
+ surface('pedestrian-promenade',HARBOR.promenade,.03,.23,paverDetail?'pavers':'concrete');
  surface('timber-pier',HARBOR.pier,.03,.28,'timber');
  for(let x=-62;x<=62;x+=8)box('lane-marking',x,.135,-27,3,.012,.13,'paint');
  for(let x=-44;x<=-18;x+=3)box('parking-stripe',x,.125,-16,.10,.012,5.6,'paint');
  // Low curb and timber planking give close views recognizable scale.
- for(let x=-65;x<=65;x+=2)if(x<23||x>37)box('seawall-cap',x,.15,13.7,1.98,.19,.5,'coping');
+ for(let x=-65;x<=65;x+=2)if(x<23||x>37)box('seawall-cap',x,.15,13.7,1.98,.19,.5,paverDetail?'concrete':'coping');
  for(let z=13.2;z<52;z+=.9)box('pier-plank',30,.31,z,11.9,.035,.86,'timber');
  for(let x=-64;x<=64;x+=4){
   if(x>=24&&x<=36)continue; // public pier opening, no gate or invisible fence
