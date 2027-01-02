@@ -45,3 +45,11 @@ export function columbiaDepartureSpawn({ planned, seated, sceneId, missionId, sa
   if (!planned || !seated || !canPlanColumbiaReview({sceneId,missionId,save})) return null;
   return { ...SOUTHERN_MOUTH[0], heading: Math.PI };
 }
+
+// Match ordinary free-roam vehicle interaction range, without granting new
+// travel or mission access. Missing vehicles and invalid poses fail closed.
+export function canEnterColumbiaReviewVehicle({sceneId,mode,missionId,player,vehicle}={}) {
+  if (!isColumbiaReviewScene(sceneId) || mode !== 'foot' || missionId || !player || !vehicle) return false;
+  if (![player.x,player.z,vehicle.x,vehicle.z].every(Number.isFinite)) return false;
+  return Math.hypot(player.x-vehicle.x,player.z-vehicle.z) <= 4.6;
+}
