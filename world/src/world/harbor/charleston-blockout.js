@@ -22,14 +22,45 @@ export function harborBoxGeometry(w,h,d){
  uv.needsUpdate=true;
  return g;
 }
-export function buildCharlestonHarborReview({surfaceDetail=true}={}){
+// Original deterministic, seamless static surface detail. No downloaded image,
+// animation loop, planar reflection, or additional geometry.
+export function harborWaterHeight(u,v){
+ const t=2*Math.PI;
+ return .55*Math.sin(t*(2*u+5*v))+.24*Math.sin(t*(5*u-3*v)+.8)+.13*Math.sin(t*(9*u+11*v)+1.4);
+}
+function waterTextures(){
+ const size=128,rgba=new Uint8Array(size*size*4),normal=new Uint8Array(rgba.length);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const u=x/size,v=y/size,i=(y*size+x)*4,h=harborWaterHeight(u,v);
+  const dx=(harborWaterHeight(u+1/size,v)-harborWaterHeight(u-1/size,v))*2.7;
+  const dy=(harborWaterHeight(u,v+1/size)-harborWaterHeight(u,v-1/size))*2.7;
+  const len=Math.hypot(dx,dy,1),shade=Math.round(224+26*h);
+  rgba.set([shade,shade,shade,255],i);
+  normal.set([Math.round(127.5*(1-dx/len)),Math.round(127.5*(1-dy/len)),Math.round(127.5*(1+1/len)),255],i);
+ }
+ const make=(data,name)=>{
+  const tex=new THREE.DataTexture(data,size,size);
+  tex.name=name;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.repeat.set(.24,.18);tex.magFilter=THREE.LinearFilter;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
+  return tex;
+ };
+ const map=make(rgba,'harbor-water-procedural-color');map.colorSpace=THREE.SRGBColorSpace;
+ return [map,make(normal,'harbor-water-procedural-normal')];
+}
+export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surfaceDetail}={}){
  const root=new THREE.Group();root.name=HARBOR.id;
- root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail};
- const materials=new Map(),geometries=new Map();
+ root.userData={reviewOnly:true,unlock:false,layout:HARBOR.id,surfaceDetail,waterDetail};
+ const materials=new Map(),geometries=new Map(),ownedTextures=[];
  function mat(k){
   if(!materials.has(k)){
    const key=surfaceDetail&&surfaceMaterials[k];
-   materials.set(k,key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0}));
+   const material=key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0});
+   if(k==='water'&&waterDetail){
+    const [color,normal]=waterTextures();ownedTextures.push(color,normal);
+    material.map=color;material.normalMap=normal;material.normalScale.set(.62,.62);
+   }
+   materials.set(k,material);
   }
   return materials.get(k);
  }
@@ -136,5 +167,5 @@ export function buildCharlestonHarborReview({surfaceDetail=true}={}){
   instances.computeBoundingBox();instances.computeBoundingSphere();
   root.add(instances);
  }
- return {root,layout:HARBOR,dispose(){for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();root.clear();}};
+ return {root,layout:HARBOR,dispose(){for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();for(const t of ownedTextures)t.dispose();root.clear();}};
 }

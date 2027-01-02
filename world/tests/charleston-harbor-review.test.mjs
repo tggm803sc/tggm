@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {HARBOR,harborSurface,footRouteClear} from '../src/world/harbor/charleston-layout.js';
-import {buildCharlestonHarborReview,harborBoxGeometry} from '../src/world/harbor/charleston-blockout.js';
+import {buildCharlestonHarborReview,harborBoxGeometry,harborWaterHeight} from '../src/world/harbor/charleston-blockout.js';
 test('review does not unlock/register any live destination',()=>assert.equal(HARBOR.status,'planned'));
 test('road and parking are distinct from water',()=>{assert.equal(harborSurface(HARBOR.spawn.x,HARBOR.spawn.z),'road');assert.equal(harborSurface(-31,-16),'parking');assert.equal(harborSurface(0,48),'water')});
 test('pier connects to promenade without moving Atlas coordinates',()=>{assert.equal(harborSurface(30,13),'pier');assert.equal(harborSurface(30,43),'pier');assert.match(HARBOR.atlasPolicy,/Preserve existing landmark IDs/);});
@@ -52,4 +52,20 @@ test('side and rear windows attach to building surfaces, and entries exclude ove
  }
  assert.ok(side>=24);assert.ok(rear>=18);assert.equal(entry,3);assert.equal(footRouteClear(),true);
  dispose();
+});
+
+test('water tile is periodic, deterministic, bounded and independently disposed',()=>{
+ for(const [u,v] of [[0,0],[.12,.75],[.52,.3],[.88,.86]]){
+  assert.ok(Math.abs(harborWaterHeight(u,v)-harborWaterHeight(u+1,v))<1e-12);
+  assert.ok(Math.abs(harborWaterHeight(u,v)-harborWaterHeight(u,v+1))<1e-12);
+ }
+ const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview(),plain=buildCharlestonHarborReview({waterDetail:false});
+ const get=x=>x.root.children.find(m=>m.userData.semanticNames.includes('tidal-harbor')).material;
+ const wa=get(a),wb=get(b),wp=get(plain);
+ for(const k of ['map','normalMap']){
+  assert.equal(wa[k].image.width,128);assert.equal(wa[k].image.height,128);
+  assert.deepEqual(wa[k].image.data,wb[k].image.data);assert.notEqual(wa[k],wb[k]);assert.equal(wp[k],null);
+ }
+ let disposed=0;wa.map.addEventListener('dispose',()=>disposed++);wa.normalMap.addEventListener('dispose',()=>disposed++);
+ a.dispose();assert.equal(disposed,2);assert.ok(b.root.children.length>0);b.dispose();plain.dispose();
 });
