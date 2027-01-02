@@ -12,7 +12,7 @@ permissions:
 jobs:
   actual-drive:
     if: github.event.pull_request.head.ref == 'lito/columbia-corridor-review-20270102' && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.56.1 supports this pinned runner.
     timeout-minutes: 25
     defaults:
       run:
