@@ -1074,6 +1074,7 @@ function showWorldMap(initialLayer = 'meridian') {
   RUNTIME.worldMap = openWorldMap({
     save: RUNTIME.save,
     initialLayer,
+    canPlanColumbiaReview: RUNTIME.session?.canPlanColumbiaReview === true,
     onClose: () => {
       RUNTIME.worldMap = null;
       if (inGame) RUNTIME.hud?.setPaused?.(true);

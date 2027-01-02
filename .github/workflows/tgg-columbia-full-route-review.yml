@@ -1,0 +1,51 @@
+name: Columbia full route review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-columbia-full-route.mjs'
+      - '.github/workflows/tgg-columbia-full-route-review.yml'
+      - 'world/src/world/**'
+permissions:
+  contents: read
+jobs:
+  actual-drive:
+    if: github.event.pull_request.head.ref == 'lito/columbia-corridor-review-20270102' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04 # Playwright 1.56.1 supports this pinned runner.
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Real disposable round trip
+        shell: bash
+        run: |
+          mkdir -p columbia-full-route-evidence
+          npm exec vite -- preview --host 127.0.0.1 --port 8796 > columbia-full-route-evidence/preview.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:8796/world.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8796/world.html >/dev/null
+          node scripts/accept-columbia-full-route.mjs http://127.0.0.1:8796
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: columbia-full-route-review-${{ github.event.pull_request.head.sha }}
+          path: world/columbia-full-route-evidence/
+          if-no-files-found: warn
