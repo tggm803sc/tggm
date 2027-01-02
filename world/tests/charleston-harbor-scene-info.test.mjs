@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildSurfaceIndex,groundAt,blockedByCapsule} from '../src/world/game/foot-physics.js';
+import {buildCharlestonSceneInfoReview} from '../src/world/harbor/charleston-scene-info-review.js';
+import {HARBOR} from '../src/world/harbor/charleston-layout.js';
+test('sceneInfo review provides existing runtime shape, not a registered or unlocked destination',()=>{
+ const info=buildCharlestonSceneInfoReview();
+ for(const key of ['root','asphalt','steel','concrete','roads','grounds','colliders','npcs','bounds','spawn','vanSpawn','map','dispose'])assert.ok(Object.hasOwn(info,key),key);
+ assert.equal(info.root.userData.unlock,false);
+ assert.deepEqual(info.reviewContract,{localOnly:true,planned:true,locked:true,registered:false,releaseAllowed:false});
+ assert.deepEqual(info.bounds,HARBOR.bounds);
+ assert.equal(info.roads[0],info.asphalt);
+ assert.ok(info.grounds.length>40);assert.ok(info.colliders.length>200);
+ assert.equal(info.npcs.length,0);
+ assert.equal(info.map.roads.length,1);assert.equal(info.map.roads[0].width,HARBOR.road.depth);
+ assert.ok(info.map.markers.every(m=>m.label.startsWith('Review ')&&m.kind==='location'));
+ assert.equal(info.root.userData.reviewOnly,true);
+ const index=buildSurfaceIndex(info.grounds);
+ assert.ok(groundAt(index,info.spawn.x,info.spawn.z));
+ assert.ok(groundAt(index,info.vanSpawn.x,info.vanSpawn.z));
+ assert.equal(blockedByCapsule(info.colliders,info.spawn.x,info.spawn.z,groundAt(index,info.spawn.x,info.spawn.z).top),null);
+ assert.equal(blockedByCapsule(info.colliders,info.vanSpawn.x,info.vanSpawn.z,groundAt(index,info.vanSpawn.x,info.vanSpawn.z).top),null);
+ info.dispose();assert.equal(info.root.children.length,0);
+});
+test('separate review sceneInfo instances do not share mutable local arrays, map or bounds',()=>{
+ const a=buildCharlestonSceneInfoReview(),b=buildCharlestonSceneInfoReview();
+ a.map.markers[0].label='modified';a.bounds.minX=0;a.colliders.pop();
+ assert.equal(b.map.markers[0].label,'Review parking');assert.equal(b.bounds.minX,HARBOR.bounds.minX);
+ assert.notEqual(a.colliders.length,b.colliders.length);
+ a.dispose();assert.ok(b.root.children.length>0);b.dispose();
+});
