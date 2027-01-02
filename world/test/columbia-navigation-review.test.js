@@ -35,3 +35,18 @@ test('review route is a transient Chester-only lane selection, not a destination
  assert.deepEqual(columbiaDepartureSpawn({...base,planned:true,seated:true}),{x:28,z:96,heading:Math.PI});
  assert.equal(scVisitAction('columbia').kind,'blocked');
 });
+
+import { canEnterColumbiaReviewVehicle } from '../src/world/data/columbia-corridor-review.js';
+test('regional free-roam car entry recognizes the actual driver-side standing point and remains scoped',()=>{
+ const observed={sceneId:COLUMBIA_ARRIVAL,mode:'foot',missionId:null,player:{x:6.6,z:40.83},vehicle:{x:4.39,z:41.66}};
+ assert.equal(canEnterColumbiaReviewVehicle(observed),true);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,sceneId:COLUMBIA_APPROACH}),true);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,sceneId:SOUTHERN_I77}),true);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,mode:'vehicle'}),false);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,missionId:'story'}),false);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,sceneId:'scene-neighborhood'}),false);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,vehicle:null}),false);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,player:{x:9.1,z:41.66}}),false);
+ assert.equal(canEnterColumbiaReviewVehicle({...observed,player:{x:NaN,z:41.66}}),false);
+ assert.equal(scVisitAction('columbia').kind,'blocked');
+});
