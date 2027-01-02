@@ -159,30 +159,11 @@ jobs:
           disable-animations: true
           working-directory: tgg-maps-android
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # The runner splits script lines into separate sh -c calls, so keep the
+          # test run and the receipt collection on one line to share TEST_STATUS.
           script: |
             adb emu geo fix -81.2143 34.7049 || true
-            set +e
-            ./gradlew --no-daemon connectedDebugAndroidTest
-            TEST_STATUS=$?
-            echo "instrumentation_exit=$TEST_STATUS"
-            # Collect while the emulator is still up: the runner stops it after this script.
-            mkdir -p receipts/screenshots receipts/instrumentation
-            timeout 15 adb root || true
-            timeout 20 adb wait-for-device || true
-            timeout 30 adb pull /sdcard/Download/tgg-maps-screenshots/. receipts/screenshots/ || true
-            for f in receipts/screenshots/*.png; do
-              [ -e "$f" ] || continue
-              base=$(basename "$f")
-              clean=$(echo "$base" | sed -E 's/-[0-9]{13}\.png$/.png/')
-              if [ "$f" != "receipts/screenshots/$clean" ]; then
-                mv -f "$f" "receipts/screenshots/$clean"
-              fi
-            done
-            timeout 20 adb logcat -d -b crash > receipts/crash-logcat.txt || true
-            timeout 15 adb shell getprop > receipts/emulator-getprop.txt || true
-            find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' -exec cp -f {} receipts/instrumentation/ \; 2>/dev/null || true
-            ls -la receipts/screenshots receipts/instrumentation
-            exit "$TEST_STATUS"
+            set +e; ./gradlew --no-daemon connectedDebugAndroidTest; TEST_STATUS=$?; echo "instrumentation_exit=$TEST_STATUS"; mkdir -p receipts/screenshots receipts/instrumentation; timeout 15 adb root || true; timeout 20 adb wait-for-device || true; timeout 30 adb pull /sdcard/Download/tgg-maps-screenshots/. receipts/screenshots/ || true; for f in receipts/screenshots/*.png; do [ -e "$f" ] || continue; base=$(basename "$f"); clean=$(echo "$base" | sed -E 's/-[0-9]{13}\.png$/.png/'); if [ "$f" != "receipts/screenshots/$clean" ]; then mv -f "$f" "receipts/screenshots/$clean"; fi; done; timeout 20 adb logcat -d -b crash > receipts/crash-logcat.txt || true; timeout 15 adb shell getprop > receipts/emulator-getprop.txt || true; find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' -exec cp -f {} receipts/instrumentation/ \; 2>/dev/null || true; ls -la receipts/screenshots receipts/instrumentation; exit "$TEST_STATUS"
 
       - name: Keep emulator log
         if: always()
