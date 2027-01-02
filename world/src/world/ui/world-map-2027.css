@@ -691,3 +691,19 @@
   .wm-you-ring { animation: none; opacity: 0.5; }
   .wm-pin-dot, .wm-stop-dot, .wm-state-dot { transition: none; }
 }
+
+
+/* Atlas shared-coordinate pairs: fan out only display targets, not geographic data. */
+.tgg-map-root[data-layer="atlas"] .wm-state-label { pointer-events: none; }
+.wm-state.is-shared-pin { width: 24px; height: 24px; }
+.wm-state.is-shared-pin:focus-visible { outline: 2px solid #f4d391; outline-offset: 1px; border-radius: 4px; }
+.wm-state.is-shared-pin .wm-state-dot { position: relative; z-index: 1; }
+.wm-state.is-shared-pin::before { content: ""; position: absolute; top: 50%; width: 14px; height: 1px; background: rgba(216,168,80,.45); pointer-events: none; }
+.wm-state.is-shared-left::before { left: 50%; }
+.wm-state.is-shared-right::before { right: 50%; }
+.wm-state.is-shared-pin .wm-state-label { top: 50%; bottom: auto; transform: translateY(-50%); }
+.wm-state.is-shared-left .wm-state-label { right: 100%; }
+.wm-state.is-shared-right .wm-state-label { left: 100%; }
+@media (max-width: 560px) {
+  .wm-state.is-shared-pin .wm-state-label { display: block; font-size: 8px; text-shadow: 0 1px 3px #06080e, 0 0 4px #06080e; }
+}

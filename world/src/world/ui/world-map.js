@@ -15,8 +15,11 @@ import { VENUES } from '../venues.js';
 import { DISTRICT_LANDMARKS } from '../data/district.js';
 import { CORRIDOR, ROUTE, travelOptions, travelSummary } from '../life/travel.js';
 import { LOCATIONS, PLAYABLE, atlasSummary, routeBetween } from '../life/world-atlas.js';
+import { SC_PLACES, SC_LINKS, scPlace, scConnections, scVisitAction } from '../life/south-carolina-region.js';
 import { readEntry } from '../entry.js';
 import './world-map-2027.css';
+import { atlasPinLayout } from './atlas-pin-layout.js';
+import { COLUMBIA_REVIEW_PLAN } from '../data/columbia-corridor-review.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -42,6 +45,7 @@ const LAYERS = [
   { id: 'meridian', no: '01', label: 'Meridian', meta: 'Midtown district' },
   { id: 'corridor', no: '02', label: 'Corridor', meta: 'Chester → Charlotte' },
   { id: 'atlas', no: '03', label: 'Atlas', meta: 'Continental' },
+  { id: 'south-carolina', no: '04', label: 'South Carolina', meta: 'Regional expansion' },
 ];
 
 const KIND_LABEL = {
@@ -202,7 +206,7 @@ function atlasArt() {
 
 /* ------------------------------------------------------------------ mount -- */
 
-export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene, initialLayer = 'meridian' } = {}) {
+export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene, canPlanColumbiaReview = false, initialLayer = 'meridian' } = {}) {
   const entry = save ? readEntry(save) : null;
   const where = entry?.mode === 'campaign' || entry?.stage === 'meridian'
     ? 'meridian'
@@ -223,6 +227,7 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
     meridian: where === 'meridian' ? null : VENUES[0]?.id || null,
     corridor: 'i77-south',
     atlas: where === 'charlotte' ? 'charlotte' : 'chester',
+    'south-carolina': where === 'charlotte' ? 'charlotte' : 'chester',
   };
   let notice = '';
   const previousFocus = typeof document !== 'undefined' ? document.activeElement : null;
@@ -311,6 +316,7 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
       meridian: `${VENUES.length} entrances · one district · live career`,
       corridor: `I-77 North · ${CORRIDOR.corridorMiles} corridor miles · ${CORRIDOR.realMiles} real miles`,
       atlas: `${atlas.states} states · ${atlas.playablePlaces} playable · ${atlas.discoveredCount} discovered`,
+      'south-carolina': 'South Carolina region · existing corridor and planned cities',
     };
     subtitle.textContent = copy[layer];
     root.dataset.layer = layer;
@@ -421,30 +427,49 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
       );
     }
 
+    if (layer === 'south-carolina') {
+      const sx = x => x * 10, sy = y => y * 7.6;
+      plate.appendChild(svg('svg', {viewBox:'0 0 1000 760', preserveAspectRatio:'none', class:'tgg-map-svg', 'aria-hidden':'true'},
+        svg('rect',{x:0,y:0,width:1000,height:760,class:'wm-atlas-plate'}),
+        ...SC_LINKS.map(link=>{const a=scPlace(link.a), b=scPlace(link.b);return svg('line',{x1:sx(a.x),y1:sy(a.y),x2:sx(b.x),y2:sy(b.y),stroke:link.status==='existing'?'#e8c382':'#526173','stroke-width':link.status==='existing'?3:2,'stroke-dasharray':link.status==='existing'?'none':'7 7'});}),
+      ));
+      for(const row of SC_PLACES) {
+        const active=selected['south-carolina']===row.id;
+        pins.appendChild(h('button',{class:`wm-state ${row.status==='planned'?'is-planned':'is-playable'} ${active?'is-selected':''}`,type:'button',style:{left:`${row.x}%`,top:`${row.y}%`},'aria-pressed':active?'true':'false','aria-label':`${row.name}, ${row.status}`,title:row.name,onclick:()=>select('south-carolina',row.id)},h('span',{class:'wm-state-dot'}),h('span',{class:'wm-state-label is-destination',text:row.name})));
+      }
+      mount(stage,plate,pins,h('div',{class:'tgg-map-stage-meta is-top-left'},h('span',{text:'SOUTH CAROLINA'}),h('b',{text:'REGIONAL PLAN'})),h('div',{class:'tgg-map-stage-note',text:'Schematic connections only. Gold: existing corridor; dashed: planned travel. Planned places cannot be entered.'}));
+      return;
+    }
+
     if (layer === 'atlas') {
       plate.appendChild(
         svg('svg', { viewBox: '0 0 1000 760', preserveAspectRatio: 'none', class: 'tgg-map-svg', 'aria-hidden': 'true' }, ...atlasArt()),
       );
+      const layouts = atlasPinLayout(atlasPlaces);
       atlasPlaces.forEach((row) => {
         if (typeof row.x !== 'number' || typeof row.y !== 'number') return;
         const playable = row.status === 'playable' || PLAYABLE.some((entryRow) => entryRow.id === row.id);
         const isSelected = selected.atlas === row.id;
         const discovered = atlas.discovered.includes(row.id);
+        const pin = layouts.get(row.id);
+        const shared = pin?.shared;
+        const pinClass = shared ? 'is-shared-pin ' + (pin.offset < 0 ? 'is-shared-left' : 'is-shared-right') : '';
         pins.appendChild(
           h(
             'button',
             {
-              class: `wm-state ${playable ? 'is-playable' : 'is-planned'} ${isSelected ? 'is-selected' : ''} ${discovered ? 'is-discovered' : ''}`,
+              class: `wm-state ${playable ? 'is-playable' : 'is-planned'} ${isSelected ? 'is-selected' : ''} ${discovered ? 'is-discovered' : ''} ${pinClass}`,
               type: 'button',
-              style: { left: atlasPctX(row.x), top: atlasPctY(row.y) },
+              style: { left: shared ? 'calc(' + atlasPctX(row.x) + ' + ' + pin.offset + 'px)' : atlasPctX(row.x), top: atlasPctY(row.y) },
+              'data-atlas-pin': row.id,
               'aria-pressed': isSelected ? 'true' : 'false',
               'aria-label': `${row.name}${playable ? ', playable' : ', planned'}`,
               title: row.name,
               onclick: () => select('atlas', row.id),
             },
             h('span', { class: 'wm-state-dot' }),
-            playable || isSelected
-              ? h('span', { class: `wm-state-label is-${row.kind || 'state'}`, text: row.name })
+            playable || isSelected || shared
+              ? h('span', { class: `wm-state-label is-${row.kind || 'state'} ${shared ? 'is-shared-label' : ''}`, text: shared && row.abbr ? row.abbr : row.name })
               : null,
           ),
         );
@@ -716,6 +741,7 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
       }),
       noticeBlock(),
       railActions(
+        row.id === 'SC' ? railButton('OPEN SOUTH CAROLINA REGION',{primary:true,key:'MAP',onclick:()=>setLayer('south-carolina')}) : null,
         isPlayable && onEnterScene && playableRow?.scenes?.[0]
           ? railButton('STEP INSIDE', {
               primary: true,
@@ -748,6 +774,7 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
               class: `tgg-rail-index-row ${entryRow.id === row.id ? 'is-active' : ''} ${entryRow.status === 'playable' || PLAYABLE.some((p) => p.id === entryRow.id) ? 'is-playable' : ''}`.trim(),
               type: 'button',
               'aria-pressed': entryRow.id === row.id ? 'true' : 'false',
+              'data-atlas-list': entryRow.id,
               onclick: () => select('atlas', entryRow.id),
             },
             h('span', { class: 'tgg-rail-index-no', text: entryRow.abbr || '·' }),
@@ -760,10 +787,36 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
     );
   }
 
+  function renderSouthCarolinaRail() {
+    const row=scPlace(selected['south-carolina']) || SC_PLACES[0];
+    selected['south-carolina']=row.id;
+    const action=scVisitAction(row.id);
+    const status=row.status==='playable'?'EXISTING PLAYABLE':row.status==='corridor'?'EXISTING CORRIDOR STOP':'PLANNED';
+    mount(rail,railHeader('SOUTH CAROLINA · '+row.region.toUpperCase(),row.name,row.blurb),
+      h('dl',{class:'tgg-rail-data'},dataRow('STATUS',status),dataRow('REGION',row.region)),
+      h('span',{class:'tgg-rail-label',text:'LANDMARKS / DESTINATIONS'}),
+      ...row.landmarks.map(name=>h('p',{class:'tgg-rail-line',text:name})),
+      h('span',{class:'tgg-rail-label',text:'REGIONAL CONNECTIONS'}),
+      ...scConnections(row.id).map(link=>h('p',{class:'tgg-rail-line',text:`${scPlace(link.a===row.id?link.b:link.a).name} · ${link.road} · ${link.status}`})),
+      railActions(action.kind==='corridor'?railButton('OPEN EXISTING CORRIDOR',{primary:true,key:'ROUTE',onclick:()=>setLayer('corridor')}):railButton('NOT IN THIS BUILD',{disabled:true,reason:action.reason}),
+        row.id==='columbia' && canPlanColumbiaReview && onNavigate
+          ? railButton('PLAN I-77 SOUTH REVIEW ROUTE',{primary:true,key:'GPS',onclick:()=>{
+              if (!onNavigate(COLUMBIA_REVIEW_PLAN)) { notice='Review route unavailable. Resume eligible Chester free roam.';render(); }
+            }})
+          : null,
+        railButton('CLOSE MAP',{key:'ESC',onclick:()=>close()})),
+      row.id==='columbia' && canPlanColumbiaReview ? h('p',{class:'tgg-rail-line',text:'Review-only GPS plan. Drive through the normal Chester exit. Columbia remains planned; no fast travel or unlock.'}) : null,
+      noticeBlock(),
+      h('div',{class:'tgg-rail-index'},h('span',{class:'tgg-rail-label',text:'REGIONAL PLACES'}),
+        ...SC_PLACES.map((p,i)=>h('button',{class:`tgg-rail-index-row ${p.id===row.id?'is-active':''}`,type:'button','aria-pressed':p.id===row.id?'true':'false',onclick:()=>select('south-carolina',p.id)},h('span',{class:'tgg-rail-index-no',text:pad(i+1)}),h('span',{text:p.name}),h('em',{text:p.status.toUpperCase()})))),
+      h('p',{class:'tgg-rail-foot',text:'Regional planning layer only; no new scenes, travel, or save changes.'}));
+  }
+
   function renderRail() {
     rail.innerHTML = '';
     if (layer === 'meridian') renderMeridianRail();
     else if (layer === 'corridor') renderCorridorRail();
+    else if (layer === 'south-carolina') renderSouthCarolinaRail();
     else renderAtlasRail();
     // Keep the selected action reachable when the rail has to scroll.
     rail.scrollTop = 0;
@@ -774,7 +827,7 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
     renderStage();
     renderRail();
     for (const [id, value] of Object.entries(selected)) {
-      if (value) root.dataset[`selected${id[0].toUpperCase()}${id.slice(1)}`] = value;
+      if (value) root.setAttribute(`data-selected-${id}`, value);
     }
   }
 
@@ -782,7 +835,13 @@ export function openWorldMap({ save, onClose, onNavigate, onTravel, onEnterScene
     layer = nextLayer;
     selected[nextLayer] = id;
     notice = '';
+    // The stage is rebuilt on selection. Restore focus to the same Atlas control.
+    const focus = document.activeElement;
+    const focusAttr = focus?.hasAttribute('data-atlas-pin') ? 'data-atlas-pin' : focus?.hasAttribute('data-atlas-list') ? 'data-atlas-list' : null;
     render();
+    if (nextLayer === 'atlas' && focusAttr) {
+      [...root.querySelectorAll('[' + focusAttr + ']')].find(el => el.getAttribute(focusAttr) === id)?.focus({ preventScroll: true });
+    }
   }
 
   function setLayer(nextLayer) {
