@@ -37,6 +37,13 @@ export function buildSouthernI77({settings={}}={}) {
     for(let k=0;k<56;k++)dash.setMatrixAt(k,new THREE.Matrix4().makeTranslation(x+(k%2?1:-1)*2.2,.105,29+Math.floor(k/2)*14));
     dash.computeBoundingSphere();root.add(dash);
   }
+  // Preserve the local turn and add a straight signed continuation on both lanes.
+  for(const x of [5,28]){
+    paved(root,grounds,asphalt,x,-.5,13.5,47,'columbia-connector-deck');
+    roads.push({from:{x,z:23},to:{x,z:-24},width:13.5,label:x===28?'I-77 South / Columbia':'I-77 North / Chester'});
+    for(const dx of [-6.28,6.28])root.add(box(.12,.012,46,dx<0?white:yellow,[x+dx,.103,-.5]));
+  }
+  sign(root,'I-77 SOUTH\nCOLUMBIA CONTINUE',38,17,0,steel);
   // Short signed local turnaround rather than allowing a U-turn across the median.
   addSignedRoadRibbon(root,roads,grounds,asphalt,{path:SOUTHERN_TURN,width:8.3,label:'Great Falls local return'});
   sign(root,'LOCAL RETURN\nI-77 NORTH · CHESTER',35,26,0,steel);
@@ -84,7 +91,7 @@ export function buildSouthernI77({settings={}}={}) {
   const sync=car=>{car.mesh.position.set(car.x,.095,car.z);car.box.minZ=car.z-car.length;car.box.maxZ=car.z+car.length;};
   traffic.forEach(sync);
   return {root,roads:[asphalt],grounds,colliders,npcs:[],spawn:{x:28,z:410,heading:Math.PI},
-    vanSpawn:{x:28,z:414,heading:Math.PI},bounds:{minX:-78,maxX:272,minZ:-8,maxZ:419},map:{roads,buildings:[greatFalls.building,richburg.building],
+    vanSpawn:{x:28,z:414,heading:Math.PI},bounds:{minX:-78,maxX:272,minZ:-22,maxZ:419},map:{roads,buildings:[greatFalls.building,richburg.building],
       markers:[...SOUTHERN_EXITS.map(e=>({x:106,z:e.z,label:e.label,kind:'nav',color:'#7cf6c9'})),greatFalls.marker,richburg.marker]},
     update(delta,{vehicle}={}){
       for(const car of traffic){
