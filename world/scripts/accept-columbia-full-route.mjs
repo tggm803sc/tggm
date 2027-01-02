@@ -112,9 +112,34 @@ try{
  await page.keyboard.press('e');for(let i=0;i<12;i++)await tick(12);
  const foot=await state();assert.equal(foot.player.mode,'foot');await page.keyboard.down('w');try{await tick(45)}finally{await page.keyboard.up('w')}
  const walked=await state();assert.ok(Math.hypot(walked.player.x-foot.player.x,walked.player.z-foot.player.z)>1);record('walk_in_columbia',{foot,walked});
- await page.keyboard.down('s');try{await tick(45)}finally{await page.keyboard.up('s')}
- await page.keyboard.press('e');for(let i=0;i<12;i++)await tick(12);
- assert.ok((await state()).vehicle.canDrive,'could not return to same vehicle');
+ // Return to the actual driver-door side, not an assumed symmetric key
+ // duration: the generic entry logic selects the nearest authored seat.
+ // A short backward walk can overshoot into the rear-left seat.
+ const parked=arrived.vehicle;
+ const relative=(p)=>{const dx=p.x-parked.x,dz=p.z-parked.z;return {x:dx*Math.cos(parked.heading)-dz*Math.sin(parked.heading),z:dx*Math.sin(parked.heading)+dz*Math.cos(parked.heading)}};
+ let door=null;
+ for(let i=0;i<48;i++){
+  const pos=await state();assert.equal(pos.player.mode,'foot');assert.ok(Math.hypot(pos.vehicle.x-parked.x,pos.vehicle.z-parked.z)<.15,'parked car moved');
+  const local=relative(pos.player);
+  if(local.x < -1 && local.x > -4 && local.z >= .35 && local.z <= 1.25){door={...pos,local};break;}
+  assert.ok(local.x < -1 && local.x > -4,'left driver-door side '+JSON.stringify(local));
+  const key=local.z>1.25?'s':'w';
+  await page.keyboard.down(key);try{await tick(4)}finally{await page.keyboard.up(key)}
+ }
+ assert.ok(door,'could not walk back to front driver door '+JSON.stringify(await state()));
+ record('driver_door_approach',door);
+ await page.keyboard.press('e');
+ let reentered=null;
+ for(let i=0;i<40;i++){
+  await tick(12);const a=await state();
+  if(a.vehicle.mode==='vehicle' && a.vehicle.seated && !a.vehicle.entering){
+   assert.equal(a.vehicle.seat,'driver','selected a passenger seat '+JSON.stringify(a));
+   if(a.vehicle.canDrive){reentered=a;break;}
+  }
+ }
+ assert.ok(reentered,'could not return to same vehicle '+JSON.stringify(await state()));
+ assert.ok(Math.hypot(reentered.vehicle.x-parked.x,reentered.vehicle.z-parked.z)<.15);
+ record('same_car_driver_reentry',reentered);
  await page.keyboard.press('Escape');await page.getByRole('button',{name:/Save career/i}).click();
  const before=await state(),saved=await persistent();await page.reload({waitUntil:'domcontentloaded'});await ready();
  const restored=await state();assert.equal(restored.scene,before.scene);assert.ok(Math.hypot(restored.vehicle.x-before.vehicle.x,restored.vehicle.z-before.vehicle.z)<1.5);assert.deepEqual(await persistent(),saved);
@@ -132,4 +157,4 @@ try{
  await follow(back,'scene-neighborhood',{pace:7,minDistance:1500,maxDeviation:4.8});
  await brake();record('returned_chester',await state());await page.screenshot({path:new URL('return.png',out).pathname});
  assert.deepEqual(evidence.errors,[]);evidence.passed=true;
-}catch(e){evidence.failure=String(e);if(page){try{evidence.lastPageText=(await page.locator('body').innerText({timeout:5000})).slice(0,8000);await page.screenshot({path:new URL('failure.png',out).pathname,timeout:10000});}catch{}}throw e}finally{await writeFile(new URL('receipt.json',out),JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));await context?.close();await browser?.close()}
+}catch(e){evidence.failure=String(e);if(page){try{evidence.lastState=await page.evaluate(()=>{const s=window.__TGG_WORLD__?.session;return s?{scene:s.debugState.sceneId,vehicle:s.debugDriveState(),player:s.debugPosition}:null});evidence.lastPageText=(await page.locator('body').innerText({timeout:5000})).slice(0,8000);await page.screenshot({path:new URL('failure.png',out).pathname,timeout:10000});}catch{}}throw e}finally{await writeFile(new URL('receipt.json',out),JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));await context?.close();await browser?.close()}
