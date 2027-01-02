@@ -1,0 +1,58 @@
+name: Chester exterior opening review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - 'world/scripts/accept-chester-exterior-opening-review.mjs'
+      - '.github/workflows/tgg-chester-exterior-opening-review.yml'
+      - 'world/src/world/**'
+permissions:
+  contents: read
+jobs:
+  browser-opening:
+    if: github.event.pull_request.head.ref == 'lito/chester-exterior-opening-review-20270102' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: world
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: world/package-lock.json
+      - run: npm ci
+      - run: node --test test/chester-exterior-opening-review.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Actual desktop and phone opening choices
+        shell: bash
+        run: |
+          mkdir -p chester-opening-evidence
+          sha256sum dist/world.html > chester-opening-evidence/build-sha256.txt
+          npm exec vite -- preview --host 127.0.0.1 --port 8797 > chester-opening-evidence/preview.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:8797/world.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8797/world.html >/dev/null
+          result=0
+          node scripts/accept-chester-exterior-opening-review.mjs http://127.0.0.1:8797/world.html ./chester-opening-evidence || result=$?
+          if test -f chester-opening-evidence/browser-acceptance.json; then
+            cat chester-opening-evidence/browser-acceptance.json
+          fi
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chester-exterior-opening-review-${{ github.event.pull_request.head.sha }}
+          path: world/chester-opening-evidence/
+          if-no-files-found: warn
