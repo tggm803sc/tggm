@@ -1,0 +1,131 @@
+{
+  "generatedAt": "2027-01-02T18:35:51.950094+00:00",
+  "frozen": true,
+  "buildSha": "perf-pass6-trimmed-20270102",
+  "trimmed": true,
+  "kept": [
+    "car shadow culling (sedan.js + vehicle-lighting.js)",
+    "material character fill (session.js)"
+  ],
+  "dropped": [
+    "grass near/far LOD split (chester.js + chester-vegetation.js reverted to pass-5 state)"
+  ],
+  "droppedReason": "Pass-6 uncapped ablation and repeated matched runs showed grass cost below frame-time noise; no repeatable frame-time gain.",
+  "optimizationPatchSha256": "cdf7b85beb4ffa4f2ce66a713ef0355cd17d8385e2d5444187f47167a25bda06",
+  "lockfileSha256": "03387cb722ab8984b43e74f81fd9318c85eeccfea75dab5482d2db5bf3425c50",
+  "lockfileUnchanged": true,
+  "frontageBaselineFailureUnchanged": true,
+  "frontageBaselineLog": "frontage-baseline-test.log",
+  "tests": {
+    "cars": "16 passed, 0 failed (focused-tests-opt-cars.log)",
+    "focused": "91 passed, 1 failed (known pre-existing frontage annex assertion; focused-tests-opt.log)"
+  },
+  "untrimmedArchive": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\asset-pass-evidence\\perf-pass6-untrimmed-archive",
+  "files": [
+    {
+      "path": "final-build-manifest.json",
+      "bytes": 2830,
+      "sha256": "32ac36ace800ffa65817bee48d95c3d17010bb52bacfac694a3352a310f6777b"
+    },
+    {
+      "path": "final-change-manifest.json",
+      "bytes": 11535,
+      "sha256": "8eeee8228e47bb9a2dcfae91ba130b9c183bf20ac236ee6dcec3edfb487e16c3"
+    },
+    {
+      "path": "focused-tests-opt-cars.log",
+      "bytes": 1630,
+      "sha256": "e232df6b1af3efdc4ede55599cfc8d7409770a915753989ae2fb4e15f0e3bb4f"
+    },
+    {
+      "path": "focused-tests-opt.log",
+      "bytes": 28304,
+      "sha256": "b7ed98e94ed3e7e307e5c566808514e33c056d7f8cf35ffaba2acd79997cc12d"
+    },
+    {
+      "path": "frontage-baseline-test.log",
+      "bytes": 1064,
+      "sha256": "925f351ffb2278c599aa092a5d91bde9f9427dbeb5cfab389347b822f98d961b"
+    },
+    {
+      "path": "opt-build.log",
+      "bytes": 58285,
+      "sha256": "3c2d9ca94cfab0b62f7f5f4c5ebfc6c0ddcefc12fee8116731640fb828d6100f"
+    },
+    {
+      "path": "optimization.patch",
+      "bytes": 2246,
+      "sha256": "cdf7b85beb4ffa4f2ce66a713ef0355cd17d8385e2d5444187f47167a25bda06"
+    },
+    {
+      "path": "PERF-PASS6-REPORT.md",
+      "bytes": 2522,
+      "sha256": "e0c104e9627ac98025d3eba98b067e5993dc160736f71cc8be4c303a5dfca7c4"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/chester-vegetation.js",
+      "bytes": 8959,
+      "sha256": "dfce3a6ca1e3cbad6af7e18860b0ed95bcef30aaf8cb344bd3abf23a8e10cc06"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/chester.js",
+      "bytes": 71192,
+      "sha256": "7705d9f99dbb2f09a9a5e9ddfab2d2e0a234e5495c9ffe282e6a377e3e0efa3b"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/player-identity.js",
+      "bytes": 19024,
+      "sha256": "7c1da437e3028459ee3ba428580b30e38a57af07dd1a02d7cc6e84446335a6ee"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/player-wardrobe.js",
+      "bytes": 12399,
+      "sha256": "227b6381a17d7d5e6e643e2665d00b581d8da097077deb6ff05ff50e23e4c664"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/sedan.js",
+      "bytes": 29041,
+      "sha256": "22828e4a030c5997a3fd447628ff09c971eb567558cefac0b7f8711332aa8801"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/session.js",
+      "bytes": 836903,
+      "sha256": "ad1eba87a36fe650aed18e9e4e088d533ad79dc5ecd627c95bfecaee20ff6004"
+    },
+    {
+      "path": "pre-opt-src/src/world/game/vehicle-lighting.js",
+      "bytes": 12056,
+      "sha256": "aa0133259c04b7f8b996b350793a55fac44fffcac08682a56f96b60e9490fa76"
+    },
+    {
+      "path": "scripts/build_pass6_artifacts.py",
+      "bytes": 12892,
+      "sha256": "363a9a557bc28e7678c61b5c7b261531753e2bc8bfb4fa7b296ea6314ce2b672"
+    },
+    {
+      "path": "scripts/build_trimmed_pass6.py",
+      "bytes": 7282,
+      "sha256": "36c42996d9c122dbd6ea218836c30ced2cccd344dbc007cd1061d6bb7145a2e0"
+    },
+    {
+      "path": "scripts/perf-compare-pass6.mjs",
+      "bytes": 5465,
+      "sha256": "ee22228be49f03c24cd0b87bd100b7a2ff1dda8e30563a91ad5455b732ac2802"
+    },
+    {
+      "path": "scripts/perf-discover-pass6.mjs",
+      "bytes": 3963,
+      "sha256": "3cf17b513aaa9f6a37df00c021b74df219c79fe1379eefeb6a5b10b843ee4726"
+    },
+    {
+      "path": "scripts/perf-profile-pass6.mjs",
+      "bytes": 8251,
+      "sha256": "da69ebc7acbf4c991fe753d8eb55080ad024fae38bbeb8fe3444e4cea74a064d"
+    },
+    {
+      "path": "scripts/publish_pass6_branch.py",
+      "bytes": 4472,
+      "sha256": "bbcd0f2e9fb94dd0dfb897bf266323bbd0649e3088ddd382a32f793d60676b3a"
+    }
+  ]
+}

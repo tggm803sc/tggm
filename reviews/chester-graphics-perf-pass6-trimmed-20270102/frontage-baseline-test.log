@@ -1,0 +1,28 @@
+✖ frontage is one bounded colored draw entirely outside the interior (12.6536ms)
+✔ built family home keeps the 185-mesh mobile budget and normal exit (352.0068ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 612.3921
+
+✖ failing tests:
+
+test at test\world-family-frontage.test.js:6:1
+✖ frontage is one bounded colored draw entirely outside the interior (12.6536ms)
+  AssertionError [ERR_ASSERTION]: cladding never reaches the interior rooms
+      at TestContext.<anonymous> (file:///C:/Users/mjaco/TGG-Review-20261225/TGG-World-Cinematic-Chester-20270102/world/test/world-family-frontage.test.js:14:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

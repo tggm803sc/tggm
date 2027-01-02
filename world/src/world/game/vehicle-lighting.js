@@ -235,6 +235,7 @@ export function applyVehicleShadowPolicy(root,enabled){
     if(!node.isMesh)return;
     const materials=Array.isArray(node.material)?node.material:[node.material];
     node.castShadow=!!enabled&&!node.userData.vehicleGroundEffect&&
+      node.userData.vehicleShadowCaster!==false&&
       materials.every(material=>!material?.transparent||material.alphaTest>0);
   });
 }

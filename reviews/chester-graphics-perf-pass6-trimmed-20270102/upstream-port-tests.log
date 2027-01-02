@@ -1,0 +1,20 @@
+✔ the van cab has wipers, a reachable grab handle and a reversing display (43.9202ms)
+✔ the van reversing display follows the drive state (24.2048ms)
+✔ the sedan carries the same wipers, grab handle and reversing state (30.4765ms)
+✔ every authored camera mode still resolves after the cab changes (0.4931ms)
+✔ the motorcycle is a distinct two-wheel body with a rider contract (2.3446ms)
+✔ both motorcycle wheel centres remain on their authored axles while spinning (2.317ms)
+✔ frontage is one bounded colored draw entirely outside the interior (14.4181ms)
+✔ built family home keeps the 185-mesh mobile budget and normal exit (230.4551ms)
+✔ a profile with no dynamic lights never pays for the headlight spot (0.5079ms)
+✔ the headlight follows the ignition and the brake state (0.1211ms)
+✔ the brake ramp rises faster than it falls, and clamps (0.1316ms)
+✔ every shipped profile has a contact shadow and the cheapest one is lightest (0.0939ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 489.4428

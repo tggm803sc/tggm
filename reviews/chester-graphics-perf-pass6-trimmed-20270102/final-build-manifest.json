@@ -1,0 +1,50 @@
+{
+  "generatedAt": "2027-01-02T18:35:51.950094+00:00",
+  "isolatedExperiment": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world",
+  "untouchedCandidate": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102\\world",
+  "buildSha": "perf-pass6-trimmed-20270102",
+  "buildCommand": "TGG_CHESTER_CINEMATIC_BUILD=1 VITE_TGG_BUILD_SHA=perf-pass6-trimmed-20270102 npx vite build --config vite.chester-cinematic.config.mjs",
+  "distWorldHtml": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\dist\\world.html",
+    "sha256": "67a5d5fb4425896a8c6d5ead522d04ad39cb60396cf1e57144f103220c594fa9",
+    "bytes": 12266
+  },
+  "worldChunk": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\dist\\assets\\world-8uQJ89A9.js",
+    "sha256": "e04c9b9fedf237cec47ddfaaa01629e6be496ba310d7e927038483fdc9b3aca0",
+    "bytes": 5320790
+  },
+  "publicRuntime": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\public\\game-runtime.js",
+    "sha256": "72fc8d93dc507f30145dc208db6a402d135f4dcc07631f5719e9496035f0a7f6",
+    "bytes": 708404
+  },
+  "horizonGlb": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\public\\models\\unreal\\meridian-horizon.glb",
+    "sha256": "113c7e90a80a3f4c9483ee250ea96025d459627684ae77d8c664ffe606d90c1a"
+  },
+  "licensedJordanGlb": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\public\\models\\unreal\\jordan-casual-man.glb",
+    "sha256": "c41f2bfc62b03a8dd8fbae37d201d4c73bba3806678984c6895f59a7cbf22c4f"
+  },
+  "avatarGlb": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\public\\models\\unreal\\tgg-avatar.glb",
+    "sha256": "047b3f5ac1c5fdc870bf91c9e3187d14db0f1a309bfcb2edb05d3a3d536a28e7"
+  },
+  "packageLock": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102-isolated-asset-pass\\world\\package-lock.json",
+    "sha256": "03387cb722ab8984b43e74f81fd9318c85eeccfea75dab5482d2db5bf3425c50",
+    "bytes": 43564
+  },
+  "baselinePackageLock": {
+    "path": "C:\\Users\\mjaco\\TGG-Review-20261225\\TGG-World-Cinematic-Chester-20270102\\world\\package-lock.json",
+    "sha256": "03387cb722ab8984b43e74f81fd9318c85eeccfea75dab5482d2db5bf3425c50",
+    "bytes": 43564
+  },
+  "packageLockUnchanged": true,
+  "distChecks": {
+    "vehicleShadowCasterPresent": true,
+    "tggFaceFillPresent": true,
+    "grassFarLodAbsent": true
+  }
+}

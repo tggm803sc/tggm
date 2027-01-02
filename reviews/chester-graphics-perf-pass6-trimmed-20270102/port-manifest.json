@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2027-01-02T18:45:00+00:00",
+  "repo": "tggm803sc/tggm",
+  "baseBranch": "main",
+  "baseCommit": "fe5c0f9707b4e0fb24eda6651a0f53bb0f18ab0a",
+  "purpose": "Port only the trimmed pass-6 compatible graphics optimization to isolated world source on a review branch.",
+  "optimizationFiles": [
+    {
+      "path": "world/src/world/game/session.js",
+      "change": "material character fill replaces global PointLight",
+      "main_sha256": "614fa307e9bad52f0119e8b8bfc12ed33b1cf5e4d380caf9f51aa4dae4a410cf",
+      "ported_sha256": "8b675273556f87e4aee468aa6c31a1f0e97ab68dbe3c4724f83beb83359a364e"
+    },
+    {
+      "path": "world/src/world/game/sedan.js",
+      "change": "mark paint/tyre meshes as vehicle shadow casters",
+      "main_sha256": "2f05e6ae4a9e5e6948fe059f9e84c8ab8f07e7a6452acd7ac32bec8b6da4b048",
+      "ported_sha256": "b13c8beb89682be018e6b30bc64ea005957e860462a26c8711bb5ce3b0e3e9d1"
+    },
+    {
+      "path": "world/src/world/game/vehicle-lighting.js",
+      "change": "respect vehicleShadowCaster flag in shadow policy",
+      "main_sha256": "39e2c41ed12536733164d10be2e566006e2c9dfd94c3e342c5a6d5f2e9e93226",
+      "ported_sha256": "991bcea084e3a2884f8713492d0b465bc6ad247ecb58ee8645c063a8c5709968"
+    }
+  ],
+  "droppedGrassLod": true,
+  "packageLockChanged": false,
+  "packageLockMainSha256": "6cb1650e8b280bb2a96332e654387dcddd3f711e9d89727b1358436e9f1cef4a",
+  "fullQualitySettingsPreserved": true,
+  "upstreamChecks": {
+    "gitApplyCheck": "passed",
+    "nodeCheck": "passed",
+    "tests": "12 passed, 0 failed (world-vehicle-lighting.test.js, vehicle-detail.test.js, world-family-frontage.test.js)"
+  },
+  "notChanged": [
+    "package-lock.json",
+    "quality settings",
+    "Charleston",
+    "Columbia",
+    "Dot",
+    "F drive",
+    "live game",
+    "production"
+  ]
+}

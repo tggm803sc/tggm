@@ -559,5 +559,10 @@ export function makeSedan(variant = config, { batchHorizon = true, legacyHorizon
     wheelbase: config.dimensions?.wheelbase ?? 3.05,
     track: (config.dimensions?.width ?? 1.88) - 0.24,
   };
+  // Shadow LOD: only painted bodywork and tyres need to cast. Glass, cabin,
+  // trim, lamps and seals keep their visible shape but skip the shadow pass.
+  group.traverse((node) => {
+    if (node.isMesh) node.userData.vehicleShadowCaster = node.material === paint || node.material === wheelMat;
+  });
   return group;
 }

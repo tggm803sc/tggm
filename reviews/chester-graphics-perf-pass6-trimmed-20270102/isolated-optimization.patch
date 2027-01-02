@@ -1,0 +1,58 @@
+--- a/src/world/game/session.js
++++ b/src/world/game/session.js
+@@ -1435,13 +1435,24 @@
+     return true;
+   }
+ 
+-  /** One small hero fill, so the face reads when the key light is behind. */
++  /** Material-only hero fill: lift character maps without a global point light. */
+   function addFaceFill(mesh) {
+-    const faceFill = new THREE.PointLight(0xffead8, 1.75, 3.8, 2);
+-    faceFill.position.set(0, 1.45, -0.68);
+-    faceFill.name = 'player-face-fill';
+-    mesh.add(faceFill);
+-    return faceFill;
++    const fill = new THREE.Color(0xffead8);
++    const seen = new Set();
++    mesh.traverse((node) => {
++      if (!node.isMesh) return;
++      const materials = Array.isArray(node.material) ? node.material : [node.material];
++      for (const mat of materials) {
++        if (!mat || seen.has(mat) || mat.userData?.tggFaceFill || !mat.map || !mat.emissive?.isColor || mat.emissiveMap) continue;
++        seen.add(mat);
++        mat.emissiveMap = mat.map;
++        mat.emissive.copy(fill);
++        mat.emissiveIntensity = 0.12;
++        mat.userData.tggFaceFill = true;
++        mat.needsUpdate = true;
++      }
++    });
++    return null;
+   }
+ 
+   /**
+--- a/src/world/game/sedan.js
++++ b/src/world/game/sedan.js
+@@ -597,5 +597,10 @@
+     wheelbase: config.dimensions?.wheelbase ?? 3.05,
+     track: (config.dimensions?.width ?? 1.88) - 0.24,
+   };
++  // Shadow LOD: only painted bodywork and tyres need to cast. Glass, cabin,
++  // trim, lamps and seals keep their visible shape but skip the shadow pass.
++  group.traverse((node) => {
++    if (node.isMesh) node.userData.vehicleShadowCaster = node.material === paint || node.material === wheelMat;
++  });
+   return group;
+ }
+--- a/src/world/game/vehicle-lighting.js
++++ b/src/world/game/vehicle-lighting.js
+@@ -235,7 +235,8 @@
+     if(!node.isMesh)return;
+     const materials=Array.isArray(node.material)?node.material:[node.material];
+     node.castShadow=!!enabled&&!node.userData.vehicleGroundEffect&&
+-            materials.every(material=>!material?.transparent||material.alphaTest>0);
++      node.userData.vehicleShadowCaster!==false&&
++      materials.every(material=>!material?.transparent||material.alphaTest>0);
+   });
+ }
+ 

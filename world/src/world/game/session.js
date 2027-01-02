@@ -1400,13 +1400,24 @@ export function createSession({ container, hud, audio, save, displayProfile = 'a
     return true;
   }
 
-  /** One small hero fill, so the face reads when the key light is behind. */
+  /** Material-only hero fill: lift character maps without a global point light. */
   function addFaceFill(mesh) {
-    const faceFill = new THREE.PointLight(0xffe4c8, 1.2, 3.2, 2);
-    faceFill.position.set(0, 1.42, -0.62);
-    faceFill.name = 'player-face-fill';
-    mesh.add(faceFill);
-    return faceFill;
+    const fill = new THREE.Color(0xffead8);
+    const seen = new Set();
+    mesh.traverse((node) => {
+      if (!node.isMesh) return;
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      for (const mat of materials) {
+        if (!mat || seen.has(mat) || mat.userData?.tggFaceFill || !mat.map || !mat.emissive?.isColor || mat.emissiveMap) continue;
+        seen.add(mat);
+        mat.emissiveMap = mat.map;
+        mat.emissive.copy(fill);
+        mat.emissiveIntensity = 0.12;
+        mat.userData.tggFaceFill = true;
+        mat.needsUpdate = true;
+      }
+    });
+    return null;
   }
 
   /**

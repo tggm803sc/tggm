@@ -1,0 +1,24 @@
+✔ Horizon rear has rounded quarters and two lens clusters, without changing other sedans (194.8294ms)
+✔ sculpted fascia clears the existing rear and side envelope, with no changed lamp contracts (57.5504ms)
+✔ Horizon front has angled lens pairs and no extra rendered geometry budget or lights (121.8075ms)
+✔ Horizon rotors spin; four stationary calipers follow their steering or axle mount (112.382ms)
+✔ Wheel finish and career paint stay independent from brake finish; GT is unchanged (90.5851ms)
+✔ rolled fenders arch clear of all four tires and face outward (109.6676ms)
+✔ usable glazing and hinge-local mirrors show the existing four-seat cabin (89.8769ms)
+✔ Horizon has a single clear pane per hinged door and untinted cabin sightlines (48.2348ms)
+✔ the opening career resolves to the sculpted Horizon, not a generic sedan (142.0445ms)
+✔ four Horizon tires stay grounded and both sides show raised split alloy spokes (60.2705ms)
+✔ portrait Horizon uses the near-windshield sight line below the roof (1.3523ms)
+✔ landscape cockpit and all seven alternate camera poses remain identical (0.8492ms)
+✔ both live dials repaint whichever upload canvas the quality profile chose (0.553ms)
+✔ Horizon shell batches identical surfaces without deleting or moving triangles (744.7801ms)
+✔ Door, paint, glazing, lighting, named mount and rotating wheels stay independent (79.1527ms)
+✔ Horizon batches only fixed cabin surfaces and preserves every seat cushion and control mount (327.4534ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1312.8973
