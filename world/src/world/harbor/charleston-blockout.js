@@ -34,7 +34,7 @@ function waterTextures(){
   const u=x/size,v=y/size,i=(y*size+x)*4,h=harborWaterHeight(u,v);
   const dx=(harborWaterHeight(u+1/size,v)-harborWaterHeight(u-1/size,v))*2.7;
   const dy=(harborWaterHeight(u,v+1/size)-harborWaterHeight(u,v-1/size))*2.7;
-  const len=Math.hypot(dx,dy,1),shade=Math.round(224+26*h);
+  const len=Math.hypot(dx,dy,1),shade=Math.round(224+14*h);
   rgba.set([shade,shade,shade,255],i);
   normal.set([Math.round(127.5*(1-dx/len)),Math.round(127.5*(1-dy/len)),Math.round(127.5*(1+1/len)),255],i);
  }
@@ -95,7 +95,7 @@ export function buildCharlestonHarborReview({surfaceDetail=true,waterDetail=surf
    const material=k==='leaf'?new THREE.MeshStandardMaterial({color:0xffffff,map:photoAssets.leafColor,alphaMap:photoAssets.leafAlpha,alphaTest:.45,side:THREE.DoubleSide,roughness:.9}):key?pbr(key,[1,1],{color:0xffffff,roughness:1,metalness:0,normalScale:.45,anisotropy:2,ao:false}):new THREE.MeshStandardMaterial({color:palette[k],roughness:k==='water'?.32:k==='glass'?.34:.84,metalness:k==='metal'?.25:0});
    if(k==='water'&&waterDetail){
     const [color,normal]=waterTextures();ownedTextures.push(color,normal);
-    material.map=color;material.normalMap=normal;material.normalScale.set(.62,.62);
+    material.map=color;material.normalMap=normal;material.normalScale.set(.26,.26);material.roughness=.64;
    }
    if(k==='green'&&landscapeDetail){
     material.color.set(0xffffff);

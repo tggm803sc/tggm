@@ -62,6 +62,7 @@ test('water tile is periodic, deterministic, bounded and independently disposed'
  const a=buildCharlestonHarborReview(),b=buildCharlestonHarborReview(),plain=buildCharlestonHarborReview({waterDetail:false});
  const get=x=>x.root.children.find(m=>m.userData.semanticNames.includes('tidal-harbor')).material;
  const wa=get(a),wb=get(b),wp=get(plain);
+ assert.equal(wa.roughness,.64);assert.equal(wa.normalScale.x,.26);assert.equal(wp.roughness,.32);
  for(const k of ['map','normalMap']){
   assert.equal(wa[k].image.width,128);assert.equal(wa[k].image.height,128);
   assert.deepEqual(wa[k].image.data,wb[k].image.data);assert.notEqual(wa[k],wb[k]);assert.equal(wp[k],null);
