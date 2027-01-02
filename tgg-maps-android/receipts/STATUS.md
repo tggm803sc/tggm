@@ -1,6 +1,6 @@
 # TGG Maps 2027 — Phase 3 status
 
-Date: 2026-12-26. Branch: `star/tgg-maps-android-2027`. Draft PR: #1299. Nothing merged.
+Date: 2027-01-02. Branch: `star/tgg-maps-android-2027`. Draft PR: #1299. Nothing merged.
 Previous pushed head: `88a50fc` (Phase 2). Phase 3 changes are on the same branch.
 
 ## Status labels
@@ -27,11 +27,15 @@ Previous pushed head: `88a50fc` (Phase 2). Phase 3 changes are on the same branc
   (`low-memory-phone-test.txt`). A 1.0 GB attempt made the Android 15 Google APIs
   emulator itself unstable (System UI ANR) and is not claimed as passed.
 - Crash log: `crash-logcat.txt` (empty = no app crash in the crash buffer).
-- GitHub Actions: Phase 3 run 51999024131 on commit `8518e9e` completed success.
-  Build job success (82 unit tests, debug APK built and verified); emulator job
-  success (6 instrumentation tests, 13/13 steps). Artifacts listed:
-  `tgg-maps-2027-debug-apk`, `tgg-maps-2027-emulator-receipts`,
-  `tgg-maps-2027-unit-tests`. Details: `ci-run.txt`.
+- GitHub Actions latest green runs on commit `37f8bfc`: push run 53238877248 and PR run
+  53238882018, both completed success (unit/build job and emulator job).
+  The emulator job now collects receipts while the emulator is still up; the fresh
+  6-test XML is `instrumentation/TEST-emulator-5554 - 15-_app-.xml`, `crash-logcat.txt`
+  is empty (0 bytes), `emulator-getprop.txt` shows Android 15 / SDK 35.
+  CI debug APK artifact: 61,952,390 bytes, SHA-256
+  `fb13d828c8f4942f8e80853a5f514856a20cba93e5cc6650465ecd9ce54da18f`.
+  Details: `ci-run.txt`. Earlier Phase 3 run 51999024131 on commit `8518e9e` was also
+  success.
 
 ## Phase 3 items — honest status
 
@@ -51,7 +55,7 @@ Previous pushed head: `88a50fc` (Phase 2). Phase 3 changes are on the same branc
 | 12 | Connect TGG Maps with TGG World, TGG OS, TGG Phone and TGG Watch | **PARTIAL (contract + deep link verified)** | `EcosystemBridge` deep link `tggmaps://navigate?lat=&lon=&name=`, `tgg.maps.share.v1` payload, targets for World/OS/Phone/Watch. Deep link was tested live on emulator: `am start -a VIEW -d tggmaps://navigate?...` opened a route to "Shared Studio 808" ("Route ready: OSRM + OpenStreetMap (Driving).", screenshot 24). Unit tests cover parse/build. | No sibling TGG Android app was installed to receive intents/handoffs; cross-app round trip not tested. |
 | 13 | Test on lower-memory Android phones | **PASS (1.5 GB emulator)** | 1.5 GB RAM emulator (guest MemTotal 1,502,836 kB, 4 vCPU) passed 6/6 instrumentation tests; see `low-memory-phone-test.txt`. | Physical low-memory phone not tested. 1.0 GB Android 15 Google APIs emulator itself hit System UI ANR, not counted as pass. |
 | 14 | Stable test signing for future APK updates without committing private keys | **PASS** | `app/build.gradle.kts` signs debug/release with env-provided keystore when present; local test keystore/password live outside repo in `$HOME/.tgg/`; local APK is v2 verified with cert SHA-256 69136c...962d; workflow has optional stable-signing step using repository secrets (no secrets in repo). See `stable-signing.txt`. | CI artifact uses runner debug key unless the optional repo secrets are configured, so CI artifact is not updatable over the stable-signed local APK. |
-| 15 | Expand automated runtime tests and generate an updated downloadable APK | **PASS** | 82 unit tests (was 45), 6 emulator instrumentation tests (was 4), 27 screenshots in `receipts/screenshots/`, updated APK 2027.2.0 built and verified; CI run 51999024131 success on commit `8518e9e`, artifact `tgg-maps-2027-debug-apk` published. | Physical phone still not tested. CI artifact is runner-debug-signed unless optional stable signing secrets are set; local stable-signed APK is separate. |
+| 15 | Expand automated runtime tests and generate an updated downloadable APK | **PASS** | 82 unit tests (was 45), 6 emulator instrumentation tests (was 4), 26 screenshots in `receipts/screenshots/`, updated APK 2027.2.0 built and verified; CI runs 53238877248 and 53238882018 success on commit `37f8bfc`, artifact `tgg-maps-2027-debug-apk` published (SHA-256 `fb13d828...a18f`). | Physical phone still not tested. CI artifact is runner-debug-signed unless optional stable signing secrets are set; local stable-signed APK is separate. |
 
 ## Live local services used
 

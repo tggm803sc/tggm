@@ -3,6 +3,30 @@ TGG Maps 2027 — GitHub Actions receipt (Phase 3)
 Workflow: "TGG Maps 2027 Android" (.github/workflows/tgg-maps-android.yml)
 Free GitHub-hosted capacity only. No paid runners, no paid APIs.
 
+Latest green run (receipt collection fix)
+- Commit 37f8bfc ("fix(tgg-maps): keep emulator receipt collection on one shell line in CI")
+- Push run: 53238877248, completed success (both jobs success)
+  https://github.com/tggm803sc/tggm/actions/runs/53238877248
+- PR run: 53238882018, completed success (both jobs success)
+  https://github.com/tggm803sc/tggm/actions/runs/53238882018
+- Emulator job: Android 15 (API 35) x86_64 KVM emulator, 6/6 instrumentation tests passed
+  (0 failures, 0 errors, 0 skipped; 67.686 s). Receipts are now collected inside the
+  emulator runner script while the emulator is still up.
+- Downloaded artifacts from PR run 53238882018 and checked here:
+  - tgg-maps-2027-debug-apk (id 18442011028): app-debug.apk 61,952,390 bytes, SHA-256
+    fb13d828c8f4942f8e80853a5f514856a20cba93e5cc6650465ecd9ce54da18f; matches the
+    app-debug.apk.sha256 inside the artifact; unzip -t reports no errors. Runner debug
+    signing (no stable signing secrets), so this hash differs from the stable local APK.
+  - tgg-maps-2027-emulator-receipts (id 18441583842): fresh 6-test XML
+    instrumentation/TEST-emulator-5554 - 15-_app-.xml (timestamp 2027-01-02T03:02:58),
+    26 screenshots, emulator-getprop.txt (Android 15, SDK 35, sdk_gphone64_x86_64),
+    crash-logcat.txt empty (0 bytes).
+  - tgg-maps-2027-unit-tests (id 18441322734): 82 tests, 0 failures, 0 errors, 0 skipped.
+- The push run 53238877248 has the same checks green; its artifacts are ids
+  18441178085 (APK), 18440793861 (emulator receipts), 18441866175 (unit tests).
+- Earlier runs 52349990990 / 52349999492 failed only in the receipt collection shell
+  step after 6/6 tests had passed; fixed in 37f8bfc and in the runs above.
+
 Green run (Phase 3)
 - Run id: 51999024131 (push event), commit 8518e9e (Phase 3 feature commit)
 - URL: https://github.com/tggm803sc/tggm/actions/runs/51999024131
